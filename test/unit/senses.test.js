@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard } from "../../module/canvas/senses.js";
 import { maskStamp } from "../../module/canvas/sight-filter.js";
 
 /**
@@ -64,6 +64,123 @@ describe("what is seen only from afar", () => {
 
   test("while nobody looks, nothing is far", () => {
     expect(seenOnlyFromAfar({ x: 350, y: 0 }, [])).toBe(false);
+  });
+});
+
+describe("the lamp a figure carries in the dark", () => {
+  const seeing = { sight: true, hidden: false, light: { dim: 0, bright: 0 }, daylight: false };
+
+  test("a seeing token without a light of its own carries it where there is no daylight", () => {
+    expect(carriesLamp(seeing)).toBe(true);
+  });
+
+  test("not in daylight, not hidden, not without sight, and not beside a light of its own", () => {
+    const without = [{ daylight: true }, { hidden: true }, { sight: false }, { light: { dim: 5, bright: 0 } }, { light: { dim: 0, bright: 5 } }];
+
+    expect(without.map(change => carriesLamp({ ...seeing, ...change }))).toEqual([false, false, false, false, false]);
+  });
+
+  test("it is a cone forward, and leaves the rest of the token's light as it is", () => {
+    const worked = { x: 100, y: 200, rotation: 90, angle: 360, dim: 0, bright: 0, color: null };
+
+    expect(lampLight(worked, toPixels)).toEqual({ x: 100, y: 200, rotation: 90, angle: LAMP.angle, dim: toPixels(LAMP.dim), bright: toPixels(LAMP.bright), color: null });
+    expect(worked.angle).toBe(360);
+  });
+
+  test("the global light shines only while it is on and the darkness is one it covers", () => {
+    const upToDusk = { active: true, data: { darkness: { min: 0, max: 0.5 } } };
+
+    expect([shinesAt(upToDusk, 0), shinesAt(upToDusk, 0.5), shinesAt(upToDusk, 0.6)]).toEqual([true, true, false]);
+    expect(shinesAt({ active: false, data: { darkness: { min: 0, max: 1 } } }, 0)).toBe(false);
+    expect(shinesAt(undefined, 0)).toBe(false);
+  });
+
+  test("the lamps are lit or put out once when daylight goes or comes, not on every refresh", () => {
+    registerRuleSight();
+    const refresh = global.__ep.hookHandlers.get("lightingRefresh").at(-1);
+    const token = { initializeLightSource: jest.fn() };
+    global.canvas = { environment: { globalLightSource: { active: true, data: { darkness: { min: 0, max: 1 } } }, darknessLevel: 0 }, tokens: { placeables: [token] } };
+
+    refresh();
+    refresh();
+    expect(token.initializeLightSource).toHaveBeenCalledTimes(1);
+
+    canvas.environment.globalLightSource.active = false;
+    refresh();
+    refresh();
+    expect(token.initializeLightSource).toHaveBeenCalledTimes(2);
+
+    global.__ep.hookHandlers.get("canvasTearDown").at(-1)();
+    refresh();
+    expect(token.initializeLightSource).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("what a figure hears close by", () => {
+  let mode;
+
+  beforeAll(() => {
+    global.PIXI = { Filter: class Filter { constructor(vertex, fragment) { this.fragment = fragment; } } };
+    foundry.canvas = {
+      perception: {
+        DetectionMode: class DetectionMode {
+          constructor(data) { Object.assign(this, data); }
+          static getDetectionFilter() { return undefined; }
+          static _testCollision = jest.fn();
+          _canDetect() { return false; }
+          _testLOS() { return "cone"; }
+        }
+      }
+    };
+    global.CONFIG.Canvas = { detectionModes: {} };
+    global.CONFIG.specialStatusEffects = { INVISIBLE: "invisible" };
+    registerRuleSight();
+    mode = CONFIG.Canvas.detectionModes[AWARENESS];
+  });
+
+  /**
+   * A token stand-in under some conditions.
+   * @param {String[]} statuses - The conditions on it
+   * @returns {Object} The token
+   */
+  const under = (...statuses) => ({ document: { hasStatusEffect: id => statuses.includes(id) } });
+
+  test("it reaches all round and stops at walls", () => {
+    expect(mode).toMatchObject({ id: AWARENESS, angle: false, walls: true, tokenConfig: false });
+  });
+
+  test("it hears whoever is not invisible, whatever the listener's own eyes do", () => {
+    expect([mode._canDetect({}, under()), mode._canDetect({}, under("blind")), mode._canDetect({}, under("invisible"))]).toEqual([true, true, false]);
+  });
+
+  test("a wall stops it on every side, whichever way the listener looks", () => {
+    const collides = foundry.canvas.perception.DetectionMode._testCollision;
+    const listener = {
+      los: { config: { type: "sight", radius: 5000, angle: 180, rotation: 90, boundaryShapes: [{ cone: true }], boundingBox: { x: 0, y: 0, width: 10, height: 10 } } },
+      _getPolygonConfiguration: () => ({ type: "sight", radius: 5000, angle: 180, rotation: 90 })
+    };
+    const test = { point: { x: 10, y: 20 } };
+
+    collides.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    expect([mode._testLOS(listener, {}, null, test), mode._testLOS(listener, {}, null, test)]).toEqual([false, true]);
+
+    const [source, tested, config] = collides.mock.calls[0];
+    expect([source, tested]).toEqual([listener, test]);
+    expect(config).toEqual({ type: "sight", radius: 5000, angle: 360, rotation: 90 });
+  });
+
+  test("who is heard is drawn with one filter of its own", () => {
+    expect(mode.constructor.getDetectionFilter()).toBe(heardFilter());
+    expect(heardFilter().padding).toBeGreaterThan(0);
+  });
+
+  test("a token is only heard where no light falls on the ground it stands on", () => {
+    const asked = [];
+    global.canvas = { effects: { testInsideLight: point => { asked.push(point); return point.x < 100; } } };
+
+    expect(onlyHeard({ center: { x: 50, y: 10 }, document: { elevation: 3 } })).toBe(false);
+    expect(onlyHeard({ center: { x: 150, y: 10 }, document: {} })).toBe(true);
+    expect(asked).toEqual([{ x: 50, y: 10, elevation: 3 }, { x: 150, y: 10, elevation: 0 }]);
   });
 });
 

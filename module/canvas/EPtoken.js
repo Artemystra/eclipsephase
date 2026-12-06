@@ -1,5 +1,5 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
-import { ruleDetection, ruleSight, tokenSeenFromAfar } from "./senses.js";
+import { carriesLamp, daylight, heardFilter, lampLight, onlyHeard, ruleDetection, ruleSight, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
 
@@ -82,6 +82,30 @@ export default class EPtoken extends Token {
   _getVisionSourceData() {
     this.sightIsShared = this.#sharedSight;
     return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres));
+  }
+
+  /**
+   * Whether this token lights its way with a lamp right now.
+   * @returns {Boolean} True for a seeing token without a light of its own, where there is no daylight
+   */
+  get #lamp() {
+    return carriesLamp({ sight: this.hasSight, hidden: this.document.hidden, light: this.document.light, daylight: daylight() });
+  }
+
+  _isLightSource() {
+    return super._isLightSource() || this.#lamp;
+  }
+
+  _getLightSourceData() {
+    const data = super._getLightSourceData();
+    return this.#lamp ? lampLight(data, metres => this.getLightRadius(metres)) : data;
+  }
+
+  // A token noticed close by is drawn as heard only where nobody sees the ground it stands on; in light the map shows it.
+  get isVisible() {
+    const visible = super.isVisible;
+    if (visible && this.detectionFilter && this.detectionFilter === heardFilter() && !onlyHeard(this)) this.detectionFilter = null;
+    return visible;
   }
 
   // Sight by the rules has a limited angle whatever the token is configured with, so turning the token turns its sight.

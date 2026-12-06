@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, heardFilter } from "../../canvas/senses.js";
 import { TACNET_KEY } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -138,6 +138,56 @@ export function registerSightBatch(quench) {
             await waitUntil(() => !sightFilter().enabled, 5000);
           } finally {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+          }
+        }));
+      });
+
+      it("without daylight a character lights a cone with its lamp, and hears who is close by in the dark", async function () {
+        this.timeout(30000);
+        const stand = (actor, metresAhead, metresAside = 0) => ({ actorId: actor.id, actorLink: true, name: actor.name, x: WATCHER.x + metresAside * METRE, y: WATCHER.y + metresAhead * METRE });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Seen" }, async other => {
+          await settled(watcher);
+          await settled(other);
+          await scene.update({ "environment.globalLight.enabled": false });
+          await waitUntil(() => canvas.ready && !canvas.environment.globalLightSource.active, 5000);
+          const created = await scene.createEmbeddedDocuments("Token", [
+            { ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 },
+            stand(other, 20), stand(other, 0, 20), stand(other, -5)
+          ]);
+          try {
+            const ids = created.map(token => token.id);
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)), 5000);
+            const standing = (metresAhead, metresAside = 0) => canvas.tokens.placeables.find(token => ids.includes(token.id)
+              && token.document.x === WATCHER.x + metresAside * METRE && token.document.y === WATCHER.y + metresAhead * METRE);
+            const eye = standing(0);
+            eye.control();
+            await waitUntil(() => eye.vision?.active && eye.light?.active, 5000);
+
+            assert.strictEqual(eye.light.data.angle, LAMP.angle, "a cone");
+            assert.strictEqual(eye.light.data.dim, eye.getLightRadius(LAMP.dim), "dim light");
+            assert.strictEqual(eye.light.data.bright, eye.getLightRadius(LAMP.bright), "bright light");
+            assert.deepEqual(eye.document.light.toObject().dim, 0, "nothing stored on the token");
+            assert.isFalse(standing(20).emitsLight, "a token without sight carries none");
+
+            await waitUntil(() => seen(standing(20)) && seen(standing(-5)), 5000);
+            assert.deepEqual([standing(20), standing(0, 20), standing(-5)].map(seen), [true, false, true], "20 m ahead in the cone, 20 m aside in the dark, 5 m behind");
+            const heard = token => token.isVisible && token.detectionFilter === heardFilter();
+            assert.deepEqual([standing(20), standing(-5)].map(heard), [false, true], "who stands in the dark close by is only heard");
+
+            const [wall] = await scene.createEmbeddedDocuments("Wall", [{ c: [WATCHER.x - 5 * METRE, WATCHER.y - 2.5 * METRE, WATCHER.x + 6 * METRE, WATCHER.y - 2.5 * METRE] }]);
+            try {
+              await waitUntil(() => !seen(standing(-5)), 5000);
+              assert.isFalse(seen(standing(-5)), "a wall behind the listener stops it");
+            } finally {
+              await wall.delete();
+            }
+
+            await scene.update({ "environment.globalLight.enabled": true });
+            await waitUntil(() => canvas.ready && canvas.tokens.get(eye.id) && !canvas.tokens.get(eye.id).emitsLight && !canvas.tokens.get(eye.id).light?.active, 5000);
+            assert.isFalse(canvas.tokens.get(eye.id).emitsLight, "no lamp in daylight");
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+            await scene.update({ "environment.globalLight.enabled": true });
           }
         }));
       });

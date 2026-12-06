@@ -1,4 +1,5 @@
-// What a figure sees on the map: how far, how wide, and what of it stays known.
+// What a figure sees and hears on the map: how far, how wide, what of it stays known, and the lamp
+// it carries in the dark.
 
 /**
  * How far and how wide a figure sees, in metres and degrees. Game values for maps, not the book's
@@ -6,12 +7,17 @@
  * - angle: the field of view, forward
  * - clear: seen sharp and kept on the map, where there is light
  * - far: seen blurred beyond that, and not kept
- * - awareness: noticed all round, walls stop it
+ * - awareness: noticed all round, heard where it is dark, walls stop it
  * - passage: how wide the passage from sharp to blurred is
  */
 export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness: 10, passage: 4 });
 
 export const AWARENESS = "awareness";
+
+/**
+ * The lamp a figure carries where there is no daylight: a cone forward, in degrees and metres.
+ */
+export const LAMP = Object.freeze({ angle: 60, bright: 15, dim: 30 });
 
 const GLOBAL_LIGHT = "environment.globalLight.enabled";
 
@@ -25,6 +31,50 @@ const GLOBAL_LIGHT = "environment.globalLight.enabled";
 export function ruleSight(data, toPixels) {
   const lightRadius = data.lightRadius > 0 ? Math.min(data.lightRadius, toPixels(SIGHT.clear)) : 0;
   return { ...data, angle: SIGHT.angle, radius: 0, lightRadius };
+}
+
+/**
+ * Whether the scene's global light shines at a level of darkness.
+ * @param {Object} source - The scene's global light source
+ * @param {Number} darkness - The scene's level of darkness
+ * @returns {Boolean} True when it does
+ */
+export function shinesAt(source, darkness) {
+  if (!source?.active) return false;
+  const { min, max } = source.data?.darkness ?? { min: 0, max: 1 };
+  return darkness >= min && darkness <= max;
+}
+
+/**
+ * Whether the scene in view lies in daylight.
+ * @returns {Boolean} True while its global light shines
+ */
+export function daylight() {
+  return shinesAt(canvas.environment?.globalLightSource, canvas.environment?.darknessLevel ?? 0);
+}
+
+/**
+ * Whether a token lights its way with a lamp: one that sees, is not hidden and has no light of its
+ * own, where there is no daylight.
+ * @param {Object} token - What is known of the token
+ * @param {Boolean} token.sight - Whether it has sight
+ * @param {Boolean} token.hidden - Whether it is hidden
+ * @param {Object} token.light - The light it is configured with
+ * @param {Boolean} token.daylight - Whether the scene lies in daylight
+ * @returns {Boolean} True when it carries a lit lamp
+ */
+export function carriesLamp({ sight, hidden, light, daylight }) {
+  return !!sight && !hidden && !daylight && !(light?.dim || light?.bright);
+}
+
+/**
+ * The light of a lamp, in place of the light Foundry worked out for a token without one.
+ * @param {Object} data - The light Foundry worked out for the token
+ * @param {Function} toPixels - Turns metres into the token's pixel radius
+ * @returns {Object} The light to use
+ */
+export function lampLight(data, toPixels) {
+  return { ...data, angle: LAMP.angle, bright: toPixels(LAMP.bright), dim: toPixels(LAMP.dim) };
 }
 
 /**
@@ -61,16 +111,66 @@ export function tokenSeenFromAfar(token) {
   return seenOnlyFromAfar(token.center, canvas.effects.visionSources.filter(source => source.active));
 }
 
+// A token that is only heard, drawn over the dark: blurred and almost colourless, as the far map is.
+const HEARD_FRAGMENT = `
+  precision highp float;
+  varying vec2 vTextureCoord;
+  uniform sampler2D uSampler;
+  uniform highp vec4 inputSize;
+
+  vec4 tap(float x, float y) { return texture2D(uSampler, vTextureCoord + vec2(x, y) * inputSize.zw); }
+
+  void main() {
+    float s = 3.0;
+    vec4 blur = (tap(-s, -s) + tap(0.0, -s) + tap(s, -s) + tap(-s, 0.0) + tap(0.0, 0.0) + tap(s, 0.0) + tap(-s, s) + tap(0.0, s) + tap(s, s)) / 9.0;
+    float grey = dot(blur.rgb, vec3(0.299, 0.587, 0.114));
+    gl_FragColor = vec4(mix(vec3(grey), blur.rgb, 0.2) * 0.75, blur.a);
+  }`;
+
+let heard = null;
+
+/**
+ * The filter a token is drawn with that is only heard.
+ * @returns {Object} The filter
+ */
+export function heardFilter() {
+  if (!heard) {
+    heard = new PIXI.Filter(undefined, HEARD_FRAGMENT);
+    heard.padding = 6;
+  }
+  return heard;
+}
+
+/**
+ * Whether a token the user notices is only heard: nobody sees the ground it stands on.
+ * @param {Object} token - The token placeable
+ * @returns {Boolean} True when it stands in the dark
+ */
+export function onlyHeard(token) {
+  const { x, y } = token.center;
+  return !canvas.effects.testInsideLight({ x, y, elevation: token.document.elevation ?? 0 });
+}
+
 /**
  * The detection mode for what a figure notices around itself without looking at it: others close
- * by, also behind it, where there is light. Walls stop it.
+ * by, also behind it and also in the dark, where it hears them. Walls stop it, and so does being
+ * invisible; being blinded does not.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The mode
  */
 function awarenessMode(DetectionMode) {
   class AwarenessDetectionMode extends DetectionMode {
-    _testPoint(visionSource, mode, target, test) {
-      return super._testPoint(visionSource, mode, target, test) && canvas.effects.testInsideLight(test.point);
+    static getDetectionFilter() {
+      return heardFilter();
+    }
+
+    _canDetect(visionSource, target) {
+      return !target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE);
+    }
+
+    // Foundry's own test reuses the bounds of the cone the figure looks through and so finds no walls behind it.
+    _testLOS(visionSource, mode, target, test) {
+      return !DetectionMode._testCollision(visionSource, test, { ...visionSource._getPolygonConfiguration(), angle: 360 });
     }
   }
   return new AwarenessDetectionMode({ id: AWARENESS, label: "ep2e.targeting.awareness", tokenConfig: false, angle: false, walls: true });
@@ -125,15 +225,30 @@ function drawFarSight(visibility) {
   }
 }
 
+let lit = null;
+
+/**
+ * Lights or puts out every token's lamp when daylight comes or goes.
+ * @returns {void}
+ */
+function followDaylight() {
+  const now = daylight();
+  if (now === lit) return;
+  lit = now;
+  for (const token of canvas.tokens?.placeables ?? []) token.initializeLightSource();
+}
+
 /**
  * Sets up sight by the rules: awareness of others close by, far sight and awareness on every
- * refresh, daylight in new scenes.
+ * refresh, lamps that follow daylight, daylight in new scenes.
  * @returns {void}
  */
 export function registerRuleSight() {
   const DetectionMode = foundry.canvas?.perception?.DetectionMode;
   if (DetectionMode) CONFIG.Canvas.detectionModes[AWARENESS] = awarenessMode(DetectionMode);
   Hooks.on("visibilityRefresh", drawFarSight);
+  Hooks.on("lightingRefresh", followDaylight);
+  Hooks.on("canvasTearDown", () => { lit = null; });
   Hooks.on("preCreateScene", (scene, data) => {
     const defaults = sceneSightDefaults(data);
     if (defaults) scene.updateSource(defaults);

@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, heardFilter } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -10,7 +10,10 @@ foundry.canvas = {
       get hasLimitedSourceAngle() { return false; }
       get center() { return this.at; }
       getLightRadius(metres) { return metres * 10 + 5; }
+      get isVisible() { this.detectionFilter = this.noticedWith ?? null; return this.inSight; }
       _isVisionSource() { return this.controlled; }
+      _isLightSource() { return !!(this.document.light?.dim || this.document.light?.bright); }
+      _getLightSourceData() { return { rotation: this.document.rotation, angle: 360, dim: this.document.light?.dim ?? 0, bright: this.document.light?.bright ?? 0 }; }
       _getVisionSourceData() { return { rotation: this.document.rotation, angle: 360, radius: 605, lightRadius: Infinity, visionMode: "basic" }; }
       _refreshVisibility() { this.visible = this.inSight; }
       _refreshState() { this.nameplate.visible = this.bars.visible = true; }
@@ -53,7 +56,11 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  global.canvas = { visibility: { tokenVision: true }, effects: { visionSources: [] }, tokens: { placeables: [] } };
+  global.PIXI = { Filter: class Filter {} };
+  global.canvas = {
+    visibility: { tokenVision: true }, effects: { visionSources: [], testInsideLight: point => point.x < 100 }, tokens: { placeables: [] },
+    environment: { globalLightSource: { active: false, data: { darkness: { min: 0, max: 1 } } }, darknessLevel: 0 }
+  };
   setSetting("eclipsephase", "visionEffects", true);
 });
 
@@ -97,6 +104,51 @@ describe("a token's sight on the canvas", () => {
 
     expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, [AWARENESS]: { enabled: true, range: SIGHT.awareness } });
     expect(blind.detectionModes).toEqual({});
+  });
+});
+
+describe("a token's lamp on the canvas", () => {
+  test("where there is no daylight a seeing token lights a cone forward", () => {
+    const token = place();
+
+    expect(token._isLightSource()).toBe(true);
+    expect(token._getLightSourceData()).toEqual({ rotation: 90, angle: LAMP.angle, dim: LAMP.dim * 10 + 5, bright: LAMP.bright * 10 + 5 });
+  });
+
+  test("in daylight it carries none", () => {
+    canvas.environment.globalLightSource.active = true;
+    const token = place();
+
+    expect(token._isLightSource()).toBe(false);
+    expect(token._getLightSourceData()).toEqual({ rotation: 90, angle: 360, dim: 0, bright: 0 });
+  });
+
+  test("a token with a light of its own keeps that, and one without sight or hidden has no lamp", () => {
+    const own = place({ document: { sight: { enabled: true }, hidden: false, rotation: 0, light: { dim: 80, bright: 40 } } });
+    const blind = place({ document: { sight: { enabled: false }, hidden: false, rotation: 0 } });
+    const hidden = place({ document: { sight: { enabled: true }, hidden: true, rotation: 0 } });
+
+    expect(own._getLightSourceData()).toEqual({ rotation: 0, angle: 360, dim: 80, bright: 40 });
+    expect([own, blind, hidden].map(token => token._isLightSource())).toEqual([true, false, false]);
+  });
+});
+
+describe("a token that is noticed close by", () => {
+  test("it is drawn as heard in the dark, and as the map shows it where light falls", () => {
+    const dark = place({ controlled: false, at: { x: 400, y: 0 }, noticedWith: heardFilter() });
+    const lit = place({ controlled: false, at: { x: 50, y: 0 }, noticedWith: heardFilter() });
+
+    expect([dark.isVisible, lit.isVisible]).toEqual([true, true]);
+    expect([dark.detectionFilter, lit.detectionFilter]).toEqual([heardFilter(), null]);
+  });
+
+  test("a token detected another way, or not seen at all, is left as Foundry has it", () => {
+    const other = {};
+    const sensed = place({ controlled: false, at: { x: 50, y: 0 }, noticedWith: other });
+    const unseen = place({ controlled: false, inSight: false, at: { x: 50, y: 0 }, noticedWith: heardFilter() });
+
+    expect([sensed.isVisible, unseen.isVisible]).toEqual([true, false]);
+    expect([sensed.detectionFilter, unseen.detectionFilter]).toEqual([other, heardFilter()]);
   });
 });
 
