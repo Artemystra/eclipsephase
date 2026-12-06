@@ -1,0 +1,331 @@
+import { SIGHT } from "./senses.js";
+
+// How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
+// already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
+// afar are never sharp, whatever ground they stand on. What is seen through a tacnet only, and seen
+// right now, looks like a camera feed.
+
+// The map picture, judged pixel by pixel. uMask holds the user's own clear sight in red, clear sight
+// shared through a tacnet in green and the far tokens in alpha. uVision is Foundry's own mask of what
+// the user sees right now, in red.
+const FILTER_FRAGMENT = `
+  precision highp float;
+  varying vec2 vTextureCoord;
+  uniform sampler2D uSampler;
+  uniform sampler2D uMask;
+  uniform sampler2D uFog;
+  uniform sampler2D uVision;
+  uniform highp vec4 inputSize;
+  uniform highp vec4 outputFrame;
+  uniform vec2 uScreen;
+  uniform vec3 uStage;
+  uniform vec4 uFogRect;
+  uniform float uHasFog;
+  uniform float uSoft;
+  uniform float uFeed;
+
+  float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+  vec3 tap(float x, float y) { return texture2D(uSampler, vTextureCoord + vec2(x, y) * inputSize.zw).rgb; }
+
+  float knownAt(vec2 uv) {
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+    return texture2D(uFog, uv).r;
+  }
+
+  vec3 blurred() {
+    float s = 3.0;
+    return (tap(-s, -s) + tap(0.0, -s) + tap(s, -s) + tap(-s, 0.0) + tap(0.0, 0.0) + tap(s, 0.0) + tap(-s, s) + tap(0.0, s) + tap(s, s)) / 9.0;
+  }
+
+  // The picture as a camera feed shows it: colours shifted apart, and scanlines.
+  vec3 feed(vec3 color) {
+    vec2 shift = vec2(3.0 * inputSize.z, 0.0);
+    color.r = texture2D(uSampler, vTextureCoord + shift).r;
+    color.b = texture2D(uSampler, vTextureCoord - shift).b;
+    return color * (1.0 - 0.25 * (0.5 + 0.5 * sin(gl_FragCoord.y * 1.0472)));
+  }
+
+  void main() {
+    vec4 base = texture2D(uSampler, vTextureCoord);
+    vec2 pos = vTextureCoord * inputSize.xy + outputFrame.xy;
+    vec4 mask = texture2D(uMask, pos / uScreen);
+    float clear = max(mask.r, mask.g);
+    float fed = uFeed * mask.g * (1.0 - mask.r);
+    if (fed > 0.001) fed *= texture2D(uVision, pos / uScreen).r;
+
+    float sharp = clear;
+    if (clear <= 0.999) {
+      float known = 0.0;
+      if (uHasFog > 0.5) {
+        vec2 uv = ((pos - uStage.xy) / uStage.z - uFogRect.xy) / uFogRect.zw;
+        vec2 reach = (uSoft / uStage.z) * 0.5 / uFogRect.zw;
+        for (int i = -1; i <= 1; i++) {
+          for (int j = -1; j <= 1; j++) known += knownAt(uv + vec2(float(i), float(j)) * reach);
+        }
+        known /= 9.0;
+      }
+      sharp = max(clear, smoothstep(0.0, 1.0, known) * (1.0 - mask.a));
+    }
+
+    vec3 color = base.rgb;
+    if (sharp <= 0.999) {
+      vec3 blur = blurred();
+      vec3 far = mix(vec3(lum(blur)), blur, 0.2) * 0.75;
+      color = mix(far, base.rgb, sharp);
+    }
+    if (fed > 0.001) color = mix(color, feed(color), fed);
+    gl_FragColor = vec4(color, base.a);
+  }`;
+
+// One source's clear sight: full inside its range, fading out over the passage. Sight shared through
+// a tacnet goes into green, the user's own into red.
+const SIGHT_VERTEX = `
+  precision highp float;
+  attribute vec2 aVertexPosition;
+  uniform mat3 projectionMatrix;
+  uniform mat3 translationMatrix;
+  varying vec2 vPosition;
+
+  void main() {
+    vPosition = aVertexPosition;
+    gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
+  }`;
+
+const SIGHT_FRAGMENT = `
+  precision highp float;
+  varying vec2 vPosition;
+  uniform vec2 uCenter;
+  uniform float uNear;
+  uniform float uSoft;
+  uniform float uShared;
+
+  void main() {
+    float clear = 1.0 - smoothstep(uNear, uNear + uSoft, distance(vPosition, uCenter));
+    gl_FragColor = vec4(clear * (1.0 - uShared), clear * uShared, 0.0, 0.0);
+  }`;
+
+let view = null;
+let feedLook = true;
+
+/**
+ * Whether a source sees for the user only through a tacnet.
+ * @param {Object} source - The vision source
+ * @returns {Boolean} True for shared sight
+ */
+const isShared = source => !!source.object?.sightIsShared;
+
+/**
+ * Switches the camera-feed look of sight shared through a tacnet.
+ * @param {Boolean} on - Whether shared sight is drawn with its look
+ * @returns {void}
+ */
+export function setFeedLook(on) {
+  feedLook = !!on;
+}
+
+/**
+ * The sight sources the map is drawn for: every active one that perceives light.
+ * @returns {Object[]} The vision sources
+ */
+function sightSources() {
+  const sources = [];
+  for (const source of canvas.effects.visionSources) {
+    if (source.active && !source.isBlinded && source.lightRadius > 0 && source.los) sources.push(source);
+  }
+  return sources;
+}
+
+/**
+ * The tokens the user sees right now, as far as they have a picture.
+ * @returns {Object[]} The tokens
+ */
+function seenTokens() {
+  return canvas.tokens.placeables.filter(token => token.visible && token.mesh && !token.mesh.destroyed && token.mesh.texture?.valid);
+}
+
+/**
+ * Everything the mask of clear sight depends on, as one text: the view, the sources and the tokens.
+ * The mask is drawn again only when this changes.
+ * @param {{width: Number, height: Number}} screen - The size of the view
+ * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
+ * @param {Object[]} sources - The sight sources
+ * @param {Object[]} tokens - The seen tokens
+ * @param {Number} soft - The width of the passage in map pixels
+ * @returns {String} The stamp
+ */
+export function maskStamp(screen, stage, sources, tokens, soft) {
+  const parts = [screen.width, screen.height, stage.tx, stage.ty, stage.a, soft];
+  for (const source of sources) parts.push(`${source.sourceId}:${source.updateId}:${source.x}:${source.y}:${source.lightRadius}:${isShared(source) ? 1 : 0}`);
+  for (const token of tokens) {
+    const mesh = token.mesh;
+    parts.push(`${token.id}:${mesh.position.x}:${mesh.position.y}:${mesh.scale.x}:${mesh.scale.y}:${mesh.rotation}:${mesh.texture.baseTexture?.uid}`);
+  }
+  return parts.join("|");
+}
+
+/**
+ * Gives a source's clear sight its shape: its line of sight as far as clear sight and the passage go.
+ * @param {Object} mesh - The mesh drawn for the source
+ * @param {Object} source - The vision source
+ * @param {Number} soft - The width of the passage in map pixels
+ * @returns {void}
+ */
+function shapeSight(mesh, source, soft) {
+  const near = source.lightRadius;
+  const stamp = `${source.sourceId}:${source.updateId}:${near}:${soft}`;
+  if (mesh.stamp !== stamp) {
+    mesh.stamp = stamp;
+    const los = source.los;
+    const reach = near + soft;
+    const shape = reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach));
+    const points = shape.points ?? [];
+    const indices = points.length >= 6 ? PIXI.utils.earcut(points, null, 2) : [];
+    mesh.filled = indices.length > 0;
+    if (mesh.filled) {
+      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(points), 2)
+        .addIndex(points.length / 2 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices));
+      const old = mesh.geometry;
+      mesh.geometry = geometry;
+      old.destroy();
+    }
+  }
+  const uniforms = mesh.shader.uniforms;
+  uniforms.uCenter = [source.x, source.y];
+  uniforms.uNear = near;
+  uniforms.uSoft = Math.max(soft, 0.001);
+  uniforms.uShared = isShared(source) ? 1 : 0;
+  mesh.visible = mesh.filled;
+}
+
+/**
+ * A mesh for one source's clear sight. Where two overlap, the clearer one counts.
+ * @returns {Object} The mesh
+ */
+function sightMesh() {
+  const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(6), 2).addIndex(new Uint16Array(3));
+  const shader = PIXI.Shader.from(SIGHT_VERTEX, SIGHT_FRAGMENT, { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0 });
+  const mesh = new PIXI.Mesh(geometry, shader);
+  mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
+  mesh.filled = false;
+  return mesh;
+}
+
+/**
+ * Draws the mask again: the seen tokens as their own shapes, then every source's clear sight.
+ * @param {Object[]} sources - The sight sources
+ * @param {Object[]} tokens - The seen tokens
+ * @param {Number} soft - The width of the passage in map pixels
+ * @param {Object} stage - The transform from the map to the view
+ * @returns {void}
+ */
+function drawMask(sources, tokens, soft, stage) {
+  const screen = canvas.app.renderer.screen;
+  if ((view.mask.width !== screen.width) || (view.mask.height !== screen.height)) view.mask.resize(screen.width, screen.height);
+
+  while (view.tokens.children.length < tokens.length) {
+    const sprite = view.tokens.addChild(new PIXI.Sprite());
+    sprite.tint = 0x000000;
+  }
+  view.tokens.children.forEach((sprite, index) => {
+    const mesh = tokens[index]?.mesh;
+    sprite.visible = !!mesh;
+    sprite.texture = mesh?.texture ?? PIXI.Texture.EMPTY;
+    if (!mesh) return;
+    sprite.anchor.copyFrom(mesh.anchor);
+    sprite.position.copyFrom(mesh.position);
+    sprite.scale.copyFrom(mesh.scale);
+    sprite.rotation = mesh.rotation;
+  });
+
+  while (view.sights.children.length < sources.length) view.sights.addChild(sightMesh());
+  view.sights.children.forEach((mesh, index) => {
+    if (sources[index]) shapeSight(mesh, sources[index], soft);
+    else mesh.visible = false;
+  });
+
+  canvas.app.renderer.render(view.layer, { renderTexture: view.mask, clear: true, transform: stage });
+}
+
+/**
+ * Brings the filter up to date before every frame. It rests while nobody sees by the rules.
+ * @returns {void}
+ */
+function update() {
+  if (!view || !canvas?.ready) return;
+  const sources = sightSources();
+  view.filter.enabled = sources.length > 0;
+  if (!sources.length) return;
+
+  canvas.stage.transform.updateLocalTransform();
+  const stage = canvas.stage.localTransform;
+  const screen = canvas.app.renderer.screen;
+  const soft = SIGHT.passage * canvas.dimensions.distancePixels;
+  const uniforms = view.filter.uniforms;
+  uniforms.uScreen = [screen.width, screen.height];
+  uniforms.uStage = [stage.tx, stage.ty, stage.a];
+  uniforms.uSoft = Math.max(soft * stage.a, 0.001);
+  const seen = canvas.masks?.vision?.renderTexture;
+  uniforms.uFeed = feedLook && seen?.valid ? 1 : 0;
+  uniforms.uVision = seen?.valid ? seen : PIXI.Texture.EMPTY;
+
+  const sprite = canvas.fog?.sprite;
+  const texture = sprite && !sprite.destroyed ? sprite.texture : null;
+  const hasFog = !!(canvas.fog?.fogExploration && texture?.valid && sprite.width > 0 && sprite.height > 0);
+  uniforms.uHasFog = hasFog ? 1 : 0;
+  uniforms.uFog = hasFog ? texture : PIXI.Texture.WHITE;
+  if (hasFog) uniforms.uFogRect = [sprite.position.x, sprite.position.y, sprite.width, sprite.height];
+
+  const tokens = seenTokens();
+  const stamp = maskStamp(screen, stage, sources, tokens, soft);
+  if (stamp === view.stamp) return;
+  view.stamp = stamp;
+  drawMask(sources, tokens, soft, stage);
+}
+
+/**
+ * Takes the filter off the map and frees what it drew with.
+ * @returns {void}
+ */
+function detach() {
+  if (!view) return;
+  canvas.app.ticker.remove(update);
+  const filters = view.group.filters;
+  const at = filters?.indexOf(view.filter) ?? -1;
+  if (at >= 0) filters.splice(at, 1);
+  view.layer.destroy({ children: true });
+  view.mask.destroy(true);
+  view = null;
+}
+
+/**
+ * Puts the filter on the map of the scene just drawn.
+ * @returns {void}
+ */
+function attach() {
+  detach();
+  const group = canvas.primary;
+  const screen = canvas.app.renderer.screen;
+  const mask = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
+  const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
+    uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1], uHasFog: 0, uSoft: 1, uFeed: 1
+  });
+  filter.enabled = false;
+  const layer = new PIXI.Container();
+  const tokens = layer.addChild(new PIXI.Container());
+  const sights = layer.addChild(new PIXI.Container());
+  view = { group, filter, mask, layer, tokens, sights, stamp: "" };
+  group.filters ??= [];
+  group.filterArea ??= screen;
+  group.filters.push(filter);
+  feedLook = !!game.settings.get("eclipsephase", "visionEffects");
+  canvas.app.ticker.add(update);
+}
+
+/**
+ * Sets up the map filter: on with every scene drawn, off when it is torn down.
+ * @returns {void}
+ */
+export function registerSightFilter() {
+  Hooks.on("canvasReady", attach);
+  Hooks.on("canvasTearDown", detach);
+}

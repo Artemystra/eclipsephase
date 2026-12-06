@@ -1,0 +1,146 @@
+import { waitUntil, withTempActor } from "./helpers.js";
+import { SIGHT, AWARENESS } from "../../canvas/senses.js";
+import { TACNET_KEY } from "../../common/morp-functions.js";
+
+// Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
+// while the batch runs and removed afterwards; the scene viewed before comes back.
+
+const SCENE = { name: "Quench Sight", width: 4000, height: 4000, padding: 0, grid: { size: 20, distance: 1, units: "m" }, tokenVision: true };
+const METRE = 20;
+// The watcher stands near the top of the scene and looks down it.
+const WATCHER = { x: 2000, y: 400 };
+
+/**
+ * The map filter of the scene in view.
+ * @returns {Object|undefined} The filter
+ */
+function sightFilter() {
+  return canvas.primary.filters?.find(filter => filter.uniforms?.uMask && filter.uniforms?.uFogRect);
+}
+
+/**
+ * Waits until a new actor has its default body. The token is drawn again when the body arrives,
+ * and has no nameplate or bars for a moment while it is.
+ * @param {Actor} actor - The actor just created
+ * @returns {Promise<void>} Resolves once the body is there
+ */
+const settled = actor => waitUntil(() => actor.getFlag("eclipsephase", "defaultMorphAdded"), 5000);
+
+/**
+ * Whether the user sees a token right now.
+ * @param {Object} token - The token placeable
+ * @returns {Boolean} True when it is seen
+ */
+function seen(token) {
+  return canvas.visibility.testVisibility(token.document.getVisibilityTestPoints(), { tolerance: 0, object: token });
+}
+
+/**
+ * Registers the batch for sight by the rules.
+ * @param {Object} quench - The Quench API
+ * @returns {void}
+ */
+export function registerSightBatch(quench) {
+  quench.registerBatch("eclipsephase.sight", context => {
+    const { describe, it, before, after, assert } = context;
+    let scene;
+    let previous;
+
+    before(async function () {
+      this.timeout(30000);
+      previous = canvas.scene;
+      scene = await Scene.create(SCENE);
+      await scene.view();
+      await waitUntil(() => canvas.ready && canvas.scene?.id === scene.id, 15000);
+    });
+
+    after(async function () {
+      this.timeout(30000);
+      if (previous) await previous.view();
+      if (scene) await scene.delete();
+    });
+
+    describe("sight by the rules", function () {
+      it("a new scene has daylight, and the map filter rests while nobody looks", async function () {
+        assert.isTrue(scene.environment.globalLight.enabled, "global illumination");
+        await waitUntil(() => sightFilter(), 5000);
+        assert.isFalse(sightFilter().enabled, "filter resting");
+      });
+
+      it("a character sees half a circle forward, clear to 30 m, others as far as 100 m, and close by all round", async function () {
+        this.timeout(30000);
+        const stand = (actor, metresAhead) => ({ actorId: actor.id, actorLink: true, name: actor.name, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, displayBars: CONST.TOKEN_DISPLAY_MODES.ALWAYS, x: WATCHER.x, y: WATCHER.y + metresAhead * METRE });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Seen" }, async other => {
+          assert.isTrue(watcher.prototypeToken.sight.enabled, "a character's token has sight");
+          await settled(watcher);
+          await settled(other);
+          const created = await scene.createEmbeddedDocuments("Token", [
+            { ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 },
+            stand(other, 20), stand(other, 60), stand(other, 120), stand(other, -15), stand(other, -5)
+          ]);
+          try {
+            const ids = created.map(token => token.id);
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)), 5000);
+            const standing = metresAhead => canvas.tokens.placeables.find(token => ids.includes(token.id) && token.document.y === WATCHER.y + metresAhead * METRE);
+            const [eye, near, far, beyond, behind, close] = [0, 20, 60, 120, -15, -5].map(standing);
+            eye.control();
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+
+            assert.strictEqual(eye.vision.data.angle, SIGHT.angle, "field of view");
+            assert.strictEqual(eye.vision.data.radius, 0, "nothing in the dark");
+            assert.strictEqual(eye.vision.data.lightRadius, eye.getLightRadius(SIGHT.clear), "clear sight");
+            assert.strictEqual(eye.document.detectionModes.lightPerception.range, SIGHT.far, "others in light");
+            assert.strictEqual(eye.document.detectionModes.basicSight.range, 0, "others in the dark");
+            assert.strictEqual(eye.document.detectionModes[AWARENESS].range, SIGHT.awareness, "others close by");
+            assert.deepEqual([near, far, beyond, behind, close].map(seen), [true, true, false, false, true], "20 m, 60 m, 120 m ahead, 15 m and 5 m behind");
+
+            await waitUntil(() => [near, far, close].every(token => token.nameplate && token.bars) && near.nameplate.visible && !far.nameplate.visible && !close.nameplate.visible, 5000);
+            assert.deepEqual([near, far, close].map(token => token.nameplate.visible), [true, false, false], "only who is seen clearly is named");
+            assert.deepEqual([near, far, close].map(token => token.bars.visible), [true, false, false], "and shows its bars");
+
+            await eye.document.update({ rotation: 180 });
+            await waitUntil(() => seen(behind) && !seen(near), 5000);
+            assert.deepEqual([near, behind].map(seen), [false, true], "turned round by hand");
+
+            eye.release();
+            await waitUntil(() => !sightFilter().enabled, 5000);
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+          }
+        }));
+      });
+
+      it("sight shared through a tacnet sees by the same rules, and the map draws it as a camera feed", async function () {
+        this.timeout(30000);
+        const tacnet = { name: "TacNet", type: "base", disabled: false, system: { changes: [{ key: TACNET_KEY, value: true, priority: null, type: "override" }] } };
+        const stand = (actor, metresAside) => ({ actorId: actor.id, actorLink: true, name: actor.name, sight: { enabled: true }, x: WATCHER.x + metresAside * METRE, y: WATCHER.y });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "character", name: "Quench Scout" }, async scout => {
+          await settled(watcher);
+          await settled(scout);
+          await watcher.createEmbeddedDocuments("ActiveEffect", [tacnet]);
+          await scout.createEmbeddedDocuments("ActiveEffect", [tacnet]);
+          const created = await scene.createEmbeddedDocuments("Token", [stand(watcher, 0), stand(scout, 60)]);
+          try {
+            const of = actor => canvas.tokens.placeables.find(token => token.document.actorId === actor.id);
+            await waitUntil(() => of(watcher) && of(scout), 5000);
+            const [eye, lens] = [of(watcher), of(scout)];
+            eye.control();
+            await waitUntil(() => eye.vision?.active && lens.vision?.active && sightFilter()?.enabled, 5000);
+
+            assert.deepEqual([eye.sightIsShared, lens.sightIsShared], [false, true], "who shares");
+            assert.strictEqual(lens.vision.data.radius, 0, "nothing in the dark through a tacnet either");
+            assert.strictEqual(lens.vision.data.lightRadius, lens.getLightRadius(SIGHT.clear), "clear sight");
+            assert.strictEqual(lens.vision.visionMode.id, "basic", "no vision mode of its own");
+            await waitUntil(() => sightFilter().uniforms.uFeed === (game.settings.get("eclipsephase", "visionEffects") ? 1 : 0), 5000);
+            assert.strictEqual(sightFilter().uniforms.uVision, canvas.masks.vision.renderTexture, "the look keeps to what is seen right now");
+
+            eye.release();
+            await waitUntil(() => !sightFilter().enabled, 5000);
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+          }
+        }));
+      });
+    });
+  }, { displayName: "Eclipse Phase: Sight" });
+}

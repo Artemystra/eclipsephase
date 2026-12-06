@@ -1,6 +1,15 @@
-import { TACNET_KEY, seesThroughTacnet, sharedSightMode } from "../common/morp-functions.js";
+import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
+import { ruleDetection, ruleSight, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
+
+// A token with sight recognises others only as far as the rules let it see.
+export class EPtokenDocument extends foundry.documents.TokenDocument {
+  _prepareDetectionModes() {
+    super._prepareDetectionModes();
+    if (this.sight.enabled) ruleDetection(this.detectionModes);
+  }
+}
 
 const OVERFLOW_BY_ATTRIBUTE = {
   "health.physical": { key: "death", colors: [0xa72727, 0x711616] },
@@ -31,31 +40,10 @@ function drawApproximatedFill(bar, baseWidth, overflowWidth, baseFill, overflowF
 }
 
 /**
- * The background shader of a tacnet's shared sight: the picture with shifted colours and scanlines, as a camera feed has.
- * @returns {Function} The shader class
- */
-export function tacnetVisionShader() {
-  const BackgroundVisionShader = foundry.canvas.rendering.shaders.BackgroundVisionShader;
-  return class TacnetVisionShader extends BackgroundVisionShader {
-    static FRAGMENT_END = `
-    vec2 colorShift = vec2(3.0 / screenDimensions.x, 0.0);
-    finalColor.r = texture2D(primaryTexture, vSamplerUvs + colorShift).r;
-    finalColor.b = texture2D(primaryTexture, vSamplerUvs - colorShift).b;
-    finalColor *= 1.0 - 0.25 * (0.5 + 0.5 * sin(gl_FragCoord.y * 1.0472));
-    ${super.FRAGMENT_END}
-    `;
-
-    get isRequired() {
-      return true;
-    }
-  };
-}
-
-/**
- * Rebuilds every token's sight, so shared sight follows who is on a tacnet and how the user wants it drawn.
+ * Rebuilds every token's sight, so shared sight follows who is on a tacnet.
  * @returns {void}
  */
-export function refreshSharedSight() {
+function refreshSharedSight() {
   if (!canvas?.ready) return;
   for (const token of canvas.tokens.placeables) token.initializeVisionSource();
   canvas.perception.update({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
@@ -87,11 +75,34 @@ export default class EPtoken extends Token {
     return super._isVisionSource() || this.#sharedSight;
   }
 
-  // Shared sight has its own look, unless the user turned sight effects off. A token without a range of its own still needs one, or it draws nothing.
+  // Whether this token's sight reaches the user only through a tacnet, as of the last time its sight was set up. The map filter draws such sight with its own look.
+  sightIsShared = false;
+
+  // Every token sees by the rules, shared sight too.
   _getVisionSourceData() {
-    const data = super._getVisionSourceData();
-    if (!this.#sharedSight) return data;
-    return { ...data, visionMode: sharedSightMode(game.settings.get("eclipsephase", "visionEffects")), radius: data.radius || data.lightRadius };
+    this.sightIsShared = this.#sharedSight;
+    return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres));
+  }
+
+  // Sight by the rules has a limited angle whatever the token is configured with, so turning the token turns its sight.
+  get hasLimitedSourceAngle() {
+    return this.hasSight || super.hasLimitedSourceAngle;
+  }
+
+  // Whom the user sees only from afar shows neither name nor bars, whatever they are set to show.
+  #seenFromAfar = false;
+
+  _refreshVisibility() {
+    super._refreshVisibility();
+    const far = this.visible && tokenSeenFromAfar(this);
+    if (far === this.#seenFromAfar) return;
+    this.#seenFromAfar = far;
+    this.renderFlags.set({ refreshState: true });
+  }
+
+  _refreshState() {
+    super._refreshState();
+    if (this.#seenFromAfar) this.nameplate.visible = this.bars.visible = false;
   }
 
   // Per bar index: displayed/target scalar (0..combinedMax) driving the fill animation.

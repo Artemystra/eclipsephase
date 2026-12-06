@@ -15,6 +15,7 @@ foundry.canvas = {
   layers: { PlaceablesLayer: class PlaceablesLayer {} },
   placeables: { Token: class Token {} }
 };
+foundry.documents.TokenDocument = class TokenDocument {};
 CONFIG.Canvas = { layers: {} };
 CONFIG.SceneNavigation = {};
 CONFIG.Token = { rulerClass: class TokenRulerBase {} };
@@ -606,6 +607,17 @@ describe("the 3.0 inventory on bodies", () => {
     preCreate({ updateSource: update => placed.push(update) }, data, {}, game.user.id);
 
     expect(placed[0].items.map(item => item.system.boundTo)).toEqual([undefined, "morph1", "stash"]);
+  });
+
+  test("a new character's token sees for itself, an NPC's and a goon's do not", () => {
+    const preCreate = global.__ep.hookHandlers.get("preCreateActor").find(fn => fn.toString().includes("carriedItemPlacements"));
+    const sight = type => {
+      const changes = [];
+      preCreate({ updateSource: change => changes.push(change) }, { type }, {}, game.user.id);
+      return changes[0]["prototypeToken.sight.enabled"];
+    };
+
+    expect([sight("character"), sight("npc"), sight("goon")]).toEqual([true, undefined, undefined]);
   });
 });
 

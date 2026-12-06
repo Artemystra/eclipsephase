@@ -17,8 +17,10 @@ import { registerSleevingSocket } from "./rolls/resleeving.js";
 import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch } from "./rolls/psi.js"
 import { HOMEBREW_TASK_RESULT_TEXT, initiativeRollClass, combatantClass } from "./rolls/dice.js";
 import  * as update from "./common/migration.js";
-import EPtoken, { refreshSharedSight, registerTacnetVision, tacnetVisionShader } from "./canvas/EPtoken.js";
-import { PLAIN_TACNET_VISION, TACNET_VISION, ANNOUNCE_KINDS, carriedItemPlacements, isCarried, locationOf, registerBodyTokens } from "./common/morp-functions.js";
+import EPtoken, { EPtokenDocument, registerTacnetVision } from "./canvas/EPtoken.js";
+import { registerRuleSight } from "./canvas/senses.js";
+import { registerSightFilter, setFeedLook } from "./canvas/sight-filter.js";
+import { ANNOUNCE_KINDS, carriedItemPlacements, isCarried, locationOf, registerBodyTokens } from "./common/morp-functions.js";
 import EPtokenRuler from "./canvas/EPtokenRuler.js";
 import { registerRegistryHelpers, registerRollSource, registerPoolOption, registerTaskResultText, registerPayloadSource } from "./api/registry.js";
 import { registerCoreStrainFamilies } from "./rolls/strain-families.js";
@@ -160,7 +162,7 @@ async function registerSystemSettings() {
     hint: 'SETTINGS.visionEffects.hint',
     type: Boolean,
     default: true,
-    onChange: () => refreshSharedSight()
+    onChange: value => setFeedLook(value)
   });
 
   game.settings.register("eclipsephase", "editAll", {
@@ -251,22 +253,9 @@ Hooks.once('init', async function() {
   registerPsiTouch();
   CONFIG.Item.documentClass = EPitem;
   CONFIG.Token.objectClass = EPtoken;
-  const VisionMode = foundry.canvas.perception?.VisionMode;
-  if (VisionMode) {
-    CONFIG.Canvas.visionModes[TACNET_VISION] = new VisionMode({
-      id: TACNET_VISION,
-      label: "ep2e.targeting.tacnetVision",
-      tokenConfig: false,
-      vision: { background: { shader: tacnetVisionShader() }, darkness: { adaptive: false }, defaults: { attenuation: 0, contrast: 0, saturation: 0, brightness: 0 }, preferred: false }
-    });
-    // The same sight without picture effects, for users who turned them off.
-    CONFIG.Canvas.visionModes[PLAIN_TACNET_VISION] = new VisionMode({
-      id: PLAIN_TACNET_VISION,
-      label: "ep2e.targeting.tacnetVision",
-      tokenConfig: false,
-      vision: { darkness: { adaptive: false }, defaults: { attenuation: 0, contrast: 0, saturation: 0, brightness: 0 }, preferred: false }
-    });
-  }
+  CONFIG.Token.documentClass = EPtokenDocument;
+  registerRuleSight();
+  registerSightFilter();
   registerTacnetVision();
   CONFIG.Token.rulerClass = EPtokenRuler;
 
@@ -1099,6 +1088,8 @@ Hooks.on("preCreateActor", (actor, data, options, userId) => {
   // null, not omission: system.json's secondaryTokenAttribute would otherwise give every type a bar2.
   update["prototypeToken.bar2.attribute"] = data.type === "character" ? "health.mental" : null;
   update["prototypeToken.actorLink"] = data.type !== "goon";
+  // A character's token sees for itself; an NPC's only when the GM switches its sight on.
+  if (data.type === "character") update["prototypeToken.sight.enabled"] = true;
   // A character brought in from a compendium or a file gets its carried items placed like the
   // inventory migration places them.
   if (data.type === "character" && Array.isArray(data.items)) {

@@ -120,6 +120,12 @@ describe("what a drone goes out with", () => {
     expect(data.prototypeToken).toMatchObject({ name: "Guardian", actorLink: true, texture: { src: "drone.png" } });
   });
 
+  test("its token sees for itself", () => {
+    const actor = owner();
+
+    expect(droneActorData(actor, actor.items.get("drone1")).prototypeToken.sight).toEqual({ enabled: true });
+  });
+
   test("the damage and the conditions the vehicle kept go out with it, and its copy keeps no marks", () => {
     const actor = owner({ flags: { eclipsephase: { bodyDamage: { value: 9, wounds: 1 }, bodyConditions: [{ name: "Stunned", statuses: ["stunned"] }] } } });
     const data = droneActorData(actor, actor.items.get("drone1"));

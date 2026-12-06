@@ -13,6 +13,7 @@ import { registerHealthBatch } from "./health.js";
 import { registerAreasBatch } from "./areas.js";
 import { registerRelayBatches } from "./relay.js";
 import { registerDronesBatch } from "./drones.js";
+import { registerSightBatch } from "./sight.js";
 import { usePoolFromChat } from "../../rolls/pools.js";
 import {
   withTempActor,
@@ -74,6 +75,7 @@ Hooks.on("quenchReady", quench => {
   registerAreasBatch(quench);
   registerRelayBatches(quench);
   registerDronesBatch(quench);
+  registerSightBatch(quench);
 
   quench.registerBatch("eclipsephase.core.actors", context => {
     const { describe, it, assert } = context;

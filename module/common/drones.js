@@ -142,6 +142,7 @@ export function droneActorData(actor, vehicle, folderId = null, temporary = fals
       name: vehicle.name,
       actorLink: true,
       texture: { src: vehicle.system.customToken || vehicle.img },
+      sight: { enabled: true },
       disposition: actor.prototypeToken?.disposition
     }
   };

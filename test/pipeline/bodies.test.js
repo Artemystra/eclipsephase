@@ -1,7 +1,7 @@
 import EPactorSheet, { isSectionOpen, setSectionOpen, toggleBodySection } from "../../module/actor/EPactorSheet.js";
 import {
   resleeveMorph, bodyDamage, bodyDamagePlace, setBodyDamage, bodyKind, deleteBody, getBodyBindingInfo, resolveBodyForItem, rebindItem,
-  stashItem, equipItemFromStash, announceKind, ANNOUNCE_KINDS, resolveItemsOnBodyDelete, tacnetChannel, seesThroughTacnet, sharedSightMode,
+  stashItem, equipItemFromStash, announceKind, ANNOUNCE_KINDS, resolveItemsOnBodyDelete, tacnetChannel, seesThroughTacnet,
   registerBodyTokens, locationOf, itemsOn, isUsable, moveItem, npcBodyKey, targetKinds
 } from "../../module/common/morp-functions.js";
 import { mergeOrCreateItem } from "../../module/common/general-sheet-functions.js";
@@ -566,11 +566,6 @@ describe("sight shared through a tacnet", () => {
     expect(seesThroughTacnet(guard, [guard, other], gm)).toBe(false);
     other.controlled = true;
     expect(seesThroughTacnet(guard, [guard, other], gm)).toBe(true);
-  });
-
-  test("a user who turned sight effects off sees shared sight without them", () => {
-    expect(sharedSightMode(true)).toEqual("tacnet");
-    expect(sharedSightMode(false)).toEqual("tacnetPlain");
   });
 });
 

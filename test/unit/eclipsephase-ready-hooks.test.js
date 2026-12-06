@@ -6,6 +6,7 @@ foundry.canvas = {
   layers: { PlaceablesLayer: class PlaceablesLayer {} },
   placeables: { Token: class Token {} }
 };
+foundry.documents.TokenDocument = class TokenDocument {};
 CONFIG.Canvas = { layers: {} };
 CONFIG.SceneNavigation = {};
 CONFIG.Token = { rulerClass: class TokenRulerBase {} };
