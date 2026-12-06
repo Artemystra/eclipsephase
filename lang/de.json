@@ -2693,6 +2693,16 @@
         "enhancementsAdded": "{count} Verbesserung(en) zu {body} hinzugefügt."
       }
     },
+    "senses": {
+      "infrared": "Infrarot",
+      "lidar": "Lidar",
+      "tRay": "T-Ray",
+      "xRay": "X-Ray",
+      "radar": "Radar",
+      "sonar": "Sonar",
+      "electricalSense": "Electrical Sense",
+      "egoSense": "Ego Sense"
+    },
     "targeting": {
       "needsGM": "Einige Funktionen sind gesperrt, solange keine SL verbunden ist, weil sie sonst zu Fehlern im System und zum Verlust von Items wie Munition oder Granaten führen können. Sie werden wieder aktiv, sobald eine SL anwesend ist.",
       "awareness": "Wahrnehmung",

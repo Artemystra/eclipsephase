@@ -2659,6 +2659,16 @@
         "enhancementsAdded": "{count} mejora(s) añadida(s) a {body}."
       }
     },
+    "senses": {
+      "infrared": "Infrarrojo",
+      "lidar": "Lidar",
+      "tRay": "Rayos T",
+      "xRay": "Rayos X",
+      "radar": "Radar",
+      "sonar": "Sonar",
+      "electricalSense": "Sentido eléctrico",
+      "egoSense": "Sentido del ego"
+    },
     "targeting": {
       "needsGM": "Algunas funciones están bloqueadas mientras no haya un DJ conectado, porque podrían causar errores en el sistema y la pérdida de objetos como munición o granadas. Se reactivan en cuanto haya un DJ presente.",
       "awareness": "Percepción",

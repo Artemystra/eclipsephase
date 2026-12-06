@@ -1011,6 +1011,7 @@ global.foundry = {
     isNewerVersion,
     randomID,
     isEmpty: value => !value || Object.keys(value).length === 0,
+    debounce: fn => fn,
     logCompatibilityWarning: () => {}
   },
   abstract: {

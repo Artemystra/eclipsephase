@@ -21,6 +21,109 @@ export const LAMP = Object.freeze({ angle: 60, bright: 15, dim: 30 });
 
 const GLOBAL_LIGHT = "environment.globalLight.enabled";
 
+// Plain sight, as a sense a figure can be hidden from.
+export const SIGHT_SENSE = "sight";
+
+/**
+ * The senses a figure can have beyond plain sight, by which it recognises others.
+ * - kind: "passive" senses work all the time, of the "active" ones a figure uses one at a time
+ * - range: how far it reaches, in metres
+ * - walls: "block" stops at walls, "halve" loses half its reach per wall, "ignore" passes them
+ * - forward: it works through the eyes, so it follows the field of view and fails when blinded
+ * - findsInvisible: it recognises who is invisible
+ * - needs: a sense the figure must have to use it
+ */
+export const SENSES = Object.freeze({
+  infrared: Object.freeze({ kind: "passive", range: 100, walls: "block", forward: true, findsInvisible: false }),
+  lidar: Object.freeze({ kind: "passive", range: 100, walls: "block", forward: true, findsInvisible: false }),
+  tRay: Object.freeze({ kind: "active", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision" }),
+  xRay: Object.freeze({ kind: "active", range: 20, walls: "halve", forward: true, findsInvisible: true, needs: "enhancedVision" }),
+  radar: Object.freeze({ kind: "active", range: 100, walls: "halve", forward: false, findsInvisible: true }),
+  sonar: Object.freeze({ kind: "active", range: 20, walls: "block", forward: false, findsInvisible: true }),
+  electricalSense: Object.freeze({ kind: "active", range: 5, walls: "halve", forward: false, findsInvisible: true }),
+  egoSense: Object.freeze({ kind: "active", range: 10, walls: "ignore", forward: false, findsInvisible: true })
+});
+
+// Senses that bring others along: who has the first has the second as well.
+const CARRIED = Object.freeze({ enhancedVision: "infrared" });
+
+// Where an effect gives an actor a sense, and where it hides the actor from one.
+export const SENSE_KEY = "system.additionalSystems.senses.";
+export const HIDDEN_KEY = "system.additionalSystems.hiddenFrom.";
+
+/**
+ * Whether an effect's value switches something on.
+ * @param {*} value - The value as the effect wrote it
+ * @returns {Boolean} True unless it is empty, false or zero
+ */
+const given = value => !(value === undefined || value === null || value === false || value === "" || value === "false" || Number(value) === 0);
+
+/**
+ * The senses an actor has, with how far each reaches: its own range where an effect names one, the
+ * usual range otherwise. A sense that needs another is left out without it.
+ * @param {Actor} actor - The actor
+ * @returns {Object} Metres by sense
+ */
+export function actorSenses(actor) {
+  const granted = actor?.system?.additionalSystems?.senses ?? {};
+  const has = id => given(granted[id]);
+  const senses = {};
+  for (const [id, sense] of Object.entries(SENSES)) {
+    const carrier = Object.keys(CARRIED).find(key => CARRIED[key] === id && has(key));
+    if (!has(id) && !carrier) continue;
+    if (sense.needs && !has(sense.needs)) continue;
+    const own = typeof granted[id] === "boolean" ? NaN : Number(granted[id]);
+    senses[id] = has(id) && Number.isFinite(own) && own > 0 ? own : sense.range;
+  }
+  return senses;
+}
+
+/**
+ * The senses a token recognises others with right now: its passive ones, and the active one it has
+ * switched on.
+ * @param {Object} senses - Metres by sense, as the actor has them
+ * @param {String} [active] - The active sense switched on
+ * @returns {Object} Metres by sense in use
+ */
+export function sensesInUse(senses, active) {
+  return Object.fromEntries(Object.entries(senses).filter(([id]) => SENSES[id].kind === "passive" || id === active));
+}
+
+/**
+ * How far a token recognises others with a sense right now.
+ * @param {Object} token - The token placeable
+ * @param {String} id - The sense
+ * @returns {Number} Metres, 0 while it does not use that sense
+ */
+export function senseRange(token, id) {
+  const active = token?.document?.flags?.eclipsephase?.activeSense;
+  return sensesInUse(actorSenses(token?.actor), active)[id] ?? 0;
+}
+
+/**
+ * Whether an actor is hidden from a sense.
+ * @param {Actor} actor - The actor
+ * @param {String} id - The sense, or plain sight
+ * @returns {Boolean} True when an effect hides it
+ */
+export function hiddenFrom(actor, id) {
+  return given(actor?.system?.additionalSystems?.hiddenFrom?.[id]);
+}
+
+/**
+ * Whether a sense recognises somebody, wherever the two stand.
+ * @param {String} id - The sense
+ * @param {{blind: Boolean}} viewer - Who uses it
+ * @param {{invisible: Boolean, hidden: Boolean}} target - Who it is used on, hidden meaning from this sense
+ * @returns {Boolean} True when it does
+ */
+export function senseFinds(id, viewer, target) {
+  const sense = SENSES[id];
+  if (!sense || target.hidden) return false;
+  if (sense.forward && viewer.blind) return false;
+  return sense.findsInvisible || !target.invisible;
+}
+
 /**
  * A token's sight by the rules: half a circle forward, clear as far as clear sight goes where there
  * is light, nothing in the dark. Whatever range and angle the token was configured with give way.
@@ -86,6 +189,8 @@ export function lampLight(data, toPixels) {
 export function ruleDetection(modes) {
   if (modes.lightPerception) modes.lightPerception.range = Math.min(modes.lightPerception.range ?? Infinity, SIGHT.far);
   if (modes.basicSight) modes.basicSight.range = 0;
+  // Every sense is listed; how far it reaches is worked out when it is used.
+  for (const id of Object.keys(SENSES)) modes[id] ??= { enabled: true, range: 0 };
   modes[AWARENESS] ??= { enabled: true, range: SIGHT.awareness };
   return modes;
 }
@@ -177,15 +282,99 @@ function awarenessMode(DetectionMode) {
     }
 
     _canDetect(visionSource, target) {
-      return !target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE);
+      return !target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE) && !hiddenFrom(target?.actor, SIGHT_SENSE);
     }
 
-    // Foundry's own test reuses the bounds of the cone the figure looks through and so finds no walls behind it.
     _testLOS(visionSource, mode, target, test) {
-      return !DetectionMode._testCollision(visionSource, test, { ...visionSource._getPolygonConfiguration(), angle: 360 });
+      return clearAllRound(DetectionMode, visionSource, test);
     }
   }
   return new AwarenessDetectionMode({ id: AWARENESS, label: "ep2e.targeting.awareness", tokenConfig: false, angle: false, walls: true });
+}
+
+/**
+ * Whether no wall stands between a figure and a point, whichever way the figure looks. Foundry's own
+ * test reuses the bounds of the cone the figure looks through and so finds no walls behind it.
+ * @param {Function} DetectionMode - Foundry's detection mode class
+ * @param {Object} visionSource - The figure's vision source
+ * @param {Object} test - The point tested
+ * @returns {Boolean} True when the way is clear
+ */
+function clearAllRound(DetectionMode, visionSource, test) {
+  return !DetectionMode._testCollision(visionSource, test, { ...visionSource._getPolygonConfiguration(), angle: 360 });
+}
+
+let sensed = null;
+
+/**
+ * The filter a token is drawn with that only a sense recognises: its outline, over whatever the map
+ * shows or hides there.
+ * @returns {Object} The filter
+ */
+export function sensedFilter() {
+  sensed ??= foundry.canvas.rendering.filters.OutlineOverlayFilter.create({ outlineColor: [1, 1, 1, 1], knockout: true, wave: false });
+  return sensed;
+}
+
+/**
+ * The detection modes of the senses beyond plain sight: each recognises others as far as the figure's
+ * own sense reaches right now, by what that sense finds.
+ * @param {Function} DetectionMode - Foundry's detection mode class
+ * @returns {Object} The modes by sense
+ */
+function senseModes(DetectionMode) {
+  class SenseDetectionMode extends DetectionMode {
+    static getDetectionFilter() {
+      return sensedFilter();
+    }
+
+    testVisibility(visionSource, mode, config) {
+      const range = senseRange(visionSource.object, this.id);
+      return range > 0 && super.testVisibility(visionSource, { ...mode, range }, config);
+    }
+
+    _canDetect(visionSource, target) {
+      const blind = !!visionSource.object?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND);
+      const invisible = !!target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE);
+      return senseFinds(this.id, { blind }, { invisible, hidden: hiddenFrom(target?.actor, this.id) });
+    }
+
+    _testLOS(visionSource, mode, target, test) {
+      if (this.walls && !this.angle) return clearAllRound(DetectionMode, visionSource, test);
+      return super._testLOS(visionSource, mode, target, test);
+    }
+  }
+  const type = DetectionMode.DETECTION_TYPES?.OTHER;
+  return Object.fromEntries(Object.entries(SENSES).map(([id, sense]) => [id, new SenseDetectionMode({ id, label: `ep2e.senses.${id}`, tokenConfig: false, walls: sense.walls !== "ignore", angle: sense.forward, type })]));
+}
+
+/**
+ * A detection mode of plain sight that passes over who is hidden from sight.
+ * @param {Object} mode - Foundry's mode
+ * @returns {Object} The mode in its place
+ */
+function hidingFromSight(mode) {
+  class HidingDetectionMode extends mode.constructor {
+    _canDetect(visionSource, target, level) {
+      return super._canDetect(visionSource, target, level) && !hiddenFrom(target?.actor, SIGHT_SENSE);
+    }
+  }
+  return new HidingDetectionMode(mode.toObject());
+}
+
+/**
+ * Whether an effect gives a sense or hides from one.
+ * @param {Object} effect - The effect
+ * @returns {Boolean} True when one of its changes does
+ */
+const touchesSenses = effect => Array.from(effect?.changes ?? effect?.system?.changes ?? []).some(change => change.key?.startsWith(SENSE_KEY) || change.key?.startsWith(HIDDEN_KEY));
+
+/**
+ * Has every token recognised anew.
+ * @returns {void}
+ */
+function recogniseAnew() {
+  if (canvas?.ready) canvas.perception.update({ refreshVision: true });
 }
 
 /**
@@ -265,7 +454,16 @@ function followDaylight() {
  */
 export function registerRuleSight() {
   const DetectionMode = foundry.canvas?.perception?.DetectionMode;
-  if (DetectionMode) CONFIG.Canvas.detectionModes[AWARENESS] = awarenessMode(DetectionMode);
+  if (DetectionMode) {
+    const modes = CONFIG.Canvas.detectionModes;
+    modes[AWARENESS] = awarenessMode(DetectionMode);
+    Object.assign(modes, senseModes(DetectionMode));
+    for (const id of ["basicSight", "lightPerception"]) if (modes[id]) modes[id] = hidingFromSight(modes[id]);
+  }
+  const refresh = foundry.utils.debounce(recogniseAnew, 50);
+  for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, effect => { if (touchesSenses(effect)) refresh(); });
+  for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, item => { if (Array.from(item.effects ?? []).some(touchesSenses)) refresh(); });
+  Hooks.on("updateToken", (token, changes) => { if (changes.flags?.eclipsephase && "activeSense" in changes.flags.eclipsephase) refresh(); });
   Hooks.on("visibilityRefresh", drawFarSight);
   Hooks.on("lightingRefresh", followDaylight);
   Hooks.on("canvasTearDown", () => { lit = null; });

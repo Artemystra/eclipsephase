@@ -102,7 +102,8 @@ describe("a token's sight on the canvas", () => {
     seeing._prepareDetectionModes();
     blind._prepareDetectionModes();
 
-    expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, [AWARENESS]: { enabled: true, range: SIGHT.awareness } });
+    const listed = Object.fromEntries(["infrared", "lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"].map(id => [id, { enabled: true, range: 0 }]));
+    expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, ...listed, [AWARENESS]: { enabled: true, range: SIGHT.awareness } });
     expect(blind.detectionModes).toEqual({});
   });
 });

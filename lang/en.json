@@ -2741,6 +2741,16 @@
         "enhancementsAdded": "{count} Enhancement(s) added to {body}."
       }
     },
+    "senses": {
+      "infrared": "Infrared",
+      "lidar": "Lidar",
+      "tRay": "T-Ray",
+      "xRay": "X-Ray",
+      "radar": "Radar",
+      "sonar": "Sonar",
+      "electricalSense": "Electrical Sense",
+      "egoSense": "Ego Sense"
+    },
     "targeting": {
       "needsGM": "Some functions are locked while no GM is connected, because they could otherwise cause errors in the system and lose items such as ammunition or grenades. They unlock as soon as a GM is present.",
       "awareness": "Awareness",

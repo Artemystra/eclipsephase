@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, LAMP, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter } from "../../module/canvas/senses.js";
 import { maskStamp, sightTriangles } from "../../module/canvas/sight-filter.js";
 
 /**
@@ -268,6 +268,244 @@ describe("what a figure hears close by", () => {
     expect(onlyHeard({ center: { x: 50, y: 10 }, document: { elevation: 3 } })).toBe(false);
     expect(onlyHeard({ center: { x: 150, y: 10 }, document: {} })).toBe(true);
     expect(asked).toEqual([{ x: 50, y: 10, elevation: 3 }, { x: 150, y: 10, elevation: 0 }]);
+  });
+});
+
+describe("the senses a figure has beyond plain sight", () => {
+  /**
+   * An actor stand-in with what effects wrote on it.
+   * @param {Object} [senses] - The senses given, by id
+   * @param {Object} [hidden] - The senses it is hidden from, by id
+   * @returns {Object} The actor
+   */
+  const actor = (senses, hidden) => ({ system: { additionalSystems: { senses, hiddenFrom: hidden } } });
+
+  test("an actor without any has none", () => {
+    expect(actorSenses(actor())).toEqual({});
+    expect(actorSenses(undefined)).toEqual({});
+  });
+
+  test("a sense reaches its usual range, or the range its effect names", () => {
+    expect(actorSenses(actor({ infrared: true, radar: "true", sonar: 35, lidar: "250" }))).toEqual({ infrared: 100, lidar: 250, radar: 100, sonar: 35 });
+  });
+
+  test("a sense switched off, emptied or unknown is not there", () => {
+    expect(actorSenses(actor({ infrared: false, lidar: "false", radar: 0, sonar: "", egoSense: null, tremor: true }))).toEqual({});
+  });
+
+  test("enhanced vision brings infrared along, at the range infrared has of its own if it has one", () => {
+    expect(actorSenses(actor({ enhancedVision: true }))).toEqual({ infrared: 100 });
+    expect(actorSenses(actor({ enhancedVision: true, infrared: 40 }))).toEqual({ infrared: 40 });
+  });
+
+  test("t-rays and x-rays need enhanced vision to be seen with", () => {
+    expect(actorSenses(actor({ tRay: true, xRay: true }))).toEqual({});
+    expect(actorSenses(actor({ tRay: true, xRay: 8, enhancedVision: true }))).toEqual({ infrared: 100, tRay: 20, xRay: 8 });
+  });
+
+  test("passive senses are always in use, of the active ones only the one switched on", () => {
+    const senses = { infrared: 100, lidar: 100, radar: 100, sonar: 20 };
+
+    expect(sensesInUse(senses)).toEqual({ infrared: 100, lidar: 100 });
+    expect(sensesInUse(senses, "sonar")).toEqual({ infrared: 100, lidar: 100, sonar: 20 });
+    expect(sensesInUse(senses, "egoSense")).toEqual({ infrared: 100, lidar: 100 });
+  });
+
+  test("a token's range with a sense follows its actor and its own switch", () => {
+    const token = active => ({ actor: actor({ infrared: true, radar: 60 }), document: { flags: { eclipsephase: { activeSense: active } } } });
+
+    expect([senseRange(token(), "infrared"), senseRange(token(), "radar"), senseRange(token("radar"), "radar"), senseRange(token("radar"), "sonar")]).toEqual([100, 0, 60, 0]);
+    expect(senseRange({ actor: null, document: {} }, "infrared")).toBe(0);
+  });
+
+  test("an effect hides an actor from single senses", () => {
+    const cloaked = actor({}, { sight: true, infrared: "true", radar: false });
+
+    expect(["sight", "infrared", "radar", "lidar"].map(id => hiddenFrom(cloaked, id))).toEqual([true, true, false, false]);
+    expect(hiddenFrom(undefined, "sight")).toBe(false);
+  });
+
+  test("who each sense finds: nobody hidden from it, the invisible only by some, and through the eyes only while they see", () => {
+    // Columns: a plain target, an invisible one, one hidden from this sense, a plain one for a blinded viewer.
+    const expected = {
+      infrared: [true, false, false, false],
+      lidar: [true, false, false, false],
+      tRay: [true, false, false, false],
+      xRay: [true, true, false, false],
+      radar: [true, true, false, true],
+      sonar: [true, true, false, true],
+      electricalSense: [true, true, false, true],
+      egoSense: [true, true, false, true]
+    };
+    const found = Object.fromEntries(Object.keys(expected).map(id => [id, [
+      senseFinds(id, { blind: false }, { invisible: false, hidden: false }),
+      senseFinds(id, { blind: false }, { invisible: true, hidden: false }),
+      senseFinds(id, { blind: false }, { invisible: false, hidden: true }),
+      senseFinds(id, { blind: true }, { invisible: false, hidden: false })
+    ]]));
+
+    expect(found).toEqual(expected);
+    expect(Object.keys(SENSES).sort()).toEqual(Object.keys(expected).sort());
+    expect(senseFinds("tremor", { blind: false }, { invisible: false, hidden: false })).toBe(false);
+  });
+
+  test("a token lists every sense, its reach worked out only when it is used", () => {
+    const modes = ruleDetection({ radar: { enabled: false, range: 7 } });
+
+    expect(modes.infrared).toEqual({ enabled: true, range: 0 });
+    expect(modes.egoSense).toEqual({ enabled: true, range: 0 });
+    expect(modes.radar).toEqual({ enabled: false, range: 7 });
+  });
+});
+
+describe("recognising others by a sense", () => {
+  let modes;
+  let outline;
+  let seen;
+
+  beforeAll(() => {
+    outline = { create: jest.fn(options => ({ outline: options })) };
+    foundry.canvas = {
+      rendering: { filters: { OutlineOverlayFilter: outline } },
+      perception: {
+        DetectionMode: class DetectionMode {
+          constructor(data) { Object.assign(this, data); }
+          static DETECTION_TYPES = { SIGHT: 0, OTHER: 3 };
+          static getDetectionFilter() { return undefined; }
+          static _testCollision = jest.fn();
+          toObject() { return { ...this }; }
+          testVisibility(visionSource, mode, config) { seen.push({ mode, config }); return "tested"; }
+          _canDetect(visionSource, target) { return !target?.unseen; }
+          _testLOS() { return "cone"; }
+        }
+      }
+    };
+    const Core = foundry.canvas.perception.DetectionMode;
+    global.CONFIG.Canvas = { detectionModes: { basicSight: new Core({ id: "basicSight", walls: true }), lightPerception: new Core({ id: "lightPerception", walls: true }) } };
+    global.CONFIG.specialStatusEffects = { INVISIBLE: "invisible", BLIND: "blind" };
+    registerRuleSight();
+    modes = CONFIG.Canvas.detectionModes;
+  });
+
+  beforeEach(() => { seen = []; });
+
+  /**
+   * A token stand-in.
+   * @param {Object} [options] - What it has
+   * @param {Object} [options.senses] - Its actor's senses
+   * @param {Object} [options.hidden] - The senses its actor is hidden from
+   * @param {String[]} [options.statuses] - The conditions on it
+   * @param {String} [options.active] - The active sense it has switched on
+   * @returns {Object} The token
+   */
+  const token = ({ senses, hidden, statuses = [], active } = {}) => ({
+    actor: { system: { additionalSystems: { senses, hiddenFrom: hidden } } },
+    document: { flags: { eclipsephase: { activeSense: active } }, hasStatusEffect: id => statuses.includes(id) }
+  });
+  /**
+   * A vision source stand-in for a token.
+   * @param {Object} [options] - What the token has
+   * @returns {Object} The source
+   */
+  const source = options => ({ object: token(options), _getPolygonConfiguration: () => ({ type: "sight", angle: 180, rotation: 90 }) });
+
+  test("each sense has a mode: through the eyes it follows the field of view, and only ego sense passes walls", () => {
+    const shape = Object.fromEntries(Object.keys(SENSES).map(id => [id, [modes[id].angle, modes[id].walls, modes[id].tokenConfig, modes[id].type]]));
+
+    expect(shape).toEqual({
+      infrared: [true, true, false, 3], lidar: [true, true, false, 3], tRay: [true, true, false, 3], xRay: [true, true, false, 3],
+      radar: [false, true, false, 3], sonar: [false, true, false, 3], electricalSense: [false, true, false, 3], egoSense: [false, false, false, 3]
+    });
+    expect(modes.radar).toMatchObject({ id: "radar", label: "ep2e.senses.radar" });
+  });
+
+  test("it recognises as far as the figure's own sense reaches, and not at all without the sense", () => {
+    const listed = { enabled: true, range: 0 };
+    const config = { tests: [] };
+
+    expect(modes.infrared.testVisibility(source({ senses: { infrared: 40 } }), listed, config)).toBe("tested");
+    expect(seen).toEqual([{ mode: { enabled: true, range: 40 }, config }]);
+    expect(listed.range).toBe(0);
+
+    expect(modes.infrared.testVisibility(source(), listed, config)).toBe(false);
+    expect(modes.radar.testVisibility(source({ senses: { radar: true } }), listed, config)).toBe(false);
+    expect(modes.radar.testVisibility(source({ senses: { radar: true }, active: "radar" }), listed, config)).toBe("tested");
+    expect(seen).toHaveLength(2);
+  });
+
+  test("who it finds follows the conditions on both and what hides the target", () => {
+    const plain = token();
+    const invisible = token({ statuses: ["invisible"] });
+    const absorbing = token({ hidden: { radar: true } });
+    const blinded = source({ statuses: ["blind"] });
+
+    expect([plain, invisible, absorbing].map(target => modes.radar._canDetect(source(), target))).toEqual([true, true, false]);
+    expect([plain, invisible, absorbing].map(target => modes.infrared._canDetect(source(), target))).toEqual([true, false, true]);
+    expect([modes.infrared._canDetect(blinded, plain), modes.radar._canDetect(blinded, plain)]).toEqual([false, true]);
+  });
+
+  test("an all-round sense is stopped by walls on every side, one through the eyes looks along the cone", () => {
+    const collides = foundry.canvas.perception.DetectionMode._testCollision;
+    const viewer = source();
+    const test = { point: { x: 10, y: 20 } };
+    collides.mockClear();
+    collides.mockReturnValueOnce(true).mockReturnValueOnce(false);
+
+    expect([modes.radar._testLOS(viewer, {}, null, test), modes.radar._testLOS(viewer, {}, null, test)]).toEqual([false, true]);
+    expect(collides.mock.calls[0]).toEqual([viewer, test, { type: "sight", angle: 360, rotation: 90 }]);
+    expect(modes.infrared._testLOS(viewer, {}, null, test)).toBe("cone");
+    expect(modes.egoSense._testLOS(viewer, {}, null, test)).toBe("cone");
+    expect(collides).toHaveBeenCalledTimes(2);
+  });
+
+  test("who only a sense recognises is drawn as an outline, one for all senses", () => {
+    const filter = modes.radar.constructor.getDetectionFilter();
+
+    expect(filter).toBe(modes.infrared.constructor.getDetectionFilter());
+    expect(filter).toBe(sensedFilter());
+    expect(outline.create).toHaveBeenCalledTimes(1);
+    expect(outline.create.mock.calls[0][0]).toMatchObject({ knockout: true });
+  });
+
+  test("plain sight passes over who is hidden from sight, and nobody else", () => {
+    const cloaked = token({ hidden: { sight: true } });
+    const absorbing = token({ hidden: { radar: true } });
+
+    for (const id of ["basicSight", "lightPerception"]) {
+      expect(modes[id]).toMatchObject({ id, walls: true });
+      expect([modes[id]._canDetect(source(), token()), modes[id]._canDetect(source(), cloaked), modes[id]._canDetect(source(), absorbing)]).toEqual([true, false, true]);
+      expect(modes[id]._canDetect(source(), { ...token(), unseen: true })).toBe(false);
+    }
+    expect([modes[AWARENESS]._canDetect(source(), token()), modes[AWARENESS]._canDetect(source(), cloaked)]).toEqual([true, false]);
+  });
+
+  test("tokens are recognised anew when a sense or a hiding comes or goes, or a token switches its active sense", () => {
+    const update = jest.fn();
+    global.canvas = { ready: true, perception: { update } };
+    const fire = (hook, ...args) => global.__ep.hookHandlers.get(hook).at(-1)(...args);
+    const giving = { changes: [{ key: `${SENSE_KEY}radar`, value: true }] };
+    const hiding = { system: { changes: [{ key: `${HIDDEN_KEY}sight`, value: true }] } };
+    const other = { changes: [{ key: "system.mods.woundMod", value: 1 }] };
+
+    for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) fire(hook, giving);
+    fire("createActiveEffect", hiding);
+    expect(update).toHaveBeenCalledTimes(4);
+    expect(update).toHaveBeenLastCalledWith({ refreshVision: true });
+
+    fire("createActiveEffect", other);
+    fire("updateItem", { effects: [other] });
+    fire("updateToken", {}, { x: 5 });
+    fire("updateToken", {}, { flags: { eclipsephase: { showApproximation: false } } });
+    expect(update).toHaveBeenCalledTimes(4);
+
+    for (const hook of ["createItem", "updateItem", "deleteItem"]) fire(hook, { effects: [other, hiding] });
+    fire("updateToken", {}, { flags: { eclipsephase: { activeSense: "radar" } } });
+    fire("updateToken", {}, { flags: { eclipsephase: { activeSense: null } } });
+    expect(update).toHaveBeenCalledTimes(9);
+
+    canvas.ready = false;
+    fire("createActiveEffect", giving);
+    expect(update).toHaveBeenCalledTimes(9);
   });
 });
 

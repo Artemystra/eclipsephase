@@ -2666,6 +2666,16 @@
         "enhancementsAdded": "已为 {body} 添加 {count} 项插件。"
       }
     },
+    "senses": {
+      "infrared": "红外线",
+      "lidar": "激光雷达",
+      "tRay": "太赫兹射线",
+      "xRay": "X 射线",
+      "radar": "雷达",
+      "sonar": "声呐",
+      "electricalSense": "电感",
+      "egoSense": "自我感知"
+    },
     "targeting": {
       "needsGM": "没有 GM 在线时部分功能会被锁定，否则可能导致系统错误并丢失弹药、手榴弹等物品。GM 上线后将自动恢复。",
       "awareness": "感知",

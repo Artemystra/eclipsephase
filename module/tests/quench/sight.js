@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, heardFilter } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, heardFilter, sensedFilter } from "../../canvas/senses.js";
 import { TACNET_KEY } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -185,6 +185,63 @@ export function registerSightBatch(quench) {
             await scene.update({ "environment.globalLight.enabled": true });
             await waitUntil(() => canvas.ready && canvas.tokens.get(eye.id) && !canvas.tokens.get(eye.id).emitsLight && !canvas.tokens.get(eye.id).light?.active, 5000);
             assert.isFalse(canvas.tokens.get(eye.id).emitsLight, "no lamp in daylight");
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+            await scene.update({ "environment.globalLight.enabled": true });
+          }
+        }));
+      });
+
+      it("a sense recognises others in the dark as far as it reaches, as outlines, and not who is hidden from it", async function () {
+        this.timeout(30000);
+        const effect = (name, key, value = true) => ({ name, type: "base", disabled: false, system: { changes: [{ key, value, priority: null, type: "override" }] } });
+        // Without the text that floats up from a token: it would still be moving when the scene is cleared away.
+        const quiet = { animate: false };
+        // Further down the scene than the other tests, so there is room behind the watcher.
+        const from = { x: WATCHER.x, y: 50 * METRE };
+        const stand = (actor, metresAhead) => ({ actorId: actor.id, actorLink: true, name: actor.name, x: from.x, y: from.y + metresAhead * METRE });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Seen" }, async other => {
+          await settled(watcher);
+          await settled(other);
+          await scene.update({ "environment.globalLight.enabled": false });
+          await waitUntil(() => canvas.ready && !canvas.environment.globalLightSource.active, 5000);
+          const created = await scene.createEmbeddedDocuments("Token", [{ ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 }, stand(other, 40), stand(other, 120), stand(other, -40)]);
+          try {
+            const ids = created.map(token => token.id);
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)), 5000);
+            const standing = metresAhead => canvas.tokens.placeables.find(token => ids.includes(token.id) && token.document.y === from.y + metresAhead * METRE);
+            const eye = standing(0);
+            const all = () => [40, 120, -40].map(metres => seen(standing(metres)));
+            eye.control();
+            await waitUntil(() => eye.vision?.active, 5000);
+
+            assert.deepEqual(Object.keys(SENSES).filter(id => !CONFIG.Canvas.detectionModes[id]), [], "every sense has a mode");
+            assert.deepEqual(eye.document.detectionModes.infrared, { enabled: true, range: 0 }, "listed on the token, nothing stored");
+            assert.isUndefined(eye.document.toObject().detectionModes?.infrared, "nothing stored on the token");
+            assert.deepEqual(all(), [false, false, false], "40 m and 120 m ahead and 40 m behind, in the dark beyond the lamp");
+
+            const [infrared] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Infrared", `${SENSE_KEY}infrared`)], quiet);
+            await waitUntil(() => seen(standing(40)), 5000);
+            assert.deepEqual(all(), [true, false, false], "infrared reaches 100 m, forward only");
+            assert.isTrue(standing(40).isVisible && standing(40).detectionFilter === sensedFilter(), "drawn as an outline");
+
+            const [radar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Radar", `${SENSE_KEY}radar`, 60)], quiet);
+            assert.deepEqual(all(), [true, false, false], "an active sense does nothing until it is switched on");
+            await eye.document.setFlag("eclipsephase", "activeSense", "radar");
+            await waitUntil(() => seen(standing(-40)), 5000);
+            assert.deepEqual(all(), [true, false, true], "radar reaches all round, as far as its effect says");
+
+            const [absorbing] = await other.createEmbeddedDocuments("ActiveEffect", [effect("Radar Absorbent", `${HIDDEN_KEY}radar`)], quiet);
+            await waitUntil(() => !seen(standing(-40)), 5000);
+            assert.deepEqual(all(), [true, false, false], "hidden from radar, still found by infrared");
+
+            await absorbing.delete(quiet);
+            await eye.document.unsetFlag("eclipsephase", "activeSense");
+            await waitUntil(() => !seen(standing(-40)), 5000);
+            await infrared.delete(quiet);
+            await radar.delete(quiet);
+            await waitUntil(() => !seen(standing(40)), 5000);
+            assert.deepEqual(all(), [false, false, false], "without the senses nobody again");
           } finally {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
             await scene.update({ "environment.globalLight.enabled": true });
