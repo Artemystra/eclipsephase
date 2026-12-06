@@ -164,7 +164,28 @@ export function maskStamp(screen, stage, sources, tokens, soft) {
 }
 
 /**
- * Gives a source's clear sight its shape: its line of sight as far as clear sight and the passage go.
+ * The triangles a source's clear sight is drawn with: its line of sight, and the rim of raised
+ * surfaces it sees from below.
+ * @param {Number[]} points - The outline of the line of sight, x and y in turn
+ * @param {Function} earcut - Cuts an outline into triangles
+ * @param {{vertices: Float32Array, indices: Uint16Array|Uint32Array}} [rim] - The rim, already cut into triangles
+ * @returns {{vertices: Float32Array, indices: Number[]}} The corner points, and three of them per triangle
+ */
+export function sightTriangles(points, earcut, rim) {
+  const indices = points.length >= 6 ? Array.from(earcut(points, null, 2)) : [];
+  const outline = indices.length ? points : [];
+  if (!rim?.indices?.length) return { vertices: new Float32Array(outline), indices };
+  const vertices = new Float32Array(outline.length + rim.vertices.length);
+  vertices.set(outline);
+  vertices.set(rim.vertices, outline.length);
+  const first = outline.length / 2;
+  for (const index of rim.indices) indices.push(index + first);
+  return { vertices, indices };
+}
+
+/**
+ * Gives a source's clear sight its shape: its line of sight as far as clear sight and the passage
+ * go, with the rim of raised surfaces inside that range.
  * @param {Object} mesh - The mesh drawn for the source
  * @param {Object} source - The vision source
  * @param {Number} soft - The width of the passage in map pixels
@@ -178,12 +199,11 @@ function shapeSight(mesh, source, soft) {
     const los = source.los;
     const reach = near + soft;
     const shape = reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach));
-    const points = shape.points ?? [];
-    const indices = points.length >= 6 ? PIXI.utils.earcut(points, null, 2) : [];
+    const { vertices, indices } = sightTriangles(shape.points ?? [], PIXI.utils.earcut, shape.surfaceExposure?.triangulation);
     mesh.filled = indices.length > 0;
     if (mesh.filled) {
-      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(points), 2)
-        .addIndex(points.length / 2 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices));
+      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", vertices, 2)
+        .addIndex(vertices.length / 2 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices));
       const old = mesh.geometry;
       mesh.geometry = geometry;
       old.destroy();

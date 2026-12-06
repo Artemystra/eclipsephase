@@ -1,5 +1,5 @@
 import { SIGHT, AWARENESS, LAMP, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard } from "../../module/canvas/senses.js";
-import { maskStamp } from "../../module/canvas/sight-filter.js";
+import { maskStamp, sightTriangles } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -64,6 +64,93 @@ describe("what is seen only from afar", () => {
 
   test("while nobody looks, nothing is far", () => {
     expect(seenOnlyFromAfar({ x: 350, y: 0 }, [])).toBe(false);
+  });
+
+  test("the rim of a raised surface within clear sight is not far, the rest of the surface is", () => {
+    const asked = [];
+    const rim = { testPoint: point => { asked.push(point); return point.x < 400; } };
+    const sources = [{ light: { contains: x => x < 100, surfaceExposure: rim } }];
+
+    expect(seenOnlyFromAfar({ x: 350, y: 7 }, sources)).toBe(false);
+    expect(seenOnlyFromAfar({ x: 450, y: 7 }, sources)).toBe(true);
+    expect(asked).toEqual([{ x: 350, y: 7 }, { x: 450, y: 7 }]);
+  });
+});
+
+describe("what far sight shows of the map", () => {
+  /**
+   * A drawing surface stand-in that keeps what was drawn into it.
+   * @returns {Object} The surface
+   */
+  const surface = () => ({ drawn: [], drawShape(shape) { this.drawn.push(shape); } });
+  /**
+   * The visibility group stand-in, its fills open.
+   * @returns {Object} The group
+   */
+  const visibility = () => ({ surfaceExposure: { visible: false }, vision: { light: { mask: { preview: surface(), surfaceExposure: surface() } } } });
+  /**
+   * The rim of a raised surface stand-in: it draws itself into a surface.
+   * @param {String} name - What it is called in what was drawn
+   * @returns {Object} The rim
+   */
+  const rimOf = name => ({ drawShape: into => into.drawn.push(name) });
+  /**
+   * A sight source stand-in looking over open ground, 10 pixels to the metre.
+   * @param {Object} [changes] - What differs from the default source
+   * @returns {Object} The source
+   */
+  const source = (changes = {}) => ({
+    hasActiveLayer: true, isBlinded: false, lightRadius: 300, updateId: 1, x: 0, y: 0, origin: { x: 0, y: 0 },
+    object: { getLightRadius: metres => metres * 10 },
+    los: { config: { radius: 5000 }, applyConstraint: circle => ({ name: "far", radius: circle.radius, surfaceExposure: changes.farRim }) },
+    _getPolygonConfiguration: () => ({ type: "sight", angle: 180 }),
+    ...changes
+  });
+  let draw;
+
+  beforeAll(() => {
+    global.PIXI = { ...global.PIXI, Circle: class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } } };
+    global.CONFIG.Canvas = { ...global.CONFIG.Canvas, polygonBackends: { sight: { create: (origin, config) => ({ name: "around", config, surfaceExposure: config.source?.aroundRim }) } } };
+    registerRuleSight();
+    draw = global.__ep.hookHandlers.get("visibilityRefresh").at(-1);
+  });
+
+  test("the line of sight as far as far sight goes and the surroundings are seen, and not kept", () => {
+    const group = visibility();
+    global.canvas = { effects: { visionSources: [source()] } };
+
+    draw(group);
+
+    const [far, around] = group.vision.light.mask.preview.drawn;
+    expect(far).toMatchObject({ name: "far", radius: SIGHT.far * 10 });
+    expect(around.config).toMatchObject({ type: "sight", angle: 360, radius: SIGHT.awareness * 10 });
+    expect(group.vision.light.mask.surfaceExposure.drawn).toEqual([]);
+    expect(group.surfaceExposure.visible).toBe(false);
+  });
+
+  test("the rim of a raised surface is shown as far as far sight and the surroundings reach", () => {
+    const group = visibility();
+    const seeing = source({ farRim: rimOf("far rim") });
+    seeing._getPolygonConfiguration = () => ({ type: "sight", angle: 180, source: { aroundRim: rimOf("rim around") } });
+    global.canvas = { effects: { visionSources: [seeing] } };
+
+    draw(group);
+
+    expect(group.vision.light.mask.surfaceExposure.drawn).toEqual(["far rim", "rim around"]);
+    expect(group.vision.light.mask.preview.drawn).toHaveLength(2);
+    expect(group.surfaceExposure.visible).toBe(true);
+  });
+
+  test("who is blinded, perceives no light or has no sight on the map shows nothing, rim or not", () => {
+    const group = visibility();
+    const farRim = rimOf("far rim");
+    global.canvas = { effects: { visionSources: [source({ isBlinded: true, farRim }), source({ lightRadius: 0, farRim }), source({ hasActiveLayer: false, farRim })] } };
+
+    draw(group);
+
+    expect(group.vision.light.mask.preview.drawn).toEqual([]);
+    expect(group.vision.light.mask.surfaceExposure.drawn).toEqual([]);
+    expect(group.surfaceExposure.visible).toBe(false);
   });
 });
 
@@ -246,5 +333,48 @@ describe("the mask of clear sight", () => {
 
     expect(changed.filter(stamp => stamp === still)).toHaveLength(0);
     expect(new Set(changed).size).toBe(changed.length);
+  });
+});
+
+describe("the triangles of clear sight", () => {
+  const square = [0, 0, 10, 0, 10, 10, 0, 10];
+  /**
+   * An earcut stand-in that fans an outline out from its first corner.
+   * @param {Number[]} points - The outline, x and y in turn
+   * @returns {Number[]} Three corners per triangle
+   */
+  const fan = points => {
+    const cut = [];
+    for (let corner = 1; corner < points.length / 2 - 1; corner++) cut.push(0, corner, corner + 1);
+    return cut;
+  };
+  const rim = { vertices: new Float32Array([20, 0, 30, 0, 30, 10]), indices: new Uint16Array([0, 1, 2]) };
+
+  test("without a rim it is the line of sight alone", () => {
+    const { vertices, indices } = sightTriangles(square, fan);
+
+    expect(Array.from(vertices)).toEqual(square);
+    expect(indices).toEqual([0, 1, 2, 0, 2, 3]);
+  });
+
+  test("a rim is added behind the line of sight, its triangles pointing at its own corners", () => {
+    const { vertices, indices } = sightTriangles(square, fan, rim);
+
+    expect(Array.from(vertices)).toEqual([...square, 20, 0, 30, 0, 30, 10]);
+    expect(indices).toEqual([0, 1, 2, 0, 2, 3, 4, 5, 6]);
+  });
+
+  test("a line of sight too small to draw leaves the rim alone", () => {
+    const { vertices, indices } = sightTriangles([0, 0, 10, 0], fan, rim);
+
+    expect(Array.from(vertices)).toEqual([20, 0, 30, 0, 30, 10]);
+    expect(indices).toEqual([0, 1, 2]);
+  });
+
+  test("an empty rim adds nothing, and nothing at all is nothing to draw", () => {
+    const empty = { vertices: new Float32Array(0), indices: new Uint16Array(0) };
+
+    expect(sightTriangles(square, fan, empty).indices).toEqual([0, 1, 2, 0, 2, 3]);
+    expect(sightTriangles([], fan, empty)).toEqual({ vertices: new Float32Array(0), indices: [] });
   });
 });

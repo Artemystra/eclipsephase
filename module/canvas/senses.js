@@ -91,6 +91,18 @@ export function ruleDetection(modes) {
 }
 
 /**
+ * Whether a source sees a point clearly: within its clear sight, or on the rim of a raised surface
+ * its clear sight reaches from below.
+ * @param {Object} source - The sight source
+ * @param {{x: Number, y: Number}} point - The point on the map
+ * @returns {Boolean} True when it does
+ */
+function seesClearly(source, point) {
+  const clear = source.light;
+  return !!(clear?.contains(point.x, point.y) || clear?.surfaceExposure?.testPoint(point));
+}
+
+/**
  * Whether a point is seen by nobody's clear sight, only from afar or out of the corner of an eye.
  * Without anyone looking, nothing is far.
  * @param {{x: Number, y: Number}} point - The point on the map
@@ -98,7 +110,7 @@ export function ruleDetection(modes) {
  * @returns {Boolean} True when no source sees it clearly
  */
 export function seenOnlyFromAfar(point, sources) {
-  return sources.length > 0 && !sources.some(source => !!source.light?.contains(point.x, point.y));
+  return sources.length > 0 && !sources.some(source => seesClearly(source, point));
 }
 
 /**
@@ -210,19 +222,27 @@ function farShapes(source) {
 
 /**
  * Shows far sight and awareness the way Foundry shows a preview: seen where there is light, and left
- * out of what the map keeps.
+ * out of what the map keeps. The rim of a raised surface seen from below is shown as far as they
+ * reach, the way Foundry shows it within clear sight.
  * @param {Object} visibility - The canvas visibility group, its fills open
  * @returns {void}
  */
 function drawFarSight(visibility) {
-  const preview = visibility.vision?.light?.mask?.preview;
+  const mask = visibility.vision?.light?.mask;
+  const preview = mask?.preview;
   if (!preview) return;
+  let rim = false;
   for (const source of canvas.effects.visionSources) {
     if (!source.hasActiveLayer || source.isBlinded || !(source.lightRadius > 0) || !source.los || !source.object?.getLightRadius) continue;
     const { far, around } = farShapes(source);
-    preview.drawShape(far);
-    preview.drawShape(around);
+    for (const shape of [far, around]) {
+      preview.drawShape(shape);
+      if (!shape.surfaceExposure || !mask.surfaceExposure) continue;
+      shape.surfaceExposure.drawShape(mask.surfaceExposure);
+      rim = true;
+    }
   }
+  if (rim && visibility.surfaceExposure) visibility.surfaceExposure.visible = true;
 }
 
 let lit = null;
