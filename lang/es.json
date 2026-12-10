@@ -2667,7 +2667,8 @@
       "radar": "Radar",
       "sonar": "Sonar",
       "electricalSense": "Sentido eléctrico",
-      "egoSense": "Sentido del ego"
+      "egoSense": "Sentido del ego",
+      "nightSight": "Visión nocturna"
     },
     "targeting": {
       "needsGM": "Algunas funciones están bloqueadas mientras no haya un DJ conectado, porque podrían causar errores en el sistema y la pérdida de objetos como munición o granadas. Se reactivan en cuanto haya un DJ presente.",

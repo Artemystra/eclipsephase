@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, heardFilter, sensedFilter } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, NIGHT_LOOK, NIGHT_MODE, DUSK, daylight, heardFilter, heatFilter, sensedFilter } from "../../canvas/senses.js";
 import { TACNET_KEY } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -63,8 +63,25 @@ export function registerSightBatch(quench) {
     describe("sight by the rules", function () {
       it("a new scene has daylight, and the map filter rests while nobody looks", async function () {
         assert.isTrue(scene.environment.globalLight.enabled, "global illumination");
+        assert.strictEqual(scene.environment.globalLight.darkness.max, DUSK, "which goes out above dusk");
         await waitUntil(() => sightFilter(), 5000);
         assert.isFalse(sightFilter().enabled, "filter resting");
+      });
+
+      it("a scene set darker than dusk lies in the dark, and in daylight again when it is set lighter", async function () {
+        this.timeout(30000);
+        try {
+          await waitUntil(() => canvas.ready && daylight(), 5000);
+          await scene.update({ "environment.darknessLevel": DUSK + 0.1 });
+          await waitUntil(() => canvas.ready && !daylight(), 5000);
+          assert.isFalse(daylight(), "dark above dusk");
+          await scene.update({ "environment.darknessLevel": DUSK - 0.1 });
+          await waitUntil(() => canvas.ready && daylight(), 5000);
+          assert.isTrue(daylight(), "daylight below dusk");
+        } finally {
+          await scene.update({ "environment.darknessLevel": 0 });
+          await waitUntil(() => canvas.ready && daylight(), 5000);
+        }
       });
 
       it("a character sees half a circle forward, clear to 30 m, others as far as 100 m, and close by all round", async function () {
@@ -192,7 +209,7 @@ export function registerSightBatch(quench) {
         }));
       });
 
-      it("a sense recognises others in the dark as far as it reaches, as outlines, and not who is hidden from it", async function () {
+      it("a sense recognises others in the dark as far as it reaches, and not who is hidden from it", async function () {
         this.timeout(30000);
         const effect = (name, key, value = true) => ({ name, type: "base", disabled: false, system: { changes: [{ key, value, priority: null, type: "override" }] } });
         // Without the text that floats up from a token: it would still be moving when the scene is cleared away.
@@ -223,13 +240,14 @@ export function registerSightBatch(quench) {
             const [infrared] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Infrared", `${SENSE_KEY}infrared`)], quiet);
             await waitUntil(() => seen(standing(40)), 5000);
             assert.deepEqual(all(), [true, false, false], "infrared reaches 100 m, forward only");
-            assert.isTrue(standing(40).isVisible && standing(40).detectionFilter === sensedFilter(), "drawn as an outline");
+            assert.isTrue(standing(40).isVisible && standing(40).detectionFilter === heatFilter(), "drawn as a heat picture");
 
             const [radar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Radar", `${SENSE_KEY}radar`, 60)], quiet);
             assert.deepEqual(all(), [true, false, false], "an active sense does nothing until it is switched on");
             await eye.document.setFlag("eclipsephase", "activeSense", "radar");
             await waitUntil(() => seen(standing(-40)), 5000);
             assert.deepEqual(all(), [true, false, true], "radar reaches all round, as far as its effect says");
+            assert.isTrue(standing(-40).isVisible && standing(-40).detectionFilter === sensedFilter(), "drawn as an outline");
 
             const [absorbing] = await other.createEmbeddedDocuments("ActiveEffect", [effect("Radar Absorbent", `${HIDDEN_KEY}radar`)], quiet);
             await waitUntil(() => !seen(standing(-40)), 5000);
@@ -242,6 +260,63 @@ export function registerSightBatch(quench) {
             await radar.delete(quiet);
             await waitUntil(() => !seen(standing(40)), 5000);
             assert.deepEqual(all(), [false, false, false], "without the senses nobody again");
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+            await scene.update({ "environment.globalLight.enabled": true });
+          }
+        }));
+      });
+
+      it("night sight sees in the dark, all-round sight behind, and lidar draws the dark as a sketch", async function () {
+        this.timeout(30000);
+        const quiet = { animate: false };
+        const effect = (name, id) => ({ name, type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}${id}`, value: true, priority: null, type: "override" }] } });
+        const from = { x: WATCHER.x, y: 50 * METRE };
+        const stand = (actor, metresAhead, metresAside = 0) => ({ actorId: actor.id, actorLink: true, name: actor.name, x: from.x + metresAside * METRE, y: from.y + metresAhead * METRE });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Seen" }, async other => {
+          await settled(watcher);
+          await settled(other);
+          await scene.update({ "environment.globalLight.enabled": false });
+          await waitUntil(() => canvas.ready && !canvas.environment.globalLightSource.active, 5000);
+          // One stands 28 m off to the side of the lamp's cone, one 20 m behind.
+          const created = await scene.createEmbeddedDocuments("Token", [{ ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 }, stand(other, 20, 20), stand(other, -20)]);
+          try {
+            const ids = created.map(token => token.id);
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)), 5000);
+            const standing = metresAhead => canvas.tokens.placeables.find(token => ids.includes(token.id) && token.document.y === from.y + metresAhead * METRE);
+            const eye = standing(0);
+            const both = () => [20, -20].map(metres => seen(standing(metres)));
+            eye.control();
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+            assert.deepEqual(both(), [false, false], "in the dark beside the lamp and behind");
+            assert.strictEqual(sightFilter().uniforms.uHasSense, 0, "no sketch without a sense that draws one");
+
+            const [night] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", "enhancedVision")], quiet);
+            await waitUntil(() => eye.vision.data.radius > 0 && seen(standing(20)), 5000);
+            assert.strictEqual(eye.vision.data.radius, eye.getLightRadius(SIGHT.night), "night sight");
+            assert.strictEqual(eye.vision.data.saturation, NIGHT_LOOK.saturation, "almost colourless");
+            assert.strictEqual(eye.vision.visionMode.id, NIGHT_MODE, "however dark the scene is set");
+            assert.deepEqual(both(), [true, false], "seen in the dark, forward only");
+            assert.isTrue(standing(20).isVisible && !standing(20).detectionFilter, "seen as it is, not as an outline");
+
+            const [round] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("360 Vision", "vision360")], quiet);
+            await waitUntil(() => eye.vision.data.angle === 360 && seen(standing(-20)), 5000);
+            assert.deepEqual(both(), [true, true], "all round");
+
+            await night.delete(quiet);
+            await round.delete(quiet);
+            await waitUntil(() => eye.vision.data.radius === 0 && eye.vision.data.angle === SIGHT.angle && !seen(standing(20)), 5000);
+            assert.strictEqual(eye.vision.visionMode.id, "basic", "plain sight again");
+
+            const [lidar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Lidar", "lidar")], quiet);
+            await waitUntil(() => sightFilter().uniforms.uHasSense === 1 && seen(standing(20)), 5000);
+            assert.deepEqual(both(), [true, false], "lidar recognises forward");
+            assert.isTrue(standing(20).isVisible && standing(20).detectionFilter === sensedFilter(), "as an outline");
+            assert.strictEqual(eye.vision.data.radius, 0, "lidar is no sight in the dark");
+
+            await lidar.delete(quiet);
+            await waitUntil(() => sightFilter().uniforms.uHasSense === 0 && !seen(standing(20)), 5000);
+            assert.deepEqual(both(), [false, false], "without the senses nobody again");
           } finally {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
             await scene.update({ "environment.globalLight.enabled": true });

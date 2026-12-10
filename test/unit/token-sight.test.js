@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS, LAMP, heardFilter } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, NIGHT_LOOK, heardFilter } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -67,6 +67,12 @@ beforeEach(() => {
 describe("a token's sight on the canvas", () => {
   test("it sees by the rules whatever it was configured with, and keeps where it looks", () => {
     expect(place()._getVisionSourceData()).toEqual({ rotation: 90, angle: SIGHT.angle, radius: 0, lightRadius: SIGHT.clear * 10 + 5, visionMode: "basic" });
+  });
+
+  test("a token whose actor has night sight and all-round sight sees in the dark and behind itself", () => {
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, vision360: true } } } });
+
+    expect(place({ actor: gifted })._getVisionSourceData()).toEqual({ rotation: 90, angle: 360, radius: SIGHT.night * 10 + 5, lightRadius: SIGHT.clear * 10 + 5, visionMode: "basic", ...NIGHT_LOOK });
   });
 
   test("turning a token with sight turns its sight", () => {

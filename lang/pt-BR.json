@@ -2682,7 +2682,8 @@
       "radar": "Radar",
       "sonar": "Sonar",
       "electricalSense": "Sentido elétrico",
-      "egoSense": "Sentido do ego"
+      "egoSense": "Sentido do ego",
+      "nightSight": "Visão noturna"
     },
     "targeting": {
       "needsGM": "Algumas funções ficam bloqueadas enquanto não houver um mestre conectado, pois poderiam causar erros no sistema e a perda de itens como munição ou granadas. Elas voltam a funcionar assim que um mestre estiver presente.",

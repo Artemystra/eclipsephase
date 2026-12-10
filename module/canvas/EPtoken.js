@@ -1,5 +1,5 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
-import { carriesLamp, daylight, heardFilter, lampLight, onlyHeard, ruleDetection, ruleSight, tokenSeenFromAfar } from "./senses.js";
+import { actorSight, carriesLamp, daylight, heardFilter, lampLight, onlyHeard, ruleDetection, ruleSight, seeAnew, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
 
@@ -40,21 +40,11 @@ function drawApproximatedFill(bar, baseWidth, overflowWidth, baseFill, overflowF
 }
 
 /**
- * Rebuilds every token's sight, so shared sight follows who is on a tacnet.
- * @returns {void}
- */
-function refreshSharedSight() {
-  if (!canvas?.ready) return;
-  for (const token of canvas.tokens.placeables) token.initializeVisionSource();
-  canvas.perception.update({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
-}
-
-/**
  * Keeps what a user sees through tacnets current when someone joins or leaves one.
  * @returns {void}
  */
 export function registerTacnetVision() {
-  const refresh = foundry.utils.debounce(refreshSharedSight, 50);
+  const refresh = foundry.utils.debounce(seeAnew, 50);
   const carriesTacnet = effect => Array.from(effect?.changes ?? effect?.system?.changes ?? []).some(change => change.key === TACNET_KEY);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, effect => { if (carriesTacnet(effect)) refresh(); });
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, item => { if (Array.from(item.effects ?? []).some(carriesTacnet)) refresh(); });
@@ -78,10 +68,10 @@ export default class EPtoken extends Token {
   // Whether this token's sight reaches the user only through a tacnet, as of the last time its sight was set up. The map filter draws such sight with its own look.
   sightIsShared = false;
 
-  // Every token sees by the rules, shared sight too.
+  // Every token sees by the rules, shared sight too, with what its actor's sight can do beyond the usual.
   _getVisionSourceData() {
     this.sightIsShared = this.#sharedSight;
-    return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres));
+    return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres), actorSight(this.actor));
   }
 
   /**

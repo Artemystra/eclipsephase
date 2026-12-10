@@ -9,8 +9,9 @@
  * - far: seen blurred beyond that, and not kept
  * - awareness: noticed all round, heard where it is dark, walls stop it
  * - passage: how wide the passage from sharp to blurred is
+ * - night: seen in the dark by a figure with night sight
  */
-export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness: 10, passage: 4 });
+export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness: 10, passage: 4, night: 30 });
 
 export const AWARENESS = "awareness";
 
@@ -20,6 +21,10 @@ export const AWARENESS = "awareness";
 export const LAMP = Object.freeze({ angle: 60, bright: 15, dim: 30 });
 
 const GLOBAL_LIGHT = "environment.globalLight.enabled";
+const GLOBAL_LIGHT_ENDS = "environment.globalLight.darkness.max";
+
+// The level of darkness above which daylight goes out by itself in a newly made scene.
+export const DUSK = 0.4;
 
 // Plain sight, as a sense a figure can be hidden from.
 export const SIGHT_SENSE = "sight";
@@ -32,10 +37,11 @@ export const SIGHT_SENSE = "sight";
  * - forward: it works through the eyes, so it follows the field of view and fails when blinded
  * - findsInvisible: it recognises who is invisible
  * - needs: a sense the figure must have to use it
+ * - picture: it shows the map as a sketch of its outlines, in place of what plain sight shows
  */
 export const SENSES = Object.freeze({
   infrared: Object.freeze({ kind: "passive", range: 100, walls: "block", forward: true, findsInvisible: false }),
-  lidar: Object.freeze({ kind: "passive", range: 100, walls: "block", forward: true, findsInvisible: false }),
+  lidar: Object.freeze({ kind: "passive", range: 100, walls: "block", forward: true, findsInvisible: false, picture: true }),
   tRay: Object.freeze({ kind: "active", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision" }),
   xRay: Object.freeze({ kind: "active", range: 20, walls: "halve", forward: true, findsInvisible: true, needs: "enhancedVision" }),
   radar: Object.freeze({ kind: "active", range: 100, walls: "halve", forward: false, findsInvisible: true }),
@@ -44,8 +50,18 @@ export const SENSES = Object.freeze({
   egoSense: Object.freeze({ kind: "active", range: 10, walls: "ignore", forward: false, findsInvisible: true })
 });
 
+// What changes plain sight itself: night sight sees in the dark as far as it reaches, all-round sight
+// sees behind the figure as well.
+export const NIGHT_SIGHT = "enhancedVision";
+export const ALL_ROUND = "vision360";
+
+// How night sight shows the dark: almost colourless, fading out towards its end. Its vision mode
+// keeps that look however dark the scene is set.
+export const NIGHT_MODE = "nightSight";
+export const NIGHT_LOOK = Object.freeze({ visionMode: NIGHT_MODE, saturation: -0.75, attenuation: 0.25 });
+
 // Senses that bring others along: who has the first has the second as well.
-const CARRIED = Object.freeze({ enhancedVision: "infrared" });
+const CARRIED = Object.freeze({ [NIGHT_SIGHT]: "infrared" });
 
 // Where an effect gives an actor a sense, and where it hides the actor from one.
 export const SENSE_KEY = "system.additionalSystems.senses.";
@@ -57,6 +73,28 @@ export const HIDDEN_KEY = "system.additionalSystems.hiddenFrom.";
  * @returns {Boolean} True unless it is empty, false or zero
  */
 const given = value => !(value === undefined || value === null || value === false || value === "" || value === "false" || Number(value) === 0);
+
+/**
+ * How far something reaches that an effect switched on: as far as the effect says where it names a
+ * range, the usual range otherwise.
+ * @param {*} value - The value as the effect wrote it
+ * @param {Number} usual - The usual range in metres
+ * @returns {Number} Metres
+ */
+function ownRange(value, usual) {
+  const own = typeof value === "boolean" ? NaN : Number(value);
+  return Number.isFinite(own) && own > 0 ? own : usual;
+}
+
+/**
+ * What an actor's plain sight can do beyond the usual.
+ * @param {Actor} actor - The actor
+ * @returns {{allRound: Boolean, night: Number}} Whether it sees all round, and how far it sees in the dark, in metres
+ */
+export function actorSight(actor) {
+  const granted = actor?.system?.additionalSystems?.senses ?? {};
+  return { allRound: given(granted[ALL_ROUND]), night: given(granted[NIGHT_SIGHT]) ? ownRange(granted[NIGHT_SIGHT], SIGHT.night) : 0 };
+}
 
 /**
  * The senses an actor has, with how far each reaches: its own range where an effect names one, the
@@ -72,8 +110,7 @@ export function actorSenses(actor) {
     const carrier = Object.keys(CARRIED).find(key => CARRIED[key] === id && has(key));
     if (!has(id) && !carrier) continue;
     if (sense.needs && !has(sense.needs)) continue;
-    const own = typeof granted[id] === "boolean" ? NaN : Number(granted[id]);
-    senses[id] = has(id) && Number.isFinite(own) && own > 0 ? own : sense.range;
+    senses[id] = has(id) ? ownRange(granted[id], sense.range) : sense.range;
   }
   return senses;
 }
@@ -127,13 +164,17 @@ export function senseFinds(id, viewer, target) {
 /**
  * A token's sight by the rules: half a circle forward, clear as far as clear sight goes where there
  * is light, nothing in the dark. Whatever range and angle the token was configured with give way.
+ * All-round sight opens the half circle to a whole one; night sight sees in the dark as far as it
+ * reaches, with its own look.
  * @param {Object} data - The sight Foundry worked out for the token
  * @param {Function} toPixels - Turns metres into the token's pixel radius
+ * @param {{allRound: Boolean, night: Number}} [sight] - What the actor's sight can do beyond the usual
  * @returns {Object} The sight to use
  */
-export function ruleSight(data, toPixels) {
+export function ruleSight(data, toPixels, sight = {}) {
   const lightRadius = data.lightRadius > 0 ? Math.min(data.lightRadius, toPixels(SIGHT.clear)) : 0;
-  return { ...data, angle: SIGHT.angle, radius: 0, lightRadius };
+  const seeing = { ...data, angle: sight.allRound ? 360 : SIGHT.angle, radius: 0, lightRadius };
+  return sight.night > 0 ? { ...seeing, ...NIGHT_LOOK, radius: toPixels(sight.night) } : seeing;
 }
 
 /**
@@ -181,8 +222,9 @@ export function lampLight(data, toPixels) {
 }
 
 /**
- * Limits how far a token recognises others: in light as far as far sight goes, in the dark not at
- * all, and all round as far as its awareness goes.
+ * Limits how far a token recognises others: in light as far as far sight goes, in the dark only as
+ * far as night sight reaches, which is worked out when it is used, and all round as far as its
+ * awareness goes.
  * @param {Object} modes - The token's prepared detection modes by id, changed in place
  * @returns {Object} The same modes
  */
@@ -316,6 +358,43 @@ export function sensedFilter() {
   return sensed;
 }
 
+// A token recognised by its warmth: its shape in the colours of a heat picture, the brighter the warmer.
+const HEAT_FRAGMENT = `
+  precision highp float;
+  varying vec2 vTextureCoord;
+  uniform sampler2D uSampler;
+  uniform highp vec4 inputSize;
+
+  vec4 tap(float x, float y) { return texture2D(uSampler, vTextureCoord + vec2(x, y) * inputSize.zw); }
+
+  void main() {
+    float s = 2.0;
+    vec4 blur = (tap(-s, -s) + tap(0.0, -s) + tap(s, -s) + tap(-s, 0.0) + tap(0.0, 0.0) + tap(s, 0.0) + tap(-s, s) + tap(0.0, s) + tap(s, s)) / 9.0;
+    float warmth = 0.45 + 0.55 * dot(blur.rgb / max(blur.a, 0.001), vec3(0.299, 0.587, 0.114));
+    vec3 cool = vec3(0.35, 0.0, 0.45);
+    vec3 warm = vec3(1.0, 0.25, 0.0);
+    vec3 hot = vec3(1.0, 0.95, 0.4);
+    vec3 color = warmth < 0.5 ? mix(cool, warm, warmth * 2.0) : mix(warm, hot, warmth * 2.0 - 1.0);
+    gl_FragColor = vec4(color * blur.a, blur.a);
+  }`;
+
+let heat = null;
+
+/**
+ * The filter a token is drawn with that is recognised by its warmth.
+ * @returns {Object} The filter
+ */
+export function heatFilter() {
+  if (!heat) {
+    heat = new PIXI.Filter(undefined, HEAT_FRAGMENT);
+    heat.padding = 4;
+  }
+  return heat;
+}
+
+// The senses that draw whom they recognise in a look of their own; the others draw an outline.
+const LOOKS = Object.freeze({ infrared: heatFilter });
+
 /**
  * The detection modes of the senses beyond plain sight: each recognises others as far as the figure's
  * own sense reaches right now, by what that sense finds.
@@ -344,8 +423,13 @@ function senseModes(DetectionMode) {
       return super._testLOS(visionSource, mode, target, test);
     }
   }
+  // Foundry asks a mode's class for the look, so a sense with a look of its own gets a class of its own.
+  const withLook = id => (LOOKS[id] ? class extends SenseDetectionMode { static getDetectionFilter() { return LOOKS[id](); } } : SenseDetectionMode);
   const type = DetectionMode.DETECTION_TYPES?.OTHER;
-  return Object.fromEntries(Object.entries(SENSES).map(([id, sense]) => [id, new SenseDetectionMode({ id, label: `ep2e.senses.${id}`, tokenConfig: false, walls: sense.walls !== "ignore", angle: sense.forward, type })]));
+  return Object.fromEntries(Object.entries(SENSES).map(([id, sense]) => {
+    const Mode = withLook(id);
+    return [id, new Mode({ id, label: `ep2e.senses.${id}`, tokenConfig: false, walls: sense.walls !== "ignore", angle: sense.forward, type })];
+  }));
 }
 
 /**
@@ -363,6 +447,23 @@ function hidingFromSight(mode) {
 }
 
 /**
+ * The detection mode of sight in the dark: a figure with night sight recognises others as far as
+ * that reaches, nobody without it. Who is hidden from sight is passed over.
+ * @param {Object} mode - Foundry's mode of sight in the dark
+ * @returns {Object} The mode in its place
+ */
+function nightSightMode(mode) {
+  const hiding = hidingFromSight(mode);
+  class NightSightDetectionMode extends hiding.constructor {
+    testVisibility(visionSource, listed, config) {
+      const range = actorSight(visionSource.object?.actor).night;
+      return range > 0 && super.testVisibility(visionSource, { ...listed, range }, config);
+    }
+  }
+  return new NightSightDetectionMode(hiding.toObject());
+}
+
+/**
  * Whether an effect gives a sense or hides from one.
  * @param {Object} effect - The effect
  * @returns {Boolean} True when one of its changes does
@@ -370,21 +471,41 @@ function hidingFromSight(mode) {
 const touchesSenses = effect => Array.from(effect?.changes ?? effect?.system?.changes ?? []).some(change => change.key?.startsWith(SENSE_KEY) || change.key?.startsWith(HIDDEN_KEY));
 
 /**
- * Has every token recognised anew.
+ * Sets up every token's sight anew, so that it follows what the tokens can see and who is hidden.
  * @returns {void}
  */
-function recogniseAnew() {
-  if (canvas?.ready) canvas.perception.update({ refreshVision: true });
+export function seeAnew() {
+  if (!canvas?.ready) return;
+  for (const token of canvas.tokens.placeables) token.initializeVisionSource();
+  canvas.perception.update({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
 }
 
 /**
- * What a newly made scene gets so that sight works in it: daylight, unless its data says otherwise.
+ * What a newly made scene gets so that sight works in it: daylight that goes out by itself once the
+ * scene is set darker than dusk. Whatever its data already decides is left alone.
  * @param {Object} data - The data the scene is created from
- * @returns {Object|null} The change to make, null when the data already decides it
+ * @returns {Object|null} The changes to make, null when the data decides both
  */
 export function sceneSightDefaults(data) {
-  if (foundry.utils.hasProperty(foundry.utils.expandObject(data ?? {}), GLOBAL_LIGHT)) return null;
-  return { [GLOBAL_LIGHT]: true };
+  const decided = foundry.utils.expandObject(data ?? {});
+  const defaults = {};
+  if (!foundry.utils.hasProperty(decided, GLOBAL_LIGHT)) defaults[GLOBAL_LIGHT] = true;
+  if (!foundry.utils.hasProperty(decided, GLOBAL_LIGHT_ENDS)) defaults[GLOBAL_LIGHT_ENDS] = DUSK;
+  return Object.keys(defaults).length ? defaults : null;
+}
+
+/**
+ * The vision mode of night sight: what it shows of the dark keeps its look at every level of
+ * darkness, and whatever light falls on shows as light shows it.
+ * @param {Function} VisionMode - Foundry's vision mode class
+ * @returns {Object} The mode
+ */
+function nightVisionMode(VisionMode) {
+  return new VisionMode({
+    id: NIGHT_MODE, label: "ep2e.senses.nightSight", tokenConfig: false,
+    lighting: { background: { visibility: VisionMode.LIGHTING_VISIBILITY.REQUIRED } },
+    vision: { darkness: { adaptive: false }, defaults: { contrast: 0, brightness: 0, saturation: NIGHT_LOOK.saturation, attenuation: NIGHT_LOOK.attenuation } }
+  });
 }
 
 const shapes = new WeakMap();
@@ -409,10 +530,36 @@ function farShapes(source) {
   return entry;
 }
 
+const pictures = new WeakMap();
+
+/**
+ * The parts of the map a sight source shows by a sense: its line of sight as far as each sense
+ * reaches that draws a picture, by day as in the dark.
+ * @param {Object} source - The token's vision source
+ * @returns {{id: String, shape: Object, reach: Number}[]} Per sense the shape and how far it reaches, in pixels
+ */
+export function sensePictures(source) {
+  const token = source.object;
+  if (!token?.getLightRadius || !source.los || source.isBlinded) return [];
+  const inUse = sensesInUse(actorSenses(token.actor), token.document?.flags?.eclipsephase?.activeSense);
+  const drawing = Object.entries(inUse).filter(([id]) => SENSES[id].picture);
+  const stamp = `${source.updateId}|${drawing.map(([id, metres]) => `${id}:${metres}`).join(",")}`;
+  const cached = pictures.get(source);
+  if (cached?.stamp === stamp) return cached.shapes;
+  const los = source.los;
+  const shapes = drawing.map(([id, metres]) => {
+    const reach = token.getLightRadius(metres);
+    return { id, reach, shape: reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach)) };
+  });
+  pictures.set(source, { stamp, shapes });
+  return shapes;
+}
+
 /**
  * Shows far sight and awareness the way Foundry shows a preview: seen where there is light, and left
  * out of what the map keeps. The rim of a raised surface seen from below is shown as far as they
- * reach, the way Foundry shows it within clear sight.
+ * reach, the way Foundry shows it within clear sight. What a sense draws a picture of is seen the
+ * same way, with or without light.
  * @param {Object} visibility - The canvas visibility group, its fills open
  * @returns {void}
  */
@@ -420,9 +567,11 @@ function drawFarSight(visibility) {
   const mask = visibility.vision?.light?.mask;
   const preview = mask?.preview;
   if (!preview) return;
+  const sensed = visibility.vision.sight?.preview;
   let rim = false;
   for (const source of canvas.effects.visionSources) {
     if (!source.hasActiveLayer || source.isBlinded || !(source.lightRadius > 0) || !source.los || !source.object?.getLightRadius) continue;
+    if (sensed) for (const picture of sensePictures(source)) sensed.drawShape(picture.shape);
     const { far, around } = farShapes(source);
     for (const shape of [far, around]) {
       preview.drawShape(shape);
@@ -448,8 +597,9 @@ function followDaylight() {
 }
 
 /**
- * Sets up sight by the rules: awareness of others close by, far sight and awareness on every
- * refresh, lamps that follow daylight, daylight in new scenes.
+ * Sets up sight by the rules: awareness of others close by, the senses beyond plain sight, the look
+ * of night sight, far sight and awareness on every refresh, lamps that follow daylight, daylight in
+ * new scenes.
  * @returns {void}
  */
 export function registerRuleSight() {
@@ -458,9 +608,12 @@ export function registerRuleSight() {
     const modes = CONFIG.Canvas.detectionModes;
     modes[AWARENESS] = awarenessMode(DetectionMode);
     Object.assign(modes, senseModes(DetectionMode));
-    for (const id of ["basicSight", "lightPerception"]) if (modes[id]) modes[id] = hidingFromSight(modes[id]);
+    if (modes.basicSight) modes.basicSight = nightSightMode(modes.basicSight);
+    if (modes.lightPerception) modes.lightPerception = hidingFromSight(modes.lightPerception);
   }
-  const refresh = foundry.utils.debounce(recogniseAnew, 50);
+  const VisionMode = foundry.canvas?.perception?.VisionMode;
+  if (VisionMode) CONFIG.Canvas.visionModes[NIGHT_MODE] = nightVisionMode(VisionMode);
+  const refresh = foundry.utils.debounce(seeAnew, 50);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, effect => { if (touchesSenses(effect)) refresh(); });
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, item => { if (Array.from(item.effects ?? []).some(touchesSenses)) refresh(); });
   Hooks.on("updateToken", (token, changes) => { if (changes.flags?.eclipsephase && "activeSense" in changes.flags.eclipsephase) refresh(); });
