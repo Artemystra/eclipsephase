@@ -1,3 +1,5 @@
+import { CYBERBRAIN_MARKER, targetKinds } from "../common/morp-functions.js";
+
 // What a figure sees and hears on the map: how far, how wide, what of it stays known, and the lamp
 // it carries in the dark.
 
@@ -38,7 +40,11 @@ export const LAMP_FLAG = "lamp";
  * - kind: of the "sight"s a token looks with one at a time, in place of plain sight; a "sense" works
  *   all the time beside whatever sight is chosen, and only recognises others
  * - range: how far it reaches, in metres
- * - walls: "block" stops at walls, "halve" loses half its reach per wall, "ignore" passes them
+ * - walls: "block" stops at walls, "halve" loses half of what is left of its reach at every wall it
+ *   crosses, "ignore" passes them
+ * - free: how many walls a sense that halves crosses before the first one halves it
+ * - targets: whom a sense recognises at all: "living" finds living bodies and "electric" finds
+ *   machines; a living body that runs a cyberbrain is dimmed for both
  * - forward: it works through the eyes, so it follows the field of view and fails when blinded
  * - findsInvisible: it recognises who is invisible
  * - needs: something the figure must have to use it
@@ -54,11 +60,11 @@ export const SENSES = Object.freeze({
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
   lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "sketch", outline: true }),
   tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "sketch", outline: true }),
-  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: true, needs: "enhancedVision", look: "sketch", outline: true }),
+  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "sketch", outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sketch", outline: true }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", forward: false, findsInvisible: true, look: "sketch", outline: true }),
-  electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, outline: true }),
-  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, outline: true })
+  electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, outline: true, targets: "electric" }),
+  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, outline: true, targets: "living" })
 });
 
 // All-round sight sees behind the figure as well, whatever sight it looks with.
@@ -66,6 +72,19 @@ export const ALL_ROUND = "vision360";
 
 // What brings sights along: who has the first has the others as well.
 const CARRIED = Object.freeze({ enhancedVision: Object.freeze(["lowLight", "infrared"]) });
+
+// The kinds of body that live, and those that are machines.
+const LIVING = Object.freeze(["biomorph", "animal"]);
+const MACHINES = Object.freeze(["synthmorph", "bot", "vehicle"]);
+
+// The wall flag that stops every sense that otherwise loses only half its reach at a wall.
+export const SHIELDED_FLAG = "shielded";
+
+// Walls closer together than this, in metres, count as one wall: its two faces, or a corner.
+const WALL_DEPTH = 1;
+
+// How far apart, in degrees, the lines lie along which a sense's reach through walls is worked out.
+const FAN_STEP = 3;
 
 // Where an effect gives an actor a sense, and where it hides the actor from one.
 export const SENSE_KEY = "system.additionalSystems.senses.";
@@ -191,6 +210,158 @@ export function senseFinds(id, viewer, target) {
   if (!sense || target.hidden) return false;
   if (sense.forward && viewer.blind) return false;
   return sense.findsInvisible || !target.invisible;
+}
+
+/**
+ * How a sense shows a body of the given kinds: fully, dimmed, or not at all.
+ * @param {String} id - The sight or sense
+ * @param {String[]} kinds - The kinds the body counts as, the body itself first
+ * @returns {String|null} "full", "dimmed", or null when the sense does not find such a body
+ */
+export function senseShows(id, kinds) {
+  const targets = SENSES[id]?.targets;
+  if (!targets) return "full";
+  if (LIVING.includes(kinds[0])) {
+    if (kinds.includes("cyberbrain")) return "dimmed";
+    return targets === "living" ? "full" : null;
+  }
+  return targets === "electric" && MACHINES.includes(kinds[0]) ? "full" : null;
+}
+
+/**
+ * Where a line crosses walls, in the order it meets them.
+ * @param {{x: Number, y: Number}} from - Where the line starts
+ * @param {{x: Number, y: Number}} to - Where it ends
+ * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls
+ * @returns {{at: Number, shielded: Boolean}[]} Per wall crossed how far along the line it stands
+ */
+export function wallsCrossed(from, to, walls) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  const crossed = [];
+  for (const wall of walls) {
+    const ex = wall.bx - wall.ax;
+    const ey = wall.by - wall.ay;
+    const across = dx * ey - dy * ex;
+    if (!across) continue;
+    const along = ((wall.ax - from.x) * ey - (wall.ay - from.y) * ex) / across;
+    if (along <= 0 || along > 1) continue;
+    const onWall = ((wall.ax - from.x) * dy - (wall.ay - from.y) * dx) / across;
+    if (onWall < 0 || onWall > 1) continue;
+    crossed.push({ at: along * length, shielded: !!wall.shielded });
+  }
+  return crossed.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * How far a sense gets along a line that crosses walls: every wall takes half of what is left of
+ * its reach, a shielded wall stops it. Walls no further apart than a wall is deep count as one.
+ * @param {Number} range - How far it reaches without walls
+ * @param {{at: Number, shielded: Boolean}[]} crossed - The walls on the line, in order
+ * @param {{free: Number, depth: Number}} [options] - How many walls it crosses before one halves it, and how deep a wall is
+ * @returns {Number} How far it gets
+ */
+export function reachThroughWalls(range, crossed, { free = 0, depth = 0 } = {}) {
+  let reach = range;
+  let spared = free;
+  let last = -Infinity;
+  for (const wall of crossed) {
+    if (wall.at >= reach) break;
+    if (wall.shielded) return wall.at;
+    if (wall.at - last <= depth) continue;
+    last = wall.at;
+    if (spared > 0) spared -= 1;
+    else reach = wall.at + (reach - wall.at) / 2;
+  }
+  return reach;
+}
+
+/**
+ * The ground a sense covers that loses reach at walls: from a point, along every line of its field as
+ * far as it gets. Besides lines at even steps, one passes on either side of every wall's end, where
+ * the reach jumps.
+ * @param {{x: Number, y: Number}} origin - Where the sense sits
+ * @param {{radius: Number, angle: Number, rotation: Number}} field - Its reach without walls, how wide it is in degrees and which way a token faces that looks along it
+ * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls
+ * @param {{free: Number, depth: Number}} [options] - As for a single line
+ * @returns {Number[]} The outline, x and y in turn
+ */
+export function reachOutline(origin, { radius, angle = 360, rotation = 0 }, walls, options) {
+  const whole = angle >= 360;
+  const circle = Math.PI * 2;
+  const start = whole ? 0 : (rotation + 90 - angle / 2) * Math.PI / 180;
+  const sweep = whole ? circle : angle * Math.PI / 180;
+  const steps = Math.ceil((whole ? 360 : angle) / FAN_STEP);
+  const turns = [];
+  for (let step = whole ? 1 : 0; step <= steps; step++) turns.push(sweep * step / steps);
+  const beside = 0.0005;
+  for (const wall of walls) {
+    for (const [x, y] of [[wall.ax, wall.ay], [wall.bx, wall.by]]) {
+      if (Math.hypot(x - origin.x, y - origin.y) > radius) continue;
+      const turn = (((Math.atan2(y - origin.y, x - origin.x) - start) % circle) + circle) % circle;
+      for (const near of [turn - beside, turn + beside]) if (near > 0 && near < sweep) turns.push(near);
+    }
+  }
+  turns.sort((a, b) => a - b);
+  const outline = whole ? [] : [origin.x, origin.y];
+  for (const turn of turns) {
+    const x = Math.cos(start + turn);
+    const y = Math.sin(start + turn);
+    const reach = reachThroughWalls(radius, wallsCrossed(origin, { x: origin.x + x * radius, y: origin.y + y * radius }, walls), options);
+    outline.push(origin.x + x * reach, origin.y + y * reach);
+  }
+  return outline;
+}
+
+const walled = new WeakMap();
+
+/**
+ * The walls around a sight source that stand in the way of sight, as far as a sense could reach:
+ * no windows, no open doors, and no wall that lets sight pass from the source's side. Kept until the
+ * source changes.
+ * @param {Object} source - The token's vision source
+ * @param {Number} radius - How far the sense reaches, in pixels
+ * @returns {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} The walls
+ */
+function wallsAround(source, radius) {
+  const cached = walled.get(source);
+  if (cached?.stamp === source.updateId && cached.radius >= radius) return cached.walls;
+  const stands = edge => {
+    if (edge.type !== "wall" || edge.sight === CONST.EDGE_SENSE_TYPES.NONE) return false;
+    const side = edge.orientPoint(source.origin);
+    return !!side && !(edge.direction && side === edge.direction);
+  };
+  const around = new PIXI.Rectangle(source.x - radius, source.y - radius, radius * 2, radius * 2);
+  const edges = source.level.edges.getEdges(around, { includeOuterBounds: false, collisionTest: stands });
+  const walls = Array.from(edges, edge => ({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, shielded: !!edge.object?.flags?.eclipsephase?.[SHIELDED_FLAG] }));
+  walled.set(source, { stamp: source.updateId, radius, walls });
+  return walls;
+}
+
+/**
+ * What a sense that loses reach at walls needs to know of them, for a sight source.
+ * @param {Object} source - The token's vision source
+ * @param {String} id - The sight or sense
+ * @returns {{radius: Number, walls: Object[], options: {free: Number, depth: Number}}} Its reach in pixels, the walls around, and how it passes them
+ */
+function throughWalls(source, id) {
+  const token = source.object;
+  const radius = token.getLightRadius(senseRange(token, id));
+  return { radius, walls: wallsAround(source, radius), options: { free: SENSES[id].free ?? 0, depth: WALL_DEPTH * canvas.dimensions.distancePixels } };
+}
+
+/**
+ * Whether a sense that loses reach at walls gets from a sight source to a point.
+ * @param {Object} source - The token's vision source
+ * @param {String} id - The sight or sense
+ * @param {{x: Number, y: Number}} point - The point on the map
+ * @returns {Boolean} True when it does
+ */
+function reachesThrough(source, id, point) {
+  const { radius, walls, options } = throughWalls(source, id);
+  const distance = Math.hypot(point.x - source.x, point.y - source.y);
+  return distance <= radius && distance <= reachThroughWalls(radius, wallsCrossed(source, point, walls), options);
 }
 
 /**
@@ -431,10 +602,22 @@ export function sensedFilter() {
   return sensed;
 }
 
+let dimmed = null;
+
+/**
+ * The filter a token is drawn with that a sense recognises only faintly: a dim outline.
+ * @returns {Object} The filter
+ */
+export function dimmedFilter() {
+  dimmed ??= foundry.canvas.rendering.filters.OutlineOverlayFilter.create({ outlineColor: [0.4, 0.4, 0.4, 1], knockout: true, wave: false });
+  return dimmed;
+}
+
 /**
  * The detection modes of the sights and senses beyond plain sight: each recognises others as far as
- * the figure's own reaches right now, by what it finds. Whom a sight recognises that draws the map
- * in colours is drawn as the map shows them; the others show as an outline.
+ * the figure's own reaches right now, by what it finds, through walls where it passes them. Whom a
+ * sight recognises that draws the map in colours is drawn as the map shows them; the others show as
+ * an outline, a dim one where the sense finds them only faintly.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The modes by sight or sense
  */
@@ -446,9 +629,19 @@ function senseModes(DetectionMode) {
     }
 
     _canDetect(visionSource, target) {
+      const shows = senseShows(this.id, targetKinds(target?.actor));
+      // Foundry asks the class for the look right after a test, so the class keeps how the last one came out.
+      this.constructor.faint = shows === "dimmed";
+      if (!shows) return false;
       const blind = !!visionSource.object?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND);
       const invisible = !!target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE);
       return senseFinds(this.id, { blind }, { invisible, hidden: hiddenFrom(target?.actor, SENSES[this.id].hides ?? this.id) });
+    }
+
+    _testPoint(visionSource, mode, target, test) {
+      if (SENSES[this.id].walls !== "halve") return super._testPoint(visionSource, mode, target, test);
+      if (!this._testRange(visionSource, mode, target, test) || !this._testAngle(visionSource, mode, target, test)) return false;
+      return reachesThrough(visionSource, this.id, test.point);
     }
 
     _testLOS(visionSource, mode, target, test) {
@@ -459,7 +652,7 @@ function senseModes(DetectionMode) {
   // Foundry asks a mode's class for the look, so the outline has a class of its own.
   class OutlineDetectionMode extends SenseDetectionMode {
     static getDetectionFilter() {
-      return sensedFilter();
+      return this.faint ? dimmedFilter() : sensedFilter();
     }
   }
   const type = DetectionMode.DETECTION_TYPES?.OTHER;
@@ -489,11 +682,11 @@ function plainSightMode(mode) {
 }
 
 /**
- * Whether an effect gives a sense or hides from one.
+ * Whether an effect gives a sense, hides from one, or makes a body run a cyberbrain.
  * @param {Object} effect - The effect
  * @returns {Boolean} True when one of its changes does
  */
-const touchesSenses = effect => Array.from(effect?.changes ?? effect?.system?.changes ?? []).some(change => change.key?.startsWith(SENSE_KEY) || change.key?.startsWith(HIDDEN_KEY));
+const touchesSenses = effect => Array.from(effect?.changes ?? effect?.system?.changes ?? []).some(change => change.key?.startsWith(SENSE_KEY) || change.key?.startsWith(HIDDEN_KEY) || change.key === CYBERBRAIN_MARKER);
 
 /**
  * Sets up every token's sight anew, so that it follows what the tokens can see and who is hidden.
@@ -545,7 +738,8 @@ const pictures = new WeakMap();
 
 /**
  * What a sight source shows of the map by the sight it looks with in place of plain sight: its line
- * of sight as far as the sight reaches, all round where the sight does not work through the eyes. A
+ * of sight as far as the sight reaches, all round where the sight does not work through the eyes, and
+ * on through walls where it passes them. A
  * sight that is plain sight without light shows what the source notices around itself as well; one
  * that looks forward in place of plain sight shows the token's own space, so the token is whole in
  * its look. Plain sight has no picture. Kept until the source or the sight changes.
@@ -567,7 +761,13 @@ export function sightPictures(source) {
   const reach = token.getLightRadius(metres);
   const los = source.los;
   const forward = () => (reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach)));
-  const parts = [part(sense.forward ? forward() : allRound(reach), reach)];
+  const through = () => {
+    const { walls, options } = throughWalls(source, id);
+    const field = sense.forward ? { radius: reach, angle: source.data.angle, rotation: source.data.rotation } : { radius: reach };
+    return new PIXI.Polygon(reachOutline(source, field, walls, options));
+  };
+  const shape = sense.walls === "halve" ? through() : sense.forward ? forward() : allRound(reach);
+  const parts = [part(shape, reach)];
   if (sense.plain) {
     const around = token.getLightRadius(SIGHT.awareness);
     parts.push(part(allRound(around), around));
@@ -614,6 +814,31 @@ function drawFarSight(visibility) {
   if (rim && visibility.surfaceExposure) visibility.surfaceExposure.visible = true;
 }
 
+/**
+ * Puts the switch for a shielded wall into a wall's configuration.
+ * @param {Object} app - The wall configuration
+ * @param {HTMLElement} html - Its element
+ * @returns {void}
+ */
+function shieldSwitch(app, html) {
+  const name = `flags.eclipsephase.${SHIELDED_FLAG}`;
+  // The form is drawn again in parts, and what was put into it survives that.
+  if (html.querySelector(`input[name="${name}"]`)) return;
+  const group = document.createElement("div");
+  group.className = "form-group";
+  const label = group.appendChild(document.createElement("label"));
+  label.textContent = game.i18n.localize("ep2e.senses.shielded.label");
+  const fields = group.appendChild(document.createElement("div"));
+  fields.className = "form-fields";
+  const input = fields.appendChild(document.createElement("input"));
+  Object.assign(input, { type: "checkbox", name, id: `${app.id}-ep-shielded`, checked: !!app.document.flags?.eclipsephase?.[SHIELDED_FLAG] });
+  label.htmlFor = input.id;
+  const hint = group.appendChild(document.createElement("p"));
+  hint.className = "hint";
+  hint.textContent = game.i18n.localize("ep2e.senses.shielded.hint");
+  html.querySelector("fieldset").appendChild(group);
+}
+
 let lit = null;
 
 /**
@@ -630,7 +855,7 @@ function followDaylight() {
 /**
  * Sets up sight by the rules: awareness of others close by, the sights and senses beyond plain sight,
  * what each sight shows of the map on every refresh, lamps that follow daylight and their switch,
- * daylight in new scenes.
+ * the switch for shielded walls, daylight in new scenes.
  * @returns {void}
  */
 export function registerRuleSight() {
@@ -649,6 +874,9 @@ export function registerRuleSight() {
     if (SIGHT_FLAG in flags) refresh();
     if (LAMP_FLAG in flags) token.object?.initializeLightSource();
   });
+  Hooks.on("updateWall", (wall, changes) => { if (SHIELDED_FLAG in (changes.flags?.eclipsephase ?? {})) refresh(); });
+  Hooks.on("updateActor", (actor, changes) => { if (changes.system && "activeMorph" in changes.system) refresh(); });
+  Hooks.on("renderWallConfig", shieldSwitch);
   Hooks.on("visibilityRefresh", drawFarSight);
   Hooks.on("lightingRefresh", followDaylight);
   Hooks.on("canvasTearDown", () => { lit = null; });

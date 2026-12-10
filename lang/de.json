@@ -2704,6 +2704,10 @@
       "egoSense": "Ego Sense",
       "normal": "Normale Sicht",
       "lowLight": "Restlicht",
+      "shielded": {
+        "label": "Abgeschirmt",
+        "hint": "Hält die Sinne auf, die sonst durch Wände gehen und nur Reichweite verlieren: T-Ray, X-Ray, Radar und Electrical Sense."
+      },
       "hud": {
         "lampOn": "Lampe: an",
         "lampOff": "Lampe: aus"

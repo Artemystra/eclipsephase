@@ -1,4 +1,5 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, lampOff, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, sightTriangles } from "../../module/canvas/sight-filter.js";
 
 /**
@@ -7,6 +8,60 @@ import { maskStamp, pictureStamp, sightTriangles } from "../../module/canvas/sig
  * @returns {Number} The radius in pixels
  */
 const toPixels = metres => metres * 10 + 5;
+
+// The shapes the reach through walls is worked out with: each keeps what it was made from.
+const SHAPES = {
+  Rectangle: class Rectangle { constructor(x, y, width, height) { Object.assign(this, { x, y, width, height }); } },
+  Polygon: class Polygon { constructor(points) { this.points = points; } }
+};
+
+/**
+ * A wall as a level keeps it: an edge between two points that stops sight from both sides.
+ * @param {Number} ax - Where it starts
+ * @param {Number} ay - Where it starts
+ * @param {Number} bx - Where it ends
+ * @param {Number} by - Where it ends
+ * @param {Object} [changes] - What differs from such a wall
+ * @returns {Object} The edge
+ */
+const edge = (ax, ay, bx, by, changes = {}) => ({
+  type: "wall", sight: 20, direction: 0, a: { x: ax, y: ay }, b: { x: bx, y: by },
+  orientPoint(point) {
+    const side = (ay - point.y) * (bx - point.x) - (ax - point.x) * (by - point.y);
+    return side === 0 ? 0 : side < 0 ? 1 : 2;
+  },
+  ...changes
+});
+
+/**
+ * A level stand-in: it hands out those of its edges the asker lets through, and keeps what was asked.
+ * @param {Object[]} edges - Its edges
+ * @returns {Object} The level
+ */
+const levelOf = edges => {
+  const asked = [];
+  return { asked, edges: { getEdges: (rect, options) => { asked.push({ rect, options }); return new Set(edges.filter(options.collisionTest)); } } };
+};
+
+/**
+ * How far an outline reaches from its origin in one direction, to a millionth of a pixel.
+ * @param {Number[]} points - The outline, x and y in turn
+ * @param {Number} degrees - The direction, 0 along x and 90 along y
+ * @param {Number} [within] - How far off, in degrees, a point may lie; without it the nearest point counts
+ * @param {{x: Number, y: Number}} [origin] - Where the outline is measured from
+ * @returns {Number|Number[]} The reach of the nearest point, or the reaches of all points within, shortest first
+ */
+const reachAt = (points, degrees, within, origin = { x: 0, y: 0 }) => {
+  const lines = [];
+  for (let i = 0; i < points.length; i += 2) {
+    const dx = points[i] - origin.x;
+    const dy = points[i + 1] - origin.y;
+    if (!dx && !dy) continue;
+    lines.push({ off: Math.abs(((Math.atan2(dy, dx) * 180 / Math.PI - degrees + 540) % 360) - 180), reach: Math.round(Math.hypot(dx, dy) * 1e6) / 1e6 });
+  }
+  if (within !== undefined) return lines.filter(line => line.off <= within).map(line => line.reach).sort((a, b) => a - b);
+  return lines.sort((a, b) => a.off - b.off)[0].reach;
+};
 
 describe("a token's sight by the rules", () => {
   test("it sees half a circle forward, clear as far as clear sight goes, and nothing in the dark", () => {
@@ -174,6 +229,7 @@ describe("what far sight shows of the map", () => {
    */
   const source = (changes = {}) => ({
     hasActiveLayer: true, isBlinded: false, lightRadius: 300, updateId: 1, x: 0, y: 0, origin: { x: 0, y: 0 },
+    data: { angle: 180, rotation: 0 }, level: levelOf([]),
     object: { getLightRadius: metres => metres * 10 },
     los: { config: { radius: 5000 }, applyConstraint: circle => ({ name: "far", radius: circle.radius, surfaceExposure: changes.farRim }) },
     _getPolygonConfiguration: () => ({ type: "sight", angle: 180 }),
@@ -182,7 +238,7 @@ describe("what far sight shows of the map", () => {
   let draw;
 
   beforeAll(() => {
-    global.PIXI = { ...global.PIXI, Circle: class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { name: "own", radius: this.radius }; } } };
+    global.PIXI = { ...global.PIXI, ...SHAPES, Circle: class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { name: "own", radius: this.radius }; } } };
     global.CONFIG.Canvas = { ...global.CONFIG.Canvas, polygonBackends: { sight: { create: (origin, config) => ({ name: "around", config, surfaceExposure: config.source?.aroundRim }) } } };
     registerRuleSight();
     draw = global.__ep.hookHandlers.get("visibilityRefresh").at(-1);
@@ -240,9 +296,11 @@ describe("what far sight shows of the map", () => {
      * @param {Object[]} sources - The sight sources
      * @returns {void}
      */
-    const look = sources => { global.canvas = { effects: { visionSources: sources } }; };
+    const look = sources => { global.canvas = { dimensions: { distancePixels: 10 }, effects: { visionSources: sources } }; };
     const farOf = radius => ({ name: "far", radius, surfaceExposure: undefined });
     const own = { name: "own", radius: 10 };
+
+    beforeEach(() => look([]));
 
     test("lidar shows its line of sight as far as it reaches and the token's own space, seen without light and not kept", () => {
       const group = visibility();
@@ -295,8 +353,60 @@ describe("what far sight shows of the map", () => {
       const sonar = sightPictures(source({ object: looking({ sonar: true }, "sonar") }));
 
       expect([radar, sonar].map(parts => parts.length)).toEqual([1, 1]);
-      expect(radar[0].shape).toMatchObject({ name: "around", config: { type: "sight", angle: 360, radius: 600 } });
+      expect(radar[0].shape).toBeInstanceOf(PIXI.Polygon);
+      expect(radar[0].shape.points).toHaveLength(240);
+      expect([0, 90, 180, 270].map(degrees => reachAt(radar[0].shape.points, degrees))).toEqual([600, 600, 600, 600]);
       expect(sonar[0].shape.config).toMatchObject({ angle: 360, radius: 200 });
+    });
+
+    test("radar shows the ground on through walls, half as far behind each and no further than a shielded one; windows, walls open from its side and other edges do not count", () => {
+      const level = levelOf([
+        edge(50, -20, 50, 20),
+        edge(-20, 50, 20, 50, { sight: CONST.EDGE_SENSE_TYPES.NONE }),
+        edge(-50, -20, -50, 20, { object: { flags: { eclipsephase: { [SHIELDED_FLAG]: true } } } }),
+        edge(-20, -50, 20, -50, { direction: 1 }),
+        edge(50, 20, 20, 50, { type: "darkness" }),
+        edge(-50, 20, -20, 50, { direction: 1 })
+      ]);
+      const seeing = source({ object: looking({ radar: 10 }, "radar"), level });
+
+      const [picture] = sightPictures(seeing);
+      const reach = degrees => reachAt(picture.shape.points, degrees);
+
+      expect([reach(0), reach(90), reach(180), reach(270), reach(45)]).toEqual([75, 100, 50, 100, 100]);
+      expect(reach(135)).toBeCloseTo((Math.hypot(35, 35) + 100) / 2, 5);
+      expect(picture).toMatchObject({ id: "radar", look: "sketch", plain: false, reach: 100, hard: false });
+      expect(level.asked).toHaveLength(1);
+      expect(level.asked[0].rect).toEqual(new PIXI.Rectangle(-100, -100, 200, 200));
+      expect(level.asked[0].options.includeOuterBounds).toBe(false);
+    });
+
+    test("t-rays and x-rays show the ground through walls along the field of view, x-rays past their first wall untouched", () => {
+      const level = levelOf([edge(-200, 40, 200, 40), edge(-200, 60, 200, 60)]);
+      const all = { enhancedVision: true, tRay: 10, xRay: 10 };
+      const shown = id => sightPictures(source({ object: looking(all, id), level }));
+
+      const [tRay, own] = shown("tRay");
+      const [xRay] = shown("xRay");
+
+      expect(tRay.shape.points.slice(0, 2)).toEqual([0, 0]);
+      expect([reachAt(tRay.shape.points, 90), reachAt(xRay.shape.points, 90)]).toEqual([65, 80]);
+      expect([reachAt(tRay.shape.points, 0), reachAt(tRay.shape.points, 180)]).toEqual([100, 100]);
+      expect(tRay.shape.points.filter((y, index) => index % 2 && y < -1e-9)).toEqual([]);
+      expect([own.hard, own.reach]).toEqual([true, 10]);
+    });
+
+    test("the walls around a source are asked for once, until the source is set up anew", () => {
+      const level = levelOf([edge(50, -20, 50, 20)]);
+      const seeing = source({ object: looking({ radar: 10 }, "radar"), level });
+
+      sightPictures(seeing);
+      sightPictures(seeing);
+      expect(level.asked).toHaveLength(1);
+
+      seeing.updateId = 2;
+      sightPictures(seeing);
+      expect(level.asked).toHaveLength(2);
     });
 
     test("a sight that looks forward in place of plain sight shows the token's own space whole, without fading out", () => {
@@ -650,13 +760,132 @@ describe("the senses a figure has beyond plain sight", () => {
   });
 });
 
+describe("a sense that passes walls", () => {
+  /**
+   * A wall as the reach through walls takes it.
+   * @param {Number} ax - Where it starts
+   * @param {Number} ay - Where it starts
+   * @param {Number} bx - Where it ends
+   * @param {Number} by - Where it ends
+   * @param {Boolean} [shielded] - Whether it is shielded
+   * @returns {Object} The wall
+   */
+  const wall = (ax, ay, bx, by, shielded = false) => ({ ax, ay, bx, by, shielded });
+  /**
+   * The walls on a line, plain unless told otherwise.
+   * @param {...(Number|Object)} walls - How far along each stands, or the wall itself
+   * @returns {Object[]} The walls crossed
+   */
+  const crossing = (...walls) => walls.map(entry => (typeof entry === "number" ? { at: entry, shielded: false } : entry));
+  const shielded = at => ({ at, shielded: true });
+  const origin = { x: 0, y: 0 };
+
+  test("a line meets the walls that stand across it, the nearest first", () => {
+    const across = [wall(60, -10, 60, 10, true), wall(30, -10, 30, 10)];
+    const missed = [wall(120, -10, 120, 10), wall(50, 10, 50, 20), wall(-20, -10, -20, 10), wall(0, 5, 100, 5)];
+
+    expect(wallsCrossed(origin, { x: 100, y: 0 }, [...across, ...missed])).toEqual([{ at: 30, shielded: false }, { at: 60, shielded: true }]);
+    expect(wallsCrossed(origin, { x: 100, y: 0 }, [])).toEqual([]);
+
+    const [slanted] = wallsCrossed(origin, { x: 30, y: 40 }, [wall(0, 20, 30, 20)]);
+    expect(slanted.at).toBeCloseTo(25, 9);
+  });
+
+  test("every wall takes half of what is left of the reach, and a wall beyond the reach takes nothing", () => {
+    expect(reachThroughWalls(100, [])).toBe(100);
+    expect(reachThroughWalls(100, crossing(20))).toBe(60);
+    expect(reachThroughWalls(100, crossing(20, 40))).toBe(50);
+    expect(reachThroughWalls(100, crossing(20, 70))).toBe(60);
+    expect(reachThroughWalls(100, crossing(120))).toBe(100);
+  });
+
+  test("a sense with a wall free crosses that one untouched and loses half at the next", () => {
+    expect(reachThroughWalls(100, crossing(20), { free: 1 })).toBe(100);
+    expect(reachThroughWalls(100, crossing(20, 40), { free: 1 })).toBe(70);
+    expect(reachThroughWalls(100, crossing(20, 40, 60), { free: 1 })).toBe(65);
+  });
+
+  test("a shielded wall stops it where the wall stands, free wall or not, unless it never gets that far", () => {
+    expect(reachThroughWalls(100, crossing(shielded(20)))).toBe(20);
+    expect(reachThroughWalls(100, crossing(shielded(20)), { free: 1 })).toBe(20);
+    expect(reachThroughWalls(100, crossing(20, shielded(50)))).toBe(50);
+    expect(reachThroughWalls(100, crossing(20, shielded(70)))).toBe(60);
+  });
+
+  test("walls no further apart than a wall is deep count as one", () => {
+    expect(reachThroughWalls(100, crossing(20, 20.5), { depth: 1 })).toBe(60);
+    expect(reachThroughWalls(100, crossing(20, 20.5))).toBe(40.25);
+    expect(reachThroughWalls(100, crossing(20, 20.5, 40), { free: 1, depth: 1 })).toBe(70);
+    expect(reachThroughWalls(100, crossing(20, shielded(20.5)), { depth: 1 })).toBe(20.5);
+  });
+
+  test("without walls the ground is the whole field: a circle all round, or the cone the token looks along from where it stands", () => {
+    const from = { x: 10, y: 20 };
+    const round = reachOutline(from, { radius: 100 }, []);
+    const cone = reachOutline(from, { radius: 100, angle: 180, rotation: 0 }, []);
+    const turned = reachOutline(from, { radius: 100, angle: 180, rotation: 90 }, []);
+    const corner = (points, index) => points.slice(index * 2, index * 2 + 2).map(value => Math.round(value * 1e6) / 1e6 + 0);
+
+    expect(round).toHaveLength(240);
+    expect(reachAt(round, 0, 360, from)).toEqual(new Array(120).fill(100));
+
+    expect(cone).toHaveLength(2 + 61 * 2);
+    expect([corner(cone, 0), corner(cone, 1), corner(cone, 31), corner(cone, 61)]).toEqual([[10, 20], [110, 20], [10, 120], [-90, 20]]);
+    expect([corner(turned, 0), corner(turned, 1), corner(turned, 31), corner(turned, 61)]).toEqual([[10, 20], [10, 120], [-90, 20], [10, -80]]);
+  });
+
+  test("behind a wall the ground reaches half as far, and the step lies right at the wall's ends", () => {
+    const walls = [wall(50, -10, 50, 10)];
+    const outline = reachOutline(origin, { radius: 100 }, walls);
+    const end = Math.atan2(10, 50) * 180 / Math.PI;
+    const behind = degrees => (50 / Math.cos(degrees * Math.PI / 180) + 100) / 2;
+
+    expect(outline).toHaveLength(240 + 8);
+    expect(reachAt(outline, 0)).toBe(75);
+    expect(reachAt(outline, 9)).toBeCloseTo(behind(9), 5);
+    expect(reachAt(outline, 12)).toBe(100);
+    expect(reachAt(outline, end, 0.1)).toEqual([expect.any(Number), 100]);
+    expect(reachAt(outline, end, 0.1)[0]).toBeCloseTo(behind(end), 1);
+  });
+
+  test("a wall whose ends lie out of reach or outside the cone adds no lines, and how the sense passes walls is handed on", () => {
+    const near = [wall(50, -10, 50, 10)];
+
+    expect(reachOutline(origin, { radius: 100 }, [wall(500, -10, 500, 10)])).toHaveLength(240);
+    expect(reachOutline(origin, { radius: 100, angle: 180, rotation: 0 }, near)).toHaveLength(2 + 61 * 2 + 4);
+    expect(reachAt(reachOutline(origin, { radius: 100 }, near, { free: 1 }), 0)).toBe(100);
+  });
+});
+
+describe("whom a sense finds by the body", () => {
+  const bodies = [["biomorph"], ["biomorph", "cyberbrain"], ["animal"], ["synthmorph"], ["synthmorph", "cyberbrain"], ["bot"], ["vehicle"], ["infomorph"]];
+
+  test("ego sense finds living bodies, and one that runs a cyberbrain only faintly", () => {
+    expect(bodies.map(kinds => senseShows("egoSense", kinds))).toEqual(["full", "dimmed", "full", null, null, null, null, null]);
+  });
+
+  test("electrical sense finds machines, and a living body that runs a cyberbrain only faintly", () => {
+    expect(bodies.map(kinds => senseShows("electricalSense", kinds))).toEqual([null, "dimmed", null, "full", "full", "full", "full", null]);
+  });
+
+  test("every other sight and sense finds any body", () => {
+    const others = Object.keys(SENSES).filter(id => !SENSES[id].targets);
+
+    expect(others).toEqual(["lowLight", "infrared", "lidar", "tRay", "xRay", "radar", "sonar"]);
+    expect(others.flatMap(id => bodies.map(kinds => senseShows(id, kinds))).every(shows => shows === "full")).toBe(true);
+  });
+});
+
 describe("recognising others by a sense", () => {
   let modes;
   let outline;
   let seen;
+  let inRange;
+  let inAngle;
 
   beforeAll(() => {
     outline = { create: jest.fn(options => ({ outline: options })) };
+    global.PIXI = { ...global.PIXI, ...SHAPES };
     foundry.canvas = {
       rendering: { filters: { OutlineOverlayFilter: outline } },
       perception: {
@@ -668,6 +897,9 @@ describe("recognising others by a sense", () => {
           toObject() { return { ...this }; }
           testVisibility(visionSource, mode, config) { seen.push({ mode, config }); return "tested"; }
           _canDetect(visionSource, target) { return !target?.unseen; }
+          _testPoint() { return "core"; }
+          _testRange() { return inRange; }
+          _testAngle() { return inAngle; }
           _testLOS() { return "cone"; }
         }
       }
@@ -679,19 +911,38 @@ describe("recognising others by a sense", () => {
     modes = CONFIG.Canvas.detectionModes;
   });
 
-  beforeEach(() => { seen = []; });
+  beforeEach(() => {
+    seen = [];
+    inRange = true;
+    inAngle = true;
+  });
 
   /**
-   * A token stand-in.
+   * The body an actor is in, as far as it decides what the actor counts as.
+   * @param {String} type - The morph's type: "bio", "synth" or "info"
+   * @param {Object} [options] - What differs from a plain morph
+   * @param {Boolean} [options.cyberbrain] - Whether the body runs a cyberbrain
+   * @param {String} [options.chassis] - The chassis, when the body is a vehicle item
+   * @returns {Object} What the actor holds for it
+   */
+  const body = (type, { cyberbrain = false, chassis } = {}) => {
+    const items = [chassis ? { id: "body", type: "vehicle", system: { chassisType: chassis } } : { id: "body", type: "morph", system: { type } }];
+    if (cyberbrain) items.push({ id: "brain", type: "ware", system: { boundTo: "body" }, effects: [{ changes: [{ key: CYBERBRAIN_MARKER, value: true }] }] });
+    return { type: "character", items: { get: id => items.find(item => item.id === id), some: test => items.some(test) }, system: { activeMorph: "body", physical: { activeMorphType: type } } };
+  };
+  /**
+   * A token stand-in, 10 pixels to the metre.
    * @param {Object} [options] - What it has
    * @param {Object} [options.senses] - Its actor's senses
    * @param {Object} [options.hidden] - The senses its actor is hidden from
    * @param {String[]} [options.statuses] - The conditions on it
    * @param {String} [options.active] - The sight chosen on it
+   * @param {Object} [options.body] - The body its actor is in; a biomorph without one
    * @returns {Object} The token
    */
-  const token = ({ senses, hidden, statuses = [], active } = {}) => ({
-    actor: { system: { additionalSystems: { senses, hiddenFrom: hidden } } },
+  const token = ({ senses, hidden, statuses = [], active, body: inBody } = {}) => ({
+    getLightRadius: metres => metres * 10,
+    actor: { ...inBody, system: { ...inBody?.system, additionalSystems: { senses, hiddenFrom: hidden } } },
     document: { flags: { eclipsephase: { sight: active } }, hasStatusEffect: id => statuses.includes(id) }
   });
   /**
@@ -773,6 +1024,87 @@ describe("recognising others by a sense", () => {
     expect(modes.radar).toBeInstanceOf(modes.infrared.constructor);
   });
 
+  test("ego sense recognises living bodies and electrical sense machines, a living body with a cyberbrain as a dim outline, and what hides a body still hides it", () => {
+    const bodies = {
+      bio: body("bio"), pod: body("bio", { cyberbrain: true }), beast: body("bio", { chassis: "animal" }),
+      synth: body("synth"), shell: body("synth", { cyberbrain: true }), bot: body("synth", { chassis: "robot" }), car: body("synth", { chassis: "vehicle" }), info: body("info")
+    };
+    const found = id => Object.fromEntries(Object.entries(bodies).map(([name, inBody]) => {
+      const finds = modes[id]._canDetect(source(), token({ body: inBody }));
+      return [name, finds && (modes[id].constructor.getDetectionFilter() === dimmedFilter() ? "dimmed" : "full")];
+    }));
+
+    expect(found("egoSense")).toEqual({ bio: "full", pod: "dimmed", beast: "full", synth: false, shell: false, bot: false, car: false, info: false });
+    expect(found("electricalSense")).toEqual({ bio: false, pod: "dimmed", beast: false, synth: "full", shell: "full", bot: "full", car: "full", info: false });
+    expect(Object.values(found("radar")).every(shows => shows === "full")).toBe(true);
+
+    expect(modes.egoSense._canDetect(source(), token({ body: bodies.pod, hidden: { egoSense: true } }))).toBe(false);
+    expect(dimmedFilter()).not.toBe(sensedFilter());
+    expect(outline.create).toHaveBeenLastCalledWith(expect.objectContaining({ knockout: true, outlineColor: [0.4, 0.4, 0.4, 1] }));
+
+    modes.egoSense._canDetect(source(), token({ body: bodies.pod }));
+    modes.radar._canDetect(source(), token({ body: bodies.pod }));
+    expect(modes.radar.constructor.getDetectionFilter()).toBe(sensedFilter());
+  });
+
+  describe("and through walls", () => {
+    const shield = { object: { flags: { eclipsephase: { [SHIELDED_FLAG]: true } } } };
+    const at = y => ({ point: { x: 0, y } });
+    /**
+     * A vision source stand-in standing at the origin of a level.
+     * @param {Object} level - The level
+     * @param {Object} senses - The senses of the token's actor
+     * @param {String} [active] - The sight chosen on the token
+     * @returns {Object} The source
+     */
+    const viewer = (level, senses, active) => ({ ...source({ senses, active }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level });
+    const finds = (id, from, distances) => distances.map(y => modes[id]._testPoint(from, {}, null, at(y)));
+
+    beforeEach(() => { global.canvas = { dimensions: { distancePixels: 10 } }; });
+
+    test("a sight or sense that loses reach at walls finds a point as far as it gets along the line to it", () => {
+      const level = levelOf([edge(-200, 40, 200, 40)]);
+
+      expect(finds("radar", viewer(level, { radar: 10 }, "radar"), [30, 65, 75, 105])).toEqual([true, true, false, false]);
+      expect(finds("tRay", viewer(level, { enhancedVision: true, tRay: 10 }, "tRay"), [30, 65, 75])).toEqual([true, true, false]);
+      expect(finds("electricalSense", viewer(level, { electricalSense: 10 }), [30, 65, 75])).toEqual([true, true, false]);
+    });
+
+    test("x-rays pass their first wall untouched, and nothing passes a shielded wall", () => {
+      const walled = levelOf([edge(-200, 40, 200, 40), edge(-200, 60, 200, 60)]);
+      const shielded = levelOf([edge(-200, 40, 200, 40, shield)]);
+      const xRay = { enhancedVision: true, xRay: 10 };
+
+      expect(finds("xRay", viewer(walled, xRay, "xRay"), [55, 75, 85])).toEqual([true, true, false]);
+      expect(finds("xRay", viewer(shielded, xRay, "xRay"), [35, 45])).toEqual([true, false]);
+      expect(finds("radar", viewer(shielded, { radar: 10 }, "radar"), [35, 45])).toEqual([true, false]);
+    });
+
+    test("out of range or outside the field of view nothing is found, and the walls are not asked for", () => {
+      const level = levelOf([]);
+      const from = viewer(level, { radar: 10 }, "radar");
+
+      inRange = false;
+      expect(finds("radar", from, [30])).toEqual([false]);
+      inRange = true;
+      inAngle = false;
+      expect(finds("radar", from, [30])).toEqual([false]);
+      expect(level.asked).toEqual([]);
+
+      inAngle = true;
+      expect(finds("radar", from, [30, 30])).toEqual([true, true]);
+      expect(level.asked).toHaveLength(1);
+    });
+
+    test("a sight that stops at walls and a sense that ignores them are tested as Foundry does", () => {
+      const level = levelOf([edge(-200, 40, 200, 40)]);
+      const from = viewer(level, { lidar: true, sonar: true, egoSense: true, enhancedVision: true }, "lidar");
+
+      expect(["lowLight", "infrared", "lidar", "sonar", "egoSense"].map(id => modes[id]._testPoint(from, {}, null, at(30)))).toEqual(["core", "core", "core", "core", "core"]);
+      expect(level.asked).toEqual([]);
+    });
+  });
+
   test("in light plain sight recognises others as far as the token says, and nobody while another sight has taken its place", () => {
     const listed = { enabled: true, range: SIGHT.far };
     const all = { enhancedVision: true, radar: true };
@@ -828,6 +1160,44 @@ describe("recognising others by a sense", () => {
     fire("createActiveEffect", giving);
     expect(update).toHaveBeenCalledTimes(9);
     expect(placed.map(token => token.initializeVisionSource.mock.calls.length)).toEqual([9, 9]);
+  });
+});
+
+describe("what sets sight up anew beyond senses and sights", () => {
+  let update;
+  let placed;
+  const fire = (hook, ...args) => global.__ep.hookHandlers.get(hook).at(-1)(...args);
+
+  beforeAll(() => registerRuleSight());
+
+  beforeEach(() => {
+    update = jest.fn();
+    placed = [{ initializeVisionSource: jest.fn() }];
+    global.canvas = { ready: true, perception: { update }, tokens: { placeables: placed } };
+  });
+
+  test("a wall that becomes shielded or stops being so, and no other change of a wall", () => {
+    fire("updateWall", {}, { flags: { eclipsephase: { [SHIELDED_FLAG]: true } } });
+    fire("updateWall", {}, { flags: { eclipsephase: { [SHIELDED_FLAG]: false } } });
+    expect(update).toHaveBeenCalledTimes(2);
+
+    fire("updateWall", {}, { c: [0, 0, 10, 10] });
+    fire("updateWall", {}, { flags: { other: { [SHIELDED_FLAG]: true } } });
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(placed[0].initializeVisionSource).toHaveBeenCalledTimes(2);
+  });
+
+  test("an actor that changes into another body, and a cyberbrain that comes or goes", () => {
+    const brain = { changes: [{ key: CYBERBRAIN_MARKER, value: true }] };
+
+    fire("updateActor", {}, { system: { activeMorph: "other" } });
+    fire("createItem", { effects: [brain] });
+    fire("deleteItem", { effects: [brain] });
+    expect(update).toHaveBeenCalledTimes(3);
+
+    fire("updateActor", {}, { system: { health: { physical: { value: 3 } } } });
+    fire("updateActor", {}, { name: "Other" });
+    expect(update).toHaveBeenCalledTimes(3);
   });
 });
 

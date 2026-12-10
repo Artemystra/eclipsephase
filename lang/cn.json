@@ -2677,6 +2677,10 @@
       "egoSense": "自我感知",
       "normal": "普通视觉",
       "lowLight": "微光视觉",
+      "shielded": {
+        "label": "屏蔽",
+        "hint": "阻挡原本可以穿过墙壁、只会损失距离的感知：T-Ray、X-Ray、Radar 和 Electrical Sense。"
+      },
       "hud": {
         "lampOn": "照明灯：开",
         "lampOff": "照明灯：关"

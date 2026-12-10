@@ -2685,6 +2685,10 @@
       "egoSense": "Sentido do ego",
       "normal": "Visão normal",
       "lowLight": "Visão de baixa luminosidade",
+      "shielded": {
+        "label": "Blindada",
+        "hint": "Barra os sentidos que normalmente atravessam paredes e só perdem alcance: T-Ray, X-Ray, Radar e Electrical Sense."
+      },
       "hud": {
         "lampOn": "Lanterna: ligada",
         "lampOff": "Lanterna: desligada"

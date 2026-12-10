@@ -1,6 +1,6 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, DUSK, daylight, heardFilter, sensedFilter } from "../../canvas/senses.js";
-import { TACNET_KEY } from "../../common/morp-functions.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter } from "../../canvas/senses.js";
+import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
 // while the batch runs and removed afterwards; the scene viewed before comes back.
@@ -278,7 +278,7 @@ export function registerSightBatch(quench) {
             await waitUntil(() => !seen(standing(-40)) && eye.vision.data.lightRadius === eye.getLightRadius(SIGHT.clear), 5000);
             assert.deepEqual(all(), [false, false, false], "plain sight again, and nobody in the dark");
 
-            const [electrical] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Electrical Sense", `${SENSE_KEY}electricalSense`, 45)], quiet);
+            const [ego] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Ego Sense", `${SENSE_KEY}egoSense`, 45)], quiet);
             await waitUntil(() => seen(standing(-40)), 5000);
             assert.deepEqual(all(), [true, false, true], "a sense works beside plain sight, all round");
             await lookWith("infrared");
@@ -286,7 +286,7 @@ export function registerSightBatch(quench) {
             assert.deepEqual([drawnAs(40), drawnAs(-40)], [null, sensedFilter()], "and beside another sight: ahead infrared finds first, behind only the sense");
 
             await lookWith(NORMAL);
-            for (const given of [infrared, radar, electrical]) await given.delete(quiet);
+            for (const given of [infrared, radar, ego]) await given.delete(quiet);
             await waitUntil(() => !seen(standing(40)) && !seen(standing(-40)), 5000);
             assert.deepEqual(all(), [false, false, false], "without the senses nobody again");
           } finally {
@@ -294,6 +294,96 @@ export function registerSightBatch(quench) {
             await scene.update({ "environment.globalLight.enabled": true });
           }
         }));
+      });
+
+      it("a sight that passes walls loses half its reach at each and stops at a shielded one, and ego sense and electrical sense find only their kind of body", async function () {
+        this.timeout(60000);
+        const effect = (name, id, value = true) => ({ name, type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}${id}`, value, priority: null, type: "override" }] } });
+        const quiet = { animate: false };
+        const from = { x: WATCHER.x, y: 50 * METRE };
+        const stand = (actor, metresAhead) => ({ actorId: actor.id, actorLink: true, name: actor.name, x: from.x, y: from.y + metresAhead * METRE });
+        // Across the way ahead, 20 m from the middle of the watcher's token.
+        const across = from.y + METRE / 2 + 20 * METRE;
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Living" }, living => withTempActor({ type: "npc", name: "Quench Machine" }, async machine => {
+          await settled(watcher);
+          await settled(living);
+          await settled(machine);
+          await machine.items.get(machine.system.activeMorph).update({ "system.type": "synth" });
+          await waitUntil(() => targetKinds(machine)[0] === "synthmorph", 5000);
+          assert.deepEqual([targetKinds(living), targetKinds(machine)], [["biomorph"], ["synthmorph"]], "a living body and a machine");
+          const created = await scene.createEmbeddedDocuments("Token", [{ ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 }, stand(living, 40), stand(living, 70), stand(living, -20), stand(machine, -30)]);
+          let wall;
+          try {
+            const ids = created.map(token => token.id);
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)), 5000);
+            const standing = metresAhead => canvas.tokens.placeables.find(token => ids.includes(token.id) && token.document.y === from.y + metresAhead * METRE);
+            const eye = standing(0);
+            const ahead = () => [40, 70].map(metres => seen(standing(metres)));
+            const behind = () => [-20, -30].map(metres => seen(standing(metres)));
+            const lookWith = sight => eye.document.setFlag("eclipsephase", SIGHT_FLAG, sight);
+            const drawnAs = metres => standing(metres).isVisible && (standing(metres).detectionFilter ?? null);
+            eye.control();
+            await waitUntil(() => eye.vision?.active, 5000);
+
+            const [radar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Radar", "radar")], quiet);
+            await lookWith("radar");
+            await waitUntil(() => seen(standing(70)), 5000);
+            assert.deepEqual(ahead(), [true, true], "radar reaches 40 m and 70 m over open ground");
+
+            [wall] = await scene.createEmbeddedDocuments("Wall", [{ c: [from.x - 20 * METRE, across, from.x + 21 * METRE, across] }]);
+            await waitUntil(() => canvas.walls.get(wall.id) && !seen(standing(70)), 5000);
+            assert.deepEqual(ahead(), [true, false], "behind a wall 20 m off radar reaches 60 m");
+
+            await wall.update({ flags: { eclipsephase: { [SHIELDED_FLAG]: true } } });
+            await waitUntil(() => !seen(standing(40)), 5000);
+            assert.deepEqual(ahead(), [false, false], "a shielded wall stops radar");
+
+            const sheet = await canvas.walls.get(wall.id).sheet.render({ force: true });
+            const box = sheet.element.querySelector(`input[name="flags.eclipsephase.${SHIELDED_FLAG}"]`);
+            assert.isTrue(box?.checked, "the wall's configuration shows it as shielded");
+            assert.strictEqual(box.closest("fieldset"), sheet.element.querySelector("fieldset"), "among the wall's restrictions");
+            await sheet.close();
+
+            await wall.update({ flags: { eclipsephase: { [SHIELDED_FLAG]: false } } });
+            await waitUntil(() => seen(standing(40)), 5000);
+            assert.deepEqual(ahead(), [true, false], "no longer shielded, the wall takes half again");
+
+            const [enhanced] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", "enhancedVision")], quiet);
+            const [xRay] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("X-Ray", "xRay", 100)], quiet);
+            await lookWith("xRay");
+            await waitUntil(() => seen(standing(70)), 5000);
+            assert.deepEqual(ahead(), [true, true], "x-rays pass their first wall untouched");
+
+            await lookWith(NORMAL);
+            for (const given of [radar, enhanced, xRay]) await given.delete(quiet);
+            await waitUntil(() => eye.vision.data.lightRadius === eye.getLightRadius(SIGHT.clear), 5000);
+            assert.deepEqual(behind(), [false, false], "nobody behind the watcher's back by plain sight");
+
+            const [ego] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Ego Sense", "egoSense", 45)], quiet);
+            await waitUntil(() => seen(standing(-20)), 5000);
+            assert.deepEqual(behind(), [true, false], "ego sense finds the living body, not the machine");
+            assert.strictEqual(drawnAs(-20), sensedFilter(), "as a full outline");
+            assert.isTrue(seen(standing(40)), "and passes the wall");
+            await ego.delete(quiet);
+
+            const [electrical] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Electrical Sense", "electricalSense", 45)], quiet);
+            await waitUntil(() => seen(standing(-30)) && !seen(standing(-20)), 5000);
+            assert.deepEqual(behind(), [false, true], "electrical sense finds the machine, not the living body");
+            assert.strictEqual(drawnAs(-30), sensedFilter(), "as a full outline");
+
+            const brain = { name: "Cyberbrain", type: "base", disabled: false, system: { changes: [{ key: CYBERBRAIN_MARKER, value: true, priority: null, type: "override" }] } };
+            await living.createEmbeddedDocuments("Item", [{ name: "Quench Cyberbrain", type: "ware", system: { boundTo: "activeMorph" }, effects: [brain] }]);
+            await waitUntil(() => targetKinds(living).includes("cyberbrain") && seen(standing(-20)), 5000);
+            assert.deepEqual(behind(), [true, true], "a living body that runs a cyberbrain is found as well");
+            assert.deepEqual([drawnAs(-20), drawnAs(-30)], [dimmedFilter(), sensedFilter()], "as a dim outline beside the machine's full one");
+
+            await electrical.delete(quiet);
+            await waitUntil(() => !seen(standing(-30)), 5000);
+          } finally {
+            if (wall) await wall.delete();
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+          }
+        })));
       });
 
       it("sight without light sees in the dark, all-round sight behind, and the map is drawn in the look of the sight chosen", async function () {
