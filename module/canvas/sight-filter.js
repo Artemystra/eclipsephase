@@ -1,14 +1,16 @@
-import { SIGHT, sensePictures } from "./senses.js";
+import { SIGHT, seesPlainly, sightPictures } from "./senses.js";
 
 // How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
 // already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
 // afar are never sharp, whatever ground they stand on. What is seen through a tacnet only, and seen
-// right now, looks like a camera feed. What a sense draws a picture of is a sketch of outlines, in
-// place of whatever plain sight shows there.
+// right now, looks like a camera feed. A figure that looks with another sight than plain sight sees the
+// map in that sight's look as far as it reaches: almost colourless without light, as a heat picture,
+// or as a sketch of outlines. Except for the first, nothing of plain sight shows there.
 
 // The map picture, judged pixel by pixel. uMask holds the user's own clear sight in red, clear sight
-// shared through a tacnet in green and the far tokens in alpha. uVision is Foundry's own mask of what
-// the user sees right now, in red. uSense holds in red what a sense draws a picture of.
+// shared through a tacnet in green and the tokens drawn as they are in alpha. uVision is Foundry's own
+// mask of what the user sees right now, in red. uSense holds what the sights draw: the sketch in red,
+// sight without light in green, the heat picture in blue, and in alpha where plain sight is off.
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -48,7 +50,24 @@ const FILTER_FRAGMENT = `
     return color * (1.0 - 0.25 * (0.5 + 0.5 * sin(gl_FragCoord.y * 1.0472)));
   }
 
-  // The picture as a sense draws it: the outlines of things, pulled out of a dim ground.
+  // The picture as sight without light shows it: almost colourless.
+  vec3 lowLight(vec3 color) {
+    return mix(vec3(lum(color)), color, 0.25);
+  }
+
+  // The picture as warmth shows it. The brighter a thing, the warmer it counts: the ground from black
+  // through dark blue to yellow, a figure from purple through red to a pale yellow.
+  vec3 heat(float figure) {
+    float l = lum(blurred());
+    vec3 cold = vec3(0.0, 0.08, 0.4);
+    vec3 ground = l < 0.4 ? mix(vec3(0.0), cold, l / 0.4) : mix(cold, vec3(1.0, 0.9, 0.3), (l - 0.4) / 0.6);
+    float warmth = 0.45 + 0.55 * l;
+    vec3 warm = vec3(1.0, 0.25, 0.0);
+    vec3 body = warmth < 0.5 ? mix(vec3(0.35, 0.0, 0.45), warm, warmth * 2.0) : mix(warm, vec3(1.0, 0.95, 0.4), warmth * 2.0 - 1.0);
+    return mix(ground, body, figure);
+  }
+
+  // The picture as a sketch: the outlines of things, pulled out of a dim ground.
   vec3 sketch() {
     float e = 1.5;
     float tl = lum(tap(-e, -e));
@@ -70,7 +89,7 @@ const FILTER_FRAGMENT = `
     vec4 base = texture2D(uSampler, vTextureCoord);
     vec2 pos = vTextureCoord * inputSize.xy + outputFrame.xy;
     vec4 mask = texture2D(uMask, pos / uScreen);
-    float sensed = uHasSense > 0.5 ? texture2D(uSense, pos / uScreen).r : 0.0;
+    vec4 sense = uHasSense > 0.5 ? texture2D(uSense, pos / uScreen) : vec4(0.0);
     float clear = max(mask.r, mask.g);
     float fed = uFeed * mask.g * (1.0 - mask.r);
     if (fed > 0.001) fed *= texture2D(uVision, pos / uScreen).r;
@@ -90,13 +109,16 @@ const FILTER_FRAGMENT = `
     }
 
     vec3 color = base.rgb;
-    if (sharp <= 0.999 && sensed <= 0.999) {
+    if (sharp <= 0.999 && sense.a <= 0.999) {
       vec3 blur = blurred();
       vec3 far = mix(vec3(lum(blur)), blur, 0.2) * 0.75;
       color = mix(far, base.rgb, sharp);
     }
     if (fed > 0.001) color = mix(color, feed(color), fed);
-    if (sensed > 0.001) color = mix(color, sketch() * base.a, sensed);
+    if (sense.a > 0.001) color *= 1.0 - sense.a;
+    if (sense.g > 0.001) color = mix(color, lowLight(color), sense.g);
+    if (sense.b > 0.001) color = mix(color, heat(mask.a) * base.a, sense.b);
+    if (sense.r > 0.001) color = mix(color, sketch() * base.a, sense.r);
     gl_FragColor = vec4(color, base.a);
   }`;
 
@@ -127,8 +149,27 @@ const SIGHT_FRAGMENT = `
     gl_FragColor = vec4(clear * (1.0 - uShared), clear * uShared, 0.0, 0.0);
   }`;
 
-// The sketch once more, laid over the finished map: where it is dark, lighting has darkened the map,
-// and the sketch is no picture of light. Drawn over the whole view, whatever the map's own place in it.
+// One part of what a sight draws: its look's channel, full inside its reach and fading out over the
+// passage before its end. Alpha marks where plain sight is off, as far as the part goes.
+const PICTURE_FRAGMENT = `
+  precision highp float;
+  varying vec2 vPosition;
+  uniform vec2 uCenter;
+  uniform float uNear;
+  uniform float uSoft;
+  uniform vec4 uChannel;
+
+  void main() {
+    float full = 1.0 - smoothstep(uNear, uNear + uSoft, distance(vPosition, uCenter));
+    gl_FragColor = vec4(uChannel.rgb * full, uChannel.a);
+  }`;
+
+// Where each look goes in the mask of what the sights draw.
+const CHANNELS = Object.freeze({ sketch: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
+
+// What the sights draw once more, laid over the finished map: where it is dark, lighting has darkened
+// the map, and none of these is a picture of light. Drawn over the whole view, whatever the map's own
+// place in it.
 const OVERLAY_VERTEX = `
   precision highp float;
   attribute vec2 aVertexPosition;
@@ -148,8 +189,9 @@ const OVERLAY_FRAGMENT = `
   uniform sampler2D uSense;
 
   void main() {
-    float sensed = texture2D(uSense, vPlace).r;
-    gl_FragColor = vec4(texture2D(uMap, vPlace).rgb * sensed, sensed);
+    vec4 sense = texture2D(uSense, vPlace);
+    float over = max(max(sense.r, sense.g), max(sense.b, sense.a));
+    gl_FragColor = vec4(texture2D(uMap, vPlace).rgb * over, over);
   }`;
 
 let view = null;
@@ -184,11 +226,12 @@ function sightSources() {
 }
 
 /**
- * The tokens the user sees right now, as far as they have a picture.
+ * The tokens the user sees right now and that are drawn as they are, not as a shape or an outline, as
+ * far as they have a picture.
  * @returns {Object[]} The tokens
  */
 function seenTokens() {
-  return canvas.tokens.placeables.filter(token => token.visible && token.mesh && !token.mesh.destroyed && token.mesh.texture?.valid);
+  return canvas.tokens.placeables.filter(token => token.visible && !token.detectionFilter && token.mesh && !token.mesh.destroyed && token.mesh.texture?.valid);
 }
 
 /**
@@ -212,10 +255,11 @@ export function maskStamp(screen, stage, sources, tokens, soft) {
 }
 
 /**
- * Everything the mask of what the senses draw depends on, as one text: the view and the pictures.
+ * Everything the mask of what the sights draw depends on, as one text: the view and the parts of
+ * their pictures.
  * @param {{width: Number, height: Number}} screen - The size of the view
  * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
- * @param {{source: Object, id: String, reach: Number}[]} pictures - The pictures, each with its sight source
+ * @param {{source: Object, id: String, reach: Number}[]} pictures - The parts, each with its sight source
  * @param {Number} soft - The width of the passage in map pixels
  * @returns {String} The stamp
  */
@@ -260,21 +304,24 @@ function shapeSight(mesh, source, soft) {
     const los = source.los;
     return reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach));
   });
-  fadeMesh(mesh, source, near, soft, isShared(source));
+  fadeMesh(mesh, source, near, soft);
+  mesh.shader.uniforms.uShared = isShared(source) ? 1 : 0;
 }
 
 /**
- * Gives the picture a sense draws its shape: as far as the sense reaches, fading out over the
- * passage before its end.
- * @param {Object} mesh - The mesh drawn for the picture
- * @param {{source: Object, id: String, shape: Object, reach: Number}} picture - The picture with its sight source
+ * Gives one part of what a sight draws its shape and its look: as far as the sight reaches, fading
+ * out over the passage before its end.
+ * @param {Object} mesh - The mesh drawn for the part
+ * @param {{source: Object, id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean}} picture - The part with its sight source
  * @param {Number} soft - The width of the passage in map pixels
  * @returns {void}
  */
 function shapePicture(mesh, picture, soft) {
-  const { source, id, shape, reach } = picture;
+  const { source, id, look, plain, shape, reach, hard } = picture;
   shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${reach}`, () => shape);
-  fadeMesh(mesh, source, Math.max(reach - soft, 0), soft, false);
+  const fade = hard ? 0 : Math.min(soft, reach / 2);
+  fadeMesh(mesh, source, reach - fade, fade);
+  mesh.shader.uniforms.uChannel = [...CHANNELS[look], plain ? 0 : 1];
 }
 
 /**
@@ -307,24 +354,24 @@ function shapeMesh(mesh, stamp, outline) {
  * @param {Object} source - The vision source at its centre
  * @param {Number} near - How far it is full, in map pixels
  * @param {Number} soft - Over what width it fades out beyond that, in map pixels
- * @param {Boolean} shared - Whether it is sight shared through a tacnet
  * @returns {void}
  */
-function fadeMesh(mesh, source, near, soft, shared) {
+function fadeMesh(mesh, source, near, soft) {
   const uniforms = mesh.shader.uniforms;
   uniforms.uCenter = [source.x, source.y];
   uniforms.uNear = near;
   uniforms.uSoft = Math.max(soft, 0.001);
-  uniforms.uShared = shared ? 1 : 0;
 }
 
 /**
- * A mesh for one source's clear sight. Where two overlap, the clearer one counts.
+ * A mesh for one source's clear sight, or for one part of what a sight draws. Where two overlap, the
+ * fuller one counts.
+ * @param {String} [fragment] - The shader that fills it, clear sight by default
  * @returns {Object} The mesh
  */
-function sightMesh() {
+function sightMesh(fragment = SIGHT_FRAGMENT) {
   const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(6), 2).addIndex(new Uint16Array(3));
-  const shader = PIXI.Shader.from(SIGHT_VERTEX, SIGHT_FRAGMENT, { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0 });
+  const shader = PIXI.Shader.from(SIGHT_VERTEX, fragment, { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0, uChannel: [0, 0, 0, 0] });
   const mesh = new PIXI.Mesh(geometry, shader);
   mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
   mesh.filled = false;
@@ -332,7 +379,8 @@ function sightMesh() {
 }
 
 /**
- * Draws the mask again: the seen tokens as their own shapes, then every source's clear sight.
+ * Draws the mask again: the seen tokens as their own shapes, then the clear sight of every source
+ * that looks with plain sight.
  * @param {Object[]} sources - The sight sources
  * @param {Object[]} tokens - The seen tokens
  * @param {Number} soft - The width of the passage in map pixels
@@ -360,7 +408,7 @@ function drawMask(sources, tokens, soft, stage) {
 
   while (view.sights.children.length < sources.length) view.sights.addChild(sightMesh());
   view.sights.children.forEach((mesh, index) => {
-    if (sources[index]) shapeSight(mesh, sources[index], soft);
+    if (sources[index] && seesPlainly(sources[index].object)) shapeSight(mesh, sources[index], soft);
     else mesh.visible = false;
   });
 
@@ -368,8 +416,8 @@ function drawMask(sources, tokens, soft, stage) {
 }
 
 /**
- * Draws the mask of what the senses draw again.
- * @param {Object[]} pictures - The pictures, each with its sight source
+ * Draws the mask of what the sights draw again.
+ * @param {Object[]} pictures - The parts of their pictures, each with its sight source
  * @param {Number} soft - The width of the passage in map pixels
  * @param {Object} stage - The transform from the map to the view
  * @returns {void}
@@ -378,7 +426,7 @@ function drawSense(pictures, soft, stage) {
   const screen = canvas.app.renderer.screen;
   if ((view.sense.width !== screen.width) || (view.sense.height !== screen.height)) view.sense.resize(screen.width, screen.height);
 
-  while (view.pictures.children.length < pictures.length) view.pictures.addChild(sightMesh());
+  while (view.pictures.children.length < pictures.length) view.pictures.addChild(sightMesh(PICTURE_FRAGMENT));
   view.pictures.children.forEach((mesh, index) => {
     if (pictures[index]) shapePicture(mesh, pictures[index], soft);
     else mesh.visible = false;
@@ -426,7 +474,7 @@ function update() {
     drawMask(sources, tokens, soft, stage);
   }
 
-  const pictures = sources.flatMap(source => sensePictures(source).map(picture => ({ source, ...picture })));
+  const pictures = sources.flatMap(source => sightPictures(source).map(picture => ({ source, ...picture })));
   uniforms.uHasSense = pictures.length ? 1 : 0;
   view.overlay.visible = pictures.length > 0;
   if (!pictures.length) return;
@@ -440,8 +488,8 @@ function update() {
 }
 
 /**
- * The sketch laid over the lit map, as wide as the view.
- * @param {Object} sense - The mask of what the senses draw
+ * What the sights draw, laid over the lit map, as wide as the view.
+ * @param {Object} sense - The mask of what the sights draw
  * @returns {Object} The mesh
  */
 function senseOverlay(sense) {

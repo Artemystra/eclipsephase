@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS, LAMP, NIGHT_LOOK, heardFilter } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, heardFilter } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -69,10 +69,17 @@ describe("a token's sight on the canvas", () => {
     expect(place()._getVisionSourceData()).toEqual({ rotation: 90, angle: SIGHT.angle, radius: 0, lightRadius: SIGHT.clear * 10 + 5, visionMode: "basic" });
   });
 
-  test("a token whose actor has night sight and all-round sight sees in the dark and behind itself", () => {
+  test("a token whose actor has all-round sight sees behind itself, and nothing more in the dark whatever else it has", () => {
     const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, vision360: true } } } });
 
-    expect(place({ actor: gifted })._getVisionSourceData()).toEqual({ rotation: 90, angle: 360, radius: SIGHT.night * 10 + 5, lightRadius: SIGHT.clear * 10 + 5, visionMode: "basic", ...NIGHT_LOOK });
+    expect(place({ actor: gifted })._getVisionSourceData()).toEqual({ rotation: 90, angle: 360, radius: 0, lightRadius: SIGHT.clear * 10 + 5, visionMode: "basic" });
+  });
+
+  test("the sight chosen on a token decides whether plain sight is on: with sight without light it is, with another sight it shows the token's own place only", () => {
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true } } } });
+    const looking = sight => place({ actor: gifted, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight } } } })._getVisionSourceData().lightRadius;
+
+    expect([looking("normal"), looking("lowLight"), looking("infrared"), looking("radar")]).toEqual([SIGHT.clear * 10 + 5, SIGHT.clear * 10 + 5, 1, SIGHT.clear * 10 + 5]);
   });
 
   test("turning a token with sight turns its sight", () => {
@@ -108,7 +115,7 @@ describe("a token's sight on the canvas", () => {
     seeing._prepareDetectionModes();
     blind._prepareDetectionModes();
 
-    const listed = Object.fromEntries(["infrared", "lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"].map(id => [id, { enabled: true, range: 0 }]));
+    const listed = Object.fromEntries(["lowLight", "infrared", "lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"].map(id => [id, { enabled: true, range: 0 }]));
     expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, ...listed, [AWARENESS]: { enabled: true, range: SIGHT.awareness } });
     expect(blind.detectionModes).toEqual({});
   });
@@ -120,6 +127,16 @@ describe("a token's lamp on the canvas", () => {
 
     expect(token._isLightSource()).toBe(true);
     expect(token._getLightSourceData()).toEqual({ rotation: 90, angle: LAMP.angle, dim: LAMP.dim * 10 + 5, bright: LAMP.bright * 10 + 5 });
+  });
+
+  test("switched off on the token it does not shine, and shines again once switched on", () => {
+    const token = place({ document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { lamp: false } } } });
+
+    expect(token._isLightSource()).toBe(false);
+    expect(token._getLightSourceData()).toEqual({ rotation: 90, angle: 360, dim: 0, bright: 0 });
+
+    token.document.flags.eclipsephase.lamp = true;
+    expect(token._isLightSource()).toBe(true);
   });
 
   test("in daylight it carries none", () => {
@@ -142,11 +159,22 @@ describe("a token's lamp on the canvas", () => {
 
 describe("a token that is noticed close by", () => {
   test("it is drawn as heard in the dark, and as the map shows it where light falls", () => {
+    canvas.effects.visionSources.push({ active: true, object: place() });
     const dark = place({ controlled: false, at: { x: 400, y: 0 }, noticedWith: heardFilter() });
     const lit = place({ controlled: false, at: { x: 50, y: 0 }, noticedWith: heardFilter() });
 
     expect([dark.isVisible, lit.isVisible]).toEqual([true, true]);
     expect([dark.detectionFilter, lit.detectionFilter]).toEqual([heardFilter(), null]);
+  });
+
+  test("for a watcher who sees without light it is drawn as the map shows it in the dark as well", () => {
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true } } } });
+    const watcher = place({ actor: gifted, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "lowLight" } } } });
+    canvas.effects.visionSources.push({ active: true, object: watcher });
+    const dark = place({ controlled: false, at: { x: 400, y: 0 }, noticedWith: heardFilter() });
+
+    expect(dark.isVisible).toBe(true);
+    expect(dark.detectionFilter).toBeNull();
   });
 
   test("a token detected another way, or not seen at all, is left as Foundry has it", () => {
@@ -213,6 +241,30 @@ describe("the name and the bars of a token seen only from afar", () => {
     refresh(unwatched);
 
     expect([lending, near, unwatched].map(token => [token.nameplate.visible, token.bars.visible])).toEqual([[true, true], [true, true], [true, true]]);
+  });
+
+  test("under infrared who stands in the heat picture within the range of clear sight keeps them, under a sketching sight nobody does", () => {
+    global.PIXI.Circle = class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { contains: () => true }; } };
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, lidar: true } } } });
+    const watcher = place({ actor: gifted, externalRadius: 10, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "infrared" } } } });
+    // The picture is everything ahead of the watcher, who sees nothing clearly.
+    canvas.effects.visionSources.push({ active: true, x: 0, y: 0, updateId: 1, isBlinded: false, object: watcher, light: { contains: () => false }, los: { config: { radius: 100 }, contains: x => x >= 0 } });
+    const named = at => {
+      const other = place({ controlled: false, at });
+      other._refreshVisibility();
+      other._refreshState();
+      return other.nameplate.visible && other.bars.visible;
+    };
+
+    expect([named({ x: 200, y: 0 }), named({ x: 400, y: 0 }), named({ x: -100, y: 0 })]).toEqual([true, false, false]);
+
+    const outlined = place({ controlled: false, at: { x: 200, y: 0 }, detectionFilter: {} });
+    outlined._refreshVisibility();
+    outlined._refreshState();
+    expect(outlined.nameplate.visible).toBe(false);
+
+    watcher.document.flags.eclipsephase.sight = "lidar";
+    expect(named({ x: 200, y: 0 })).toBe(false);
   });
 
   test("a token the user does not see at all is left alone", () => {

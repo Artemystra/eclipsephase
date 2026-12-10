@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, heatFilter, actorSight, sensePictures, NIGHT_LOOK, NIGHT_MODE, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, lampOff, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { maskStamp, pictureStamp, sightTriangles } from "../../module/canvas/sight-filter.js";
 
 /**
@@ -45,45 +45,71 @@ describe("a token's sight by the rules", () => {
   test("all-round sight opens the half circle to a whole one, and changes nothing else", () => {
     const configured = { rotation: 90, angle: 90, radius: 600, lightRadius: Infinity };
 
-    expect(ruleSight(configured, toPixels, { allRound: true, night: 0 })).toEqual({ rotation: 90, angle: 360, radius: 0, lightRadius: toPixels(SIGHT.clear) });
-    expect(ruleSight(configured, toPixels, { allRound: false, night: 0 }).angle).toBe(SIGHT.angle);
+    expect(ruleSight(configured, toPixels, { allRound: true })).toEqual({ rotation: 90, angle: 360, radius: 0, lightRadius: toPixels(SIGHT.clear) });
+    expect(ruleSight(configured, toPixels, { allRound: false }).angle).toBe(SIGHT.angle);
   });
 
-  test("night sight sees in the dark as far as it reaches, with its own look", () => {
-    const configured = { rotation: 90, angle: 360, radius: 600, lightRadius: Infinity, saturation: 0, attenuation: 0.1, brightness: 0 };
+  test("while another sight has taken its place, plain sight shows no more than the token's own place", () => {
+    const configured = { rotation: 90, angle: 360, radius: 600, lightRadius: Infinity };
 
-    const sight = ruleSight(configured, toPixels, { allRound: false, night: 45 });
-
-    expect(sight).toEqual({ rotation: 90, angle: SIGHT.angle, radius: toPixels(45), lightRadius: toPixels(SIGHT.clear), brightness: 0, ...NIGHT_LOOK });
-    expect(NIGHT_LOOK.saturation).toBeLessThan(0);
-    expect(sight.visionMode).toBe(NIGHT_MODE);
-    expect(ruleSight({ ...configured, visionMode: "basic" }, toPixels, { allRound: false, night: 0 })).toMatchObject({ radius: 0, saturation: 0, attenuation: 0.1, visionMode: "basic" });
+    expect(ruleSight(configured, toPixels, { plain: false })).toEqual({ rotation: 90, angle: SIGHT.angle, radius: 0, lightRadius: 1 });
+    expect(ruleSight(configured, toPixels, { plain: true }).lightRadius).toBe(toPixels(SIGHT.clear));
+    expect(ruleSight({ radius: 0, lightRadius: 0 }, toPixels, { plain: false }).lightRadius).toBe(0);
   });
 });
 
-describe("what a figure's sight can do beyond the usual", () => {
+describe("the sight a token looks with", () => {
   /**
    * An actor stand-in with the senses effects wrote on it.
    * @param {Object} [senses] - The senses given, by id
    * @returns {Object} The actor
    */
   const actor = senses => ({ system: { additionalSystems: { senses } } });
+  /**
+   * A token stand-in with the sight chosen on it.
+   * @param {Object} [senses] - Its actor's senses, by id
+   * @param {String} [chosen] - The sight chosen on the token
+   * @returns {Object} The token
+   */
+  const token = (senses, chosen) => ({ actor: actor(senses), document: { flags: { eclipsephase: { sight: chosen } } } });
 
-  test("without anything it sees forward only, and not in the dark", () => {
-    expect(actorSight(actor())).toEqual({ allRound: false, night: 0 });
-    expect(actorSight(undefined)).toEqual({ allRound: false, night: 0 });
+  test("360 vision sees all round, and nothing else does", () => {
+    expect([seesAllRound(actor({ vision360: true })), seesAllRound(actor({ vision360: false, enhancedVision: true })), seesAllRound(actor()), seesAllRound(undefined)]).toEqual([true, false, false, false]);
   });
 
-  test("enhanced vision sees in the dark as far as night sight goes, or as far as its effect names", () => {
-    expect(actorSight(actor({ enhancedVision: true })).night).toBe(SIGHT.night);
-    expect(actorSight(actor({ enhancedVision: "true" })).night).toBe(SIGHT.night);
-    expect(actorSight(actor({ enhancedVision: 55 })).night).toBe(55);
-    expect([false, "false", 0, ""].map(value => actorSight(actor({ enhancedVision: value })).night)).toEqual([0, 0, 0, 0]);
+  test("an actor can look with plain sight, and with every sight it has; senses that only recognise others are no sight", () => {
+    expect(actorSights(actor())).toEqual([NORMAL]);
+    expect(actorSights(undefined)).toEqual([NORMAL]);
+    expect(actorSights(actor({ enhancedVision: true }))).toEqual([NORMAL, "lowLight", "infrared"]);
+    expect(actorSights(actor({ radar: true, lidar: true, electricalSense: true, egoSense: true }))).toEqual([NORMAL, "lidar", "radar"]);
   });
 
-  test("360 vision sees all round, and neither brings the other", () => {
-    expect(actorSight(actor({ vision360: true }))).toEqual({ allRound: true, night: 0 });
-    expect(actorSight(actor({ vision360: false, enhancedVision: true }))).toEqual({ allRound: false, night: SIGHT.night });
+  test("a token looks with the sight chosen on it, and with plain sight while nothing is chosen", () => {
+    const gifted = { enhancedVision: true, radar: true };
+
+    expect([tokenSight(token(gifted)), tokenSight(token(gifted, NORMAL)), tokenSight(token(gifted, "infrared")), tokenSight(token(gifted, "radar"))]).toEqual([NORMAL, NORMAL, "infrared", "radar"]);
+    expect(tokenSight({ actor: actor(gifted), document: {} })).toBe(NORMAL);
+    expect(tokenSight(undefined)).toBe(NORMAL);
+  });
+
+  test("a sight its actor does not have, or has lost, gives way to plain sight", () => {
+    expect([tokenSight(token({}, "radar")), tokenSight(token({ radar: false }, "radar")), tokenSight(token({ electricalSense: true }, "electricalSense")), tokenSight(token({ radar: true }, "tremor"))]).toEqual([NORMAL, NORMAL, NORMAL, NORMAL]);
+  });
+
+  test("plain sight is on with plain sight and with sight that needs no light, and off with every other sight", () => {
+    const all = { enhancedVision: true, lidar: true, tRay: true, xRay: true, radar: true, sonar: true };
+    const plainly = Object.fromEntries(actorSights(actor(all)).map(id => [id, seesPlainly(token(all, id))]));
+
+    expect(plainly).toEqual({ [NORMAL]: true, lowLight: true, infrared: false, lidar: false, tRay: false, xRay: false, radar: false, sonar: false });
+  });
+
+  test("its controls offer the sights its actor has, the one it looks with marked", () => {
+    expect(sightChoices(token({ enhancedVision: true }, "lowLight"))).toEqual([
+      { id: NORMAL, label: "ep2e.senses.normal", active: false },
+      { id: "lowLight", label: "ep2e.senses.lowLight", active: true },
+      { id: "infrared", label: "ep2e.senses.infrared", active: false }
+    ]);
+    expect(sightChoices(token())).toEqual([{ id: NORMAL, label: "ep2e.senses.normal", active: true }]);
   });
 });
 
@@ -131,7 +157,10 @@ describe("what far sight shows of the map", () => {
    * The visibility group stand-in, its fills open.
    * @returns {Object} The group
    */
-  const visibility = () => ({ surfaceExposure: { visible: false }, vision: { light: { mask: { preview: surface(), surfaceExposure: surface() } } } });
+  const visibility = () => ({
+    surfaceExposure: { visible: false },
+    vision: { light: { mask: { preview: surface(), surfaceExposure: surface() } }, sight: { ...surface(), preview: surface(), surfaceExposure: surface() } }
+  });
   /**
    * The rim of a raised surface stand-in: it draws itself into a surface.
    * @param {String} name - What it is called in what was drawn
@@ -153,7 +182,7 @@ describe("what far sight shows of the map", () => {
   let draw;
 
   beforeAll(() => {
-    global.PIXI = { ...global.PIXI, Circle: class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } } };
+    global.PIXI = { ...global.PIXI, Circle: class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { name: "own", radius: this.radius }; } } };
     global.CONFIG.Canvas = { ...global.CONFIG.Canvas, polygonBackends: { sight: { create: (origin, config) => ({ name: "around", config, surfaceExposure: config.source?.aroundRim }) } } };
     registerRuleSight();
     draw = global.__ep.hookHandlers.get("visibilityRefresh").at(-1);
@@ -169,6 +198,7 @@ describe("what far sight shows of the map", () => {
     expect(far).toMatchObject({ name: "far", radius: SIGHT.far * 10 });
     expect(around.config).toMatchObject({ type: "sight", angle: 360, radius: SIGHT.awareness * 10 });
     expect(group.vision.light.mask.surfaceExposure.drawn).toEqual([]);
+    expect([group.vision.sight.drawn, group.vision.sight.preview.drawn]).toEqual([[], []]);
     expect(group.surfaceExposure.visible).toBe(false);
   });
 
@@ -197,91 +227,160 @@ describe("what far sight shows of the map", () => {
     expect(group.surfaceExposure.visible).toBe(false);
   });
 
-  describe("and what a sense draws a picture of", () => {
+  describe("and what another sight shows of it", () => {
     /**
-     * The token of a sight source, with the senses effects wrote on its actor.
+     * The token of a sight source, with the senses effects wrote on its actor and the sight chosen on it.
      * @param {Object} [senses] - The senses given, by id
+     * @param {String} [chosen] - The sight chosen on the token
      * @returns {Object} The token
      */
-    const sensing = senses => ({ getLightRadius: metres => metres * 10, actor: { system: { additionalSystems: { senses } } }, document: { flags: {} } });
+    const looking = (senses, chosen) => ({ getLightRadius: metres => metres * 10, externalRadius: 10, actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } });
     /**
-     * The visibility group stand-in with the surface for what is seen without light.
-     * @returns {Object} The group
-     */
-    const withSight = () => {
-      const group = visibility();
-      group.vision.sight = { preview: surface() };
-      return group;
-    };
-    /**
-     * The canvas stand-in: the sources looking, by day or in the dark.
+     * The canvas stand-in with the sources looking.
      * @param {Object[]} sources - The sight sources
-     * @param {Boolean} [day] - Whether the scene lies in daylight
      * @returns {void}
      */
-    const look = (sources, day = false) => {
-      global.canvas = { effects: { visionSources: sources }, environment: { globalLightSource: { active: day, data: { darkness: { min: 0, max: 1 } } }, darknessLevel: 0 } };
-    };
+    const look = sources => { global.canvas = { effects: { visionSources: sources } }; };
+    const farOf = radius => ({ name: "far", radius, surfaceExposure: undefined });
+    const own = { name: "own", radius: 10 };
 
-    test("lidar shows its line of sight as far as it reaches, seen without light and not kept", () => {
-      const group = withSight();
-      look([source({ object: sensing({ lidar: true }) })]);
+    test("lidar shows its line of sight as far as it reaches and the token's own space, seen without light and not kept", () => {
+      const group = visibility();
+      look([source({ object: looking({ lidar: true }, "lidar") })]);
 
       draw(group);
 
-      expect(group.vision.sight.preview.drawn).toEqual([{ name: "far", radius: 1000, surfaceExposure: undefined }]);
+      expect(group.vision.sight.preview.drawn).toEqual([farOf(1000), own]);
+      expect(group.vision.sight.drawn).toEqual([]);
+    });
+
+    test("beside the picture of another sight the surroundings stay as plain sight shows them, and far sight is gone", () => {
+      const group = visibility();
+      look([source({ object: looking({ lidar: true, radar: true }, "lidar") }), source({ object: looking({ lidar: true, radar: true }, "radar") })]);
+
+      draw(group);
+
+      const around = group.vision.light.mask.preview.drawn;
+      expect(around).toHaveLength(2);
+      expect(around.map(shape => shape.config)).toEqual([expect.objectContaining({ angle: 360, radius: SIGHT.awareness * 10 }), expect.objectContaining({ angle: 360, radius: SIGHT.awareness * 10 })]);
+    });
+
+    test("a sight the token has but does not look with shows nothing, and plain sight shows as ever", () => {
+      const group = visibility();
+      const seeing = source({ object: looking({ lidar: true, enhancedVision: true }) });
+      look([seeing]);
+
+      draw(group);
+
+      expect(sightPictures(seeing)).toEqual([]);
+      expect(group.vision.sight.preview.drawn).toEqual([]);
       expect(group.vision.light.mask.preview.drawn).toHaveLength(2);
     });
 
-    test("a sense that reaches beyond the whole line of sight shows all of it", () => {
-      const seeing = source({ object: sensing({ lidar: 600 }) });
-      look([seeing]);
+    test("each sight has its look, and only sight without light leaves plain sight on", () => {
+      const all = { enhancedVision: true, lidar: true, tRay: true, xRay: true, radar: true, sonar: true };
+      const looks = Object.fromEntries(["lowLight", "infrared", "lidar", "tRay", "xRay", "radar", "sonar"].map(id => {
+        const [picture] = sightPictures(source({ object: looking(all, id) }));
+        return [id, [picture.id, picture.look, picture.plain, picture.reach]];
+      }));
 
-      expect(sensePictures(seeing)).toEqual([{ id: "lidar", reach: 6000, shape: seeing.los }]);
+      expect(looks).toEqual({
+        lowLight: ["lowLight", "lowLight", true, 1000], infrared: ["infrared", "infrared", false, 1000], lidar: ["lidar", "sketch", false, 1000],
+        tRay: ["tRay", "sketch", false, 200], xRay: ["xRay", "sketch", false, 200], radar: ["radar", "sketch", false, 1000], sonar: ["sonar", "sketch", false, 200]
+      });
     });
 
-    test("a sense draws its picture by day as in the dark", () => {
-      const group = withSight();
-      const seeing = source({ object: sensing({ lidar: true }) });
-      look([seeing], true);
+    test("radar and sonar show their picture all round, whichever way the token looks", () => {
+      const radar = sightPictures(source({ object: looking({ radar: 60 }, "radar") }));
+      const sonar = sightPictures(source({ object: looking({ sonar: true }, "sonar") }));
+
+      expect([radar, sonar].map(parts => parts.length)).toEqual([1, 1]);
+      expect(radar[0].shape).toMatchObject({ name: "around", config: { type: "sight", angle: 360, radius: 600 } });
+      expect(sonar[0].shape.config).toMatchObject({ angle: 360, radius: 200 });
+    });
+
+    test("a sight that looks forward in place of plain sight shows the token's own space whole, without fading out", () => {
+      const parts = sightPictures(source({ object: looking({ enhancedVision: true }, "infrared"), x: 30, y: 40 }));
+
+      expect(parts.map(part => [part.look, part.plain, part.reach, part.hard])).toEqual([["infrared", false, 1000, false], ["infrared", false, 10, true]]);
+      expect(parts[1].shape).toEqual(own);
+    });
+
+    test("a sight that reaches beyond the whole line of sight shows all of it", () => {
+      const seeing = source({ object: looking({ lidar: 600 }, "lidar") });
+
+      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 6000, shape: seeing.los, hard: false });
+    });
+
+    test("sight without light shows far sight and the surroundings without light, and keeps its clear sight known", () => {
+      const group = visibility();
+      const seeing = source({ object: looking({ enhancedVision: true }, "lowLight"), light: { name: "clear" } });
+      look([seeing]);
 
       draw(group);
 
-      expect(group.vision.sight.preview.drawn).toEqual([{ name: "far", radius: 1000, surfaceExposure: undefined }]);
-      expect(sensePictures(seeing)).toHaveLength(1);
+      const [far, around] = group.vision.sight.preview.drawn;
+      expect(far).toEqual(farOf(SIGHT.far * 10));
+      expect(around.config).toMatchObject({ angle: 360, radius: SIGHT.awareness * 10 });
+      expect(group.vision.sight.drawn).toEqual([{ name: "clear" }]);
+      expect(group.vision.light.mask.preview.drawn).toEqual([]);
+      expect(sightPictures(seeing).map(part => [part.look, part.plain, part.reach, part.hard])).toEqual([["lowLight", true, 1000, false], ["lowLight", true, 100, false]]);
     });
 
-    test("without such a sense, blinded or without a token on the map, nothing is drawn", () => {
-      const group = withSight();
-      const sources = [source({ object: sensing() }), source({ object: sensing({ infrared: true, radar: true }) }), source({ object: sensing({ lidar: true }), isBlinded: true })];
-      look(sources);
+    test("a token being moved keeps nothing known while it is only a preview", () => {
+      const group = visibility();
+      look([source({ object: looking({ enhancedVision: true }, "lowLight"), light: { name: "clear" }, isPreview: true })]);
+
+      draw(group);
+
+      expect(group.vision.sight.drawn).toEqual([]);
+      expect(group.vision.sight.preview.drawn).toHaveLength(2);
+    });
+
+    test("the rim of a raised surface is shown as far as the sight reaches, with or without light", () => {
+      const group = visibility();
+      look([source({ object: looking({ enhancedVision: true }, "lowLight"), light: { name: "clear", surfaceExposure: rimOf("clear rim") }, farRim: rimOf("far rim") })]);
+
+      draw(group);
+
+      expect(group.vision.sight.surfaceExposure.drawn).toEqual(["clear rim", "far rim"]);
+      expect(group.vision.light.mask.surfaceExposure.drawn).toEqual([]);
+      expect(group.surfaceExposure.visible).toBe(true);
+    });
+
+    test("blinded or without a token on the map, nothing is drawn", () => {
+      const group = visibility();
+      const blinded = source({ object: looking({ lidar: true }, "lidar"), isBlinded: true });
+      look([blinded]);
 
       draw(group);
 
       expect(group.vision.sight.preview.drawn).toEqual([]);
-      expect(sources.map(sensePictures)).toEqual([[], [], []]);
-      expect(sensePictures({ los: {}, object: null })).toEqual([]);
-      expect(sensePictures({ object: sensing({ lidar: true }) })).toEqual([]);
+      expect(sightPictures(blinded)).toEqual([]);
+      expect(sightPictures({ los: {}, object: null })).toEqual([]);
+      expect(sightPictures({ object: looking({ lidar: true }, "lidar") })).toEqual([]);
     });
 
-    test("a picture is kept until the source moves or the sense reaches differently", () => {
-      const token = sensing({ lidar: true });
+    test("a picture is kept until the source moves, the sight reaches differently or another sight is chosen", () => {
+      const token = looking({ lidar: true, radar: true }, "lidar");
       const seeing = source({ object: token });
-      look([seeing]);
 
-      const first = sensePictures(seeing);
-      expect(sensePictures(seeing)).toBe(first);
+      const first = sightPictures(seeing);
+      expect(sightPictures(seeing)).toBe(first);
 
       seeing.updateId = 2;
-      const moved = sensePictures(seeing);
+      const moved = sightPictures(seeing);
       expect(moved).not.toBe(first);
       expect(moved).toEqual(first);
 
       token.actor.system.additionalSystems.senses.lidar = 50;
-      expect(sensePictures(seeing)).toEqual([{ id: "lidar", reach: 500, shape: { name: "far", radius: 500, surfaceExposure: undefined } }]);
+      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 500, shape: farOf(500), hard: false });
 
-      token.actor.system.additionalSystems.senses.lidar = false;
-      expect(sensePictures(seeing)).toEqual([]);
+      token.document.flags.eclipsephase.sight = "radar";
+      expect(sightPictures(seeing)[0]).toMatchObject({ id: "radar", reach: 1000 });
+
+      token.actor.system.additionalSystems.senses.radar = false;
+      expect(sightPictures(seeing)).toEqual([]);
     });
   });
 });
@@ -297,6 +396,29 @@ describe("the lamp a figure carries in the dark", () => {
     const without = [{ daylight: true }, { hidden: true }, { sight: false }, { light: { dim: 5, bright: 0 } }, { light: { dim: 0, bright: 5 } }];
 
     expect(without.map(change => carriesLamp({ ...seeing, ...change }))).toEqual([false, false, false, false, false]);
+  });
+
+  test("a lamp switched off on the token does not shine, and it is on until then", () => {
+    const flagged = lamp => ({ document: { flags: { eclipsephase: { lamp } } } });
+
+    expect([carriesLamp({ ...seeing, off: true }), carriesLamp({ ...seeing, off: false })]).toEqual([false, true]);
+    expect([lampOff(flagged(false)), lampOff(flagged(true)), lampOff(flagged(undefined)), lampOff({ document: {} }), lampOff(undefined)]).toEqual([true, false, false, false, false]);
+  });
+
+  test("switching a token's lamp sets up that token's light anew, and nobody's sight", () => {
+    registerRuleSight();
+    const update = global.__ep.hookHandlers.get("updateToken").at(-1);
+    const object = { initializeLightSource: jest.fn() };
+    const perception = jest.fn();
+    global.canvas = { ready: true, perception: { update: perception }, tokens: { placeables: [] } };
+
+    update({ object }, { flags: { eclipsephase: { lamp: false } } });
+    update({ object }, { flags: { eclipsephase: { lamp: true } } });
+    update({ object: null }, { flags: { eclipsephase: { lamp: false } } });
+    update({ object }, { x: 5 });
+
+    expect(object.initializeLightSource).toHaveBeenCalledTimes(2);
+    expect(perception).not.toHaveBeenCalled();
   });
 
   test("it is a cone forward, and leaves the rest of the token's light as it is", () => {
@@ -393,13 +515,47 @@ describe("what a figure hears close by", () => {
     expect(heardFilter().padding).toBeGreaterThan(0);
   });
 
-  test("a token is only heard where no light falls on the ground it stands on", () => {
-    const asked = [];
-    global.canvas = { effects: { testInsideLight: point => { asked.push(point); return point.x < 100; } } };
+  describe("and whether the ground it comes from is seen", () => {
+    /**
+     * Somebody looking with a sight, as a sight source.
+     * @param {Object} [senses] - The senses of its actor, by id
+     * @param {String} [chosen] - The sight chosen on its token
+     * @param {Boolean} [active] - Whether the source is in use
+     * @returns {Object} The source
+     */
+    const viewer = (senses, chosen, active = true) => ({ active, object: { actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } } });
+    /**
+     * The canvas stand-in: light falls on everything left of a line.
+     * @param {Object[]} sources - The sight sources
+     * @returns {Object[]} The points asked for light
+     */
+    const lit = sources => {
+      const asked = [];
+      global.canvas = { effects: { visionSources: sources, testInsideLight: point => { asked.push(point); return point.x < 100; } } };
+      return asked;
+    };
+    const inLight = { center: { x: 50, y: 10 }, document: { elevation: 3 } };
+    const inDark = { center: { x: 150, y: 10 }, document: {} };
 
-    expect(onlyHeard({ center: { x: 50, y: 10 }, document: { elevation: 3 } })).toBe(false);
-    expect(onlyHeard({ center: { x: 150, y: 10 }, document: {} })).toBe(true);
-    expect(asked).toEqual([{ x: 50, y: 10, elevation: 3 }, { x: 150, y: 10, elevation: 0 }]);
+    test("with plain sight a token is only heard where no light falls on the ground it stands on", () => {
+      const asked = lit([viewer()]);
+
+      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, true]);
+      expect(asked).toEqual([{ x: 50, y: 10, elevation: 3 }, { x: 150, y: 10, elevation: 0 }]);
+    });
+
+    test("sight without light sees the ground in the dark as well", () => {
+      const asked = lit([viewer({ enhancedVision: true }, "lowLight")]);
+
+      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, false]);
+      expect(asked).toEqual([]);
+    });
+
+    test("with another sight light decides as well, and somebody who no longer looks counts for nothing", () => {
+      lit([viewer({ radar: true }, "radar"), viewer({ enhancedVision: true }, "lowLight", false)]);
+
+      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, true]);
+    });
   });
 });
 
@@ -425,28 +581,31 @@ describe("the senses a figure has beyond plain sight", () => {
     expect(actorSenses(actor({ infrared: false, lidar: "false", radar: 0, sonar: "", egoSense: null, tremor: true }))).toEqual({});
   });
 
-  test("enhanced vision brings infrared along, at the range infrared has of its own if it has one", () => {
-    expect(actorSenses(actor({ enhancedVision: true }))).toEqual({ infrared: 100 });
-    expect(actorSenses(actor({ enhancedVision: true, infrared: 40 }))).toEqual({ infrared: 40 });
+  test("enhanced vision brings sight without light and infrared along, each at the range it has of its own if it has one", () => {
+    expect(actorSenses(actor({ enhancedVision: true }))).toEqual({ lowLight: 100, infrared: 100 });
+    expect(actorSenses(actor({ enhancedVision: true, infrared: 40, lowLight: 60 }))).toEqual({ lowLight: 60, infrared: 40 });
+    expect(actorSenses(actor({ lowLight: true }))).toEqual({ lowLight: 100 });
   });
 
   test("t-rays and x-rays need enhanced vision to be seen with", () => {
     expect(actorSenses(actor({ tRay: true, xRay: true }))).toEqual({});
-    expect(actorSenses(actor({ tRay: true, xRay: 8, enhancedVision: true }))).toEqual({ infrared: 100, tRay: 20, xRay: 8 });
+    expect(actorSenses(actor({ tRay: true, xRay: 8, enhancedVision: true }))).toEqual({ lowLight: 100, infrared: 100, tRay: 20, xRay: 8 });
   });
 
-  test("passive senses are always in use, of the active ones only the one switched on", () => {
-    const senses = { infrared: 100, lidar: 100, radar: 100, sonar: 20 };
+  test("of the sights only the one the token looks with is in use, the senses beside it always", () => {
+    const senses = { infrared: 100, lidar: 100, radar: 100, sonar: 20, electricalSense: 5, egoSense: 10 };
 
-    expect(sensesInUse(senses)).toEqual({ infrared: 100, lidar: 100 });
-    expect(sensesInUse(senses, "sonar")).toEqual({ infrared: 100, lidar: 100, sonar: 20 });
-    expect(sensesInUse(senses, "egoSense")).toEqual({ infrared: 100, lidar: 100 });
+    expect(sensesInUse(senses)).toEqual({ electricalSense: 5, egoSense: 10 });
+    expect(sensesInUse(senses, NORMAL)).toEqual({ electricalSense: 5, egoSense: 10 });
+    expect(sensesInUse(senses, "sonar")).toEqual({ sonar: 20, electricalSense: 5, egoSense: 10 });
+    expect(sensesInUse({ infrared: 100 }, "lidar")).toEqual({});
   });
 
-  test("a token's range with a sense follows its actor and its own switch", () => {
-    const token = active => ({ actor: actor({ infrared: true, radar: 60 }), document: { flags: { eclipsephase: { activeSense: active } } } });
+  test("a token's range with a sight follows its actor and the sight chosen on it", () => {
+    const token = chosen => ({ actor: actor({ infrared: true, radar: 60, egoSense: true }), document: { flags: { eclipsephase: { sight: chosen } } } });
 
-    expect([senseRange(token(), "infrared"), senseRange(token(), "radar"), senseRange(token("radar"), "radar"), senseRange(token("radar"), "sonar")]).toEqual([100, 0, 60, 0]);
+    expect([senseRange(token(), "infrared"), senseRange(token("infrared"), "infrared"), senseRange(token("radar"), "radar"), senseRange(token("radar"), "infrared"), senseRange(token("sonar"), "sonar")]).toEqual([0, 100, 60, 0, 0]);
+    expect([senseRange(token(), "egoSense"), senseRange(token("radar"), "egoSense")]).toEqual([10, 10]);
     expect(senseRange({ actor: null, document: {} }, "infrared")).toBe(0);
   });
 
@@ -460,6 +619,7 @@ describe("the senses a figure has beyond plain sight", () => {
   test("who each sense finds: nobody hidden from it, the invisible only by some, and through the eyes only while they see", () => {
     // Columns: a plain target, an invisible one, one hidden from this sense, a plain one for a blinded viewer.
     const expected = {
+      lowLight: [true, false, false, false],
       infrared: [true, false, false, false],
       lidar: [true, false, false, false],
       tRay: [true, false, false, false],
@@ -500,10 +660,6 @@ describe("recognising others by a sense", () => {
     foundry.canvas = {
       rendering: { filters: { OutlineOverlayFilter: outline } },
       perception: {
-        VisionMode: class VisionMode {
-          constructor(data) { Object.assign(this, data); }
-          static LIGHTING_VISIBILITY = { DISABLED: 0, ENABLED: 1, REQUIRED: 2 };
-        },
         DetectionMode: class DetectionMode {
           constructor(data) { Object.assign(this, data); }
           static DETECTION_TYPES = { SIGHT: 0, OTHER: 3 };
@@ -531,12 +687,12 @@ describe("recognising others by a sense", () => {
    * @param {Object} [options.senses] - Its actor's senses
    * @param {Object} [options.hidden] - The senses its actor is hidden from
    * @param {String[]} [options.statuses] - The conditions on it
-   * @param {String} [options.active] - The active sense it has switched on
+   * @param {String} [options.active] - The sight chosen on it
    * @returns {Object} The token
    */
   const token = ({ senses, hidden, statuses = [], active } = {}) => ({
     actor: { system: { additionalSystems: { senses, hiddenFrom: hidden } } },
-    document: { flags: { eclipsephase: { activeSense: active } }, hasStatusEffect: id => statuses.includes(id) }
+    document: { flags: { eclipsephase: { sight: active } }, hasStatusEffect: id => statuses.includes(id) }
   });
   /**
    * A vision source stand-in for a token.
@@ -545,28 +701,32 @@ describe("recognising others by a sense", () => {
    */
   const source = options => ({ object: token(options), _getPolygonConfiguration: () => ({ type: "sight", angle: 180, rotation: 90 }) });
 
-  test("each sense has a mode: through the eyes it follows the field of view, and only ego sense passes walls", () => {
+  test("each sight and sense has a mode: through the eyes it follows the field of view, and only ego sense passes walls", () => {
     const shape = Object.fromEntries(Object.keys(SENSES).map(id => [id, [modes[id].angle, modes[id].walls, modes[id].tokenConfig, modes[id].type]]));
 
     expect(shape).toEqual({
-      infrared: [true, true, false, 3], lidar: [true, true, false, 3], tRay: [true, true, false, 3], xRay: [true, true, false, 3],
+      lowLight: [true, true, false, 3], infrared: [true, true, false, 3], lidar: [true, true, false, 3], tRay: [true, true, false, 3], xRay: [true, true, false, 3],
       radar: [false, true, false, 3], sonar: [false, true, false, 3], electricalSense: [false, true, false, 3], egoSense: [false, false, false, 3]
     });
     expect(modes.radar).toMatchObject({ id: "radar", label: "ep2e.senses.radar" });
   });
 
-  test("it recognises as far as the figure's own sense reaches, and not at all without the sense", () => {
+  test("a sight recognises as far as it reaches while the token looks with it, a sense beside any sight", () => {
     const listed = { enabled: true, range: 0 };
     const config = { tests: [] };
 
-    expect(modes.infrared.testVisibility(source({ senses: { infrared: 40 } }), listed, config)).toBe("tested");
+    expect(modes.infrared.testVisibility(source({ senses: { infrared: 40 }, active: "infrared" }), listed, config)).toBe("tested");
     expect(seen).toEqual([{ mode: { enabled: true, range: 40 }, config }]);
     expect(listed.range).toBe(0);
 
-    expect(modes.infrared.testVisibility(source(), listed, config)).toBe(false);
-    expect(modes.radar.testVisibility(source({ senses: { radar: true } }), listed, config)).toBe(false);
-    expect(modes.radar.testVisibility(source({ senses: { radar: true }, active: "radar" }), listed, config)).toBe("tested");
-    expect(seen).toHaveLength(2);
+    expect(modes.infrared.testVisibility(source({ senses: { infrared: 40 } }), listed, config)).toBe(false);
+    expect(modes.infrared.testVisibility(source({ senses: { infrared: 40, radar: true }, active: "radar" }), listed, config)).toBe(false);
+    expect(modes.radar.testVisibility(source({ active: "radar" }), listed, config)).toBe(false);
+    expect(seen).toHaveLength(1);
+
+    expect(modes.electricalSense.testVisibility(source({ senses: { electricalSense: true } }), listed, config)).toBe("tested");
+    expect(modes.egoSense.testVisibility(source({ senses: { egoSense: 25, radar: true }, active: "radar" }), listed, config)).toBe("tested");
+    expect(seen.slice(1).map(call => call.mode.range)).toEqual([5, 25]);
   });
 
   test("who it finds follows the conditions on both and what hides the target", () => {
@@ -578,6 +738,14 @@ describe("recognising others by a sense", () => {
     expect([plain, invisible, absorbing].map(target => modes.radar._canDetect(source(), target))).toEqual([true, true, false]);
     expect([plain, invisible, absorbing].map(target => modes.infrared._canDetect(source(), target))).toEqual([true, false, true]);
     expect([modes.infrared._canDetect(blinded, plain), modes.radar._canDetect(blinded, plain)]).toEqual([false, true]);
+  });
+
+  test("sight without light passes over who is hidden from sight", () => {
+    const cloaked = token({ hidden: { sight: true } });
+    const other = token({ hidden: { lowLight: true, infrared: true } });
+
+    expect([token(), cloaked, other].map(target => modes.lowLight._canDetect(source(), target))).toEqual([true, false, true]);
+    expect(modes.infrared._canDetect(source(), cloaked)).toBe(true);
   });
 
   test("an all-round sense is stopped by walls on every side, one through the eyes looks along the cone", () => {
@@ -594,70 +762,43 @@ describe("recognising others by a sense", () => {
     expect(collides).toHaveBeenCalledTimes(2);
   });
 
-  test("who only a sense recognises is drawn as an outline, one for all senses that have no look of their own", () => {
+  test("whom a sketching sight or a sense recognises is drawn as one outline, whom sight without light or infrared recognises as the map shows them", () => {
     const filter = modes.radar.constructor.getDetectionFilter();
 
     expect(Object.keys(SENSES).filter(id => modes[id].constructor.getDetectionFilter() === filter)).toEqual(["lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"]);
+    expect([modes.lowLight.constructor.getDetectionFilter(), modes.infrared.constructor.getDetectionFilter()]).toEqual([undefined, undefined]);
     expect(filter).toBe(sensedFilter());
     expect(outline.create).toHaveBeenCalledTimes(1);
     expect(outline.create.mock.calls[0][0]).toMatchObject({ knockout: true });
+    expect(modes.radar).toBeInstanceOf(modes.infrared.constructor);
   });
 
-  test("who infrared recognises is drawn as a heat picture", () => {
-    global.PIXI = { ...global.PIXI, Filter: class Filter { constructor(vertex, fragment) { this.fragment = fragment; } } };
-
-    const filter = modes.infrared.constructor.getDetectionFilter();
-
-    expect(filter).toBe(heatFilter());
-    expect(filter).not.toBe(sensedFilter());
-    expect(filter.fragment).toContain("warmth");
-    expect(modes.infrared).toBeInstanceOf(modes.radar.constructor);
-    expect(modes.infrared).toMatchObject({ id: "infrared", angle: true, walls: true });
-  });
-
-  test("in the dark a figure recognises others as far as its night sight reaches, and nobody without it", () => {
-    const listed = { enabled: true, range: 0 };
-    const config = { tests: [] };
-
-    expect(modes.basicSight.testVisibility(source(), listed, config)).toBe(false);
-    expect(seen).toEqual([]);
-
-    expect(modes.basicSight.testVisibility(source({ senses: { enhancedVision: true } }), listed, config)).toBe("tested");
-    expect(modes.basicSight.testVisibility(source({ senses: { enhancedVision: 45 } }), listed, config)).toBe("tested");
-    expect(seen.map(call => call.mode)).toEqual([{ enabled: true, range: SIGHT.night }, { enabled: true, range: 45 }]);
-    expect(listed.range).toBe(0);
-  });
-
-  test("night sight has a vision mode that keeps its look at every level of darkness and lets light show as light", () => {
-    const mode = CONFIG.Canvas.visionModes[NIGHT_MODE];
-
-    expect(mode).toMatchObject({ id: NIGHT_MODE, label: "ep2e.senses.nightSight", tokenConfig: false });
-    expect(mode.vision.darkness.adaptive).toBe(false);
-    expect(mode.lighting.background.visibility).toBe(2);
-    expect(mode.vision.defaults).toMatchObject({ saturation: NIGHT_LOOK.saturation, attenuation: NIGHT_LOOK.attenuation });
-    expect(Object.keys(CONFIG.Canvas.visionModes)).toEqual(["basic", NIGHT_MODE]);
-  });
-
-  test("in light it recognises others as far as the token says, night sight or not", () => {
+  test("in light plain sight recognises others as far as the token says, and nobody while another sight has taken its place", () => {
     const listed = { enabled: true, range: SIGHT.far };
+    const all = { enhancedVision: true, radar: true };
 
-    expect(modes.lightPerception.testVisibility(source({ senses: { enhancedVision: true } }), listed, {})).toBe("tested");
-    expect(seen[0].mode).toBe(listed);
+    expect(modes.lightPerception.testVisibility(source(), listed, {})).toBe("tested");
+    expect(modes.lightPerception.testVisibility(source({ senses: all, active: "lowLight" }), listed, {})).toBe("tested");
+    expect(seen.map(call => call.mode)).toEqual([listed, listed]);
+
+    expect(modes.lightPerception.testVisibility(source({ senses: all, active: "infrared" }), listed, {})).toBe(false);
+    expect(modes.lightPerception.testVisibility(source({ senses: all, active: "radar" }), listed, {})).toBe(false);
+    expect(modes.lightPerception.testVisibility(source({ active: "radar" }), listed, {})).toBe("tested");
+    expect(seen).toHaveLength(3);
   });
 
   test("plain sight passes over who is hidden from sight, and nobody else", () => {
     const cloaked = token({ hidden: { sight: true } });
     const absorbing = token({ hidden: { radar: true } });
 
-    for (const id of ["basicSight", "lightPerception"]) {
-      expect(modes[id]).toMatchObject({ id, walls: true });
-      expect([modes[id]._canDetect(source(), token()), modes[id]._canDetect(source(), cloaked), modes[id]._canDetect(source(), absorbing)]).toEqual([true, false, true]);
-      expect(modes[id]._canDetect(source(), { ...token(), unseen: true })).toBe(false);
-    }
+    expect(modes.lightPerception).toMatchObject({ id: "lightPerception", walls: true });
+    expect([modes.lightPerception._canDetect(source(), token()), modes.lightPerception._canDetect(source(), cloaked), modes.lightPerception._canDetect(source(), absorbing)]).toEqual([true, false, true]);
+    expect(modes.lightPerception._canDetect(source(), { ...token(), unseen: true })).toBe(false);
     expect([modes[AWARENESS]._canDetect(source(), token()), modes[AWARENESS]._canDetect(source(), cloaked)]).toEqual([true, false]);
+    expect(modes.basicSight.constructor).toBe(foundry.canvas.perception.DetectionMode);
   });
 
-  test("every token's sight is set up anew when a sense or a hiding comes or goes, or a token switches its active sense", () => {
+  test("every token's sight is set up anew when a sense or a hiding comes or goes, or a token chooses another sight", () => {
     const update = jest.fn();
     const placed = [{ initializeVisionSource: jest.fn() }, { initializeVisionSource: jest.fn() }];
     global.canvas = { ready: true, perception: { update }, tokens: { placeables: placed } };
@@ -679,8 +820,8 @@ describe("recognising others by a sense", () => {
     expect(update).toHaveBeenCalledTimes(4);
 
     for (const hook of ["createItem", "updateItem", "deleteItem"]) fire(hook, { effects: [other, hiding] });
-    fire("updateToken", {}, { flags: { eclipsephase: { activeSense: "radar" } } });
-    fire("updateToken", {}, { flags: { eclipsephase: { activeSense: null } } });
+    fire("updateToken", {}, { flags: { eclipsephase: { sight: "radar" } } });
+    fire("updateToken", {}, { flags: { eclipsephase: { sight: null } } });
     expect(update).toHaveBeenCalledTimes(9);
 
     canvas.ready = false;
@@ -765,13 +906,13 @@ describe("the mask of clear sight", () => {
   });
 });
 
-describe("the mask of what the senses draw", () => {
+describe("the mask of what the sights draw", () => {
   const screen = { width: 1200, height: 800 };
   const stage = { tx: 10, ty: 20, a: 1 };
   /**
-   * A picture stand-in with its sight source.
+   * A part of a sight's picture, with its sight source.
    * @param {Object} [changes] - What differs from a lidar picture reaching 1000 pixels
-   * @returns {Object} The picture
+   * @returns {Object} The part
    */
   const picture = (changes = {}) => ({ source: { sourceId: "Token.a", updateId: 1 }, id: "lidar", reach: 1000, ...changes });
 
@@ -779,7 +920,7 @@ describe("the mask of what the senses draw", () => {
     expect(pictureStamp(screen, stage, [picture()], 40)).toBe(pictureStamp({ ...screen }, { ...stage }, [picture()], 40));
   });
 
-  test("it is drawn again when the view or a picture changes", () => {
+  test("it is drawn again when the view or a part of a picture changes", () => {
     const still = pictureStamp(screen, stage, [picture()], 40);
     const changed = [
       pictureStamp({ width: 1200, height: 900 }, stage, [picture()], 40),

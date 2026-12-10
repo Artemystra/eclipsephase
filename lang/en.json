@@ -2750,7 +2750,13 @@
       "sonar": "Sonar",
       "electricalSense": "Electrical Sense",
       "egoSense": "Ego Sense",
-      "nightSight": "Night Sight"
+      "normal": "Normal Sight",
+      "lowLight": "Low-Light Vision",
+      "hud": {
+        "sight": "Sight",
+        "lampOn": "Lamp: on",
+        "lampOff": "Lamp: off"
+      }
     },
     "targeting": {
       "needsGM": "Some functions are locked while no GM is connected, because they could otherwise cause errors in the system and lose items such as ammunition or grenades. They unlock as soon as a GM is present.",

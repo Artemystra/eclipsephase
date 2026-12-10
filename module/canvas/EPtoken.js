@@ -1,5 +1,5 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
-import { actorSight, carriesLamp, daylight, heardFilter, lampLight, onlyHeard, ruleDetection, ruleSight, seeAnew, tokenSeenFromAfar } from "./senses.js";
+import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, daylight, heardFilter, lampLight, lampOff, onlyHeard, ruleDetection, ruleSight, seeAnew, seesAllRound, seesPlainly, sightChoices, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
 
@@ -51,6 +51,63 @@ export function registerTacnetVision() {
   Hooks.on("controlToken", refresh);
 }
 
+const SIGHT_PALETTE = "epSight";
+
+/**
+ * A control for a token's controls, as Foundry builds its own.
+ * @param {String} icon - The icon's classes
+ * @param {String} title - The key of the text shown on hovering
+ * @returns {HTMLButtonElement} The control
+ */
+function hudControl(icon, title) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "control-icon";
+  button.dataset.tooltip = title;
+  const glyph = button.appendChild(document.createElement("i"));
+  glyph.className = icon;
+  glyph.inert = true;
+  return button;
+}
+
+/**
+ * Puts on the controls of a token that sees the switch of its lamp and, where its actor can look with
+ * more than plain sight, the choice of the sight it looks with.
+ * @returns {void}
+ */
+export function registerSightSwitch() {
+  Hooks.on("renderTokenHUD", (hud, html) => {
+    const token = hud.object;
+    if (!token.hasSight) return;
+    const column = html.querySelector(".col.left");
+
+    const choices = sightChoices(token);
+    if (choices.length > 1) {
+      const open = column.appendChild(hudControl("fa-solid fa-eye", "ep2e.senses.hud.sight"));
+      open.dataset.action = "togglePalette";
+      open.dataset.palette = SIGHT_PALETTE;
+      const list = column.appendChild(document.createElement("div"));
+      list.className = "palette palette-list";
+      list.dataset.palette = SIGHT_PALETTE;
+      for (const choice of choices) {
+        const entry = list.appendChild(document.createElement("a"));
+        entry.className = choice.active ? "palette-list-entry active" : "palette-list-entry";
+        entry.appendChild(document.createElement("span")).textContent = game.i18n.localize(choice.label);
+        entry.addEventListener("click", () => {
+          hud.togglePalette(SIGHT_PALETTE, false);
+          token.document.setFlag("eclipsephase", SIGHT_FLAG, choice.id);
+        });
+      }
+    }
+
+    const off = lampOff(token);
+    const lamp = column.appendChild(hudControl("fa-solid fa-flashlight", off ? "ep2e.senses.hud.lampOff" : "ep2e.senses.hud.lampOn"));
+    lamp.dataset.epControl = "lamp";
+    lamp.classList.toggle("active", !off);
+    lamp.addEventListener("click", () => token.document.setFlag("eclipsephase", LAMP_FLAG, off));
+  });
+}
+
 export default class EPtoken extends Token {
   /**
    * Whether this token is only a source of sight through a tacnet, not one of the user's own.
@@ -68,18 +125,18 @@ export default class EPtoken extends Token {
   // Whether this token's sight reaches the user only through a tacnet, as of the last time its sight was set up. The map filter draws such sight with its own look.
   sightIsShared = false;
 
-  // Every token sees by the rules, shared sight too, with what its actor's sight can do beyond the usual.
+  // Every token sees by the rules, shared sight too: all round where its actor does, and with plain sight only while no other sight has taken its place.
   _getVisionSourceData() {
     this.sightIsShared = this.#sharedSight;
-    return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres), actorSight(this.actor));
+    return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres), { allRound: seesAllRound(this.actor), plain: seesPlainly(this) });
   }
 
   /**
    * Whether this token lights its way with a lamp right now.
-   * @returns {Boolean} True for a seeing token without a light of its own, where there is no daylight
+   * @returns {Boolean} True for a seeing token without a light of its own, where there is no daylight, unless its lamp is switched off
    */
   get #lamp() {
-    return carriesLamp({ sight: this.hasSight, hidden: this.document.hidden, light: this.document.light, daylight: daylight() });
+    return carriesLamp({ sight: this.hasSight, hidden: this.document.hidden, light: this.document.light, daylight: daylight(), off: lampOff(this) });
   }
 
   _isLightSource() {

@@ -17,7 +17,7 @@ import { registerSleevingSocket } from "./rolls/resleeving.js";
 import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch } from "./rolls/psi.js"
 import { HOMEBREW_TASK_RESULT_TEXT, initiativeRollClass, combatantClass } from "./rolls/dice.js";
 import  * as update from "./common/migration.js";
-import EPtoken, { EPtokenDocument, registerTacnetVision } from "./canvas/EPtoken.js";
+import EPtoken, { EPtokenDocument, registerSightSwitch, registerTacnetVision } from "./canvas/EPtoken.js";
 import { registerRuleSight } from "./canvas/senses.js";
 import { registerSightFilter, setFeedLook } from "./canvas/sight-filter.js";
 import { ANNOUNCE_KINDS, carriedItemPlacements, isCarried, locationOf, registerBodyTokens } from "./common/morp-functions.js";
@@ -257,6 +257,7 @@ Hooks.once('init', async function() {
   registerRuleSight();
   registerSightFilter();
   registerTacnetVision();
+  registerSightSwitch();
   CONFIG.Token.rulerClass = EPtokenRuler;
 
   // Register sheet application classes

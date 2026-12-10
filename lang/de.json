@@ -2702,7 +2702,13 @@
       "sonar": "Sonar",
       "electricalSense": "Electrical Sense",
       "egoSense": "Ego Sense",
-      "nightSight": "Nachtsicht"
+      "normal": "Normale Sicht",
+      "lowLight": "Restlicht",
+      "hud": {
+        "sight": "Sicht",
+        "lampOn": "Lampe: an",
+        "lampOff": "Lampe: aus"
+      }
     },
     "targeting": {
       "needsGM": "Einige Funktionen sind gesperrt, solange keine SL verbunden ist, weil sie sonst zu Fehlern im System und zum Verlust von Items wie Munition oder Granaten führen können. Sie werden wieder aktiv, sobald eine SL anwesend ist.",
