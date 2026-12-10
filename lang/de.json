@@ -2705,7 +2705,6 @@
       "normal": "Normale Sicht",
       "lowLight": "Restlicht",
       "hud": {
-        "sight": "Sicht",
         "lampOn": "Lampe: an",
         "lampOff": "Lampe: aus"
       }

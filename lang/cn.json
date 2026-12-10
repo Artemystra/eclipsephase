@@ -2678,7 +2678,6 @@
       "normal": "普通视觉",
       "lowLight": "微光视觉",
       "hud": {
-        "sight": "视觉",
         "lampOn": "照明灯：开",
         "lampOff": "照明灯：关"
       }

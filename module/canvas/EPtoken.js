@@ -53,6 +53,12 @@ export function registerTacnetVision() {
 
 const SIGHT_PALETTE = "epSight";
 
+// The icon each sight has on a token's controls.
+const SIGHT_ICONS = Object.freeze({
+  normal: "fa-solid fa-eye", lowLight: "fa-solid fa-moon", infrared: "fa-solid fa-temperature-high", lidar: "fa-solid fa-vector-polygon",
+  tRay: "fa-solid fa-wave-square", xRay: "fa-solid fa-x-ray", radar: "fa-solid fa-radar", sonar: "fa-solid fa-waveform-lines"
+});
+
 /**
  * A control for a token's controls, as Foundry builds its own.
  * @param {String} icon - The icon's classes
@@ -71,6 +77,39 @@ function hudControl(icon, title) {
 }
 
 /**
+ * The choice of sight as one button in the controls' left column that shows the sight chosen. It opens
+ * a row of buttons to its left, one for every other sight.
+ * @param {Object} hud - The token's controls
+ * @param {HTMLElement} column - The left column
+ * @param {{id: String, label: String, active: Boolean}[]} choices - The sights offered
+ * @param {Function} choose - Called with the sight picked
+ * @returns {void}
+ */
+function sightFlyout(hud, column, choices, choose) {
+  const chosen = choices.find(choice => choice.active);
+  // The button and its row share a holder, so the row keeps to the button wherever the column puts it.
+  const holder = column.appendChild(document.createElement("div"));
+  Object.assign(holder.style, { position: "relative", display: "flex", flex: "none" });
+  const open = holder.appendChild(hudControl(SIGHT_ICONS[chosen.id], chosen.label));
+  open.dataset.action = "togglePalette";
+  open.dataset.palette = SIGHT_PALETTE;
+  open.dataset.epSightChosen = chosen.id;
+  const row = holder.appendChild(document.createElement("div"));
+  row.className = "palette";
+  row.dataset.palette = SIGHT_PALETTE;
+  Object.assign(row.style, { display: "flex", gap: "8px", padding: "8px", right: "calc(100% + 8px)", top: "50%", transform: "translateY(-50%)" });
+  for (const choice of choices.filter(other => !other.active)) {
+    const button = row.appendChild(hudControl(SIGHT_ICONS[choice.id], choice.label));
+    button.style.height = "var(--control-size)";
+    button.dataset.epSight = choice.id;
+    button.addEventListener("click", () => {
+      hud.togglePalette(SIGHT_PALETTE, false);
+      choose(choice.id);
+    });
+  }
+}
+
+/**
  * Puts on the controls of a token that sees the switch of its lamp and, where its actor can look with
  * more than plain sight, the choice of the sight it looks with.
  * @returns {void}
@@ -82,23 +121,7 @@ export function registerSightSwitch() {
     const column = html.querySelector(".col.left");
 
     const choices = sightChoices(token);
-    if (choices.length > 1) {
-      const open = column.appendChild(hudControl("fa-solid fa-eye", "ep2e.senses.hud.sight"));
-      open.dataset.action = "togglePalette";
-      open.dataset.palette = SIGHT_PALETTE;
-      const list = column.appendChild(document.createElement("div"));
-      list.className = "palette palette-list";
-      list.dataset.palette = SIGHT_PALETTE;
-      for (const choice of choices) {
-        const entry = list.appendChild(document.createElement("a"));
-        entry.className = choice.active ? "palette-list-entry active" : "palette-list-entry";
-        entry.appendChild(document.createElement("span")).textContent = game.i18n.localize(choice.label);
-        entry.addEventListener("click", () => {
-          hud.togglePalette(SIGHT_PALETTE, false);
-          token.document.setFlag("eclipsephase", SIGHT_FLAG, choice.id);
-        });
-      }
-    }
+    if (choices.length > 1) sightFlyout(hud, column, choices, id => token.document.setFlag("eclipsephase", SIGHT_FLAG, id));
 
     const off = lampOff(token);
     const lamp = column.appendChild(hudControl("fa-solid fa-flashlight", off ? "ep2e.senses.hud.lampOff" : "ep2e.senses.hud.lampOn"));

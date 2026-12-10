@@ -2753,7 +2753,6 @@
       "normal": "Normal Sight",
       "lowLight": "Low-Light Vision",
       "hud": {
-        "sight": "Sight",
         "lampOn": "Lamp: on",
         "lampOff": "Lamp: off"
       }

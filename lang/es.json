@@ -2671,7 +2671,6 @@
       "normal": "Vista normal",
       "lowLight": "Visión con poca luz",
       "hud": {
-        "sight": "Vista",
         "lampOn": "Lámpara: encendida",
         "lampOff": "Lámpara: apagada"
       }

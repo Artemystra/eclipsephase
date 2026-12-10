@@ -371,7 +371,8 @@ export function registerSightBatch(quench) {
         this.timeout(30000);
         const quiet = { animate: false };
         const hud = canvas.hud.token;
-        const sights = () => Array.from(hud.element.querySelectorAll('.palette[data-palette="epSight"] .palette-list-entry'));
+        const sights = () => Array.from(hud.element.querySelectorAll("[data-ep-sight]"));
+        const chosen = () => hud.element.querySelector("[data-ep-sight-chosen]");
         const lamp = () => hud.element.querySelector('button[data-ep-control="lamp"]');
         await withTempActor({ type: "character", name: "Quench Watcher" }, async watcher => {
           await settled(watcher);
@@ -382,19 +383,20 @@ export function registerSightBatch(quench) {
             eye.control();
             await hud.bind(eye);
             await waitUntil(() => lamp(), 5000);
-            assert.deepEqual(sights(), [], "no choice with plain sight alone");
+            assert.isNull(chosen(), "no choice with plain sight alone");
             assert.isTrue(lamp().classList.contains("active"), "the lamp is on");
 
             await watcher.createEmbeddedDocuments("ActiveEffect", [{ name: "Enhanced Vision", type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}enhancedVision`, value: true, priority: null, type: "override" }] } }], quiet);
             await hud.render();
-            await waitUntil(() => sights().length === 3, 5000);
-            assert.deepEqual(sights().map(entry => entry.classList.contains("active")), [true, false, false], "plain sight is chosen");
+            await waitUntil(() => sights().length === 2, 5000);
+            assert.strictEqual(chosen().dataset.epSightChosen, NORMAL, "the button shows plain sight");
+            assert.deepEqual(sights().map(entry => entry.dataset.epSight), ["lowLight", "infrared"], "and opens the other sights");
 
-            sights()[2].click();
+            sights()[1].click();
             await waitUntil(() => placed.getFlag("eclipsephase", SIGHT_FLAG) === "infrared", 5000);
             await hud.render();
-            await waitUntil(() => sights().length === 3 && sights()[2].classList.contains("active"), 5000);
-            assert.deepEqual(sights().map(entry => entry.classList.contains("active")), [false, false, true], "infrared chosen on the token");
+            await waitUntil(() => chosen()?.dataset.epSightChosen === "infrared", 5000);
+            assert.deepEqual(sights().map(entry => entry.dataset.epSight), [NORMAL, "lowLight"], "infrared has taken the button's place, plain sight is offered again");
 
             lamp().click();
             await waitUntil(() => placed.getFlag("eclipsephase", LAMP_FLAG) === false, 5000);
