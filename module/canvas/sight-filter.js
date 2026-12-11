@@ -1,4 +1,4 @@
-import { SIGHT, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./senses.js";
+import { SCAN, SIGHT, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly, sightPictures, sightScan, wallLines } from "./senses.js";
 
 // How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
 // already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
@@ -9,7 +9,10 @@ import { SIGHT, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly, sight
 // shows there: where such a picture fades out before its end, it fades into what the map keeps of the
 // ground, or into nothing. A heat picture shows living bodies warm and machines cool, and the warmth
 // of a light close around it. A sketch shows
-// the walls as dark lines. Ground the map keeps only weakly - touched by a sketching sight, never
+// the walls as dark lines. A scan with points of light shows nothing but its points, red on black:
+// on the ground on rings round the figure, close together near it and further and further apart,
+// each as bright as the map is there, and brighter ones where a ray ends at a wall or at a body,
+// behind which no points lie. Ground the map keeps only weakly - touched by a sketching sight, never
 // seen - is known vaguely and stays blurred. Some sights show only what is perceived right now, and
 // nothing the map keeps. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
 // of view fades out towards either side, what it hears around itself towards its rim, and every sight
@@ -19,6 +22,10 @@ import { SIGHT, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly, sight
 
 // How many sources' fields of view are taken into account; with more, none is.
 const FIELDS = 8;
+
+// How many rays a scan with points of light is worked out along: two per point of a ring, as every
+// other ring lies half a step aside.
+const SCAN_RAYS = SCAN.rays * 2;
 
 // How much of a place lies in a field of view, by the line from the source to it: all of it, less over
 // the last stretch towards either side, which is at least a band wide. The source's own space lies in
@@ -40,7 +47,13 @@ const CONE = `
 // sight without light in green, the heat picture in blue, and in alpha where plain sight is off.
 // uLight holds where light falls, in red, the warmth around a light that stands by itself in green,
 // the warmth of a light a token carries in blue, and the bodies that run cool in alpha; uDay says that daylight lies on all of the map. uFringe is how far, in pixels of
-// the view, what is seen right now may lie past the rim of what the sights draw.
+// the view, what is seen right now may lie past the rim of what the sights draw. uScan holds what
+// the rays of the scans with points of light find, a row per scan and a place per ray: in red and
+// green how far the ray gets, as a part of the scan's reach, in blue what stops it: nothing, by
+// half a wall, in full a body. uScanAt says per scan where it starts, the radius of the scanning
+// token's own space and how far it reaches; uDot is the radius of a point in pixels of the map,
+// uFine how many pixels of the screen a pixel of the view is, and uScanOnly says that every sketch
+// in the picture is such a scan.
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -50,6 +63,12 @@ const FILTER_FRAGMENT = `
   uniform sampler2D uVision;
   uniform sampler2D uSense;
   uniform sampler2D uLight;
+  uniform sampler2D uScan;
+  uniform float uScans;
+  uniform float uScanOnly;
+  uniform float uDot;
+  uniform float uFine;
+  uniform vec4 uScanAt[${FIELDS}];
   uniform float uDay;
   uniform float uFringe;
   uniform highp vec4 inputSize;
@@ -183,6 +202,87 @@ const FILTER_FRAGMENT = `
     return mix(ground, vec3(0.8), edge);
   }
 
+  // What a ray of a scan finds: how far it gets, in pixels of the map, and what stops it.
+  vec2 rayEnd(float ray, float row, float reach) {
+    vec4 end = texture2D(uScan, vec2((mod(ray, ${SCAN_RAYS}.0) + 0.5) / ${SCAN_RAYS}.0, (row + 0.5) / ${FIELDS}.0));
+    return vec2((end.r * 65280.0 + end.g * 255.0) / 65535.0 * reach, end.b);
+  }
+
+  // How much of a place the point covers that lies where something stops a ray, just before it.
+  float pointAtEnd(vec2 to, float ray, vec2 end, float size, float soft) {
+    if (end.y < 0.25) return 0.0;
+    float turn = ray * ${(Math.PI / SCAN.rays).toFixed(8)};
+    vec2 centre = max(end.x - size, 0.0) * vec2(cos(turn), sin(turn));
+    return 1.0 - smoothstep(size - soft, size + soft, distance(to, centre));
+  }
+
+  // How bright a point of a scan is on ground of a colour: never dark, so the points stay legible.
+  float glint(vec3 ground) { return 0.25 + 0.75 * lum(ground); }
+
+  // The picture as scans with points of light show it at a place: how bright the points on the
+  // ground are there, how much a point covers it that lies where a ray ends at a wall or a body,
+  // and whether a scan covers the place at all. The points on the ground lie on rings whose
+  // distance from the scan grows by the same part from ring to ring, so that they lie as far apart
+  // along a ray as along a ring. Where they would lie closer than the screen can tell apart, they
+  // run together. The scanning token's own space shows the token itself.
+  vec3 scanned(vec2 pos, vec3 here) {
+    vec2 at = (pos - uStage.xy) / uStage.z;
+    float pixel = 1.0 / (uStage.z * uFine);
+    float between = ${(Math.PI * 2 / SCAN.rays).toFixed(8)};
+    float beside = ${(Math.PI / SCAN.rays).toFixed(8)};
+    float grows = ${Math.log(1 + Math.PI * 2 / SCAN.rays).toFixed(8)};
+    float ended = max(uDot * 1.3, pixel);
+    float ground = 0.0;
+    float stopped = 0.0;
+    float covered = uScanOnly;
+    for (int i = 0; i < ${FIELDS}; i++) {
+      if (float(i) >= uScans) break;
+      float row = float(i);
+      vec2 to = at - uScanAt[i].xy;
+      float away = length(to);
+      float reach = uScanAt[i].w;
+      if (away > reach) continue;
+      if (away <= uScanAt[i].z) {
+        covered = 1.0;
+        ground = max(ground, glint(here));
+        continue;
+      }
+      float turn = atan(to.y, to.x);
+      float lower = floor(turn / beside);
+      vec2 low = rayEnd(lower, row, reach);
+      vec2 high = rayEnd(lower + 1.0, row, reach);
+      // Past where the rays on either side end lies a body's shadow, or ground the scan does not cover.
+      if (away > max(low.x, high.x) * 1.03 + uDot) {
+        if (max(low.y, high.y) > 0.75) covered = 1.0;
+        continue;
+      }
+      covered = 1.0;
+      float soft = 0.5 * pixel;
+      stopped = max(stopped, max(
+        max(pointAtEnd(to, lower - 1.0, rayEnd(lower - 1.0, row, reach), ended, soft), pointAtEnd(to, lower, low, ended, soft)),
+        max(pointAtEnd(to, lower + 1.0, high, ended, soft), pointAtEnd(to, lower + 2.0, rayEnd(lower + 2.0, row, reach), ended, soft))));
+
+      float ring = floor(log(away) / grows + 0.5);
+      float radius = exp(ring * grows);
+      float odd = mod(ring, 2.0);
+      float ray = floor(turn / between - odd * 0.5 + 0.5);
+      float along = (ray + odd * 0.5) * between;
+      vec2 centre = radius * vec2(cos(along), sin(along));
+      float cell = radius * between;
+      float size = max(min(cell * 0.3, uDot), 0.75 * pixel);
+      vec2 end = rayEnd(2.0 * ray + odd, row, reach);
+      float room = end.x - (end.y > 0.25 ? 2.0 * ended : 0.0);
+      float point = (1.0 - smoothstep(size - soft, size + soft, distance(to, centre))) * step(radius + size, room);
+      float dense = 1.0 - smoothstep(2.5, 5.0, cell / pixel);
+      float single = 0.0;
+      if (point > 0.001 && dense < 0.999) single = point * glint(texture2D(uSampler, vTextureCoord + (centre - to) * uStage.z * inputSize.zw).rgb);
+      vec2 nearest = turn / beside - lower < 0.5 ? low : high;
+      float run = 0.6 * glint(here) * step(away, nearest.x - (nearest.y > 0.25 ? 2.0 * ended : 0.0));
+      ground = max(ground, mix(single, run, dense));
+    }
+    return vec3(ground, stopped, covered);
+  }
+
   void main() {
     vec4 base = texture2D(uSampler, vTextureCoord);
     vec2 pos = vTextureCoord * inputSize.xy + outputFrame.xy;
@@ -236,7 +336,13 @@ const FILTER_FRAGMENT = `
       vec4 warmth = texture2D(uLight, pos / uScreen);
       color = mix(color, heat(body, warmth.a, warmth.g, warmth.b) * base.a, sense.b);
     }
-    if (sense.r > 0.001) color = mix(color, sketch() * (1.0 - mask.b) * base.a, sense.r);
+    if (sense.r > 0.001) {
+      vec3 scan = uScans > 0.5 ? scanned(pos, base.rgb) : vec3(0.0);
+      vec3 drawing = scan.z > 0.5
+        ? mix(vec3(1.0, 0.12, 0.08) * scan.x * (1.0 - mask.b), vec3(1.0, 0.45, 0.35), scan.y)
+        : sketch() * (1.0 - mask.b);
+      color = mix(color, drawing * base.a, sense.r);
+    }
     if (uOnlyNow > 0.5) color *= seen;
     gl_FragColor = vec4(color, base.a);
   }`;
@@ -411,7 +517,7 @@ const WALL_FRAGMENT = `
 const WALL_LINE = Object.freeze({ metres: 0.6, pixels: 5 });
 
 // Where each look goes in the mask of what the sights draw.
-const CHANNELS = Object.freeze({ sketch: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
+const CHANNELS = Object.freeze({ sketch: [1, 0, 0], points: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
 
 // What the sights draw once more, laid over the finished map: where it is dark, lighting has darkened
 // the map, and none of these is a picture of light. What the map keeps under a picture that fades out
@@ -630,6 +736,26 @@ export function packFields(fields) {
     field.set([Math.cos(facing), Math.sin(facing), half, drawn ? -1 : far], index * 4);
   });
   return { count: Math.min(fields.length, FIELDS), place, field };
+}
+
+/**
+ * Writes what the rays of a scan with points of light find into the bytes the map picture reads
+ * them from: four per ray, two for how far it gets as a part of the scan's reach, one for what
+ * stops it, and one that is always full.
+ * @param {Uint8Array} bytes - The bytes of all scans, a row per scan
+ * @param {Number} row - Which scan
+ * @param {{reach: Number, ends: Float32Array, hits: Uint8Array}} scan - The scan's reach in pixels, and per ray how far it gets and what stops it: 0 for nothing, 1 for a wall, 2 for a body
+ * @returns {void}
+ */
+export function packScan(bytes, row, { reach, ends, hits }) {
+  for (let ray = 0; ray < ends.length; ray++) {
+    const part = Math.round(Math.min(ends[ray] / reach, 1) * 65535);
+    const at = (row * ends.length + ray) * 4;
+    bytes[at] = part >> 8;
+    bytes[at + 1] = part & 255;
+    bytes[at + 2] = [0, 128, 255][hits[ray]];
+    bytes[at + 3] = 255;
+  }
 }
 
 /**
@@ -957,6 +1083,7 @@ function update() {
     softenByPictures(false);
     return;
   }
+  readScans(sources, pictures);
   const map = canvas.primary.renderTexture;
   view.overlay.shader.uniforms.uScreen = [screen.width, screen.height];
   view.overlay.shader.uniforms.uMap = map?.valid ? map : PIXI.Texture.EMPTY;
@@ -981,6 +1108,36 @@ function update() {
     drawSense(pictures, stage);
   }
   softenByPictures(true, anew);
+}
+
+/**
+ * Hands the map picture what the scans with points of light find: where each starts and how far it
+ * reaches, and what its rays find, written anew only when a scan has changed.
+ * @param {Object[]} sources - The sight sources
+ * @param {{look: String}[]} pictures - The parts of the sights' pictures
+ * @returns {void}
+ */
+function readScans(sources, pictures) {
+  const scans = [];
+  for (const source of sources) {
+    const scan = scans.length < FIELDS ? sightScan(source) : null;
+    if (scan) scans.push({ source, scan });
+  }
+  const uniforms = view.filter.uniforms;
+  uniforms.uScans = scans.length;
+  uniforms.uScanOnly = scans.length && pictures.every(picture => picture.look !== "sketch") ? 1 : 0;
+  if (!scans.length) return;
+  uniforms.uDot = SCAN.dot * canvas.dimensions.distancePixels;
+  uniforms.uFine = canvas.app.renderer.resolution;
+  const places = new Float32Array(FIELDS * 4);
+  scans.forEach(({ source, scan }, row) => places.set([source.x, source.y, source.object.externalRadius, scan.reach], row * 4));
+  uniforms.uScanAt = places;
+  const stamp = scans.map(({ source, scan }) => `${source.sourceId}:${scan.stamp}`).join("/");
+  if (stamp === view.scanStamp) return;
+  view.scanStamp = stamp;
+  const bytes = view.scan.baseTexture.resource.data;
+  scans.forEach(({ scan }, row) => packScan(bytes, row, scan));
+  view.scan.baseTexture.update();
 }
 
 /**
@@ -1100,6 +1257,7 @@ function detach() {
   view.sense.destroy(true);
   view.lit.destroy({ children: true });
   view.light.destroy(true);
+  view.scan.destroy(true);
   view = null;
 }
 
@@ -1114,10 +1272,12 @@ function attach() {
   const mask = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const sense = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const light = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
+  const scan = PIXI.Texture.fromBuffer(new Uint8Array(SCAN_RAYS * FIELDS * 4), SCAN_RAYS, FIELDS);
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uLight: light, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
     uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
-    uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4)
+    uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4),
+    uScan: scan, uScans: 0, uScanOnly: 0, uDot: 1, uFine: 1, uScanAt: new Float32Array(FIELDS * 4)
   });
   filter.enabled = false;
   const layer = new PIXI.Container();
@@ -1128,7 +1288,7 @@ function attach() {
   const lit = new PIXI.Container();
   const cool = lit.addChild(new PIXI.Container());
   const lights = lit.addChild(new PIXI.Container());
-  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", overlay: senseOverlay(sense) };
+  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", scan, scanStamp: "", overlay: senseOverlay(sense) };
   // Above the lighting and below the fog.
   canvas.environment.addChild(view.overlay);
   group.filters ??= [];

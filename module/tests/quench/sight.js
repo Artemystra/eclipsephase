@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, wallLines, sightPictures } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, wallLines, sightPictures, sightScan } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -33,6 +33,19 @@ const settled = actor => waitUntil(() => actor.getFlag("eclipsephase", "defaultM
  */
 function seen(token) {
   return canvas.visibility.testVisibility(token.document.getVisibilityTestPoints(), { tolerance: 0, object: token });
+}
+
+/**
+ * What decides whether a token just selected sees, for the message of a wait that ran out. A last
+ * frame long ago means the window was not drawing, in the background for one.
+ * @param {Object} eye - The token placeable
+ * @returns {Object} Which token it is and whether it has sight, whether it is selected and may be, whether it sees and the map filter works, and how many milliseconds ago the last frame was drawn
+ */
+function looking(eye) {
+  return {
+    name: eye.name, sight: eye.hasSight, controlled: eye.controlled, layer: canvas.tokens.active, tool: game.activeTool, vision: !!eye.vision?.active, filter: !!sightFilter()?.enabled,
+    sinceFrame: Math.round(performance.now() - canvas.app.ticker.lastTime)
+  };
 }
 
 /**
@@ -115,7 +128,7 @@ export function registerSightBatch(quench) {
             const standing = metresAhead => canvas.tokens.placeables.find(token => ids.includes(token.id) && token.document.y === WATCHER.y + metresAhead * METRE);
             const [eye, near, far, beyond, behind, close] = [0, 20, 60, 120, -15, -5].map(standing);
             eye.control();
-            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000, () => looking(eye));
 
             assert.strictEqual(eye.vision.data.angle, SIGHT.angle, "field of view");
             assert.strictEqual(eye.vision.data.radius, 0, "nothing in the dark");
@@ -156,7 +169,7 @@ export function registerSightBatch(quench) {
             await waitUntil(() => canvas.tokens.get(placed.id), 5000);
             const eye = canvas.tokens.get(placed.id);
             eye.control();
-            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000, () => looking(eye));
             await canvas.pan({ x: eye.center.x, y: eye.center.y, scale: 1 });
 
             // How much of a place the user sees right now, by Foundry's own mask: the token looks south.
@@ -578,7 +591,7 @@ export function registerSightBatch(quench) {
             const lookWith = sight => eye.document.setFlag("eclipsephase", SIGHT_FLAG, sight);
             const clear = eye.getLightRadius(SIGHT.clear);
             eye.control();
-            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000, () => looking(eye));
             assert.deepEqual(both(), [false, false], "in the dark beside the lamp and behind");
             assert.strictEqual(sightFilter().uniforms.uHasSense, 0, "plain sight draws no picture of its own");
 
@@ -619,9 +632,9 @@ export function registerSightBatch(quench) {
 
             const [lidar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Lidar", "lidar")], quiet);
             await lookWith("lidar");
-            await waitUntil(() => standing(20).isVisible && standing(20).detectionFilter === sensedFilter(), 5000);
+            await waitUntil(() => standing(20).isVisible && !standing(20).detectionFilter && sightFilter().uniforms.uScans === 1, 5000);
             assert.deepEqual(both(), [true, false], "lidar recognises forward");
-            assert.strictEqual(sightFilter().uniforms.uHasSense, 1, "the sketch is drawn");
+            assert.strictEqual(sightFilter().uniforms.uHasSense, 1, "the scan is drawn");
 
             await lookWith(NORMAL);
             await waitUntil(() => sightFilter().uniforms.uHasSense === 0 && !seen(standing(20)) && eye.vision.data.lightRadius === clear, 5000);
@@ -659,10 +672,11 @@ export function registerSightBatch(quench) {
           try {
             const ids = created.map(token => token.id);
             await waitUntil(() => ids.every(id => canvas.tokens.get(id)) && canvas.lighting.get(lamp.id), 5000);
-            const eye = canvas.tokens.get(ids[0]);
+            // The watcher's token is found by its actor, whatever order the tokens were created in.
+            const eye = canvas.tokens.placeables.find(token => ids.includes(token.id) && token.actor?.id === watcher.id);
             const lookWith = sight => eye.document.setFlag("eclipsephase", SIGHT_FLAG, sight);
             eye.control();
-            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000, () => looking(eye));
             await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", "enhancedVision"), effect("Lidar", "lidar")], quiet);
             await lookWith("infrared");
             await waitUntil(() => sightFilter().uniforms.uHasSense === 1, 5000);
@@ -701,6 +715,71 @@ export function registerSightBatch(quench) {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
           }
         })));
+      });
+
+      it("lidar scans with points of light: it recognises whom its rays reach, nobody behind such a body and nobody too narrow at its distance, and the map picture knows where each ray ends", async function () {
+        this.timeout(60000);
+        const quiet = { animate: false };
+        const from = { x: WATCHER.x, y: 50 * METRE };
+        const stand = (actor, metresAhead, metresAside = 0, size = 1) => ({ actorId: actor.id, actorLink: true, name: actor.name, width: size, height: size, x: from.x + metresAside * METRE, y: from.y + metresAhead * METRE });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Scanned" }, async other => {
+          await settled(watcher);
+          await settled(other);
+          // By day: a body 10 m ahead, one 30 m ahead right behind it, one 30 m ahead to the side, and 70 m out to either side a body 1 m and one 2 m wide.
+          const created = await scene.createEmbeddedDocuments("Token", [
+            { ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 },
+            stand(other, 10), stand(other, 30), stand(other, 30, 15), stand(other, 70, 20), stand(other, 70, -20, 2)
+          ]);
+          try {
+            const ids = created.map(token => token.id);
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)), 5000);
+            // Each token is found by where it stands, whatever order they were created in.
+            const standing = (metresAhead, metresAside = 0) => canvas.tokens.placeables.find(token => ids.includes(token.id) && token.document.x === from.x + metresAside * METRE && token.document.y === from.y + metresAhead * METRE);
+            const [eye, front, behind, aside, narrow, wide] = [standing(0), standing(10), standing(30), standing(30, 15), standing(70, 20), standing(70, -20)];
+            const all = () => [front, behind, aside, narrow, wide].map(seen);
+            const found = () => ({ seen: all(), reached: [front, behind, aside, narrow, wide].map(token => !!sightScan(eye.vision)?.tokens.has(token)), scans: sightFilter().uniforms.uScans, sight: eye.document.getFlag("eclipsephase", SIGHT_FLAG) });
+            eye.control();
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled && all().every(Boolean), 5000, () => ({ ...looking(eye), seen: all() }));
+            assert.deepEqual(all(), [true, true, true, true, true], "plain sight sees all five by day");
+
+            await watcher.createEmbeddedDocuments("ActiveEffect", [{ name: "Lidar", type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}lidar`, value: true, priority: null, type: "override" }] } }], quiet);
+            await eye.document.setFlag("eclipsephase", SIGHT_FLAG, "lidar");
+            const uniforms = () => sightFilter().uniforms;
+            await waitUntil(() => uniforms().uScans === 1 && !seen(behind) && seen(front), 5000, found);
+            assert.deepEqual(all(), [true, false, true, false, true], "the body in front, the one beside it and the wide one far out; not the one behind a body, not the narrow one far out");
+            assert.isTrue(front.isVisible && !front.detectionFilter, "whom it recognises has no outline: its points are the picture");
+            await waitUntil(() => front.nameplate && !front.nameplate.visible, 5000);
+            assert.isFalse(front.nameplate.visible, "and no name");
+
+            // The ray straight ahead ends at the front of the first body, a ray aside at the end of the reach, and behind the figure a ray gets no further than the figure's own space.
+            const reach = eye.getLightRadius(SENSES.lidar.range);
+            const ray = index => {
+              const bytes = uniforms().uScan.baseTexture.resource.data;
+              return { away: Math.round((bytes[index * 4] * 256 + bytes[index * 4 + 1]) / 65535 * reach), stops: bytes[index * 4 + 2] };
+            };
+            // Two rays per point of a ring: half a turn is as many rays as a ring has points. The ray aside lies just short of 45 degrees.
+            const rays = () => ({ ahead: ray(SCAN.rays / 2), aside: ray(Math.floor(SCAN.rays / 4)), back: ray(SCAN.rays * 3 / 2) });
+            const frontAt = front.center.y - eye.center.y - front.externalRadius;
+            await waitUntil(() => rays().ahead.stops === 255, 5000, rays);
+            assert.approximately(rays().ahead.away, frontAt, 2, "the ray ahead ends at the front of the body");
+            assert.strictEqual(rays().ahead.stops, 255, "at a body");
+            assert.isTrue(rays().aside.away >= reach * 0.99 && rays().aside.stops === 0, "a ray aside gets to the end of the reach and ends at nothing");
+            assert.deepEqual(rays().back, { away: eye.externalRadius, stops: 0 }, "behind the figure a ray ends with its own space, at nothing");
+            assert.deepEqual([uniforms().uScanOnly, Array.from(uniforms().uScanAt.slice(0, 4))], [1, [eye.center.x, eye.center.y, eye.externalRadius, reach]], "one scan, from the figure as far as it reaches");
+
+            // The body in front steps aside: the one behind it is reached, and the ray ahead ends there.
+            await front.document.update({ x: from.x - 20 * METRE }, quiet);
+            await waitUntil(() => seen(behind) && rays().ahead.away > frontAt + METRE, 5000, () => ({ ...found(), ...rays() }));
+            assert.approximately(rays().ahead.away, behind.center.y - eye.center.y - behind.externalRadius, 2, "the ray ahead ends at the body that was hidden");
+
+            await eye.document.setFlag("eclipsephase", SIGHT_FLAG, NORMAL);
+            await waitUntil(() => uniforms().uHasSense === 0 && all().every(Boolean), 5000, all);
+            assert.deepEqual(all(), [true, true, true, true, true], "plain sight sees all of them again");
+            eye.release();
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+          }
+        }));
       });
 
       it("a token's controls offer the sights its actor has and the switch of its lamp", async function () {

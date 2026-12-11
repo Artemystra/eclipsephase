@@ -1,6 +1,6 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, rayEnds, reachedByRays, scanRays, sightScan, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, packFields, glowReach, wallQuads } from "../../module/canvas/sight-filter.js";
+import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, packFields, packScan, glowReach, wallQuads } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -397,7 +397,7 @@ describe("what far sight shows of the map", () => {
       }));
 
       expect(looks).toEqual({
-        lowLight: ["lowLight", "lowLight", true, 1000], infrared: ["infrared", "infrared", false, 1000], lidar: ["lidar", "sketch", false, 1000],
+        lowLight: ["lowLight", "lowLight", true, 1000], infrared: ["infrared", "infrared", false, 1000], lidar: ["lidar", "points", false, 1000],
         tRay: ["tRay", "sketch", false, 200], xRay: ["xRay", "sketch", false, 200], radar: ["radar", "sketch", false, 1000], sonar: ["sonar", "sketch", false, 200]
       });
     });
@@ -631,7 +631,7 @@ describe("what far sight shows of the map", () => {
     test("a sight that reaches beyond the whole line of sight shows all of it", () => {
       const seeing = source({ object: looking({ lidar: 600 }, "lidar") });
 
-      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 6000, shape: seeing.los, fade: 40 });
+      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "points", plain: false, reach: 6000, shape: seeing.los, fade: 40 });
     });
 
     test("sight without light shows far sight without light and keeps its clear sight known, and the surroundings stay as plain sight shows them", () => {
@@ -708,7 +708,7 @@ describe("what far sight shows of the map", () => {
       expect(moved).toEqual(first);
 
       token.actor.system.additionalSystems.senses.lidar = 50;
-      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 500, shape: farOf(500), fade: 40 });
+      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "points", plain: false, reach: 500, shape: farOf(500), fade: 40 });
 
       token.document.flags.eclipsephase.sight = "radar";
       expect(sightPictures(seeing)[0]).toMatchObject({ id: "radar", reach: 1000 });
@@ -1384,11 +1384,11 @@ describe("recognising others by a sense", () => {
     expect(collides).toHaveBeenCalledTimes(2);
   });
 
-  test("whom a sketching sight or a sense recognises is drawn as one outline, whom sight without light or infrared recognises as the map shows them", () => {
+  test("whom a sketching sight or a sense recognises is drawn as one outline, whom sight without light, infrared or a scan with points of light recognises as that picture shows them", () => {
     const filter = modes.radar.constructor.getDetectionFilter();
 
-    expect(Object.keys(SENSES).filter(id => modes[id].constructor.getDetectionFilter() === filter)).toEqual(["lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"]);
-    expect([modes.lowLight.constructor.getDetectionFilter(), modes.infrared.constructor.getDetectionFilter()]).toEqual([undefined, undefined]);
+    expect(Object.keys(SENSES).filter(id => modes[id].constructor.getDetectionFilter() === filter)).toEqual(["tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"]);
+    expect(["lowLight", "infrared", "lidar"].map(id => modes[id].constructor.getDetectionFilter())).toEqual([undefined, undefined, undefined]);
     expect(filter).toBe(sensedFilter());
     expect(outline.create).toHaveBeenCalledTimes(1);
     expect(outline.create.mock.calls[0][0]).toMatchObject({ knockout: true });
@@ -1416,6 +1416,114 @@ describe("recognising others by a sense", () => {
     modes.egoSense._canDetect(source(), token({ body: bodies.pod }));
     modes.radar._canDetect(source(), token({ body: bodies.pod }));
     expect(modes.radar.constructor.getDetectionFilter()).toBe(sensedFilter());
+  });
+
+  describe("and by a scan with points of light", () => {
+    // The ground the scan covers: a wedge ahead of the viewer, which ends at a line 1000 pixels out.
+    const ground = { points: [0, 0, 1000, -1000, 1000, 1000], contains: (x, y) => x > 0 && x <= 1000 && Math.abs(y) <= x };
+    /**
+     * A vision source stand-in at the origin that looks with lidar over that ground.
+     * @param {Number} [metres] - How far its lidar reaches
+     * @param {String} [active] - The sight chosen on its token
+     * @returns {Object} The source
+     */
+    const scanning = (metres = 100, active = "lidar") => ({
+      ...source({ senses: { lidar: metres, radar: true }, active }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1,
+      los: { config: { radius: 5000 }, applyConstraint: () => ground }
+    });
+    /**
+     * A token stand-in standing on the map.
+     * @param {String} id - Its id
+     * @param {Number} x - Where its middle lies
+     * @param {Number} y - Where its middle lies
+     * @param {Number} radius - The radius of its space
+     * @param {Object} [options] - What its actor and document have, and whether it is hidden from the players
+     * @returns {Object} The token
+     */
+    const standing = (id, x, y, radius, { hiddenFromPlayers = false, ...options } = {}) => {
+      const placed = Object.assign(new foundry.canvas.placeables.Token(), token(options), { id, center: { x, y }, externalRadius: radius });
+      placed.document.hidden = hiddenFromPlayers;
+      return placed;
+    };
+    const listed = { enabled: true, range: 0 };
+    let frame = 0;
+    // Puts tokens on the map, and lets a new frame begin.
+    const place = placeables => {
+      const rim = { x: -5000, y: -5000, width: 10000, height: 10000 };
+      global.canvas = { app: { ticker: { lastTime: ++frame } }, dimensions: { distancePixels: 10, rect: rim, sceneRect: rim }, tokens: { placeables } };
+    };
+
+    test("it reaches a body wide enough for its rays, none behind a body it reaches, and none too narrow at its distance", () => {
+      const [front, behind, narrow, aside] = [standing("a", 200, 0, 15), standing("b", 500, 10, 15), standing("c", 600, 300, 5), standing("d", 400, -300, 15)];
+      const from = scanning();
+      place([front, behind, narrow, aside, from.object]);
+      const scan = sightScan(from);
+
+      expect([front, behind, narrow, aside].map(body => scan.tokens.has(body))).toEqual([true, false, false, true]);
+      expect([front, behind, narrow, aside].map(body => modes.lidar.testVisibility(from, listed, { object: body, tests: [] }))).toEqual(["tested", false, false, "tested"]);
+      expect(seen.map(call => call.mode.range)).toEqual([100, 100]);
+    });
+
+    test("its rays end at the bodies it reaches, and go on to the end of its reach or to a wall", () => {
+      place([standing("a", 200, 0, 15)]);
+      const scan = sightScan(scanning());
+
+      expect(scan).toMatchObject({ reach: 1000 });
+      expect(scan.ends).toHaveLength(SCAN.rays * 2);
+      expect([scan.ends[0], scan.hits[0]]).toEqual([185, 2]);
+      expect([Math.round(scan.ends[50]), scan.hits[50]]).toEqual([Math.round(1000 / Math.cos(50 * Math.PI / SCAN.rays)), 0]);
+      expect(scan.ends[SCAN.rays]).toBe(0);
+
+      place([]);
+      const walled = sightScan(scanning(200));
+      expect([walled.ends[0], walled.hits[0], walled.hits[50]]).toEqual([1000, 1, 1]);
+    });
+
+    test("who it cannot find, who is hidden from the players and who stands off the ground it covers stops no ray and is not reached", () => {
+      const reached = standing("d", 400, -300, 15);
+      const others = [standing("i", 200, -150, 15, { statuses: ["invisible"] }), standing("h", 100, -75, 15, { hiddenFromPlayers: true }), standing("x", -200, 0, 15), standing("o", 300, -225, 15, { hidden: { lidar: true } })];
+      const from = scanning();
+      place([...others, reached, from.object]);
+      const scan = sightScan(from);
+
+      expect(Array.from(scan.tokens)).toEqual([reached]);
+      expect(others.map(body => modes.lidar.testVisibility(from, listed, { object: body, tests: [] }))).toEqual([false, false, false, false]);
+    });
+
+    test("what is no token is tested as ever, and so is every token while the figure looks with another sight", () => {
+      const behind = standing("b", 500, 10, 15);
+      place([standing("a", 200, 0, 15), behind]);
+
+      expect(modes.lidar.testVisibility(scanning(), listed, { object: { wall: {} }, tests: [] })).toBe("tested");
+      expect(sightScan(scanning(100, "radar"))).toBeNull();
+      expect(modes.radar.testVisibility(scanning(100, "radar"), listed, { object: behind, tests: [] })).toBe("tested");
+      expect(modes.lidar.testVisibility(scanning(100, "radar"), listed, { object: behind, tests: [] })).toBe(false);
+    });
+
+    test("a scan is kept for the frame being drawn, and beyond it until the source changes or a token on its ground comes, goes or moves", () => {
+      const body = standing("a", 200, 0, 15);
+      const from = scanning();
+      place([body]);
+      const first = sightScan(from);
+
+      body.center = { x: 210, y: 0 };
+      expect(sightScan(from)).toBe(first);
+      body.center = { x: 200, y: 0 };
+      place([body]);
+      expect(sightScan(from)).toBe(first);
+      body.center = { x: 210, y: 0 };
+      place([body]);
+      const moved = sightScan(from);
+      expect(moved).not.toBe(first);
+      expect(moved.ends[0]).toBe(195);
+      place([]);
+      expect(sightScan(from).tokens.size).toBe(0);
+      place([body]);
+      const back = sightScan(from);
+      from.updateId = 2;
+      place([body]);
+      expect(sightScan(from)).not.toBe(back);
+    });
   });
 
   describe("and through walls", () => {
@@ -1914,6 +2022,95 @@ describe("an outline pulled in towards its source", () => {
 
   test("a point a wall stops the sight at stays, and so does the source itself", () => {
     expect(pulledIn([0, 0, 100, 0, 0, 100], { x: 0, y: 0 }, 10, [false, true, false])).toEqual([0, 0, 100, 0, 0, 90]);
+  });
+});
+
+describe("the rays of a scan with points of light", () => {
+  const square = [100, -100, 100, 100, -100, 100, -100, -100];
+  const rounded = values => Array.from(values, value => Math.round(value * 100) / 100);
+  const STEP = 0.02;
+  /**
+   * A body as the scan sees it from where it stands.
+   * @param {Number} away - How far its middle lies
+   * @param {Number} turn - In which direction, in radians
+   * @param {Number} radius - The radius of its space
+   * @returns {{away: Number, turn: Number, radius: Number}} The body
+   */
+  const body = (away, turn, radius) => ({ away, turn, radius });
+
+  test("each ray gets as far as the outline around its origin, wherever in it the origin lies", () => {
+    expect(rounded(rayEnds(square, { x: 0, y: 0 }, 4))).toEqual([100, 100, 100, 100]);
+    expect(rounded(rayEnds(square, { x: 50, y: 0 }, 4))).toEqual([50, 100, 150, 100]);
+    expect(rounded(rayEnds(square, { x: 0, y: 0 }, 12).slice(0, 4))).toEqual([100, 115.47, 115.47, 100]);
+  });
+
+  test("a ray along which the outline lies nowhere gets nowhere: outside the cone of a sight that looks forward", () => {
+    const cone = [0, 0, 100, -100, 100, 100];
+
+    expect(rounded(rayEnds(cone, { x: 0, y: 0 }, 12))).toEqual([100, 115.47, 0, 0, 0, 0, 0, 0, 0, 0, 0, 115.47]);
+    expect(rounded(rayEnds([], { x: 0, y: 0 }, 4))).toEqual([0, 0, 0, 0]);
+  });
+
+  test("a body is reached while it is at least as wide as two rays lie apart at its distance", () => {
+    expect(reachedByRays([body(100, 0, 1.5), body(100, 1, 0.9), body(1000, 2, 15), body(1000, 3, 9)], STEP)).toEqual([true, false, true, false]);
+  });
+
+  test("a nearer body that is reached hides what lies behind it, whatever order the bodies come in", () => {
+    const [front, behind, beside] = [body(200, 0, 15), body(500, 0.02, 15), body(500, 0.3, 15)];
+
+    expect(reachedByRays([front, behind, beside], STEP)).toEqual([true, false, true]);
+    expect(reachedByRays([behind, beside, front], STEP)).toEqual([false, true, true]);
+    expect(reachedByRays([body(200, Math.PI - 0.01, 15), body(500, 0.01 - Math.PI, 15)], STEP)).toEqual([true, false]);
+  });
+
+  test("a body that shows past a nearer one is reached where the open stretch is wide enough for a ray, also between two bodies", () => {
+    const front = body(200, 0, 15);
+
+    expect(reachedByRays([front, body(500, 0.08, 15)], STEP)).toEqual([true, true]);
+    expect(reachedByRays([front, body(500, 0.06, 15)], STEP)).toEqual([true, false]);
+    expect(reachedByRays([body(200, -0.1, 15), body(200, 0.1, 15), body(500, 0, 15)], STEP)).toEqual([true, true, true]);
+    expect(reachedByRays([body(200, -0.08, 15), body(200, 0.08, 15), body(500, 0, 15)], STEP)).toEqual([true, true, false]);
+  });
+
+  test("a body too narrow to be reached hides nothing, and neither does one that stands on the scan itself", () => {
+    expect(reachedByRays([body(100, 0, 0.9), body(500, 0, 15)], STEP)).toEqual([false, true]);
+    expect(reachedByRays([body(5, 0, 15), body(500, 0, 15)], STEP)).toEqual([true, true]);
+  });
+
+  test("a ray that ends short of the scan's reach ends at a wall, one that gets to the end of the reach or to the rim of the map at nothing", () => {
+    const origin = { x: 0, y: 0 };
+
+    expect(Array.from(scanRays(square, origin, { count: 4, reach: 1000 }).hits)).toEqual([1, 1, 1, 1]);
+    expect(Array.from(scanRays(square, origin, { count: 4, reach: 100 }).hits)).toEqual([0, 0, 0, 0]);
+    expect(Array.from(scanRays(square, origin, { count: 4, reach: 1000, rims: [{ x: -100, y: -100, width: 200, height: 300 }] }).hits)).toEqual([0, 1, 0, 0]);
+    expect(rounded(scanRays(square, origin, { count: 4, reach: 1000 }).ends)).toEqual([100, 100, 100, 100]);
+  });
+
+  test("a ray that gets no further than the scanning figure's own space ends at nothing: behind a figure that looks forward", () => {
+    const forward = [100, -100, 100, 100, 0, 100, 0, 10, -10, 0, 0, -10, 0, -100];
+    const { ends, hits } = scanRays(forward, { x: 0, y: 0 }, { count: 2, reach: 1000, own: 10 });
+
+    expect([rounded(ends), Array.from(hits)]).toEqual([[100, 10], [1, 0]]);
+    expect(Array.from(scanRays(forward, { x: 0, y: 0 }, { count: 2, reach: 1000 }).hits)).toEqual([1, 1]);
+  });
+
+  test("a ray ends at the front of a body that stands in its way before that, and at no body behind a wall or around its origin", () => {
+    const origin = { x: 0, y: 0 };
+    const scan = bodies => scanRays(square, origin, { count: 4, reach: 1000, bodies });
+
+    expect([rounded(scan([{ x: 50, y: 0, radius: 10 }]).ends), Array.from(scan([{ x: 50, y: 0, radius: 10 }]).hits)]).toEqual([[40, 100, 100, 100], [2, 1, 1, 1]]);
+    expect(rounded(scan([{ x: 150, y: 0, radius: 10 }, { x: 5, y: 0, radius: 10 }]).ends)).toEqual([100, 100, 100, 100]);
+    expect(rounded(scan([{ x: 0, y: -60, radius: 10 }, { x: 0, y: -30, radius: 5 }]).ends)).toEqual([100, 100, 100, 25]);
+    const cone = scanRays([0, 0, 100, -100, 100, 100], origin, { count: 12, reach: 1000, bodies: [{ x: 0, y: 50, radius: 10 }] });
+    expect([cone.ends[3], cone.hits[3]]).toEqual([0, 0]);
+  });
+
+  test("what the rays find is written as four bytes a ray, a row a scan: how far as a part of the reach, and what stops it", () => {
+    const bytes = new Uint8Array(32);
+    packScan(bytes, 1, { reach: 1000, ends: new Float32Array([0, 500, 1200, 250]), hits: new Uint8Array([0, 1, 0, 2]) });
+
+    expect(Array.from(bytes.slice(0, 16))).toEqual(new Array(16).fill(0));
+    expect(Array.from(bytes.slice(16))).toEqual([0, 0, 0, 255, 128, 0, 128, 255, 255, 255, 0, 255, 64, 0, 255, 255]);
   });
 });
 
