@@ -1,6 +1,6 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, reachEnds, fieldOfView, echoPoints, wallLines, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, packFields, wallQuads } from "../../module/canvas/sight-filter.js";
+import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, packFields, glowReach, wallQuads } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -8,6 +8,10 @@ import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, pack
  * @returns {Number} The radius in pixels
  */
 const toPixels = metres => metres * 10 + 5;
+
+// The scene's light as the canvas keeps it, by day and without daylight.
+const DAY = { globalLightSource: { active: true, data: { darkness: { min: 0, max: 1 } } }, darknessLevel: 0 };
+const NIGHT = { globalLightSource: { active: false }, darknessLevel: 1 };
 
 // The shapes the reach through walls is worked out with: each keeps what it was made from.
 const SHAPES = {
@@ -255,11 +259,18 @@ describe("what far sight shows of the map", () => {
    * @param {Object} [changes] - What differs from the default source
    * @returns {Object} The source
    */
+  /**
+   * A line of sight cut to a radius, which can be cut again.
+   * @param {Number} radius - The radius
+   * @param {Object} [rim] - The rim of a raised surface it shows
+   * @returns {Object} The shape
+   */
+  const cut = (radius, rim) => Object.defineProperty({ name: "far", radius, surfaceExposure: rim }, "applyConstraint", { value: circle => cut(circle.radius, rim) });
   const source = (changes = {}) => ({
     hasActiveLayer: true, isBlinded: false, lightRadius: 300, updateId: 1, x: 0, y: 0, origin: { x: 0, y: 0 },
     data: { angle: 180, rotation: 0 }, level: levelOf([]),
     object: { getLightRadius: metres => metres * 10 },
-    los: { config: { radius: 5000 }, applyConstraint: circle => ({ name: "far", radius: circle.radius, surfaceExposure: changes.farRim }) },
+    los: { config: { radius: 5000 }, applyConstraint: circle => cut(circle.radius, changes.farRim) },
     _getPolygonConfiguration: () => ({ type: "sight", angle: 180 }),
     ...changes
   });
@@ -275,7 +286,7 @@ describe("what far sight shows of the map", () => {
 
   test("the line of sight as far as far sight goes and the surroundings are seen, and not kept", () => {
     const group = visibility();
-    global.canvas = { effects: { visionSources: [source()] } };
+    global.canvas = { environment: DAY, effects: { visionSources: [source()] } };
 
     draw(group);
 
@@ -293,7 +304,7 @@ describe("what far sight shows of the map", () => {
     const group = visibility();
     const seeing = source({ farRim: rimOf("far rim") });
     seeing._getPolygonConfiguration = () => ({ type: "sight", angle: 180, source: { aroundRim: rimOf("rim around") } });
-    global.canvas = { effects: { visionSources: [seeing] } };
+    global.canvas = { environment: DAY, effects: { visionSources: [seeing] } };
 
     draw(group);
 
@@ -302,10 +313,22 @@ describe("what far sight shows of the map", () => {
     expect(group.surfaceExposure.visible).toBe(true);
   });
 
+  test("without daylight the surroundings show nothing of the map, whatever light falls there: they are only heard", () => {
+    const group = visibility();
+    const seeing = source({ farRim: rimOf("far rim") });
+    seeing._getPolygonConfiguration = () => ({ type: "sight", angle: 180, source: { aroundRim: rimOf("rim around") } });
+    global.canvas = { environment: NIGHT, effects: { visionSources: [seeing] } };
+
+    draw(group);
+
+    expect(group.vision.light.mask.preview.drawn).toEqual([expect.objectContaining({ name: "far", radius: SIGHT.far * 10 })]);
+    expect(group.vision.light.mask.surfaceExposure.drawn).toEqual(["far rim"]);
+  });
+
   test("who is blinded, perceives no light or has no sight on the map shows nothing, rim or not", () => {
     const group = visibility();
     const farRim = rimOf("far rim");
-    global.canvas = { effects: { visionSources: [source({ isBlinded: true, farRim }), source({ lightRadius: 0, farRim }), source({ hasActiveLayer: false, farRim })] } };
+    global.canvas = { environment: DAY, effects: { visionSources: [source({ isBlinded: true, farRim }), source({ lightRadius: 0, farRim }), source({ hasActiveLayer: false, farRim })] } };
 
     draw(group);
 
@@ -327,7 +350,7 @@ describe("what far sight shows of the map", () => {
      * @param {Object[]} sources - The sight sources
      * @returns {void}
      */
-    const look = sources => { global.canvas = { dimensions: { distancePixels: 10 }, effects: { visionSources: sources } }; };
+    const look = sources => { global.canvas = { dimensions: { distancePixels: 10 }, environment: DAY, effects: { visionSources: sources } }; };
     const farOf = radius => ({ name: "far", radius, surfaceExposure: undefined });
     const own = { name: "own", radius: 10 };
 
@@ -406,7 +429,7 @@ describe("what far sight shows of the map", () => {
 
       expect([reach(0), reach(90), reach(180), reach(270), reach(45)]).toEqual([75, 100, 50, 100, 100]);
       expect(reach(135)).toBeCloseTo((Math.hypot(35, 35) + 100) / 2, 5);
-      expect(picture).toMatchObject({ id: "radar", look: "sketch", plain: false, reach: 100, hard: false });
+      expect(picture).toMatchObject({ id: "radar", look: "sketch", plain: false, reach: 100, fade: 40 });
       expect(picture.stopped).toHaveLength(picture.shape.points.length / 2);
       expect([0, 90, 180].map(degrees => stoppedAt(picture.shape.points, picture.stopped, degrees))).toEqual([false, false, true]);
       expect(level.asked).toHaveLength(1);
@@ -426,7 +449,7 @@ describe("what far sight shows of the map", () => {
       expect([reachAt(tRay.shape.points, 90), reachAt(xRay.shape.points, 90)]).toEqual([65, 80]);
       expect([reachAt(tRay.shape.points, 0), reachAt(tRay.shape.points, 180)]).toEqual([100, 100]);
       expect(tRay.shape.points.filter((y, index) => index % 2 && y < -1e-9)).toEqual([]);
-      expect([own.hard, own.reach]).toEqual([true, 10]);
+      expect([own.fade, own.reach]).toEqual([0, 10]);
     });
 
     test("the walls around a source are asked for once, until the source is set up anew", () => {
@@ -494,7 +517,7 @@ describe("what far sight shows of the map", () => {
 
         const parts = sightPictures(seeing);
 
-        expect(parts.map(part => [part.shape.name, part.look, part.reach, part.hard])).toEqual([["from 0:0", "sketch", 200, false], ["from 55:0", "sketch", 200, false]]);
+        expect(parts.map(part => [part.shape.name, part.look, part.reach, part.fade])).toEqual([["from 0:0", "sketch", 200, 40], ["from 55:0", "sketch", 200, 40]]);
         expect(created[0].config).toMatchObject({ type: "sound", useThreshold: false, angle: 360, radius: 200 });
         expect(created[1].config).toMatchObject({ type: "sound", useThreshold: false, angle: 360, boundaryShapes: [{ x: 0, y: 0, radius: 200 }] });
         expect(created[1].config.radius).toBeUndefined();
@@ -559,7 +582,8 @@ describe("what far sight shows of the map", () => {
         draw(visibility());
 
         expect(rendered).toHaveLength(1);
-        expect(rendered[0]).toMatchObject({ drawn: [farOf(1000), own], blend: "max", options: { renderTexture: texture, clear: false, transform: { a: 1, d: 1, tx: -300, ty: -200 } } });
+        // Lidar reaches 1000 pixels and fades out over the last 40 of them.
+        expect(rendered[0]).toMatchObject({ drawn: [farOf(960), own], blend: "max", options: { renderTexture: texture, clear: false, transform: { a: 1, d: 1, tx: -300, ty: -200 } } });
         expect(rendered[0].fill & 0xFFFF).toBe(0);
         expect(rendered[0].fill >> 16).toBeGreaterThan(0x3F);
         expect(rendered[0].fill >> 16).toBeLessThan(0x80);
@@ -567,6 +591,16 @@ describe("what far sight shows of the map", () => {
         seeing.updateId = 2;
         draw(visibility());
         expect(rendered).toHaveLength(2);
+      });
+
+      test("a sight that passes walls keeps what it touches short of where it fades out, up to a shielded wall whole", () => {
+        const radar = source({ object: looking({ radar: 10 }, "radar"), level: levelOf([edge(-200, 30, 200, 30, { object: { flags: { eclipsephase: { [SHIELDED_FLAG]: true } } } })]) });
+        keeping([radar]);
+
+        draw(visibility());
+
+        const [kept] = rendered[0].drawn;
+        expect([reachAt(kept.points, 0), reachAt(kept.points, 270), reachAt(kept.points, 90)]).toEqual([60, 60, 30]);
       });
 
       test("nothing is written for plain sight, a sight in colours or a token being moved", () => {
@@ -590,14 +624,14 @@ describe("what far sight shows of the map", () => {
     test("a sight that looks forward in place of plain sight shows the token's own space whole, without fading out", () => {
       const parts = sightPictures(source({ object: looking({ enhancedVision: true }, "infrared"), x: 30, y: 40 }));
 
-      expect(parts.map(part => [part.look, part.plain, part.reach, part.hard])).toEqual([["infrared", false, 1000, false], ["infrared", false, 10, true]]);
+      expect(parts.map(part => [part.look, part.plain, part.reach, part.fade])).toEqual([["infrared", false, 1000, 40], ["infrared", false, 10, 0]]);
       expect(parts[1].shape).toEqual(own);
     });
 
     test("a sight that reaches beyond the whole line of sight shows all of it", () => {
       const seeing = source({ object: looking({ lidar: 600 }, "lidar") });
 
-      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 6000, shape: seeing.los, hard: false });
+      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 6000, shape: seeing.los, fade: 40 });
     });
 
     test("sight without light shows far sight without light and keeps its clear sight known, and the surroundings stay as plain sight shows them", () => {
@@ -612,7 +646,7 @@ describe("what far sight shows of the map", () => {
       const around = group.vision.light.mask.preview.drawn;
       expect(around).toHaveLength(1);
       expect(around[0].config).toMatchObject({ angle: 360, radius: SIGHT.awareness * 10 });
-      expect(sightPictures(seeing).map(part => [part.look, part.plain, part.reach, part.hard])).toEqual([["lowLight", true, 1000, false], ["lowLight", true, 10, true]]);
+      expect(sightPictures(seeing).map(part => [part.look, part.plain, part.reach, part.fade])).toEqual([["lowLight", true, 1000, 40], ["lowLight", true, 10, 0]]);
     });
 
     test("a sight that works by echoes takes up the hearing: beside its picture the surroundings are not shown", () => {
@@ -674,7 +708,7 @@ describe("what far sight shows of the map", () => {
       expect(moved).toEqual(first);
 
       token.actor.system.additionalSystems.senses.lidar = 50;
-      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 500, shape: farOf(500), hard: false });
+      expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 500, shape: farOf(500), fade: 40 });
 
       token.document.flags.eclipsephase.sight = "radar";
       expect(sightPictures(seeing)[0]).toMatchObject({ id: "radar", reach: 1000 });
@@ -853,9 +887,9 @@ describe("what a figure hears close by", () => {
      * @param {Object[]} sources - The sight sources
      * @returns {Object[]} The points asked for light
      */
-    const lit = sources => {
+    const lit = (sources, environment = DAY) => {
       const asked = [];
-      global.canvas = { effects: { visionSources: sources, testInsideLight: point => { asked.push(point); return point.x < 100; } } };
+      global.canvas = { environment, effects: { visionSources: sources, testInsideLight: point => { asked.push(point); return point.x < 100; } } };
       return asked;
     };
     const inLight = { center: { x: 50, y: 10 }, document: { elevation: 3 } };
@@ -879,6 +913,12 @@ describe("what a figure hears close by", () => {
       lit([viewer({ radar: true }, "radar"), viewer({ enhancedVision: true }, "lowLight", false)]);
 
       expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, true]);
+    });
+
+    test("without daylight a token is only heard, also where a lamp's light falls on the ground it stands on", () => {
+      lit([viewer()], NIGHT);
+
+      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([true, true]);
     });
   });
 });
@@ -1619,8 +1659,8 @@ describe("whether the ground at a point is seen right now", () => {
    * @param {Boolean} [lit] - Whether light falls on the ground
    * @returns {Function} Whether the ground at x, y is seen
    */
-  const seenBy = (sources, lit = true) => {
-    global.canvas = { dimensions: { distancePixels: 10 }, effects: { visionSources: sources, testInsideLight: () => lit } };
+  const seenBy = (sources, lit = true, environment = DAY) => {
+    global.canvas = { dimensions: { distancePixels: 10 }, environment, effects: { visionSources: sources, testInsideLight: () => lit } };
     return (x, y) => groundSeen({ x, y, elevation: 0 });
   };
 
@@ -1640,6 +1680,12 @@ describe("whether the ground at a point is seen right now", () => {
     const seen = seenBy([watcher(token())], false);
 
     expect([seen(0, 500), seen(0, -50)]).toEqual([false, false]);
+  });
+
+  test("without daylight a lamp's light shows the ground ahead, and none of what the figure only hears around itself", () => {
+    const seen = seenBy([watcher(token())], true, NIGHT);
+
+    expect([seen(0, 500), seen(0, -50)]).toEqual([true, false]);
   });
 
   test("the picture of another sight needs no light, what the figure hears beside it does, and far sight is gone", () => {
@@ -1819,8 +1865,10 @@ describe("a source's field of view on the map", () => {
   const source = (data, senses, chosen) => ({ data, object: { getLightRadius: metres => metres * 10, externalRadius: 15, actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } } });
   const quarter = Math.PI / 2;
 
+  beforeEach(() => { global.canvas = { environment: DAY }; });
+
   test("plain sight looks the way the token faces, half a circle wide, and hears as far as awareness goes", () => {
-    expect(fieldOfView(source({ angle: 180, rotation: 0 }))).toEqual({ facing: quarter, half: quarter, own: 15, heard: SIGHT.awareness * 10, far: SIGHT.far * 10 });
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }))).toEqual({ facing: quarter, half: quarter, own: 15, heard: SIGHT.awareness * 10, far: SIGHT.far * 10, drawn: false });
     expect(fieldOfView(source({ angle: 180, rotation: 270 })).facing).toBeCloseTo(Math.PI * 2, 10);
   });
 
@@ -1835,10 +1883,45 @@ describe("a source's field of view on the map", () => {
     expect(fieldOfView(source({ angle: 180, rotation: 0 }, { radar: true }, "radar")).heard).toBe(SIGHT.awareness * 10);
   });
 
+  test("without daylight what it hears shows nothing of the map, so its field of view has sides all the way to the figure", () => {
+    global.canvas = { environment: NIGHT };
+
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }))).toMatchObject({ half: quarter, heard: 0, far: SIGHT.far * 10 });
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }, { radar: true }, "radar")).heard).toBe(0);
+  });
+
   test("only plain sight has far sight that ends somewhere, also the one that needs no light; another sight ends where its picture does", () => {
     expect(fieldOfView(source({ angle: 360, rotation: 0 })).far).toBe(SIGHT.far * 10);
     expect(["lidar", "radar", "sonar"].map(id => fieldOfView(source({ angle: 180, rotation: 0 }, { [id]: true }, id)).far)).toEqual([0, 0, 0]);
     expect(fieldOfView(source({ angle: 180, rotation: 0 }, { enhancedVision: true }, "lowLight")).far).toBe(SENSES.lowLight.range * 10);
+  });
+
+  test("a sight that draws a picture in place of plain sight says so, plain sight without light does not", () => {
+    const drawn = (senses, chosen) => fieldOfView(source({ angle: 180, rotation: 0 }, senses, chosen)).drawn;
+
+    expect([drawn({ enhancedVision: true }, "infrared"), drawn({ lidar: true }, "lidar"), drawn({ radar: true }, "radar"), drawn({ sonar: true }, "sonar")]).toEqual([true, true, true, true]);
+    expect([drawn(), drawn({ enhancedVision: true }, "lowLight")]).toEqual([false, false]);
+  });
+});
+
+describe("an outline pulled in towards its source", () => {
+  test("every point comes closer along its line from the source, as far as there is room", () => {
+    const pulled = pulledIn([100, 0, 0, 50, -5, 0, 30, 40], { x: 0, y: 0 }, 10);
+
+    expect(pulled.map(value => Math.round(value * 1e6) / 1e6 + 0)).toEqual([90, 0, 0, 40, 0, 0, 24, 32]);
+    expect(pulledIn([130, 40], { x: 30, y: 40 }, 25)).toEqual([105, 40]);
+  });
+
+  test("a point a wall stops the sight at stays, and so does the source itself", () => {
+    expect(pulledIn([0, 0, 100, 0, 0, 100], { x: 0, y: 0 }, 10, [false, true, false])).toEqual([0, 0, 100, 0, 0, 90]);
+  });
+});
+
+describe("which bodies run cool", () => {
+  const token = type => ({ actor: { type: "character", items: { get: () => null, some: () => false }, system: { physical: { activeMorphType: type } } } });
+
+  test("a machine does, a living body does not", () => {
+    expect([token("synth"), token("bio"), {}, undefined].map(runsCool)).toEqual([true, false, false, false]);
   });
 });
 
@@ -1853,6 +1936,11 @@ describe("the fields of view the softening of the seen takes", () => {
     expect(Array.from(how.slice(0, 4))).toEqual([1, 0, Math.fround(Math.PI / 2), 1000]);
     expect(how[4]).toBeCloseTo(0, 6);
     expect(Array.from(how.slice(5, 8))).toEqual([1, Math.fround(Math.PI / 2), 0]);
+  });
+
+  test("a source whose sight draws a picture has less than no far sight", () => {
+    expect(packFields([{ ...field, far: 0, drawn: true }, field]).field[3]).toBe(-1);
+    expect(packFields([{ ...field, far: 0, drawn: true }, field]).field[7]).toBe(1000);
   });
 
   test("no more sources are taken than there is room for", () => {
@@ -1879,5 +1967,18 @@ describe("the mask of where light falls", () => {
 
     expect(changed.every(stamp => stamp !== now)).toBe(true);
     expect(new Set(changed).size).toBe(changed.length);
+  });
+
+  test("a light's warmth shows over a sixth of its reach, that of a light a token carries one metre past the token's rim", () => {
+    expect(glowReach(120, null, 20)).toBeCloseTo(20, 9);
+    expect(glowReach(610, 10, 20)).toBe(30);
+  });
+
+  test("it is drawn again when a body that runs cool comes, goes or moves", () => {
+    const body = (mesh = {}) => ({ id: "t1", mesh: { position: { x: 900, y: 500 }, scale: { x: 0.5, y: 0.5 }, rotation: 0, texture: { baseTexture: { uid: 7 } }, ...mesh } });
+    const stamps = [lightStamp(screen, stage, [lamp]), lightStamp(screen, stage, [lamp], [body()]), lightStamp(screen, stage, [lamp], [body({ position: { x: 901, y: 500 } })]), lightStamp(screen, stage, [lamp], [body({ rotation: 1 })])];
+
+    expect(new Set(stamps).size).toBe(stamps.length);
+    expect(lightStamp(screen, stage, [lamp], [body()])).toBe(stamps[1]);
   });
 });

@@ -14,8 +14,10 @@ import { CYBERBRAIN_MARKER, targetKinds } from "../common/morp-functions.js";
  * - edge: over how many degrees the field of view fades out at either side
  * - band: how wide that fading is at least, close to the figure where the degrees span next to nothing
  * - rim: over how many metres awareness fades out before its end
+ * - glow: over what part of a light's reach its warmth shows to a sight that sees warmth
+ * - beam: how far past the token that carries it the warmth of such a light shows
  */
-export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness: 10, passage: 4, edge: 8, band: 1, rim: 2 });
+export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness: 10, passage: 4, edge: 8, band: 1, rim: 2, glow: 1 / 6, beam: 1 });
 
 export const AWARENESS = "awareness";
 
@@ -262,6 +264,15 @@ export function senseShows(id, kinds) {
     return targets === "living" ? "full" : null;
   }
   return targets === "electric" && MACHINES.includes(kinds[0]) ? "full" : null;
+}
+
+/**
+ * Whether a token's body is a machine. A machine gives off less warmth than a living body.
+ * @param {Object} token - The token
+ * @returns {Boolean} True for a machine
+ */
+export function runsCool(token) {
+  return MACHINES.includes(targetKinds(token?.actor)[0]);
 }
 
 /**
@@ -522,6 +533,39 @@ function roomShapes(source, reach) {
 }
 
 /**
+ * An outline round a source, pulled in towards it along every line from the source: by a stretch
+ * where the outline is the end of a sight's reach, not at all where a wall stops the sight.
+ * @param {Number[]} points - The outline, x and y in turn
+ * @param {{x: Number, y: Number}} centre - Where the source stands
+ * @param {Number} by - How far the outline is pulled in, in pixels
+ * @param {Boolean[]} [stopped] - Per point whether a wall stops the sight there
+ * @returns {Number[]} The outline pulled in
+ */
+export function pulledIn(points, centre, by, stopped = []) {
+  const pulled = [];
+  for (let index = 0; index < points.length / 2; index++) {
+    const dx = points[index * 2] - centre.x;
+    const dy = points[index * 2 + 1] - centre.y;
+    const length = Math.hypot(dx, dy);
+    const left = stopped[index] || !length ? 1 : Math.max(length - by, 0) / length;
+    pulled.push(centre.x + dx * left, centre.y + dy * left);
+  }
+  return pulled;
+}
+
+/**
+ * A part of a sight's picture as far as it shows at full strength, short of where it fades out.
+ * @param {Object} source - The token's vision source
+ * @param {{shape: Object, reach: Number, fade: Number, stopped: Boolean[]}} part - The part
+ * @returns {Object} The shape
+ */
+function fullShape(source, part) {
+  if (!part.fade) return part.shape;
+  if (part.stopped) return new PIXI.Polygon(pulledIn(part.shape.points, source, part.fade, part.stopped));
+  return part.shape.applyConstraint(new PIXI.Circle(source.x, source.y, part.reach - part.fade));
+}
+
+/**
  * What a sense that loses reach at walls needs to know of them, for a sight source.
  * @param {Object} source - The token's vision source
  * @param {String} id - The sight or sense
@@ -548,10 +592,12 @@ function reachesThrough(source, id, point) {
 
 /**
  * How a sight source's field of view lies on the map: which way it looks and how wide, the token's
- * own space, how far it hears all round, and how far plain sight shows the map, be it the usual one
- * or one that needs no light. A sight that does not work through the eyes looks all round.
+ * own space, how far what it hears all round shows of the map, and how far plain sight shows the
+ * map, be it the usual one or one that needs no light. A sight that does not work through the eyes
+ * looks all round. A sight that draws a picture in place of plain sight shows the map as far as that
+ * picture goes. What is only heard shows nothing of the map without daylight.
  * @param {Object} source - The token's vision source
- * @returns {{facing: Number, half: Number, own: Number, heard: Number, far: Number}} The way it looks and half the width of its field in radians, half a turn when it looks all round; the radius of its own space, of its hearing and of far sight in pixels, none where it does not hear or does not look with plain sight
+ * @returns {{facing: Number, half: Number, own: Number, heard: Number, far: Number, drawn: Boolean}} The way it looks and half the width of its field in radians, half a turn when it looks all round; the radius of its own space, of its hearing and of far sight in pixels, none where it does not hear or does not look with plain sight; whether its sight draws a picture in place of plain sight
  */
 export function fieldOfView(source) {
   const token = source.object;
@@ -562,8 +608,9 @@ export function fieldOfView(source) {
     facing: (source.data.rotation + 90) * Math.PI / 180,
     half: angle >= 360 ? Math.PI : angle * Math.PI / 360,
     own: token?.externalRadius ?? 0,
-    heard: token?.getLightRadius && hearsAround(token) ? token.getLightRadius(SIGHT.awareness) : 0,
-    far: token?.getLightRadius && (!sense || sense.plain) ? token.getLightRadius(sense ? senseRange(token, id) : SIGHT.far) : 0
+    heard: token?.getLightRadius && hearsAround(token) && daylight() ? token.getLightRadius(SIGHT.awareness) : 0,
+    far: token?.getLightRadius && (!sense || sense.plain) ? token.getLightRadius(sense ? senseRange(token, id) : SIGHT.far) : 0,
+    drawn: !!sense && !sense.plain
   };
 }
 
@@ -746,13 +793,14 @@ export function heardFilter() {
 
 /**
  * Whether a token the user notices is only heard: nobody sees the ground it stands on. What a figure
- * notices around itself is seen where there is light, whatever sight it looks with.
+ * notices around itself is seen by daylight, whatever sight it looks with, and never by the light of
+ * a lamp: without daylight hearing shows nothing.
  * @param {Object} token - The token placeable
  * @returns {Boolean} True when the ground it stands on is not seen
  */
 export function onlyHeard(token) {
   const { x, y } = token.center;
-  return !canvas.effects.testInsideLight({ x, y, elevation: token.document.elevation ?? 0 });
+  return !daylight() || !canvas.effects.testInsideLight({ x, y, elevation: token.document.elevation ?? 0 });
 }
 
 /**
@@ -964,7 +1012,8 @@ const pictures = new WeakMap();
 
 /**
  * Whether anyone looking sees the ground at a point right now: in light as far as plain sight shows
- * the map and around a figure that hears, or in the picture of a sight chosen in place of plain sight.
+ * the map, by daylight around a figure that hears, or in the picture of a sight chosen in place of
+ * plain sight.
  * @param {{x: Number, y: Number, elevation: Number}} point - The point on the map
  * @returns {Boolean} True when the map shows that ground as seen
  */
@@ -976,7 +1025,7 @@ export function groundSeen(point) {
     if (sightPictures(source).some(part => part.shape.contains?.(point.x, point.y))) return true;
     const { far, around } = farShapes(source);
     const ahead = tokenSight(source.object) === NORMAL && far.contains?.(point.x, point.y);
-    const beside = hearsAround(source.object) && around.contains?.(point.x, point.y);
+    const beside = hearsAround(source.object) && daylight() && around.contains?.(point.x, point.y);
     return !!(ahead || beside) && inLight();
   });
 }
@@ -988,7 +1037,7 @@ export function groundSeen(point) {
  * sight that looks forward shows the token's own space as well, so the token is whole in its look.
  * Plain sight has no picture. Kept until the source or the sight changes.
  * @param {Object} source - The token's vision source
- * @returns {{id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean, stopped: Boolean[]}[]} The parts of the picture, each with how far it reaches in pixels and whether it ends without fading out; a part that passes walls names per point of its outline whether a shielded wall stops it there
+ * @returns {{id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[]}[]} The parts of the picture, each with how far it reaches and over what stretch before its end it fades out, in pixels; a part that passes walls names per point of its outline whether a shielded wall stops it there
  */
 export function sightPictures(source) {
   const token = source.object;
@@ -1000,7 +1049,8 @@ export function sightPictures(source) {
   const cached = pictures.get(source);
   if (cached?.stamp === stamp) return cached.parts;
   const sense = SENSES[id];
-  const part = (shape, reach, hard = false) => ({ id, look: sense.look, plain: !!sense.plain, shape, reach, hard });
+  const passage = SIGHT.passage * canvas.dimensions.distancePixels;
+  const part = (shape, reach, hard = false) => ({ id, look: sense.look, plain: !!sense.plain, shape, reach, fade: hard ? 0 : Math.min(passage, reach / 2) });
   const allRound = radius => CONFIG.Canvas.polygonBackends.sight.create(source.origin, { ...source._getPolygonConfiguration(), angle: 360, radius });
   const reach = token.getLightRadius(metres);
   const los = source.los;
@@ -1027,7 +1077,8 @@ export function sightPictures(source) {
  * picture with or without light. Of that the map keeps nothing as seen: where the sight is plain sight
  * without light, its clear sight is seen without light as well and stays known, and what a sketching
  * sight touched stays known vaguely. Awareness stays as it is under every sight that leaves the hearing
- * free. The rim of a raised surface seen from below is shown as far as all of this reaches.
+ * free, and shows the map by daylight only: without it the light of a lamp shows nothing of what is
+ * only heard. The rim of a raised surface seen from below is shown as far as all of this reaches.
  * @param {Object} visibility - The canvas visibility group, its fills open
  * @returns {void}
  */
@@ -1042,15 +1093,13 @@ function drawFarSight(visibility) {
     shape.surfaceExposure.drawShape(exposed);
     rim = true;
   };
+  const day = daylight();
   for (const source of canvas.effects.visionSources) {
     if (!source.hasActiveLayer || source.isBlinded || !(source.lightRadius > 0) || !source.los || !source.object?.getLightRadius) continue;
     const looking = tokenSight(source.object);
-    if (looking === NORMAL) {
-      const { far, around } = farShapes(source);
-      for (const shape of [far, around]) draw(shape, mask.preview, mask.surfaceExposure);
-      continue;
-    }
-    if (hearsAround(source.object)) draw(farShapes(source).around, mask.preview, mask.surfaceExposure);
+    if (looking === NORMAL) draw(farShapes(source).far, mask.preview, mask.surfaceExposure);
+    if (day && hearsAround(source.object)) draw(farShapes(source).around, mask.preview, mask.surfaceExposure);
+    if (looking === NORMAL) continue;
     if (SENSES[looking].plain && !source.isPreview) draw(source.light, sight, sight.surfaceExposure);
     for (const picture of sightPictures(source)) draw(picture.shape, sight.preview, sight.surfaceExposure);
     keepSensed(source);
@@ -1063,8 +1112,9 @@ let touched = null;
 
 /**
  * Writes the ground a sketching sight touches into what the map keeps, weaker than ground seen and
- * never over it: the figure knows what is there without having seen it. Foundry saves it with the
- * rest of what the map keeps right after this.
+ * never over it: the figure knows what is there without having seen it. Where the sight fades out
+ * before its end it keeps nothing. Foundry saves it with the rest of what the map keeps right after
+ * this.
  * @param {Object} source - The token's vision source
  * @returns {void}
  */
@@ -1082,7 +1132,7 @@ function keepSensed(source) {
     touched.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
   }
   touched.clear().beginFill(SENSED_FILL);
-  for (const part of parts) touched.drawShape(part.shape);
+  for (const part of parts) touched.drawShape(fullShape(source, part));
   touched.endFill();
   const { sceneX, sceneY } = canvas.dimensions;
   canvas.app.renderer.render(touched, { renderTexture: texture, clear: false, transform: new PIXI.Matrix(1, 0, 0, 1, -sceneX, -sceneY) });

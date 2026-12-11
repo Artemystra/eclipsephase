@@ -1,16 +1,19 @@
-import { SIGHT, daylight, fieldOfView, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./senses.js";
+import { SIGHT, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./senses.js";
 
 // How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
 // already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
 // afar are never sharp, whatever ground they stand on, and neither is one a sense outlines there. What is seen through a tacnet only, and seen
 // right now, looks like a camera feed. A figure that looks with another sight than plain sight sees the
 // map in that sight's look as far as it reaches: in shades of green without light, flooded where light
-// falls, as a heat picture, or as a sketch of outlines. Except for the first, nothing of plain sight shows there. A sketch shows
+// falls, as a heat picture, or as a sketch of outlines. Except for the first, nothing of plain sight
+// shows there: where such a picture fades out before its end, it fades into what the map keeps of the
+// ground, or into nothing. A heat picture shows living bodies warm and machines cool, and the warmth
+// of a light close around it. A sketch shows
 // the walls as dark lines. Ground the map keeps only weakly - touched by a sketching sight, never
 // seen - is known vaguely and stays blurred. Some sights show only what is perceived right now, and
 // nothing the map keeps. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
-// of view fades out towards either side, what it hears around itself towards its rim, and a sight that
-// passes walls before the end of its reach behind them. Ground nobody looks at right now is pale, almost
+// of view fades out towards either side, what it hears around itself towards its rim, and every sight
+// before the end of its reach, behind walls it passes as well. Ground nobody looks at right now is pale, almost
 // colourless, however well it is known: behind a figure, around it where it only hears, and wherever
 // the map shows what is remembered.
 
@@ -35,7 +38,9 @@ const CONE = `
 // those drawn as they are, by half those drawn with a filter of their own. uVision is Foundry's own
 // mask of what the user sees right now, in red. uSense holds what the sights draw: the sketch in red,
 // sight without light in green, the heat picture in blue, and in alpha where plain sight is off.
-// uLight holds where light falls, in red; uDay says that daylight lies on all of the map.
+// uLight holds where light falls, in red, the warmth around a light that stands by itself in green,
+// the warmth of a light a token carries in blue, and the bodies that run cool in alpha; uDay says that daylight lies on all of the map. uFringe is how far, in pixels of
+// the view, what is seen right now may lie past the rim of what the sights draw.
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -46,6 +51,7 @@ const FILTER_FRAGMENT = `
   uniform sampler2D uSense;
   uniform sampler2D uLight;
   uniform float uDay;
+  uniform float uFringe;
   uniform highp vec4 inputSize;
   uniform highp vec4 outputFrame;
   uniform vec2 uScreen;
@@ -68,8 +74,7 @@ const FILTER_FRAGMENT = `
 
   // How much somebody looks at a place right now: it is seen, and lies in a field of view. Where the
   // fields of view are not known, all that is seen counts.
-  float lookedAt(vec2 pos) {
-    float seen = uHasVision > 0.5 ? texture2D(uVision, pos / uScreen).r : 1.0;
+  float lookedAt(vec2 pos, float seen) {
     if (uCount < 0.5 || seen < 0.001) return seen;
     vec2 at = (pos - uStage.xy) / uStage.z;
     float looked = 0.0;
@@ -81,10 +86,24 @@ const FILTER_FRAGMENT = `
   }
   vec3 tap(float x, float y) { return texture2D(uSampler, vTextureCoord + vec2(x, y) * inputSize.zw).rgb; }
 
-  // Ground kept at full strength was seen; kept at half strength or less it is known only vaguely.
-  float knownAt(vec2 uv) {
+  // How strongly the map keeps a place.
+  float keptAt(vec2 uv) {
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
-    return smoothstep(0.6, 0.9, texture2D(uFog, uv).r);
+    return texture2D(uFog, uv).r;
+  }
+
+  // Ground kept at full strength was seen; kept at half strength or less it is known only vaguely.
+  float knownAt(vec2 uv) { return smoothstep(0.6, 0.9, keptAt(uv)); }
+
+  // What the sights draw at a place. It is drawn apart from what is seen right now, and the rims of
+  // the two do not meet to the pixel: where a place is seen, what is drawn right next to it counts
+  // for it as well.
+  vec4 senseAt(vec2 uv, float seen) {
+    vec4 sense = texture2D(uSense, uv);
+    if (seen < 0.001 || max(max(sense.r, sense.g), max(sense.b, sense.a)) > 0.999) return sense;
+    vec2 by = uFringe / uScreen;
+    vec4 around = max(max(texture2D(uSense, uv + by), texture2D(uSense, uv - by)), max(texture2D(uSense, uv + vec2(by.x, -by.y)), texture2D(uSense, uv + vec2(-by.x, by.y))));
+    return mix(sense, max(sense, around), seen);
   }
 
   vec3 blurred() {
@@ -110,15 +129,40 @@ const FILTER_FRAGMENT = `
   }
 
   // The picture as warmth shows it. The brighter a thing, the warmer it counts: the ground from black
-  // through dark blue to yellow, a figure from purple through red to a pale yellow.
-  vec3 heat(float figure) {
+  // through dark blue to yellow, a living figure from purple through red and orange to yellow and
+  // white, a machine from dark blue through light blue and green to yellow, never as dark as the
+  // ground. Around a light its warmth lies on the ground: orange at the light, then yellow, then
+  // blue, then nothing. Before a token that carries a light it is a short beam: red at the token,
+  // then orange, then yellow, then nothing.
+  vec3 heat(float figure, float cool, float glow, float beam) {
     float l = lum(blurred());
     vec3 cold = vec3(0.0, 0.08, 0.4);
-    vec3 ground = l < 0.4 ? mix(vec3(0.0), cold, l / 0.4) : mix(cold, vec3(1.0, 0.9, 0.3), (l - 0.4) / 0.6);
-    float warmth = 0.45 + 0.55 * l;
-    vec3 warm = vec3(1.0, 0.25, 0.0);
-    vec3 body = warmth < 0.5 ? mix(vec3(0.35, 0.0, 0.45), warm, warmth * 2.0) : mix(warm, vec3(1.0, 0.95, 0.4), warmth * 2.0 - 1.0);
-    return mix(ground, body, figure);
+    vec3 hot = vec3(1.0, 0.9, 0.3);
+    vec3 chill = vec3(0.1, 0.3, 0.85);
+    vec3 red = vec3(0.9, 0.08, 0.1);
+    vec3 orange = vec3(1.0, 0.5, 0.0);
+    vec3 ground = l < 0.4 ? mix(vec3(0.0), cold, l / 0.4) : mix(cold, hot, (l - 0.4) / 0.6);
+    if (glow > 0.001) {
+      vec3 warmth = glow < 0.35 ? chill : glow < 0.65 ? mix(chill, hot, (glow - 0.35) / 0.3) : mix(hot, vec3(1.0, 0.45, 0.0), (glow - 0.65) / 0.35);
+      ground = mix(ground, warmth, smoothstep(0.0, 0.3, glow));
+    }
+    if (beam > 0.001) {
+      vec3 warmth = beam < 0.35 ? hot : beam < 0.7 ? mix(hot, orange, (beam - 0.35) / 0.35) : mix(orange, red, (beam - 0.7) / 0.3);
+      ground = mix(ground, warmth, smoothstep(0.0, 0.3, beam));
+    }
+    if (figure < 0.001) return ground;
+    vec3 yellow = vec3(1.0, 0.92, 0.3);
+    vec3 living = l < 0.3 ? mix(vec3(0.4, 0.0, 0.55), red, l / 0.3)
+      : l < 0.55 ? mix(red, orange, (l - 0.3) / 0.25)
+      : l < 0.8 ? mix(orange, yellow, (l - 0.55) / 0.25)
+      : mix(yellow, vec3(1.0, 1.0, 0.92), (l - 0.8) / 0.2);
+    vec3 sky = vec3(0.15, 0.75, 0.9);
+    vec3 lime = vec3(0.65, 0.92, 0.4);
+    vec3 machine = l < 0.25 ? mix(vec3(0.05, 0.12, 0.55), chill, l / 0.25)
+      : l < 0.5 ? mix(chill, sky, (l - 0.25) / 0.25)
+      : l < 0.75 ? mix(sky, lime, (l - 0.5) / 0.25)
+      : mix(lime, vec3(1.0, 0.95, 0.5), (l - 0.75) / 0.25);
+    return mix(ground, mix(living, machine, cool), figure);
   }
 
   // The picture as a sketch: the outlines of things, pulled out of a dim ground.
@@ -143,16 +187,18 @@ const FILTER_FRAGMENT = `
     vec4 base = texture2D(uSampler, vTextureCoord);
     vec2 pos = vTextureCoord * inputSize.xy + outputFrame.xy;
     vec4 mask = texture2D(uMask, pos / uScreen);
-    vec4 sense = uHasSense > 0.5 ? texture2D(uSense, pos / uScreen) : vec4(0.0);
+    float seen = uHasVision > 0.5 ? texture2D(uVision, pos / uScreen).r : 1.0;
+    vec4 sense = uHasSense > 0.5 ? senseAt(pos / uScreen, seen) : vec4(0.0);
     float clear = max(mask.r, mask.g);
     // A token on ground seen right now is a figure looked at or not, whatever is known of the ground.
-    float figure = min(mask.a * 2.0, 1.0);
-    if (figure > 0.001 && uHasVision > 0.5) figure *= texture2D(uVision, pos / uScreen).r;
+    float shape = min(mask.a * 2.0, 1.0);
+    float figure = shape * seen;
     float body = max(mask.a * 2.0 - 1.0, 0.0);
-    float fed = uFeed * mask.g * (1.0 - mask.r);
-    if (fed > 0.001) fed *= texture2D(uVision, pos / uScreen).r;
+    float fed = uFeed * mask.g * (1.0 - mask.r) * seen;
 
     float sharp = clear;
+    // Whether the map keeps the place at all, seen or only touched.
+    float kept = clear;
     if (clear <= 0.999) {
       float known = 0.0;
       if (uHasFog > 0.5) {
@@ -163,24 +209,35 @@ const FILTER_FRAGMENT = `
         }
         // Known ground is sharp up to its edge; the passage lies outside it.
         known = max(knownAt(uv), known / 9.0);
+        if (sense.a > 0.001 && uOnlyNow < 0.5) kept = max(clear, smoothstep(0.0, 0.4, keptAt(uv)));
       }
       sharp = max(clear, smoothstep(0.0, 1.0, known) * (1.0 - figure));
     }
 
-    // Ground nobody looks at is pale, sharp as it may be.
-    float looked = max(clear, lookedAt(pos));
+    // Ground nobody looks at is pale, sharp as it may be, and nobody looks at the map itself where a
+    // sight draws in place of plain sight.
+    float looked = max(clear, lookedAt(pos, seen)) * (1.0 - sense.a);
     vec3 color = mix(mix(vec3(lum(base.rgb)), base.rgb, 0.2), base.rgb, looked);
-    if (sharp <= 0.999 && sense.a <= 0.999) {
+    // How much such a sight's picture shows of the place, and how much something else shows of it
+    // right now, hearing for one.
+    float drawn = max(sense.r, sense.b);
+    float plain = clamp((seen - drawn) / max(1.0 - drawn, 0.001), 0.0, 1.0);
+    if (sharp <= 0.999 && drawn <= 0.999) {
       vec3 blur = blurred();
       vec3 far = mix(vec3(lum(blur)), blur, 0.2) * 0.75;
       color = mix(far, color, sharp);
     }
     if (fed > 0.001) color = mix(color, feed(color), fed);
-    if (sense.a > 0.001) color *= 1.0 - sense.a;
+    // Where the picture fades out, the map shows under it what something else shows of the place,
+    // or else what it keeps of the ground, and no figure.
+    if (sense.a > 0.001) color *= 1.0 - sense.a * (1.0 - max(kept * (1.0 - shape), plain));
     if (sense.g > 0.001) color = mix(color, lowLight(color, max(uDay, texture2D(uLight, pos / uScreen).r)), sense.g);
-    if (sense.b > 0.001) color = mix(color, heat(body) * base.a, sense.b);
+    if (sense.b > 0.001) {
+      vec4 warmth = texture2D(uLight, pos / uScreen);
+      color = mix(color, heat(body, warmth.a, warmth.g, warmth.b) * base.a, sense.b);
+    }
     if (sense.r > 0.001) color = mix(color, sketch() * (1.0 - mask.b) * base.a, sense.r);
-    if (uOnlyNow > 0.5) color *= texture2D(uVision, pos / uScreen).r;
+    if (uOnlyNow > 0.5) color *= seen;
     gl_FragColor = vec4(color, base.a);
   }`;
 
@@ -225,6 +282,25 @@ const SIGHT_FRAGMENT = `
     gl_FragColor = vec4(clear * (1.0 - uShared), clear * uShared, 0.0, 0.0);
   }`;
 
+// One light: where it shines in red, full in its bright light and less and less through its dim
+// light, and its warmth, gone long before the light ends: in green for a light that stands by
+// itself, in blue for one a token carries, there full up to the token's rim.
+const LIGHT_FRAGMENT = `
+  precision highp float;
+  varying vec2 vPosition;
+  uniform vec2 uCenter;
+  uniform float uNear;
+  uniform float uSoft;
+  uniform float uOwn;
+  uniform float uGlow;
+  uniform float uCarried;
+
+  void main() {
+    float away = distance(vPosition, uCenter);
+    float glow = 1.0 - smoothstep(uOwn, uGlow, away);
+    gl_FragColor = vec4(1.0 - smoothstep(uNear, uNear + uSoft, away), glow * (1.0 - uCarried), glow * uCarried, 0.0);
+  }`;
+
 // One part of what a sight draws. Its corner points say how far along the line from the source to the
 // outline each lies, and how much of that end is the end of the sight's reach, not a wall that stops it.
 const PICTURE_VERTEX = `
@@ -243,8 +319,8 @@ const PICTURE_VERTEX = `
   }`;
 
 // The look's channel, full inside the sight's reach and fading out over the passage before its end,
-// also where walls have shortened it. Alpha marks where plain sight is off, as far as the part goes.
-// Towards the sides of the field of view both fade out.
+// also where walls have shortened it, and towards the sides of the field of view. Alpha marks where
+// plain sight is off: all of the part.
 const PICTURE_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
@@ -262,16 +338,23 @@ const PICTURE_FRAGMENT = `
       full = min(full, mix(1.0, smoothstep(0.0, uSoft, left), clamp(vRim.y / vRim.x, 0.0, 1.0)));
     }
     float field = inField(vPosition);
-    gl_FragColor = vec4(uChannel.rgb * full * field, uChannel.a * field);
+    gl_FragColor = vec4(uChannel.rgb * full * field, uChannel.a);
   }`;
 
 // What the user sees right now, by Foundry's own mask, taken back where a field of view ends towards
 // its sides, where far sight ends and where hearing ends at its rim: per place the most that any source
 // shows of it. uPlace holds per source where it stands, its own space and how far it hears; uField the
-// way it looks, half the width of its field and how far its far sight goes.
+// way it looks, half the width of its field and how far its far sight goes. A source whose sight draws
+// a picture in place of plain sight names no far sight but less than none, and shows the map as much
+// as its picture shows: uSense holds what the sights draw, as the map picture takes it, uScreen and
+// uStage say where the map lies in it.
 const SOFT_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
+  uniform sampler2D uSense;
+  uniform float uHasSense;
+  uniform vec2 uScreen;
+  uniform vec3 uStage;
   uniform float uCount;
   uniform float uEdge;
   uniform float uBand;
@@ -287,12 +370,16 @@ const SOFT_FRAGMENT = `
       if (float(i) >= uCount) break;
       vec2 to = vPosition - uPlace[i].xy;
       float away = length(to);
-      float cover = inCone(to, uField[i].xy, uField[i].z, uPlace[i].z, uEdge, uBand);
       float reach = uField[i].w;
+      float cover = reach < 0.0 && uHasSense > 0.5 ? 0.0 : inCone(to, uField[i].xy, uField[i].z, uPlace[i].z, uEdge, uBand);
       if (reach > 0.0) cover *= 1.0 - smoothstep(reach - uPassage, reach, away);
       float heard = uPlace[i].w;
       if (heard > 0.0) cover = max(cover, 1.0 - smoothstep(heard - min(uRim, heard), heard, away));
       shown = max(shown, cover);
+    }
+    if (uHasSense > 0.5) {
+      vec4 sense = texture2D(uSense, (vPosition * uStage.z + uStage.xy) / uScreen);
+      shown = max(shown, max(sense.r, sense.b));
     }
     gl_FragColor = vec4(shown);
   }`;
@@ -327,8 +414,8 @@ const WALL_LINE = Object.freeze({ metres: 0.6, pixels: 5 });
 const CHANNELS = Object.freeze({ sketch: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
 
 // What the sights draw once more, laid over the finished map: where it is dark, lighting has darkened
-// the map, and none of these is a picture of light. Drawn over the whole view, whatever the map's own
-// place in it.
+// the map, and none of these is a picture of light. What the map keeps under a picture that fades out
+// stays as lighting left it. Drawn over the whole view, whatever the map's own place in it.
 const OVERLAY_VERTEX = `
   precision highp float;
   attribute vec2 aVertexPosition;
@@ -349,7 +436,7 @@ const OVERLAY_FRAGMENT = `
 
   void main() {
     vec4 sense = texture2D(uSense, vPlace);
-    float over = max(max(sense.r, sense.g), max(sense.b, sense.a));
+    float over = max(max(sense.r, sense.g), sense.b);
     gl_FragColor = vec4(texture2D(uMap, vPlace).rgb * over, over);
   }`;
 
@@ -406,11 +493,18 @@ function seenTokens() {
 export function maskStamp(screen, stage, sources, tokens, soft) {
   const parts = [screen.width, screen.height, stage.tx, stage.ty, stage.a, soft];
   for (const source of sources) parts.push(`${source.sourceId}:${source.updateId}:${source.x}:${source.y}:${source.lightRadius}:${isShared(source) ? 1 : 0}`);
-  for (const token of tokens) {
-    const mesh = token.mesh;
-    parts.push(`${token.id}:${mesh.position.x}:${mesh.position.y}:${mesh.scale.x}:${mesh.scale.y}:${mesh.rotation}:${mesh.texture.baseTexture?.uid}:${token.detectionFilter ? 1 : 0}`);
-  }
+  for (const token of tokens) parts.push(`${shapeStamp(token)}:${token.detectionFilter ? 1 : 0}`);
   return parts.join("|");
+}
+
+/**
+ * Everything the shape a token is drawn with depends on, as one text.
+ * @param {Object} token - The token
+ * @returns {String} The stamp
+ */
+function shapeStamp(token) {
+  const mesh = token.mesh;
+  return `${token.id}:${mesh.position.x}:${mesh.position.y}:${mesh.scale.x}:${mesh.scale.y}:${mesh.rotation}:${mesh.texture.baseTexture?.uid}`;
 }
 
 /**
@@ -429,15 +523,18 @@ export function pictureStamp(screen, stage, pictures, soft) {
 }
 
 /**
- * Everything the mask of where light falls depends on, as one text: the view and the lights.
+ * Everything the mask of where light falls depends on, as one text: the view, the lights and the
+ * tokens whose bodies run cool.
  * @param {{width: Number, height: Number}} screen - The size of the view
  * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
  * @param {Object[]} lights - The light sources
+ * @param {Object[]} [cool] - The tokens
  * @returns {String} The stamp
  */
-export function lightStamp(screen, stage, lights) {
+export function lightStamp(screen, stage, lights, cool = []) {
   const parts = [screen.width, screen.height, stage.tx, stage.ty, stage.a];
   for (const light of lights) parts.push(`${light.sourceId}:${light.updateId}:${light.x}:${light.y}:${light.data.bright}:${light.data.dim}`);
+  for (const token of cool) parts.push(shapeStamp(token));
   return parts.join("|");
 }
 
@@ -508,16 +605,29 @@ export function fanTriangles(points, centre, stopped = []) {
 }
 
 /**
- * The fields of view of sight sources as the shaders take them.
- * @param {{x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number, far: Number}[]} fields - Per source where it stands and its field of view
+ * How far from a light its warmth shows: over a part of how far it shines for a light that stands by
+ * itself, a short stretch past the token's rim for a light a token carries.
+ * @param {Number} dim - How far the light shines, in pixels from its middle
+ * @param {Number|null} own - The radius of the carrying token's own space in pixels, null for a light that stands by itself
+ * @param {Number} metre - How many pixels a metre is
+ * @returns {Number} The distance from the light's middle, in pixels
+ */
+export function glowReach(dim, own, metre) {
+  return own === null ? dim * SIGHT.glow : own + SIGHT.beam * metre;
+}
+
+/**
+ * The fields of view of sight sources as the shaders take them. A source whose sight draws a picture
+ * in place of plain sight gets less than no far sight.
+ * @param {{x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number, far: Number, drawn: Boolean}[]} fields - Per source where it stands and its field of view
  * @returns {{count: Number, place: Float32Array, field: Float32Array}} How many there are, and four values each for where and for how
  */
 export function packFields(fields) {
   const place = new Float32Array(FIELDS * 4);
   const field = new Float32Array(FIELDS * 4);
-  fields.slice(0, FIELDS).forEach(({ x, y, facing, half, own, heard, far }, index) => {
+  fields.slice(0, FIELDS).forEach(({ x, y, facing, half, own, heard, far, drawn }, index) => {
     place.set([x, y, own, heard], index * 4);
-    field.set([Math.cos(facing), Math.sin(facing), half, far], index * 4);
+    field.set([Math.cos(facing), Math.sin(facing), half, drawn ? -1 : far], index * 4);
   });
   return { count: Math.min(fields.length, FIELDS), place, field };
 }
@@ -569,20 +679,18 @@ function shapeSight(mesh, source, soft) {
 
 /**
  * Gives one part of what a sight draws its shape and its look: as far as the sight reaches, fading
- * out over the passage before its end.
+ * out before its end.
  * @param {Object} mesh - The mesh drawn for the part
- * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean, stopped: Boolean[]}} picture - The part with its sight source and its place in that source's picture
- * @param {Number} soft - The width of the passage in map pixels
+ * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[]}} picture - The part with its sight source and its place in that source's picture
  * @returns {void}
  */
-function shapePicture(mesh, picture, soft) {
-  const { source, part, id, look, plain, shape, reach, hard, stopped } = picture;
+function shapePicture(mesh, picture) {
+  const { source, part, id, look, plain, shape, reach, fade, stopped } = picture;
   shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${part}:${reach}`, () => {
     if (stopped) return fanTriangles(shape.points, source, stopped);
     const cut = cutShape(shape);
     return { ...cut, rims: new Float32Array(cut.vertices.length) };
   });
-  const fade = hard ? 0 : Math.min(soft, reach / 2);
   fadeMesh(mesh, source, reach - fade, fade);
   mesh.shader.uniforms.uChannel = [...CHANNELS[look], plain ? 0 : 1];
 }
@@ -654,22 +762,50 @@ function wallMesh() {
   return mesh;
 }
 
+// The shaders a mesh is drawn with, by what it is drawn for.
+const SHADERS = Object.freeze({ sight: [SIGHT_VERTEX, SIGHT_FRAGMENT], picture: [PICTURE_VERTEX, PICTURE_FRAGMENT], light: [SIGHT_VERTEX, LIGHT_FRAGMENT] });
+
 /**
- * A mesh for one source's clear sight, or for one part of what a sight draws. Where two overlap, the
- * fuller one counts.
- * @param {Boolean} [picture] - True for a part of what a sight draws
+ * A mesh for one source's clear sight, for one part of what a sight draws, or for one light. Where
+ * two overlap, the fuller one counts.
+ * @param {String} [kind] - "sight", "picture" or "light"
  * @returns {Object} The mesh
  */
-function sightMesh(picture = false) {
+function sightMesh(kind = "sight") {
   const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(6), 2);
-  if (picture) geometry.addAttribute("aRim", new Float32Array(6), 2);
+  if (kind === "picture") geometry.addAttribute("aRim", new Float32Array(6), 2);
   geometry.addIndex(new Uint16Array(3));
-  const uniforms = { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0, uChannel: [0, 0, 0, 0], uAhead: [1, 0], uHalf: Math.PI, uEdge: 0, uBand: 0, uOwn: 0 };
-  const shader = picture ? PIXI.Shader.from(PICTURE_VERTEX, PICTURE_FRAGMENT, uniforms) : PIXI.Shader.from(SIGHT_VERTEX, SIGHT_FRAGMENT, uniforms);
-  const mesh = new PIXI.Mesh(geometry, shader);
+  const uniforms = { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0, uChannel: [0, 0, 0, 0], uAhead: [1, 0], uHalf: Math.PI, uEdge: 0, uBand: 0, uOwn: 0, uGlow: 1, uCarried: 0 };
+  const mesh = new PIXI.Mesh(geometry, PIXI.Shader.from(...SHADERS[kind], uniforms));
   mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
   mesh.filled = false;
   return mesh;
+}
+
+/**
+ * Fills a container with the shapes of tokens: one black picture per token, lying as the token's own
+ * picture lies.
+ * @param {Object} container - The container
+ * @param {Object[]} tokens - The tokens
+ * @param {Function} [strength] - Returns how strongly a token's shape is drawn
+ * @returns {void}
+ */
+function tokenShapes(container, tokens, strength = () => 1) {
+  while (container.children.length < tokens.length) {
+    const sprite = container.addChild(new PIXI.Sprite());
+    sprite.tint = 0x000000;
+  }
+  container.children.forEach((sprite, index) => {
+    const mesh = tokens[index]?.mesh;
+    sprite.visible = !!mesh;
+    sprite.texture = mesh?.texture ?? PIXI.Texture.EMPTY;
+    if (!mesh) return;
+    sprite.anchor.copyFrom(mesh.anchor);
+    sprite.position.copyFrom(mesh.position);
+    sprite.scale.copyFrom(mesh.scale);
+    sprite.rotation = mesh.rotation;
+    sprite.alpha = strength(tokens[index]);
+  });
 }
 
 /**
@@ -685,21 +821,7 @@ function drawMask(sources, tokens, soft, stage) {
   const screen = canvas.app.renderer.screen;
   if ((view.mask.width !== screen.width) || (view.mask.height !== screen.height)) view.mask.resize(screen.width, screen.height);
 
-  while (view.tokens.children.length < tokens.length) {
-    const sprite = view.tokens.addChild(new PIXI.Sprite());
-    sprite.tint = 0x000000;
-  }
-  view.tokens.children.forEach((sprite, index) => {
-    const mesh = tokens[index]?.mesh;
-    sprite.visible = !!mesh;
-    sprite.texture = mesh?.texture ?? PIXI.Texture.EMPTY;
-    if (!mesh) return;
-    sprite.anchor.copyFrom(mesh.anchor);
-    sprite.position.copyFrom(mesh.position);
-    sprite.scale.copyFrom(mesh.scale);
-    sprite.rotation = mesh.rotation;
-    sprite.alpha = tokens[index].detectionFilter ? 0.5 : 1;
-  });
+  tokenShapes(view.tokens, tokens, token => (token.detectionFilter ? 0.5 : 1));
 
   while (view.sights.children.length < sources.length) view.sights.addChild(sightMesh());
   view.sights.children.forEach((mesh, index) => {
@@ -714,17 +836,16 @@ function drawMask(sources, tokens, soft, stage) {
 /**
  * Draws the mask of what the sights draw again.
  * @param {Object[]} pictures - The parts of their pictures, each with its sight source
- * @param {Number} soft - The width of the passage in map pixels
  * @param {Object} stage - The transform from the map to the view
  * @returns {void}
  */
-function drawSense(pictures, soft, stage) {
+function drawSense(pictures, stage) {
   const screen = canvas.app.renderer.screen;
   if ((view.sense.width !== screen.width) || (view.sense.height !== screen.height)) view.sense.resize(screen.width, screen.height);
 
-  while (view.pictures.children.length < pictures.length) view.pictures.addChild(sightMesh(true));
+  while (view.pictures.children.length < pictures.length) view.pictures.addChild(sightMesh("picture"));
   view.pictures.children.forEach((mesh, index) => {
-    if (pictures[index]) shapePicture(mesh, pictures[index], soft);
+    if (pictures[index]) shapePicture(mesh, pictures[index]);
     else mesh.visible = false;
   });
 
@@ -744,17 +865,20 @@ function shiningLights() {
 }
 
 /**
- * Draws the mask of where light falls again: every light as far as it shines, full in its bright
- * light and less and less through its dim light.
+ * Draws the mask of where light falls again: the tokens whose bodies run cool as their own shapes,
+ * then every light as far as it shines, full in its bright light and less and less through its dim
+ * light, with its warmth over the first stretch of that.
  * @param {Object[]} lights - The light sources
+ * @param {Object[]} cool - The tokens
  * @param {Object} stage - The transform from the map to the view
  * @returns {void}
  */
-function drawLights(lights, stage) {
+function drawLights(lights, cool, stage) {
   const screen = canvas.app.renderer.screen;
   if ((view.light.width !== screen.width) || (view.light.height !== screen.height)) view.light.resize(screen.width, screen.height);
 
-  while (view.lights.children.length < lights.length) view.lights.addChild(sightMesh());
+  tokenShapes(view.cool, cool);
+  while (view.lights.children.length < lights.length) view.lights.addChild(sightMesh("light"));
   view.lights.children.forEach((mesh, index) => {
     const light = lights[index];
     if (!light) {
@@ -767,9 +891,13 @@ function drawLights(lights, stage) {
     uniforms.uCenter = [light.x, light.y];
     uniforms.uNear = Math.min(bright, dim);
     uniforms.uSoft = Math.max(dim - bright, 0.001);
+    const own = light.object?.document?.documentName === "Token" ? light.object.externalRadius : null;
+    uniforms.uCarried = own === null ? 0 : 1;
+    uniforms.uOwn = own ?? 0;
+    uniforms.uGlow = Math.max(glowReach(dim, own, canvas.dimensions.distancePixels), uniforms.uOwn + 0.001);
   });
 
-  canvas.app.renderer.render(view.lights, { renderTexture: view.light, clear: true, transform: stage });
+  canvas.app.renderer.render(view.lit, { renderTexture: view.light, clear: true, transform: stage });
 }
 
 /**
@@ -782,6 +910,7 @@ function update() {
   view.filter.enabled = sources.length > 0;
   if (!sources.length) {
     view.overlay.visible = false;
+    softenByPictures(false);
     return;
   }
 
@@ -804,6 +933,8 @@ function update() {
   uniforms.uField = looking.field;
   uniforms.uEdge = SIGHT.edge * Math.PI / 180;
   uniforms.uBand = SIGHT.band * canvas.dimensions.distancePixels;
+  // Foundry blurs the rim of what is seen, which carries it past the rim of what the sights draw.
+  uniforms.uFringe = 1.5 + (canvas.blur?.enabled ? canvas.blur.strength * stage.a : 0);
 
   const sprite = canvas.fog?.sprite;
   const texture = sprite && !sprite.destroyed ? sprite.texture : null;
@@ -822,25 +953,55 @@ function update() {
   const pictures = sources.flatMap(source => sightPictures(source).map((picture, part) => ({ source, part, ...picture })));
   uniforms.uHasSense = pictures.length ? 1 : 0;
   view.overlay.visible = pictures.length > 0;
-  if (!pictures.length) return;
+  if (!pictures.length) {
+    softenByPictures(false);
+    return;
+  }
   const map = canvas.primary.renderTexture;
   view.overlay.shader.uniforms.uScreen = [screen.width, screen.height];
   view.overlay.shader.uniforms.uMap = map?.valid ? map : PIXI.Texture.EMPTY;
-  // Sight without light is flooded where light falls.
+  // Sight without light is flooded where light falls, and a heat picture shows the warmth of lights
+  // and which bodies run cool.
   const floods = pictures.some(picture => picture.look === "lowLight");
+  const warm = pictures.some(picture => picture.look === "infrared");
   uniforms.uDay = floods && daylight() ? 1 : 0;
-  if (floods && !uniforms.uDay) {
+  if (warm || (floods && !uniforms.uDay)) {
     const lights = shiningLights();
-    const stamp = lightStamp(screen, stage, lights);
+    const cool = warm ? tokens.filter(runsCool) : [];
+    const stamp = lightStamp(screen, stage, lights, cool);
     if (stamp !== view.lightStamp) {
       view.lightStamp = stamp;
-      drawLights(lights, stage);
+      drawLights(lights, cool, stage);
     }
   }
   const senseStamp = pictureStamp(screen, stage, pictures, soft);
-  if (senseStamp === view.senseStamp) return;
-  view.senseStamp = senseStamp;
-  drawSense(pictures, soft, stage);
+  const anew = senseStamp !== view.senseStamp;
+  if (anew) {
+    view.senseStamp = senseStamp;
+    drawSense(pictures, stage);
+  }
+  softenByPictures(true, anew);
+}
+
+/**
+ * Tells the softening of what is seen whether the sights' pictures are there to go by, and where the
+ * map lies in them. Foundry's mask is drawn again when they have changed.
+ * @param {Boolean} on - Whether the pictures are drawn
+ * @param {Boolean} [anew] - Whether they were drawn again just now
+ * @returns {void}
+ */
+function softenByPictures(on, anew = false) {
+  if (!softener || softener.destroyed) return;
+  const uniforms = softener.shader.uniforms;
+  const was = uniforms.uHasSense;
+  uniforms.uHasSense = on ? 1 : 0;
+  if (on) {
+    uniforms.uSense = view.sense;
+    uniforms.uScreen = view.filter.uniforms.uScreen;
+    uniforms.uStage = view.filter.uniforms.uStage;
+  }
+  const mask = canvas.masks?.vision;
+  if (mask && (anew || was !== uniforms.uHasSense)) mask.renderDirty = true;
 }
 
 /**
@@ -878,8 +1039,9 @@ function shownFields() {
 
 /**
  * Takes Foundry's own mask of what the user sees back towards the sides of every field of view,
- * towards the end of far sight and towards the rim of what is heard. Laid over the mask as its last part, it leaves of every place as
- * much as the fields of view show of it.
+ * towards the end of far sight and of every sight's picture, and towards the rim of what is heard.
+ * Laid over the mask as its last part, it leaves of every place as much as the fields of view and the
+ * pictures show of it.
  * @returns {void}
  */
 function softenSeen() {
@@ -888,7 +1050,10 @@ function softenSeen() {
   if (!softener || softener.destroyed) {
     const { x, y, width, height } = canvas.dimensions.rect;
     const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([x, y, x + width, y, x + width, y + height, x, y + height]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    const shader = PIXI.Shader.from(SIGHT_VERTEX, SOFT_FRAGMENT, { uCount: 0, uEdge: 0, uBand: 0, uRim: 0, uPassage: 1, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4) });
+    const shader = PIXI.Shader.from(SIGHT_VERTEX, SOFT_FRAGMENT, {
+      uSense: PIXI.Texture.EMPTY, uHasSense: 0, uScreen: [1, 1], uStage: [0, 0, 1],
+      uCount: 0, uEdge: 0, uBand: 0, uRim: 0, uPassage: 1, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4)
+    });
     softener = new PIXI.Mesh(geometry, shader);
     softener.blendMode = PIXI.BLEND_MODES.DST_IN;
     softener.eventMode = "none";
@@ -933,7 +1098,7 @@ function detach() {
   if (!view.overlay.destroyed) view.overlay.destroy();
   view.pictures.destroy({ children: true });
   view.sense.destroy(true);
-  view.lights.destroy({ children: true });
+  view.lit.destroy({ children: true });
   view.light.destroy(true);
   view = null;
 }
@@ -951,7 +1116,7 @@ function attach() {
   const light = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uLight: light, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
-    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0, uDay: 0,
+    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
     uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4)
   });
   filter.enabled = false;
@@ -960,7 +1125,10 @@ function attach() {
   const sights = layer.addChild(new PIXI.Container());
   const walls = layer.addChild(wallMesh());
   const pictures = new PIXI.Container();
-  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lights: new PIXI.Container(), lightStamp: "", overlay: senseOverlay(sense) };
+  const lit = new PIXI.Container();
+  const cool = lit.addChild(new PIXI.Container());
+  const lights = lit.addChild(new PIXI.Container());
+  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", overlay: senseOverlay(sense) };
   // Above the lighting and below the fog.
   canvas.environment.addChild(view.overlay);
   group.filters ??= [];

@@ -36,16 +36,17 @@ function seen(token) {
 }
 
 /**
- * How much a mask holds at a place on the map, in its first colour: from nothing to all.
+ * How much a mask holds at a place on the map, in one of its colours: from nothing to all.
  * @param {Object} texture - The mask
  * @param {Number} x - The place on the map
  * @param {Number} y - The place on the map
+ * @param {Number} [colour] - Which of its colours: 0 for red, the first, up to 3 for alpha
  * @returns {Number} From 0 to 1
  */
-function maskAt(texture, x, y) {
+function maskAt(texture, x, y, colour = 0) {
   const place = canvas.stage.worldTransform.apply({ x, y });
   const pixels = canvas.app.renderer.extract.pixels(texture, new PIXI.Rectangle(Math.round(place.x), Math.round(place.y), 1, 1));
-  return Math.round(pixels[0] / 255 * 100) / 100;
+  return Math.round(pixels[colour] / 255 * 100) / 100;
 }
 
 /**
@@ -266,6 +267,23 @@ export function registerSightBatch(quench) {
             assert.deepEqual([standing(20), standing(0, 20), standing(-5)].map(seen), [true, false, true], "20 m ahead in the cone, 20 m aside in the dark, 5 m behind");
             const heard = token => token.isVisible && token.detectionFilter === heardFilter();
             assert.deepEqual([standing(20), standing(-5)].map(heard), [false, true], "who stands in the dark close by is only heard");
+
+            // A light behind the watcher shows what it looks at beside its lamp's cone, and nothing of what it only hears.
+            await canvas.pan({ x: eye.center.x, y: eye.center.y, scale: 1 });
+            const shown = (metresAhead, metresAside) => maskAt(canvas.masks.vision.renderTexture, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE);
+            assert.isBelow(shown(2, 3), 0.1, "dark beside the lamp's cone");
+            const [light] = await scene.createEmbeddedDocuments("AmbientLight", [{ x: eye.center.x, y: eye.center.y - 5 * METRE, config: { dim: 10, bright: 5 } }]);
+            try {
+              await waitUntil(() => shown(2, 3) > 0.5, 5000, () => ({ beside: shown(2, 3), behind: shown(-5, 0) }));
+              assert.isBelow(shown(-5, 0), 0.1, "the ground behind stays dark in that light");
+              // Half way into the fading at the side of the field of view, 6 m from the watcher and in that light.
+              const side = (90 - SIGHT.edge / 2) * Math.PI / 180;
+              const fading = shown(Math.cos(side) * 6, Math.sin(side) * 6);
+              assert.isTrue(fading > 0.2 && fading < 0.8, `the field of view ends softly at its side close to the watcher as well: ${fading}`);
+              assert.isTrue(heard(standing(-5)), "and who stands there in it is still only heard");
+            } finally {
+              await light.delete();
+            }
 
             await eye.document.setFlag("eclipsephase", LAMP_FLAG, false);
             await waitUntil(() => !eye.light?.active && !seen(standing(20)), 5000);
@@ -587,6 +605,13 @@ export function registerSightBatch(quench) {
             await waitUntil(() => eye.vision.data.lightRadius < clear && seen(standing(-20)), 5000);
             assert.deepEqual(both(), [true, true], "infrared all round as well");
             assert.strictEqual(sightFilter().uniforms.uHasSense, 1, "the heat picture is drawn");
+
+            // The lamp's warmth lies in its cone and ends long before its light: 1 m from the token's rim, kept apart from that of other lights.
+            const warm = (metresAhead, metresAside, colour = 2) => maskAt(sightFilter().uniforms.uLight, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE, colour);
+            const warmth = () => ({ near: warm(SIGHT.beam, 0), far: warm(8, 0), aside: warm(0, SIGHT.beam), other: warm(SIGHT.beam, 0, 1) });
+            const short = ({ near, far, aside, other }) => near > 0.2 && near < 0.8 && far < 0.1 && aside < 0.1 && other < 0.1;
+            await waitUntil(() => short(warmth()), 5000, warmth);
+            assert.isTrue(short(warmth()), "half way 1 m ahead, none 8 m ahead or beside the cone");
             assert.isTrue(standing(20).isVisible && !standing(20).detectionFilter, "figures are part of the picture");
 
             await round.delete(quiet);
@@ -614,6 +639,68 @@ export function registerSightBatch(quench) {
             await scene.update({ "environment.globalLight.enabled": true });
           }
         }));
+      });
+
+      it("a sight's picture ends softly and takes what Foundry shows of the map with it, and a heat picture knows the warmth around a light and which bodies are machines", async function () {
+        this.timeout(60000);
+        const quiet = { animate: false };
+        const effect = (name, id) => ({ name, type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}${id}`, value: true, priority: null, type: "override" }] } });
+        const from = { x: WATCHER.x, y: 50 * METRE };
+        const stand = (actor, metresAhead, metresAside = 0) => ({ actorId: actor.id, actorLink: true, name: actor.name, x: from.x + metresAside * METRE, y: from.y + metresAhead * METRE });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Living" }, living => withTempActor({ type: "npc", name: "Quench Machine" }, async machine => {
+          await settled(watcher);
+          await settled(living);
+          await settled(machine);
+          await machine.items.get(machine.system.activeMorph).update({ "system.type": "synth" });
+          await waitUntil(() => targetKinds(machine)[0] === "synthmorph", 5000);
+          // By day, so no lamp is lit: a living body and a machine 8 m ahead to either side, and 5 m ahead a light that shines 6 m, warm for 1 m.
+          const created = await scene.createEmbeddedDocuments("Token", [{ ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 }, stand(living, 8, -4), stand(machine, 8, 4)]);
+          const [lamp] = await scene.createEmbeddedDocuments("AmbientLight", [{ x: from.x + METRE / 2, y: from.y + METRE / 2 + 5 * METRE, config: { dim: 6, bright: 3 } }]);
+          try {
+            const ids = created.map(token => token.id);
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)) && canvas.lighting.get(lamp.id), 5000);
+            const eye = canvas.tokens.get(ids[0]);
+            const lookWith = sight => eye.document.setFlag("eclipsephase", SIGHT_FLAG, sight);
+            eye.control();
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+            await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", "enhancedVision"), effect("Lidar", "lidar")], quiet);
+            await lookWith("infrared");
+            await waitUntil(() => sightFilter().uniforms.uHasSense === 1, 5000);
+            await canvas.pan({ x: eye.center.x, y: eye.center.y, scale: 1 });
+
+            const at = (texture, metresAhead, metresAside, colour) => maskAt(texture, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE, colour);
+            const lights = () => sightFilter().uniforms.uLight;
+            // A token's picture may be open in its middle, so the most of what lies around it counts.
+            const cool = (metresAhead, metresAside) => Math.max(...[-0.2, 0, 0.2].flatMap(dx => [-0.2, 0, 0.2].map(dy => at(lights(), metresAhead + dy, metresAside + dx, 3))));
+            const warmth = () => ({ atLight: at(lights(), 5, 0, 1), carried: at(lights(), 5, 0, 2), offLight: at(lights(), 5, 2, 1), lit: at(lights(), 5, 2, 0), machine: cool(8, 4), living: cool(8, -4) });
+            await waitUntil(() => warmth().atLight > 0.9 && warmth().machine > 0.9, 5000, warmth);
+            assert.deepEqual([warmth().atLight > 0.9, warmth().carried < 0.1, warmth().offLight < 0.1, warmth().lit > 0.9], [true, true, true, true], "warmth at the light, not that of a light somebody carries, and none beside it, where its light still falls");
+            assert.deepEqual([warmth().machine > 0.9, warmth().living < 0.1], [true, true], "the machine runs cool, the living body does not");
+
+            // The picture fades out over the passage before the end of its reach, and what Foundry shows of the map with it.
+            const shown = metresAhead => at(canvas.masks.vision.renderTexture, metresAhead, 0);
+            const softener = () => canvas.masks.vision.children.at(-1);
+            const between = (value, low, high) => value >= low && value <= high;
+            const ends = (end, colour) => ({ before: shown(end - SIGHT.passage - 2), fading: shown(end - SIGHT.passage / 2), after: shown(end + 2), picture: at(sightFilter().uniforms.uSense, end - SIGHT.passage / 2, 0, colour), byPictures: softener()?.shader?.uniforms?.uHasSense, end });
+            const soft = ({ before, fading, after, picture, byPictures }) => before > 0.9 && between(fading, 0.2, 0.8) && after < 0.15 && between(picture, 0.2, 0.8) && byPictures === 1;
+            for (const [sight, colour] of [["infrared", 2], ["lidar", 0]]) {
+              await lookWith(sight);
+              await waitUntil(() => eye.document.getFlag("eclipsephase", SIGHT_FLAG) === sight && sightPictures(eye.vision)[0]?.id === sight, 5000);
+              const end = eye.getLightRadius(SENSES[sight].range) / METRE;
+              await canvas.pan({ x: eye.center.x, y: eye.center.y + end * METRE, scale: 1 });
+              await waitUntil(() => soft(ends(end, colour)), 5000, () => ends(end, colour));
+              assert.isTrue(soft(ends(end, colour)), `${sight}: whole before the passage, half way in it, nothing after it, as its picture is`);
+            }
+
+            await lookWith(NORMAL);
+            await waitUntil(() => sightFilter().uniforms.uHasSense === 0 && softener().shader.uniforms.uHasSense === 0, 5000);
+            assert.strictEqual(softener().shader.uniforms.uHasSense, 0, "plain sight has no picture to go by");
+            eye.release();
+          } finally {
+            await scene.deleteEmbeddedDocuments("AmbientLight", [lamp.id]);
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+          }
+        })));
       });
 
       it("a token's controls offer the sights its actor has and the switch of its lamp", async function () {

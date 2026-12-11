@@ -59,7 +59,7 @@ beforeAll(async () => {
 beforeEach(() => {
   global.PIXI = { Filter: class Filter {} };
   global.canvas = {
-    visibility: { tokenVision: true }, effects: { visionSources: [], testInsideLight: point => point.x < 100 }, tokens: { placeables: [] },
+    visibility: { tokenVision: true }, effects: { visionSources: [], testInsideLight: point => point.x < 100 }, tokens: { placeables: [] }, dimensions: { distancePixels: 10 },
     environment: { globalLightSource: { active: false, data: { darkness: { min: 0, max: 1 } } }, darknessLevel: 0 }
   };
   setSetting("eclipsephase", "visionEffects", true);
@@ -159,13 +159,22 @@ describe("a token's lamp on the canvas", () => {
 });
 
 describe("a token that is noticed close by", () => {
-  test("it is drawn as heard in the dark, and as the map shows it where light falls", () => {
+  test("by daylight it is drawn as heard where no light falls, and as the map shows it where light does", () => {
+    canvas.environment.globalLightSource.active = true;
     canvas.effects.visionSources.push({ active: true, object: place() });
     const dark = place({ controlled: false, at: { x: 400, y: 0 }, noticedWith: heardFilter() });
     const lit = place({ controlled: false, at: { x: 50, y: 0 }, noticedWith: heardFilter() });
 
     expect([dark.isVisible, lit.isVisible]).toEqual([true, true]);
     expect([dark.detectionFilter, lit.detectionFilter]).toEqual([heardFilter(), null]);
+  });
+
+  test("without daylight it is drawn as heard, also where a lamp's light falls", () => {
+    canvas.effects.visionSources.push({ active: true, object: place() });
+    const lit = place({ controlled: false, at: { x: 50, y: 0 }, noticedWith: heardFilter() });
+
+    expect(lit.isVisible).toBe(true);
+    expect(lit.detectionFilter).toBe(heardFilter());
   });
 
   test("a watcher who sees without light looks forward only: who is noticed beside that in the dark is drawn as heard", () => {
