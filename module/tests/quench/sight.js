@@ -472,19 +472,28 @@ export function registerSightBatch(quench) {
             await lookWith("xRay");
             await waitUntil(() => seen(standing(70)), 5000);
             assert.deepEqual(ahead(), [true, true], "x-rays pass their first wall untouched");
+            // Their picture is a radiograph, and darker behind the wall they pass untouched: red, green, blue and alpha of the mask of such pictures.
+            await canvas.pan({ x: eye.center.x, y: eye.center.y + 20 * METRE, scale: 1 });
+            const filmed = metresAhead => storedAt(sightFilter().uniforms.uDepth, eye.center.x, eye.center.y + metresAhead * METRE);
+            const film = () => ({ before: filmed(10), behind: filmed(30) });
+            await waitUntil(() => sightPictures(eye.vision)[0]?.look === "radiograph" && film().behind[1] === 1 && film().behind[3] === 0.62, 5000, film);
+            assert.deepEqual(film(), { before: [0, 1, 1, 1], behind: [0, 1, 1, 0.62] }, "the radiograph shows the ground whole before the wall and darker behind it");
+            assert.deepEqual([sightFilter().uniforms.uHasDepth, sightFilter().uniforms.uFilmOnly, sightFilter().uniforms.uMatterOnly], [1, 1, 0], "and nothing is drawn as a sketch or a scan beside it");
+            assert.isAbove(wallLines(eye.vision).length, 0, "it knows the wall it shows as a line");
+            assert.strictEqual(drawnAs(40), sensedFilter(), "whom it recognises is outlined in white");
 
             const [tRay] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("T-Ray", "tRay", 100)], quiet);
             await lookWith("tRay");
-            await waitUntil(() => sightPictures(eye.vision)[0]?.id === "tRay" && seen(standing(40)) && !seen(standing(70)) && sightFilter().uniforms.uHasMatter === 1, 5000);
+            await waitUntil(() => sightPictures(eye.vision)[0]?.id === "tRay" && seen(standing(40)) && !seen(standing(70)) && sightFilter().uniforms.uHasDepth === 1, 5000);
             assert.deepEqual(ahead(), [true, false], "t-rays lose half their reach at the wall");
             assert.strictEqual(drawnAs(40), sensedFilter(SENSES.tRay.colour), "and outline whom they recognise in the colour of their picture");
             // The scan of what things are made of, straight ahead: how much it shows of a place, and how bright.
             await canvas.pan({ x: eye.center.x, y: eye.center.y + 20 * METRE, scale: 1 });
-            const scanned = metresAhead => [0, 3].map(colour => storedAt(sightFilter().uniforms.uMatter, eye.center.x, eye.center.y + metresAhead * METRE)[colour]);
+            const scanned = metresAhead => [0, 3].map(colour => storedAt(sightFilter().uniforms.uDepth, eye.center.x, eye.center.y + metresAhead * METRE)[colour]);
             const layers = () => ({ before: scanned(10), behind: scanned(30) });
-            await waitUntil(() => layers().behind[1] === 0.62, 5000, layers);
+            await waitUntil(() => layers().behind[0] === 1 && layers().behind[1] === 0.62, 5000, layers);
             assert.deepEqual(layers(), { before: [1, 1], behind: [1, 0.62] }, "the scan shows the ground whole before the wall and darker behind it");
-            assert.strictEqual(sightFilter().uniforms.uMatterOnly, 1, "and nothing is drawn as a sketch beside it");
+            assert.deepEqual([sightFilter().uniforms.uMatterOnly, sightFilter().uniforms.uFilmOnly], [1, 0], "and nothing is drawn as a sketch or a radiograph beside it");
             assert.isAbove(wallLines(eye.vision).length, 0, "it knows the wall it shows as a line");
 
             await lookWith(NORMAL);
@@ -810,14 +819,14 @@ export function registerSightBatch(quench) {
             await front.document.update({ x: from.x }, { animate: false });
             await watcher.createEmbeddedDocuments("ActiveEffect", [sense("Enhanced Vision", "enhancedVision", true), sense("T-Ray", "tRay", 32)], quiet);
             await eye.document.setFlag("eclipsephase", SIGHT_FLAG, "tRay");
-            await waitUntil(() => sightPictures(eye.vision)[0]?.id === "tRay" && uniforms().uHasMatter === 1 && seen(front) && !seen(behind) && !seen(aside), 5000, found);
+            await waitUntil(() => sightPictures(eye.vision)[0]?.id === "tRay" && uniforms().uHasDepth === 1 && seen(front) && !seen(behind) && !seen(aside), 5000, found);
             assert.deepEqual(all(), [true, false, false, false, false], "t-rays recognise the body in front, not the one behind it, and nobody past their reach");
             const outline = sensedFilter(SENSES.tRay.colour);
             assert.strictEqual(front.detectionFilter, outline, "as an outline in the colour of their picture");
             assert.isTrue(outline.program.fragmentSrc.includes("* strength"), "which Foundry's outline shader draws at a strength");
             assert.strictEqual(outlineStrength(front), 1, "in full, well inside the picture");
             await canvas.pan({ x: eye.center.x, y: eye.center.y + 12 * METRE, scale: 1 });
-            const scanned = (metresAhead, metresAside = 0) => storedAt(uniforms().uMatter, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE)[0];
+            const scanned = (metresAhead, metresAside = 0) => storedAt(uniforms().uDepth, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE)[0];
             const picture = () => [scanned(5), scanned(20), scanned(20, -10)];
             await waitUntil(() => picture().join() === "1,0,1", 5000, picture);
             assert.deepEqual(picture(), [1, 0, 1], "the picture shows the ground before the body and beside it, and nothing behind it");

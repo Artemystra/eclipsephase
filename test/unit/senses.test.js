@@ -402,7 +402,7 @@ describe("what far sight shows of the map", () => {
 
       expect(looks).toEqual({
         lowLight: ["lowLight", "lowLight", true, 1000], infrared: ["infrared", "infrared", false, 1000], lidar: ["lidar", "points", false, 1000],
-        tRay: ["tRay", "material", false, 200], xRay: ["xRay", "sketch", false, 200], radar: ["radar", "sketch", false, 1000], sonar: ["sonar", "sketch", false, 200]
+        tRay: ["tRay", "material", false, 200], xRay: ["xRay", "radiograph", false, 200], radar: ["radar", "sketch", false, 1000], sonar: ["sonar", "sketch", false, 200]
       });
     });
 
@@ -1345,6 +1345,11 @@ describe("whom a sense finds by the body", () => {
 
   test("electrical sense finds machines, and a living body that runs a cyberbrain only faintly", () => {
     expect(bodies.map(kinds => senseShows("electricalSense", kinds))).toEqual([null, "dimmed", null, "full", "full", "full", "full", null]);
+  });
+
+  test("t-rays and x-rays tell what lies behind walls from what lies before them, and bodies stop lidar and t-rays", () => {
+    expect(Object.keys(SENSES).filter(id => SENSES[id].depth)).toEqual(["tRay", "xRay"]);
+    expect(Object.keys(SENSES).filter(id => SENSES[id].shadows)).toEqual(["lidar", "tRay"]);
   });
 
   test("every other sight and sense finds any body", () => {

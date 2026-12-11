@@ -29,9 +29,12 @@ const FIELDS = 8;
 // other ring lies half a step aside.
 const SCAN_RAYS = SCAN.rays * 2;
 
-// How bright a scan of what things are made of shows what lies behind no wall, behind one, behind
+// How bright a picture that tells walls apart shows what lies behind no wall, behind one, behind
 // two, and behind more.
 const FRONTS = Object.freeze([1, 0.62, 0.38, 0.24]);
+
+// How hard an edge must be for a radiograph to show it at all, and from where on it shows in full.
+const FILM = Object.freeze({ faint: "0.7", hard: "1.5" });
 
 // The colour of the lines in such a scan: that of the outline of whom it recognises.
 const LINE = SENSES.tRay.colour.map(part => part.toFixed(3)).join(", ");
@@ -62,11 +65,12 @@ const CONE = `
 // half a wall, in full a body. uScanAt says per scan where it starts, the radius of the scanning
 // token's own space and how far it reaches; uDot is the radius of a point in pixels of the map,
 // uFine how many pixels of the screen a pixel of the view is, and uScanOnly says that every sketch
-// in the picture is such a scan. uMatter holds the scans of what things are made of: in red how
-// much each shows of a place, in alpha how bright it shows there, less with every wall between, and
-// in blue how much of the place such a scan covers at all: read between two pixels at the rim of a
-// scan, the brightness is its alpha by its blue. uMatterOnly says that every sketch in the picture
-// is such a scan.
+// in the picture is such a scan. uDepth holds the pictures that tell what lies behind walls from
+// what lies before them: in alpha how bright each shows a place, less with every wall between, and
+// in blue how much of the place such a picture covers at all: read between two pixels at the rim
+// of a picture, the brightness is its alpha by its blue. In red it holds how much a scan of what
+// things are made of shows of the place, in green how much a radiograph does. uMatterOnly says
+// that every sketch in the picture is such a scan, uFilmOnly that every one is a radiograph.
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -82,9 +86,10 @@ const FILTER_FRAGMENT = `
   uniform float uDot;
   uniform float uFine;
   uniform vec4 uScanAt[${FIELDS}];
-  uniform sampler2D uMatter;
-  uniform float uHasMatter;
+  uniform sampler2D uDepth;
+  uniform float uHasDepth;
   uniform float uMatterOnly;
+  uniform float uFilmOnly;
   uniform float uDay;
   uniform float uFringe;
   uniform highp vec4 inputSize;
@@ -200,8 +205,8 @@ const FILTER_FRAGMENT = `
     return mix(ground, mix(living, machine, cool), figure);
   }
 
-  // The picture as a sketch: the outlines of things, pulled out of a dim ground.
-  vec3 sketch() {
+  // How hard an edge the map has at the place: nothing on even ground.
+  float edges() {
     float e = 1.5;
     float tl = lum(tap(-e, -e));
     float tc = lum(tap(0.0, -e));
@@ -213,9 +218,24 @@ const FILTER_FRAGMENT = `
     float br = lum(tap(e, e));
     float gx = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl);
     float gy = (bl + 2.0 * bc + br) - (tl + 2.0 * tc + tr);
-    float edge = clamp(length(vec2(gx, gy)) * 3.0, 0.0, 1.0);
+    return length(vec2(gx, gy)) * 3.0;
+  }
+
+  // The picture as a sketch: the outlines of things, pulled out of a dim ground.
+  vec3 sketch() {
     vec3 ground = vec3(lum(tap(0.0, 0.0)) * 0.25 + 0.05);
-    return mix(ground, vec3(0.8), edge);
+    return mix(ground, vec3(0.8), clamp(edges(), 0.0, 1.0));
+  }
+
+  // The picture as a radiograph: only the hard edges of things, cold and bright on a ground that is
+  // almost black; faint edges stay out of it. A figure glows faintly in it.
+  vec3 radiograph(float figure) {
+    float l = lum(tap(0.0, 0.0));
+    // An edge counts by how it stands out where it lies, so a dark map shows its edges as a bright one does.
+    float edge = smoothstep(${FILM.faint}, ${FILM.hard}, edges() / (0.3 + 1.6 * l));
+    vec3 ground = vec3(0.03, 0.05, 0.09) + l * vec3(0.04, 0.07, 0.12);
+    vec3 film = mix(ground, vec3(0.74, 0.87, 1.0), edge);
+    return film + vec3(0.07, 0.13, 0.22) * figure;
   }
 
   // The picture as a scan of what things are made of: the map blurred into areas, its brightness
@@ -368,12 +388,16 @@ const FILTER_FRAGMENT = `
       vec3 drawing;
       if (scan.z > 0.5) drawing = mix(vec3(1.0, 0.12, 0.08) * scan.x * (1.0 - mask.b), vec3(1.0, 0.45, 0.35), scan.y);
       else {
-        vec4 matter = uHasMatter > 0.5 ? texture2D(uMatter, pos / uScreen) : vec4(0.0);
-        float share = uMatterOnly > 0.5 ? 1.0 : clamp(matter.r / sense.r, 0.0, 1.0);
-        drawing = share < 0.999 ? sketch() * (1.0 - mask.b) : vec3(0.0);
-        // Where the rim of what is seen lies a pixel past the scan, nothing lies between.
-        float front = matter.b > 0.01 ? min(matter.a / matter.b, 1.0) : 1.0;
-        if (share > 0.001) drawing = mix(drawing, mix(material() * front, vec3(${LINE}), mask.b), share);
+        vec4 depth = uHasDepth > 0.5 ? texture2D(uDepth, pos / uScreen) : vec4(0.0);
+        // Where the rim of what is seen lies a pixel past such a picture, nothing lies between.
+        float front = depth.b > 0.01 ? min(depth.a / depth.b, 1.0) : 1.0;
+        float scans = uMatterOnly > 0.5 ? 1.0 : clamp(depth.r / sense.r, 0.0, 1.0);
+        float films = uFilmOnly > 0.5 ? 1.0 : clamp(depth.g / sense.r, 0.0, 1.0 - scans);
+        float sketched = 1.0 - scans - films;
+        drawing = vec3(0.0);
+        if (sketched > 0.001) drawing += sketch() * (1.0 - mask.b) * front * sketched;
+        if (films > 0.001) drawing += radiograph(shape) * (1.0 - mask.b) * front * films;
+        if (scans > 0.001) drawing += mix(material() * front, vec3(${LINE}), mask.b) * scans;
       }
       color = mix(color, drawing * base.a, sense.r);
     }
@@ -553,7 +577,10 @@ const WALL_FRAGMENT = `
 const WALL_LINE = Object.freeze({ metres: 0.6, pixels: 5 });
 
 // Where each look goes in the mask of what the sights draw.
-const CHANNELS = Object.freeze({ sketch: [1, 0, 0], points: [1, 0, 0], material: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
+const CHANNELS = Object.freeze({ sketch: [1, 0, 0], points: [1, 0, 0], material: [1, 0, 0], radiograph: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
+
+// Where a picture that tells walls apart says which look it has, in the mask of such pictures: red and green.
+const DEPTH_LOOKS = Object.freeze({ material: [1, 0], radiograph: [0, 1] });
 
 /**
  * Whether every picture that goes into the red of that mask has one look.
@@ -886,7 +913,7 @@ function shapePicture(mesh, picture, layer = null) {
     return { ...cut, rims: new Float32Array(cut.vertices.length) };
   });
   fadeMesh(mesh, source, reach - fade, fade);
-  mesh.shader.uniforms.uChannel = layer ? [1, 0, 0, layer.front] : [...CHANNELS[look], plain ? 0 : 1];
+  mesh.shader.uniforms.uChannel = layer ? [...(DEPTH_LOOKS[look] ?? [0, 0]), 0, layer.front] : [...CHANNELS[look], plain ? 0 : 1];
   mesh.shader.uniforms.uWhole = layer ? 1 : 0;
 }
 
@@ -1029,9 +1056,9 @@ function drawMask(sources, tokens, soft, stage) {
 }
 
 /**
- * Draws the mask of what the sights draw again, and with it what the scans of what things are made
- * of show: each part of such a scan once per number of walls it tells apart, as far as no more than
- * that many lie between, the nearer one counting where two overlap.
+ * Draws the mask of what the sights draw again, and with it the mask of the pictures that tell what
+ * lies behind walls: each part of such a picture once per number of walls it tells apart, as far as
+ * no more than that many lie between, the nearer one counting where two overlap.
  * @param {Object[]} pictures - The parts of their pictures, each with its sight source
  * @param {Object} stage - The transform from the map to the view
  * @returns {void}
@@ -1048,17 +1075,17 @@ function drawSense(pictures, stage) {
 
   canvas.app.renderer.render(view.pictures, { renderTexture: view.sense, clear: true, transform: stage });
 
-  const layers = pictures.filter(picture => picture.look === "material")
+  const layers = pictures.filter(picture => SENSES[picture.id].depth)
     .flatMap(picture => (picture.passed ? FRONTS.map((front, walls) => ({ picture, walls, front })) : [{ picture, walls: 0, front: FRONTS[0] }]));
   if (!layers.length) return;
-  if ((view.matter.width !== screen.width) || (view.matter.height !== screen.height)) view.matter.resize(screen.width, screen.height);
+  if ((view.depth.width !== screen.width) || (view.depth.height !== screen.height)) view.depth.resize(screen.width, screen.height);
   while (view.fronts.children.length < layers.length) view.fronts.addChild(sightMesh("picture"));
   view.fronts.children.forEach((mesh, index) => {
     if (layers[index]) shapePicture(mesh, layers[index].picture, layers[index]);
     else mesh.visible = false;
   });
 
-  canvas.app.renderer.render(view.fronts, { renderTexture: view.matter, clear: true, transform: stage });
+  canvas.app.renderer.render(view.fronts, { renderTexture: view.depth, clear: true, transform: stage });
 }
 
 /**
@@ -1184,9 +1211,10 @@ function update() {
       drawLights(lights, cool, stage);
     }
   }
-  const matter = pictures.some(picture => picture.look === "material");
-  uniforms.uHasMatter = matter ? 1 : 0;
-  uniforms.uMatterOnly = matter && drawnOnlyAs(pictures, "material") ? 1 : 0;
+  const looks = new Set(pictures.map(picture => picture.look));
+  uniforms.uHasDepth = pictures.some(picture => SENSES[picture.id].depth) ? 1 : 0;
+  uniforms.uMatterOnly = looks.has("material") && drawnOnlyAs(pictures, "material") ? 1 : 0;
+  uniforms.uFilmOnly = looks.has("radiograph") && drawnOnlyAs(pictures, "radiograph") ? 1 : 0;
   const senseStamp = pictureStamp(screen, stage, pictures, soft);
   const anew = senseStamp !== view.senseStamp;
   if (anew) {
@@ -1345,7 +1373,7 @@ function detach() {
   view.light.destroy(true);
   view.scan.destroy(true);
   view.fronts.destroy({ children: true });
-  view.matter.destroy(true);
+  view.depth.destroy(true);
   view = null;
 }
 
@@ -1361,13 +1389,13 @@ function attach() {
   const sense = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const light = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const scan = PIXI.Texture.fromBuffer(new Uint8Array(SCAN_RAYS * FIELDS * 4), SCAN_RAYS, FIELDS);
-  const matter = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
+  const depth = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uLight: light, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
     uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
     uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4),
     uScan: scan, uScans: 0, uScanOnly: 0, uDot: 1, uFine: 1, uScanAt: new Float32Array(FIELDS * 4),
-    uMatter: matter, uHasMatter: 0, uMatterOnly: 0
+    uDepth: depth, uHasDepth: 0, uMatterOnly: 0, uFilmOnly: 0
   });
   filter.enabled = false;
   const layer = new PIXI.Container();
@@ -1379,7 +1407,7 @@ function attach() {
   const cool = lit.addChild(new PIXI.Container());
   const lights = lit.addChild(new PIXI.Container());
   const fronts = new PIXI.Container();
-  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", scan, scanStamp: "", matter, fronts, overlay: senseOverlay(sense) };
+  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", scan, scanStamp: "", depth, fronts, overlay: senseOverlay(sense) };
   // Above the lighting and below the fog.
   canvas.environment.addChild(view.overlay);
   group.filters ??= [];

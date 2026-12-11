@@ -58,7 +58,9 @@ export const LAMP_FLAG = "lamp";
  * - findsInvisible: it recognises who is invisible
  * - needs: something the figure must have to use it
  * - look: how a sight draws the map as far as it reaches; "points" is a scan with points of light,
- *   "material" tells what lies behind walls from what lies before them
+ *   "material" a scan of what things are made of, "radiograph" a picture of hard edges alone
+ * - depth: its picture tells what lies behind walls from what lies before them: darker with every
+ *   wall between
  * - shadows: bodies stop it: it recognises only whom it reaches past the bodies that stand before
  *   them, and shows nothing of what lies behind a body
  * - plain: the sight is plain sight that needs no light: clear and far as plain sight is, and what
@@ -72,8 +74,8 @@ export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
   lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true }),
-  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "material", shadows: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
-  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "sketch", outline: true }),
+  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "material", depth: true, shadows: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
+  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "radiograph", depth: true, outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sketch", outline: true }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, alone: true, forward: false, findsInvisible: true, look: "sketch", outline: true }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, outline: true, targets: "electric" }),
@@ -93,13 +95,13 @@ export const ALL_ROUND = "vision360";
 export const SCAN = Object.freeze({ rays: 314, dot: 0.15 });
 
 /**
- * Whether a look feels out what is there, as a sketch, as a scan with points of light or as a scan
- * of what things are made of: such a sight shows walls as lines, and the map keeps the ground it
- * touches only vaguely.
+ * Whether a look feels out what is there, as a sketch, as a scan with points of light, as a scan
+ * of what things are made of or as a radiograph: such a sight shows walls as lines, and the map
+ * keeps the ground it touches only vaguely.
  * @param {String} look - The look
  * @returns {Boolean} True when it does
  */
-const sketches = look => look === "sketch" || look === "points" || look === "material";
+const sketches = look => look === "sketch" || look === "points" || look === "material" || look === "radiograph";
 
 // What brings sights along: who has the first has the others as well.
 const CARRIED = Object.freeze({ enhancedVision: Object.freeze(["lowLight", "infrared"]) });
