@@ -40,12 +40,13 @@ export async function withTempItem(data, fn) {
  * writing further documents, for instance. Prefer a real completion signal over a fixed delay.
  * @param {Function} predicate - Called repeatedly; waiting ends once it returns a truthy value
  * @param {Number} [timeoutMs] - How long to wait before giving up
+ * @param {Function} [state] - Returns what to name in the error when the wait gives up
  * @returns {Promise<void>} Resolves once the predicate holds
  */
-export async function waitUntil(predicate, timeoutMs = 2000) {
+export async function waitUntil(predicate, timeoutMs = 2000, state = null) {
   const start = Date.now();
   while (!predicate()) {
-    if (Date.now() - start > timeoutMs) throw new Error("waitUntil: timed out waiting for condition");
+    if (Date.now() - start > timeoutMs) throw new Error(`waitUntil: timed out waiting for condition${state ? ` - ${JSON.stringify(state())}` : ""}`);
     await new Promise(resolve => setTimeout(resolve, 10));
   }
 }

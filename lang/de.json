@@ -2706,7 +2706,7 @@
       "lowLight": "Restlicht",
       "shielded": {
         "label": "Abgeschirmt",
-        "hint": "Hält die Sinne auf, die sonst durch Wände gehen und nur Reichweite verlieren: T-Ray, X-Ray, Radar und Electrical Sense."
+        "hint": "Hält die Sinne auf, die sonst durch Wände gehen und nur Reichweite verlieren: T-Ray, X-Ray, Radar und Electrical Sense. Sonar findet um eine Ecke dieser Wand herum nichts."
       },
       "hud": {
         "lampOn": "Lampe: an",

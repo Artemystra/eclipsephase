@@ -1,14 +1,18 @@
-import { SIGHT, seesPlainly, sightPictures } from "./senses.js";
+import { SIGHT, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./senses.js";
 
 // How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
 // already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
-// afar are never sharp, whatever ground they stand on. What is seen through a tacnet only, and seen
+// afar are never sharp, whatever ground they stand on, and neither is one a sense outlines there. What is seen through a tacnet only, and seen
 // right now, looks like a camera feed. A figure that looks with another sight than plain sight sees the
 // map in that sight's look as far as it reaches: almost colourless without light, as a heat picture,
-// or as a sketch of outlines. Except for the first, nothing of plain sight shows there.
+// or as a sketch of outlines. Except for the first, nothing of plain sight shows there. A sketch shows
+// the walls as dark lines. Ground the map keeps only weakly - touched by a sketching sight, never
+// seen - is known vaguely and stays blurred. Some sights show only what is perceived right now, and
+// nothing the map keeps.
 
 // The map picture, judged pixel by pixel. uMask holds the user's own clear sight in red, clear sight
-// shared through a tacnet in green and the tokens drawn as they are in alpha. uVision is Foundry's own
+// shared through a tacnet in green, the walls a sketch shows in blue and the tokens in alpha: in full
+// those drawn as they are, by half those drawn with a filter of their own. uVision is Foundry's own
 // mask of what the user sees right now, in red. uSense holds what the sights draw: the sketch in red,
 // sight without light in green, the heat picture in blue, and in alpha where plain sight is off.
 const FILTER_FRAGMENT = `
@@ -28,13 +32,16 @@ const FILTER_FRAGMENT = `
   uniform float uSoft;
   uniform float uFeed;
   uniform float uHasSense;
+  uniform float uOnlyNow;
+  uniform float uHasVision;
 
   float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
   vec3 tap(float x, float y) { return texture2D(uSampler, vTextureCoord + vec2(x, y) * inputSize.zw).rgb; }
 
+  // Ground kept at full strength was seen; kept at half strength or less it is known only vaguely.
   float knownAt(vec2 uv) {
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
-    return texture2D(uFog, uv).r;
+    return smoothstep(0.6, 0.9, texture2D(uFog, uv).r);
   }
 
   vec3 blurred() {
@@ -91,6 +98,10 @@ const FILTER_FRAGMENT = `
     vec4 mask = texture2D(uMask, pos / uScreen);
     vec4 sense = uHasSense > 0.5 ? texture2D(uSense, pos / uScreen) : vec4(0.0);
     float clear = max(mask.r, mask.g);
+    // A token on ground seen right now is a figure looked at or not, whatever is known of the ground.
+    float figure = min(mask.a * 2.0, 1.0);
+    if (figure > 0.001 && uHasVision > 0.5) figure *= texture2D(uVision, pos / uScreen).r;
+    float body = max(mask.a * 2.0 - 1.0, 0.0);
     float fed = uFeed * mask.g * (1.0 - mask.r);
     if (fed > 0.001) fed *= texture2D(uVision, pos / uScreen).r;
 
@@ -103,9 +114,10 @@ const FILTER_FRAGMENT = `
         for (int i = -1; i <= 1; i++) {
           for (int j = -1; j <= 1; j++) known += knownAt(uv + vec2(float(i), float(j)) * reach);
         }
-        known /= 9.0;
+        // Known ground is sharp up to its edge; the passage lies outside it.
+        known = max(knownAt(uv), known / 9.0);
       }
-      sharp = max(clear, smoothstep(0.0, 1.0, known) * (1.0 - mask.a));
+      sharp = max(clear, smoothstep(0.0, 1.0, known) * (1.0 - figure));
     }
 
     vec3 color = base.rgb;
@@ -117,8 +129,9 @@ const FILTER_FRAGMENT = `
     if (fed > 0.001) color = mix(color, feed(color), fed);
     if (sense.a > 0.001) color *= 1.0 - sense.a;
     if (sense.g > 0.001) color = mix(color, lowLight(color), sense.g);
-    if (sense.b > 0.001) color = mix(color, heat(mask.a) * base.a, sense.b);
-    if (sense.r > 0.001) color = mix(color, sketch() * base.a, sense.r);
+    if (sense.b > 0.001) color = mix(color, heat(body) * base.a, sense.b);
+    if (sense.r > 0.001) color = mix(color, sketch() * (1.0 - mask.b) * base.a, sense.r);
+    if (uOnlyNow > 0.5) color *= texture2D(uVision, pos / uScreen).r;
     gl_FragColor = vec4(color, base.a);
   }`;
 
@@ -163,6 +176,32 @@ const PICTURE_FRAGMENT = `
     float full = 1.0 - smoothstep(uNear, uNear + uSoft, distance(vPosition, uCenter));
     gl_FragColor = vec4(uChannel.rgb * full, uChannel.a);
   }`;
+
+// The walls a sketch shows, as lines in the blue of the mask: full along the middle, fading out
+// towards either side.
+const WALL_VERTEX = `
+  precision highp float;
+  attribute vec2 aVertexPosition;
+  attribute float aSide;
+  uniform mat3 projectionMatrix;
+  uniform mat3 translationMatrix;
+  varying float vSide;
+
+  void main() {
+    vSide = aSide;
+    gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
+  }`;
+
+const WALL_FRAGMENT = `
+  precision highp float;
+  varying float vSide;
+
+  void main() {
+    gl_FragColor = vec4(0.0, 0.0, 1.0 - smoothstep(0.35, 1.0, abs(vSide)), 0.0);
+  }`;
+
+// How wide a wall's line is, in metres, and at least on the screen, in pixels.
+const WALL_LINE = Object.freeze({ metres: 0.6, pixels: 5 });
 
 // Where each look goes in the mask of what the sights draw.
 const CHANNELS = Object.freeze({ sketch: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
@@ -226,12 +265,12 @@ function sightSources() {
 }
 
 /**
- * The tokens the user sees right now and that are drawn as they are, not as a shape or an outline, as
- * far as they have a picture.
+ * The tokens the user notices right now, as far as they have a picture: those drawn as they are, and
+ * those drawn with a filter of their own, as an outline for one.
  * @returns {Object[]} The tokens
  */
 function seenTokens() {
-  return canvas.tokens.placeables.filter(token => token.visible && !token.detectionFilter && token.mesh && !token.mesh.destroyed && token.mesh.texture?.valid);
+  return canvas.tokens.placeables.filter(token => token.visible && token.mesh && !token.mesh.destroyed && token.mesh.texture?.valid);
 }
 
 /**
@@ -249,7 +288,7 @@ export function maskStamp(screen, stage, sources, tokens, soft) {
   for (const source of sources) parts.push(`${source.sourceId}:${source.updateId}:${source.x}:${source.y}:${source.lightRadius}:${isShared(source) ? 1 : 0}`);
   for (const token of tokens) {
     const mesh = token.mesh;
-    parts.push(`${token.id}:${mesh.position.x}:${mesh.position.y}:${mesh.scale.x}:${mesh.scale.y}:${mesh.rotation}:${mesh.texture.baseTexture?.uid}`);
+    parts.push(`${token.id}:${mesh.position.x}:${mesh.position.y}:${mesh.scale.x}:${mesh.scale.y}:${mesh.rotation}:${mesh.texture.baseTexture?.uid}:${token.detectionFilter ? 1 : 0}`);
   }
   return parts.join("|");
 }
@@ -290,6 +329,54 @@ export function sightTriangles(points, earcut, rim) {
 }
 
 /**
+ * The corner points and triangles walls are drawn with as lines of one width.
+ * @param {{ax: Number, ay: Number, bx: Number, by: Number}[]} walls - The walls
+ * @param {Number} width - How wide a line is, in map pixels
+ * @returns {{vertices: Float32Array, sides: Float32Array, indices: Number[]}} Four corner points per wall, on which side of the wall each lies, and two triangles of them
+ */
+export function wallQuads(walls, width) {
+  const vertices = new Float32Array(walls.length * 8);
+  const sides = new Float32Array(walls.length * 4);
+  const indices = [];
+  walls.forEach(({ ax, ay, bx, by }, index) => {
+    const length = Math.hypot(bx - ax, by - ay) || 1;
+    const nx = (ay - by) / length * width / 2;
+    const ny = (bx - ax) / length * width / 2;
+    vertices.set([ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny], index * 8);
+    sides.set([1, 1, -1, -1], index * 4);
+    const first = index * 4;
+    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  });
+  return { vertices, sides, indices };
+}
+
+/**
+ * Gives the mesh of wall lines its shape: the walls every source shows that looks with a sketching
+ * sight.
+ * @param {Object} mesh - The mesh
+ * @param {Object[]} sources - The sight sources
+ * @param {Number} zoom - How much larger than the map the view draws
+ * @returns {void}
+ */
+function shapeWalls(mesh, sources, zoom) {
+  const width = Math.max(WALL_LINE.metres * canvas.dimensions.distancePixels, WALL_LINE.pixels / zoom);
+  const stamp = `${sources.map(source => `${source.sourceId}:${source.updateId}`).join("|")}|${width}`;
+  if (mesh.stamp !== stamp) {
+    mesh.stamp = stamp;
+    const { vertices, sides, indices } = wallQuads(sources.flatMap(wallLines), width);
+    mesh.filled = indices.length > 0;
+    if (mesh.filled) {
+      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", vertices, 2).addAttribute("aSide", sides, 1)
+        .addIndex(vertices.length / 2 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices));
+      const old = mesh.geometry;
+      mesh.geometry = geometry;
+      old.destroy();
+    }
+  }
+  mesh.visible = mesh.filled;
+}
+
+/**
  * Gives a source's clear sight its shape: its line of sight as far as clear sight and the passage
  * go, with the rim of raised surfaces inside that range.
  * @param {Object} mesh - The mesh drawn for the source
@@ -312,13 +399,13 @@ function shapeSight(mesh, source, soft) {
  * Gives one part of what a sight draws its shape and its look: as far as the sight reaches, fading
  * out over the passage before its end.
  * @param {Object} mesh - The mesh drawn for the part
- * @param {{source: Object, id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean}} picture - The part with its sight source
+ * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean}} picture - The part with its sight source and its place in that source's picture
  * @param {Number} soft - The width of the passage in map pixels
  * @returns {void}
  */
 function shapePicture(mesh, picture, soft) {
-  const { source, id, look, plain, shape, reach, hard } = picture;
-  shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${reach}`, () => shape);
+  const { source, part, id, look, plain, shape, reach, hard } = picture;
+  shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${part}:${reach}`, () => shape);
   const fade = hard ? 0 : Math.min(soft, reach / 2);
   fadeMesh(mesh, source, reach - fade, fade);
   mesh.shader.uniforms.uChannel = [...CHANNELS[look], plain ? 0 : 1];
@@ -364,6 +451,18 @@ function fadeMesh(mesh, source, near, soft) {
 }
 
 /**
+ * The mesh the walls a sketch shows are drawn with. Where two lines overlap, the fuller one counts.
+ * @returns {Object} The mesh
+ */
+function wallMesh() {
+  const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(6), 2).addAttribute("aSide", new Float32Array(3), 1).addIndex(new Uint16Array(3));
+  const mesh = new PIXI.Mesh(geometry, PIXI.Shader.from(WALL_VERTEX, WALL_FRAGMENT));
+  mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
+  mesh.filled = false;
+  return mesh;
+}
+
+/**
  * A mesh for one source's clear sight, or for one part of what a sight draws. Where two overlap, the
  * fuller one counts.
  * @param {String} [fragment] - The shader that fills it, clear sight by default
@@ -379,8 +478,8 @@ function sightMesh(fragment = SIGHT_FRAGMENT) {
 }
 
 /**
- * Draws the mask again: the seen tokens as their own shapes, then the clear sight of every source
- * that looks with plain sight.
+ * Draws the mask again: the tokens noticed as their own shapes, then the clear sight of every source
+ * that looks with plain sight, then the walls a sketch shows.
  * @param {Object[]} sources - The sight sources
  * @param {Object[]} tokens - The seen tokens
  * @param {Number} soft - The width of the passage in map pixels
@@ -404,6 +503,7 @@ function drawMask(sources, tokens, soft, stage) {
     sprite.position.copyFrom(mesh.position);
     sprite.scale.copyFrom(mesh.scale);
     sprite.rotation = mesh.rotation;
+    sprite.alpha = tokens[index].detectionFilter ? 0.5 : 1;
   });
 
   while (view.sights.children.length < sources.length) view.sights.addChild(sightMesh());
@@ -411,6 +511,7 @@ function drawMask(sources, tokens, soft, stage) {
     if (sources[index] && seesPlainly(sources[index].object)) shapeSight(mesh, sources[index], soft);
     else mesh.visible = false;
   });
+  shapeWalls(view.walls, sources, stage.a);
 
   canvas.app.renderer.render(view.layer, { renderTexture: view.mask, clear: true, transform: stage });
 }
@@ -459,6 +560,8 @@ function update() {
   const seen = canvas.masks?.vision?.renderTexture;
   uniforms.uFeed = feedLook && seen?.valid ? 1 : 0;
   uniforms.uVision = seen?.valid ? seen : PIXI.Texture.EMPTY;
+  uniforms.uHasVision = seen?.valid ? 1 : 0;
+  uniforms.uOnlyNow = seen?.valid && sources.every(source => seesOnlyNow(source.object)) ? 1 : 0;
 
   const sprite = canvas.fog?.sprite;
   const texture = sprite && !sprite.destroyed ? sprite.texture : null;
@@ -474,7 +577,7 @@ function update() {
     drawMask(sources, tokens, soft, stage);
   }
 
-  const pictures = sources.flatMap(source => sightPictures(source).map(picture => ({ source, ...picture })));
+  const pictures = sources.flatMap(source => sightPictures(source).map((picture, part) => ({ source, part, ...picture })));
   uniforms.uHasSense = pictures.length ? 1 : 0;
   view.overlay.visible = pictures.length > 0;
   if (!pictures.length) return;
@@ -531,14 +634,15 @@ function attach() {
   const sense = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
-    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0
+    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0
   });
   filter.enabled = false;
   const layer = new PIXI.Container();
   const tokens = layer.addChild(new PIXI.Container());
   const sights = layer.addChild(new PIXI.Container());
+  const walls = layer.addChild(wallMesh());
   const pictures = new PIXI.Container();
-  view = { group, filter, mask, layer, tokens, sights, stamp: "", sense, pictures, senseStamp: "", overlay: senseOverlay(sense) };
+  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", overlay: senseOverlay(sense) };
   // Above the lighting and below the fog.
   canvas.environment.addChild(view.overlay);
   group.filters ??= [];

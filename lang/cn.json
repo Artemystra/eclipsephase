@@ -2679,7 +2679,7 @@
       "lowLight": "微光视觉",
       "shielded": {
         "label": "屏蔽",
-        "hint": "阻挡原本可以穿过墙壁、只会损失距离的感知：T-Ray、X-Ray、Radar 和 Electrical Sense。"
+        "hint": "阻挡原本可以穿过墙壁、只会损失距离的感知：T-Ray、X-Ray、Radar 和 Electrical Sense。Sonar 无法探知此墙拐角后的区域。"
       },
       "hud": {
         "lampOn": "照明灯：开",

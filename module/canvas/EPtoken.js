@@ -1,5 +1,5 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
-import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, daylight, heardFilter, lampLight, lampOff, onlyHeard, ruleDetection, ruleSight, seeAnew, seesAllRound, seesPlainly, sightChoices, tokenSeenFromAfar } from "./senses.js";
+import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, daylight, groundSeen, heardFilter, lampLight, lampOff, onlyHeard, ruleDetection, ruleSight, seeAnew, seesAllRound, seesPlainly, sightChoices, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
 
@@ -185,18 +185,28 @@ export default class EPtoken extends Token {
 
   // Whom the user sees only from afar shows neither name nor bars, whatever they are set to show.
   #seenFromAfar = false;
+  // A token drawn with a filter of its own, heard or outlined, shows nothing but that where nobody sees the ground it stands on.
+  #filterOnly = false;
 
   _refreshVisibility() {
     super._refreshVisibility();
     const far = this.visible && tokenSeenFromAfar(this);
-    if (far === this.#seenFromAfar) return;
+    const filterOnly = this.visible && !!this.detectionFilter && !groundSeen({ ...this.center, elevation: this.document.elevation ?? 0 });
+    if (far === this.#seenFromAfar && filterOnly === this.#filterOnly) return;
     this.#seenFromAfar = far;
+    this.#filterOnly = filterOnly;
     this.renderFlags.set({ refreshState: true });
   }
 
   _refreshState() {
     super._refreshState();
     if (this.#seenFromAfar) this.nameplate.visible = this.bars.visible = false;
+    if (this.#filterOnly && this.mesh) this.mesh.alpha = 0;
+  }
+
+  _refreshMesh() {
+    super._refreshMesh();
+    if (this.#filterOnly && this.mesh) this.mesh.alpha = 0;
   }
 
   // Per bar index: displayed/target scalar (0..combinedMax) driving the fill animation.

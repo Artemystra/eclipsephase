@@ -1,6 +1,6 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, echoPoints, wallLines, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { maskStamp, pictureStamp, sightTriangles } from "../../module/canvas/sight-filter.js";
+import { maskStamp, pictureStamp, sightTriangles, wallQuads } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -11,12 +11,16 @@ const toPixels = metres => metres * 10 + 5;
 
 // The shapes the reach through walls is worked out with: each keeps what it was made from.
 const SHAPES = {
+  Circle: class Circle {
+    constructor(x, y, radius) { Object.assign(this, { x, y, radius }); }
+    toPolygon() { return { contains: (x, y) => Math.hypot(x - this.x, y - this.y) <= this.radius }; }
+  },
   Rectangle: class Rectangle { constructor(x, y, width, height) { Object.assign(this, { x, y, width, height }); } },
   Polygon: class Polygon { constructor(points) { this.points = points; } }
 };
 
 /**
- * A wall as a level keeps it: an edge between two points that stops sight from both sides.
+ * A wall as a level keeps it: an edge between two points that stops sight and movement from both sides.
  * @param {Number} ax - Where it starts
  * @param {Number} ay - Where it starts
  * @param {Number} bx - Where it ends
@@ -25,7 +29,7 @@ const SHAPES = {
  * @returns {Object} The edge
  */
 const edge = (ax, ay, bx, by, changes = {}) => ({
-  type: "wall", sight: 20, direction: 0, a: { x: ax, y: ay }, b: { x: bx, y: by },
+  type: "wall", sight: 20, sound: 20, move: 20, direction: 0, a: { x: ax, y: ay }, b: { x: bx, y: by },
   orientPoint(point) {
     const side = (ay - point.y) * (bx - point.x) - (ax - point.x) * (by - point.y);
     return side === 0 ? 0 : side < 0 ? 1 : 2;
@@ -168,6 +172,18 @@ describe("the sight a token looks with", () => {
   });
 });
 
+describe("a sight that shows only what is perceived right now", () => {
+  const looking = (senses, chosen) => ({ actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } });
+
+  test("sonar shows nothing the figure remembers, every other sight does", () => {
+    const all = { enhancedVision: true, lidar: true, tRay: true, xRay: true, radar: true, sonar: true };
+
+    expect(seesOnlyNow(looking(all, "sonar"))).toBe(true);
+    expect([undefined, NORMAL, "lowLight", "infrared", "lidar", "tRay", "xRay", "radar"].map(id => seesOnlyNow(looking(all, id)))).toEqual([false, false, false, false, false, false, false, false]);
+    expect(seesOnlyNow(looking({}, "sonar"))).toBe(false);
+  });
+});
+
 describe("what is seen only from afar", () => {
   /**
    * A sight source stand-in whose clear sight is everything left of a line.
@@ -239,7 +255,8 @@ describe("what far sight shows of the map", () => {
 
   beforeAll(() => {
     global.PIXI = { ...global.PIXI, ...SHAPES, Circle: class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { name: "own", radius: this.radius }; } } };
-    global.CONFIG.Canvas = { ...global.CONFIG.Canvas, polygonBackends: { sight: { create: (origin, config) => ({ name: "around", config, surfaceExposure: config.source?.aroundRim }) } } };
+    const create = (origin, config) => ({ name: "around", config, surfaceExposure: config.source?.aroundRim });
+    global.CONFIG.Canvas = { ...global.CONFIG.Canvas, polygonBackends: { sight: { create }, sound: { create } } };
     registerRuleSight();
     draw = global.__ep.hookHandlers.get("visibilityRefresh").at(-1);
   });
@@ -253,6 +270,8 @@ describe("what far sight shows of the map", () => {
     const [far, around] = group.vision.light.mask.preview.drawn;
     expect(far).toMatchObject({ name: "far", radius: SIGHT.far * 10 });
     expect(around.config).toMatchObject({ type: "sight", angle: 360, radius: SIGHT.awareness * 10 });
+    // What stops sound bounds the surroundings: a window, for one.
+    expect(around.config.boundaryShapes).toEqual([expect.objectContaining({ config: expect.objectContaining({ type: "sound", angle: 360, radius: SIGHT.awareness * 10 }) })]);
     expect(group.vision.light.mask.surfaceExposure.drawn).toEqual([]);
     expect([group.vision.sight.drawn, group.vision.sight.preview.drawn]).toEqual([[], []]);
     expect(group.surfaceExposure.visible).toBe(false);
@@ -409,6 +428,151 @@ describe("what far sight shows of the map", () => {
       expect(level.asked).toHaveLength(2);
     });
 
+    test("a sketching sight shows every wall around it that stops sight or movement, and any other sight shows none", () => {
+      const level = levelOf([
+        edge(50, -20, 50, 20),
+        edge(-20, 50, 20, 50, { sight: CONST.EDGE_SENSE_TYPES.NONE }),
+        edge(0, -50, 20, -50, { sight: CONST.EDGE_SENSE_TYPES.NONE, move: CONST.EDGE_SENSE_TYPES.NONE }),
+        edge(50, 20, 20, 50, { type: "darkness" })
+      ]);
+      const radar = source({ object: looking({ radar: 10 }, "radar"), level });
+
+      expect(wallLines(radar)).toEqual([{ ax: 50, ay: -20, bx: 50, by: 20 }, { ax: -20, ay: 50, bx: 20, by: 50 }]);
+      expect(wallLines(radar)).toBe(wallLines(radar));
+      expect(level.asked).toHaveLength(1);
+      expect(level.asked[0].rect).toEqual(new PIXI.Rectangle(-100, -100, 200, 200));
+
+      const all = { enhancedVision: true, lidar: 10, tRay: 10, xRay: 10, sonar: 10 };
+      expect(["lidar", "tRay", "xRay", "sonar"].map(id => wallLines(source({ object: looking(all, id), level })).length)).toEqual([2, 2, 2, 2]);
+      expect(["lowLight", "infrared"].map(id => wallLines(source({ object: looking(all, id), level })))).toEqual([[], []]);
+      expect(wallLines(source({ object: looking({ radar: 10 }), level }))).toEqual([]);
+      expect(wallLines({ object: null })).toEqual([]);
+    });
+
+    describe("and round corners", () => {
+      const corner = [50, -50, 50, 0, 100, 0, 100, 100, -50, 100, -50, -50];
+      let backend;
+      let create;
+      let created;
+
+      beforeAll(() => {
+        backend = CONFIG.Canvas.polygonBackends.sound;
+        create = backend.create;
+      });
+      beforeEach(() => { created = []; });
+      afterEach(() => { backend.create = create; });
+
+      /**
+       * Lets every line of sight taken come out with an outline of its own.
+       * @param {Function} outline - Returns the outline for the origin given and how many were taken before
+       * @returns {void}
+       */
+      const sweeping = outline => {
+        backend.create = (origin, config) => {
+          created.push({ origin, config });
+          return { name: `from ${origin.x}:${origin.y}`, points: outline(origin, created.length - 1) };
+        };
+      };
+
+      test("sonar shows the ground behind a corner from a little way past it, no further from the figure than it reaches, and turns round a corner once", () => {
+        sweeping((origin, before) => (before ? [50, 0, 20, 0, 20, 50, 80, 50] : corner));
+        const seeing = source({ object: looking({ sonar: true }, "sonar") });
+
+        const parts = sightPictures(seeing);
+
+        expect(parts.map(part => [part.shape.name, part.look, part.reach, part.hard])).toEqual([["from 0:0", "sketch", 200, false], ["from 55:0", "sketch", 200, false]]);
+        expect(created[0].config).toMatchObject({ type: "sound", useThreshold: false, angle: 360, radius: 200 });
+        expect(created[1].config).toMatchObject({ type: "sound", useThreshold: false, angle: 360, boundaryShapes: [{ x: 0, y: 0, radius: 200 }] });
+        expect(created[1].config.radius).toBeUndefined();
+      });
+
+      test("a corner of a shielded wall throws nothing back, glass that stops sound counts as a wall and a wall that lets sound pass does not", () => {
+        sweeping(() => corner);
+        const shield = { object: { flags: { eclipsephase: { [SHIELDED_FLAG]: true } } } };
+        const none = CONST.EDGE_SENSE_TYPES.NONE;
+        const parts = edges => sightPictures(source({ object: looking({ sonar: true }, "sonar"), level: levelOf(edges) })).length;
+
+        expect(parts([edge(50, -50, 50, 0, shield)])).toBe(1);
+        expect(parts([edge(50, -50, 50, 0, { ...shield, sight: none })])).toBe(1);
+        expect(parts([edge(50, -50, 50, 0)])).toBeGreaterThan(1);
+        expect(parts([edge(50, -50, 50, 0, { ...shield, sound: none })])).toBeGreaterThan(1);
+      });
+
+      test("sonar follows a dozen corners and no more", () => {
+        sweeping(origin => corner.map((value, index) => value + (index % 2 ? origin.y : origin.x)));
+
+        expect(sightPictures(source({ object: looking({ sonar: true }, "sonar") }))).toHaveLength(13);
+        expect(created).toHaveLength(13);
+      });
+    });
+
+    describe("and what the map keeps of it", () => {
+      class RenderTexture { constructor() { this.valid = true; } }
+      class Graphics {
+        clear() { this.drawn = []; return this; }
+        beginFill(colour) { this.fill = colour; return this; }
+        drawShape(shape) { this.drawn.push(shape); return this; }
+        endFill() { return this; }
+      }
+      class Matrix { constructor(a, b, c, d, tx, ty) { Object.assign(this, { a, b, c, d, tx, ty }); } }
+      const texture = new RenderTexture();
+      let rendered;
+
+      beforeAll(() => { global.PIXI = { ...global.PIXI, RenderTexture, Graphics, Matrix, BLEND_MODES: { MAX_COLOR: "max" } }; });
+      beforeEach(() => { rendered = []; });
+
+      /**
+       * The canvas stand-in with the sources looking and a map that keeps what was seen.
+       * @param {Object[]} sources - The sight sources
+       * @param {Object} [fog] - What differs about what the map keeps
+       * @returns {void}
+       */
+      const keeping = (sources, fog = {}) => {
+        look(sources);
+        Object.assign(canvas, {
+          dimensions: { distancePixels: 10, sceneX: 300, sceneY: 200 },
+          app: { renderer: { render: (object, options) => rendered.push({ drawn: [...object.drawn], fill: object.fill, blend: object.blendMode, options }) } },
+          fog: { fogExploration: true, tokenVision: true, sprite: { texture }, ...fog }
+        });
+      };
+      const lidar = changes => source({ object: looking({ lidar: true }, "lidar"), ...changes });
+
+      test("what a sketching sight touches is written into it weakly and never over what was seen, once for every time the source is set up", () => {
+        const seeing = lidar();
+        keeping([seeing]);
+
+        draw(visibility());
+        draw(visibility());
+
+        expect(rendered).toHaveLength(1);
+        expect(rendered[0]).toMatchObject({ drawn: [farOf(1000), own], blend: "max", options: { renderTexture: texture, clear: false, transform: { a: 1, d: 1, tx: -300, ty: -200 } } });
+        expect(rendered[0].fill & 0xFFFF).toBe(0);
+        expect(rendered[0].fill >> 16).toBeGreaterThan(0x3F);
+        expect(rendered[0].fill >> 16).toBeLessThan(0x80);
+
+        seeing.updateId = 2;
+        draw(visibility());
+        expect(rendered).toHaveLength(2);
+      });
+
+      test("nothing is written for plain sight, a sight in colours or a token being moved", () => {
+        keeping([source(), source({ object: looking({ enhancedVision: true }, "infrared") }), source({ object: looking({ enhancedVision: true }, "lowLight"), light: { name: "clear" } }), lidar({ isPreview: true })]);
+
+        draw(visibility());
+
+        expect(rendered).toEqual([]);
+      });
+
+      test("nothing is written while the map keeps nothing, has no token vision, or its picture cannot be written to yet", () => {
+        for (const fog of [{ fogExploration: false }, { tokenVision: false }, { sprite: { texture: { valid: true } } }, { sprite: { texture: Object.assign(new RenderTexture(), { valid: false }) } }]) {
+          keeping([lidar()], fog);
+          draw(visibility());
+        }
+
+        expect(rendered).toEqual([]);
+      });
+    });
+
     test("a sight that looks forward in place of plain sight shows the token's own space whole, without fading out", () => {
       const parts = sightPictures(source({ object: looking({ enhancedVision: true }, "infrared"), x: 30, y: 40 }));
 
@@ -422,19 +586,31 @@ describe("what far sight shows of the map", () => {
       expect(sightPictures(seeing)[0]).toEqual({ id: "lidar", look: "sketch", plain: false, reach: 6000, shape: seeing.los, hard: false });
     });
 
-    test("sight without light shows far sight and the surroundings without light, and keeps its clear sight known", () => {
+    test("sight without light shows far sight without light and keeps its clear sight known, and the surroundings stay as plain sight shows them", () => {
       const group = visibility();
       const seeing = source({ object: looking({ enhancedVision: true }, "lowLight"), light: { name: "clear" } });
       look([seeing]);
 
       draw(group);
 
-      const [far, around] = group.vision.sight.preview.drawn;
-      expect(far).toEqual(farOf(SIGHT.far * 10));
-      expect(around.config).toMatchObject({ angle: 360, radius: SIGHT.awareness * 10 });
+      expect(group.vision.sight.preview.drawn).toEqual([farOf(SIGHT.far * 10), own]);
       expect(group.vision.sight.drawn).toEqual([{ name: "clear" }]);
+      const around = group.vision.light.mask.preview.drawn;
+      expect(around).toHaveLength(1);
+      expect(around[0].config).toMatchObject({ angle: 360, radius: SIGHT.awareness * 10 });
+      expect(sightPictures(seeing).map(part => [part.look, part.plain, part.reach, part.hard])).toEqual([["lowLight", true, 1000, false], ["lowLight", true, 10, true]]);
+    });
+
+    test("a sight that works by echoes takes up the hearing: beside its picture the surroundings are not shown", () => {
+      const group = visibility();
+      const seeing = source({ object: looking({ sonar: true }, "sonar") });
+      look([seeing]);
+
+      draw(group);
+
       expect(group.vision.light.mask.preview.drawn).toEqual([]);
-      expect(sightPictures(seeing).map(part => [part.look, part.plain, part.reach, part.hard])).toEqual([["lowLight", true, 1000, false], ["lowLight", true, 100, false]]);
+      expect(group.vision.sight.preview.drawn.length).toBeGreaterThan(0);
+      expect([hearsAround(seeing.object), hearsAround(looking({ radar: true }, "radar")), hearsAround(looking({ sonar: true })), hearsAround(looking())]).toEqual([false, true, true, true]);
     });
 
     test("a token being moved keeps nothing known while it is only a preview", () => {
@@ -604,6 +780,29 @@ describe("what a figure hears close by", () => {
     expect([mode._canDetect({}, under()), mode._canDetect({}, under("blind")), mode._canDetect({}, under("invisible"))]).toEqual([true, true, false]);
   });
 
+  test("a listener that looks with a sight working by echoes hears nobody beside it", () => {
+    const listener = (senses, chosen) => ({ object: { actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } } });
+
+    expect([mode._canDetect(listener({ sonar: true }, "sonar"), under()), mode._canDetect(listener({ radar: true }, "radar"), under()), mode._canDetect(listener({ sonar: true }), under())]).toEqual([false, true, true]);
+  });
+
+  test("what stops sound stops it as a wall does: a window, for one", () => {
+    const collides = foundry.canvas.perception.DetectionMode._testCollision;
+    const listener = { _getPolygonConfiguration: () => ({ type: "sight", radius: 5000, angle: 180, rotation: 90 }) };
+    const test = { point: { x: 10, y: 20 } };
+    collides.mockClear();
+
+    collides.mockReturnValueOnce(false).mockReturnValueOnce(true);
+    expect(mode._testLOS(listener, {}, null, test)).toBe(false);
+    collides.mockReturnValueOnce(false).mockReturnValueOnce(false);
+    expect(mode._testLOS(listener, {}, null, test)).toBe(true);
+
+    expect(collides.mock.calls.map(call => call[2])).toEqual([
+      { type: "sight", radius: 5000, angle: 360, rotation: 90 }, { type: "sound", radius: 5000, angle: 360, rotation: 90 },
+      { type: "sight", radius: 5000, angle: 360, rotation: 90 }, { type: "sound", radius: 5000, angle: 360, rotation: 90 }
+    ]);
+  });
+
   test("a wall stops it on every side, whichever way the listener looks", () => {
     const collides = foundry.canvas.perception.DetectionMode._testCollision;
     const listener = {
@@ -611,6 +810,7 @@ describe("what a figure hears close by", () => {
       _getPolygonConfiguration: () => ({ type: "sight", radius: 5000, angle: 180, rotation: 90 })
     };
     const test = { point: { x: 10, y: 20 } };
+    collides.mockClear();
 
     collides.mockReturnValueOnce(true).mockReturnValueOnce(false);
     expect([mode._testLOS(listener, {}, null, test), mode._testLOS(listener, {}, null, test)]).toEqual([false, true]);
@@ -654,14 +854,14 @@ describe("what a figure hears close by", () => {
       expect(asked).toEqual([{ x: 50, y: 10, elevation: 3 }, { x: 150, y: 10, elevation: 0 }]);
     });
 
-    test("sight without light sees the ground in the dark as well", () => {
+    test("sight without light looks forward only: around the figure light decides as with plain sight", () => {
       const asked = lit([viewer({ enhancedVision: true }, "lowLight")]);
 
-      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, false]);
-      expect(asked).toEqual([]);
+      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, true]);
+      expect(asked).toHaveLength(2);
     });
 
-    test("with another sight light decides as well, and somebody who no longer looks counts for nothing", () => {
+    test("with another sight light decides as well", () => {
       lit([viewer({ radar: true }, "radar"), viewer({ enhancedVision: true }, "lowLight", false)]);
 
       expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, true]);
@@ -857,6 +1057,109 @@ describe("a sense that passes walls", () => {
   });
 });
 
+describe("where an echo turns round corners", () => {
+  const origin = { x: 0, y: 0 };
+  // A wall from (50, -50) ends at (50, 0); the line of sight goes on behind its end as far as (100, 0).
+  const outline = [50, -50, 50, 0, 100, 0, 100, 100, -50, 100, -50, -50];
+  const wall = (ax, ay, bx, by, shielded = false) => ({ ax, ay, bx, by, shielded });
+
+  test("behind the end of a wall, a little way along the line that leads straight away from the origin", () => {
+    expect(echoPoints(origin, outline, [], { step: 5 })).toEqual([{ x: 55, y: 0, corner: "50:0", hidden: 50 }]);
+    expect(echoPoints(origin, outline, [wall(50, -50, 50, 0), wall(100, 0, 100, 100, true)], { step: 5 })).toHaveLength(1);
+  });
+
+  test("whichever way round the outline runs, and no further than half the line behind the corner", () => {
+    const turned = [-50, -50, -50, 100, 100, 100, 100, 0, 50, 0, 50, -50];
+
+    expect(echoPoints(origin, turned, [], { step: 5 })).toEqual([{ x: 55, y: 0, corner: "50:0", hidden: 50 }]);
+    expect(echoPoints(origin, outline, [], { step: 40 })).toEqual([{ x: 75, y: 0, corner: "50:0", hidden: 50 }]);
+  });
+
+  test("not at a corner of a shielded wall, whichever end of the wall it is", () => {
+    expect(echoPoints(origin, outline, [wall(50, -50, 50, 0, true)], { step: 5 })).toEqual([]);
+    expect(echoPoints(origin, outline, [wall(50.5, 0.5, 50, -50, true)], { step: 5 })).toEqual([]);
+  });
+
+  test("not where the origin itself is a corner of the outline, on a line too short to count, or without an outline", () => {
+    const cone = [0, 0, 100, 0, 0, 100];
+    const stub = [50, -50, 50, 0, 52, 0, 52, 100, -50, 100, -50, -50];
+
+    expect(echoPoints(origin, cone, [], { step: 5 })).toEqual([]);
+    expect(echoPoints(origin, stub, [], { step: 5 })).toEqual([]);
+    expect(echoPoints(origin, undefined, [], { step: 5 })).toEqual([]);
+    expect(echoPoints(origin, [], [], { step: 5 })).toEqual([]);
+  });
+
+  test("not through a crack between two walls: beside the line behind the corner the line of sight must be wide enough", () => {
+    // Between (50, -50)-(50, 0) and (50, 2)-(50, 50) a crack 2 wide lets a sliver of sight through.
+    const crack = [50, -50, 50, 0, 200, 0, 200, 8, 50, 2, 50, 50, -50, 50, -50, -50];
+
+    expect(echoPoints(origin, crack, [], { step: 5 }).map(echo => echo.corner).sort()).toEqual(["50:0", "50:2"]);
+    expect(echoPoints(origin, crack, [], { step: 5, way: 2.5 })).toEqual([]);
+    expect(echoPoints(origin, outline, [], { step: 5, way: 2.5 })).toEqual([{ x: 55, y: 0, corner: "50:0", hidden: 50 }]);
+  });
+
+  test("the corner that hides most comes first", () => {
+    const two = [50, -50, 50, 0, 100, 0, 100, 100, 0, 100, 0, 40, -50, 40, -50, -50];
+
+    expect(echoPoints(origin, two, [], { step: 5 }).map(echo => [echo.corner, echo.hidden])).toEqual([["0:40", 60], ["50:0", 50]]);
+  });
+
+  test("past a wall that lies along the line: the corner is where that wall ends, never a point on the wall", () => {
+    // A wall runs on from (50, 0) to (70, 0), edge-on to the origin; the open line starts behind it.
+    const along = [wall(50, -50, 50, 0), wall(50, 0, 70, 0)];
+
+    expect(echoPoints(origin, outline, along, { step: 5 })).toEqual([{ x: 75, y: 0, corner: "70:0", hidden: 30 }]);
+    expect(echoPoints(origin, outline, [wall(70, 0.5, 50, -0.5)], { step: 5 })[0].corner).toBe("70:0");
+    expect(echoPoints(origin, outline, [wall(40, 0, 60, 0), wall(60, 0, 80, 0)], { step: 5 })[0]).toMatchObject({ x: 85, corner: "80:0", hidden: 20 });
+  });
+
+  test("not along a line that is a wall from end to end, and a wall that only starts at the corner and leads away changes nothing", () => {
+    expect(echoPoints(origin, outline, [wall(50, 0, 100, 0)], { step: 5 })).toEqual([]);
+    expect(echoPoints(origin, outline, [wall(50, 0, 98, 0)], { step: 5 })).toEqual([]);
+    expect(echoPoints(origin, outline, [wall(50, 0, 70, 20)], { step: 5 })).toEqual([{ x: 55, y: 0, corner: "50:0", hidden: 50 }]);
+  });
+
+  test("in front of a wall that lies along the line further on, as far as the open stretch before it allows", () => {
+    expect(echoPoints(origin, outline, [wall(70, 0, 100, 0)], { step: 5 })).toEqual([{ x: 55, y: 0, corner: "50:0", hidden: 20 }]);
+    expect(echoPoints(origin, outline, [wall(52, 0, 70, 0)], { step: 5 })[0].corner).toBe("70:0");
+  });
+
+  test("from a whole pixel, and from none that a wall parts from the ground seen beside the line", () => {
+    expect(echoPoints(origin, outline, [], { step: 5.4, way: 2.5 })[0]).toMatchObject({ x: 55, y: 0 });
+    expect(echoPoints(origin, outline, [], { step: 5.6, way: 2.5 })[0]).toMatchObject({ x: 56, y: 0 });
+    // A wall leaves the corner at a flat angle on the seen side: at (55, 0) the echo would stand behind it.
+    expect(echoPoints(origin, outline, [wall(50, 0, 100, 3)], { step: 5, way: 2.5 })).toEqual([]);
+    expect(echoPoints(origin, outline, [wall(50, 0, 100, -3)], { step: 5, way: 2.5 })).toHaveLength(1);
+  });
+
+  test("a shielded wall along the line throws nothing back from its far end", () => {
+    expect(echoPoints(origin, outline, [wall(50, 0, 70, 0, true)], { step: 5 })).toEqual([]);
+  });
+
+  test("measured on a map: a wall seen almost edge-on is passed, the echo is taken from behind its end", () => {
+    // The view from (1500, 722) ends along a line from (1288, 729) to (1143, 734.1); the wall from
+    // (1288, 729) to (1234, 731) lies along it, less than a pixel off.
+    const from = { x: 1500, y: 722 };
+    const seen = [1143, 734.1, 1288, 729, 1288, 613, 1284, 496, 1506, 489, 1511, 649, 1665, 647, 1665, 735, 1666, 879, 1181.6, 886.4, 1161.1, 838.3, 1147.7, 787.7, 1143.2, 755.6];
+    const map = [wall(1234, 731, 1288, 729), wall(1288, 729, 1288, 613), wall(1232, 659, 1234, 731), wall(1145, 887, 1142, 662), wall(1418, 883, 1145, 887)];
+    const [echo, ...others] = echoPoints(from, seen, map, { step: 8.3, way: 4.2 });
+
+    expect(others).toEqual([]);
+    expect(echo.corner).toBe("1234:731");
+    expect([echo.x, echo.y]).toEqual([1226, 731]);
+    expect(Math.round(echo.hidden)).toBe(91);
+  });
+
+  test("measured on a map: a wall seen exactly edge-on from end to end gives no echo", () => {
+    const from = { x: 1284, y: 488 };
+    const seen = [1769.5, 485.8, 1743, 489, 1506, 489, 1284, 496, 1284, 729.1];
+    const map = [wall(1506, 489, 1743, 489), wall(1506, 489, 1511, 649), wall(1408, 492, 1506, 489)];
+
+    expect(echoPoints(from, seen, map, { step: 8.3, way: 4.2 }).map(echo => echo.corner)).not.toContain("1506:489");
+  });
+});
+
 describe("whom a sense finds by the body", () => {
   const bodies = [["biomorph"], ["biomorph", "cyberbrain"], ["animal"], ["synthmorph"], ["synthmorph", "cyberbrain"], ["bot"], ["vehicle"], ["infomorph"]];
 
@@ -888,6 +1191,7 @@ describe("recognising others by a sense", () => {
     global.PIXI = { ...global.PIXI, ...SHAPES };
     foundry.canvas = {
       rendering: { filters: { OutlineOverlayFilter: outline } },
+      placeables: { Token: class Token {} },
       perception: {
         DetectionMode: class DetectionMode {
           constructor(data) { Object.assign(this, data); }
@@ -1100,8 +1404,42 @@ describe("recognising others by a sense", () => {
       const level = levelOf([edge(-200, 40, 200, 40)]);
       const from = viewer(level, { lidar: true, sonar: true, egoSense: true, enhancedVision: true }, "lidar");
 
-      expect(["lowLight", "infrared", "lidar", "sonar", "egoSense"].map(id => modes[id]._testPoint(from, {}, null, at(30)))).toEqual(["core", "core", "core", "core", "core"]);
+      expect(["lowLight", "infrared", "lidar", "egoSense"].map(id => modes[id]._testPoint(from, {}, null, at(30)))).toEqual(["core", "core", "core", "core"]);
       expect(level.asked).toEqual([]);
+    });
+
+    test("what is no token, a door's control for one, shows on the ground the sight in place of plain sight shows and on what the figure notices around itself", () => {
+      const create = (origin, config) => ({ contains: (x, y) => Math.hypot(x, y) <= config.radius });
+      CONFIG.Canvas.polygonBackends = { sight: { create }, sound: { create } };
+      const los = { config: { radius: 5000 }, applyConstraint: () => ({ contains: (x, y) => y > 0 && Math.hypot(x, y) <= 300 }) };
+      const listed = { enabled: true, range: SIGHT.far };
+      const sonar = { ...viewer(levelOf([]), { sonar: true }, "sonar"), los };
+      const lidar = { ...viewer(levelOf([]), { lidar: 30 }, "lidar"), los };
+      const door = { wall: {} };
+      const shows = (from, x, y, object = door) => modes.lightPerception.testVisibility(from, listed, { object, tests: [{ point: { x, y } }] });
+
+      expect([shows(sonar, 150, 0), shows(sonar, 0, -190), shows(sonar, 250, 0)]).toEqual([true, true, false]);
+      expect([shows(lidar, 0, 250), shows(lidar, 0, -50), shows(lidar, 0, -250)]).toEqual([true, true, false]);
+      expect(shows(sonar, 150, 0, new foundry.canvas.placeables.Token())).toBe(false);
+      expect(modes.lightPerception.testVisibility(sonar, listed, { object: door, tests: [] })).toBe(false);
+      expect(seen).toEqual([]);
+    });
+
+    test("sonar finds a point on the ground its picture covers, round a corner as well, and none out of range", () => {
+      const rooms = [
+        { points: [50, -50, 50, 0, 100, 0, 100, 100, -50, 100, -50, -50], contains: (x, y) => y >= 0 },
+        { points: [], contains: (x, y) => x > 50 && y < 0 }
+      ];
+      let taken = 0;
+      CONFIG.Canvas.polygonBackends = { sound: { create: () => rooms[Math.min(taken++, 1)] } };
+      const from = { ...viewer(levelOf([]), { sonar: true }, "sonar"), los: {} };
+      const finding = (x, y) => modes.sonar._testPoint(from, {}, null, { point: { x, y } });
+
+      expect([finding(0, 50), finding(80, -20), finding(-80, -20)]).toEqual([true, true, false]);
+      expect(taken).toBe(2);
+
+      inRange = false;
+      expect(finding(0, 50)).toBe(false);
     });
   });
 
@@ -1234,6 +1572,61 @@ describe("daylight in a new scene", () => {
   });
 });
 
+describe("whether the ground at a point is seen right now", () => {
+  const disc = radius => ({ contains: (x, y) => Math.hypot(x, y) <= radius });
+  const token = (senses, chosen) => ({ getLightRadius: metres => metres * 10, externalRadius: 10, actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } });
+  /**
+   * A sight source stand-in, 10 pixels to the metre, whose line of sight is everything with y at or above 0.
+   * @param {Object} object - Its token
+   * @param {Object} [changes] - What differs from a source that looks
+   * @returns {Object} The source
+   */
+  const watcher = (object, changes = {}) => ({
+    active: true, isBlinded: false, updateId: 1, x: 0, y: 0, origin: { x: 0, y: 0 }, data: { angle: 180, rotation: 0 }, level: levelOf([]), object,
+    los: { config: { radius: 5000 }, applyConstraint: circle => ({ contains: (x, y) => y >= 0 && Math.hypot(x, y) <= circle.radius }) },
+    _getPolygonConfiguration: () => ({ type: "sight", angle: 180 }), ...changes
+  });
+  /**
+   * The canvas stand-in with the sources looking, in light or in the dark.
+   * @param {Object[]} sources - The sight sources
+   * @param {Boolean} [lit] - Whether light falls on the ground
+   * @returns {Function} Whether the ground at x, y is seen
+   */
+  const seenBy = (sources, lit = true) => {
+    global.canvas = { dimensions: { distancePixels: 10 }, effects: { visionSources: sources, testInsideLight: () => lit } };
+    return (x, y) => groundSeen({ x, y, elevation: 0 });
+  };
+
+  beforeAll(() => {
+    global.PIXI = { ...global.PIXI, ...SHAPES, Circle: class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return disc(this.radius); } } };
+    const create = (origin, config) => ({ ...disc(config.radius), config });
+    global.CONFIG.Canvas = { ...global.CONFIG.Canvas, polygonBackends: { sight: { create }, sound: { create } } };
+  });
+
+  test("by plain sight in light: ahead as far as far sight goes, and around the figure as far as it hears", () => {
+    const seen = seenBy([watcher(token())]);
+
+    expect([seen(0, 500), seen(0, 1500), seen(0, -50), seen(0, -150)]).toEqual([true, false, true, false]);
+  });
+
+  test("by plain sight in the dark nothing is", () => {
+    const seen = seenBy([watcher(token())], false);
+
+    expect([seen(0, 500), seen(0, -50)]).toEqual([false, false]);
+  });
+
+  test("the picture of another sight needs no light, what the figure hears beside it does, and far sight is gone", () => {
+    const sees = lit => seenBy([watcher(token({ lidar: 50 }, "lidar"))], lit);
+
+    expect([sees(false)(0, 300), sees(false)(0, -50), sees(true)(0, -50), sees(true)(0, 800)]).toEqual([true, false, true, false]);
+  });
+
+  test("nobody looking, or a source that is not in use, sees nothing", () => {
+    expect(seenBy([])(0, 50)).toBe(false);
+    expect(seenBy([watcher(token(), { active: false })])(0, 50)).toBe(false);
+  });
+});
+
 describe("the mask of clear sight", () => {
   const screen = { width: 1200, height: 800 };
   const stage = { tx: 10, ty: 20, a: 1 };
@@ -1254,7 +1647,7 @@ describe("the mask of clear sight", () => {
     expect(maskStamp(screen, stage, [source()], [token()], 40)).toBe(maskStamp({ ...screen }, { ...stage }, [source()], [token()], 40));
   });
 
-  test("it is drawn again when the view, a source or a seen token changes", () => {
+  test("it is drawn again when the view, a source or a seen token changes, or a token gets a filter of its own", () => {
     const still = maskStamp(screen, stage, [source()], [token()], 40);
     const changed = [
       maskStamp({ width: 1000, height: 800 }, stage, [source()], [token()], 40),
@@ -1267,6 +1660,7 @@ describe("the mask of clear sight", () => {
       maskStamp(screen, stage, [source()], [token({ position: { x: 901, y: 500 } })], 40),
       maskStamp(screen, stage, [source()], [token({ rotation: 1 })], 40),
       maskStamp(screen, stage, [source()], [token({ texture: { baseTexture: { uid: 8 } } })], 40),
+      maskStamp(screen, stage, [source()], [{ ...token(), detectionFilter: {} }], 40),
       maskStamp(screen, stage, [source()], [], 40),
       maskStamp(screen, stage, [source()], [token()], 80)
     ];
@@ -1306,6 +1700,21 @@ describe("the mask of what the sights draw", () => {
 
     expect(changed.filter(stamp => stamp === still)).toHaveLength(0);
     expect(new Set(changed).size).toBe(changed.length);
+  });
+});
+
+describe("the lines of the walls a sketch shows", () => {
+  test("each wall is a strip as wide as the line along it, cut into two triangles", () => {
+    const { vertices, sides, indices } = wallQuads([{ ax: 0, ay: 0, bx: 10, by: 0 }, { ax: 5, ay: 5, bx: 5, by: 25 }], 4);
+
+    expect(Array.from(vertices)).toEqual([0, 2, 10, 2, 10, -2, 0, -2, 3, 5, 3, 25, 7, 25, 7, 5]);
+    expect(Array.from(sides)).toEqual([1, 1, -1, -1, 1, 1, -1, -1]);
+    expect(indices).toEqual([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  });
+
+  test("no walls are nothing to draw, and a wall without length draws no broken strip", () => {
+    expect(wallQuads([], 4)).toEqual({ vertices: new Float32Array(0), sides: new Float32Array(0), indices: [] });
+    expect(Array.from(wallQuads([{ ax: 5, ay: 5, bx: 5, by: 5 }], 4).vertices).every(Number.isFinite)).toBe(true);
   });
 });
 

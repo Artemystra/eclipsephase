@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, wallLines, sightPictures } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -384,6 +384,88 @@ export function registerSightBatch(quench) {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
           }
         })));
+      });
+
+      it("sonar follows the ground round a corner unless the corner's wall is shielded, a sketching sight knows the walls it shows, and a door's control shows under every sight", async function () {
+        this.timeout(60000);
+        const effect = (name, id, value = true) => ({ name, type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}${id}`, value, priority: null, type: "override" }] } });
+        const quiet = { animate: false };
+        const from = { x: WATCHER.x, y: 50 * METRE };
+        const stand = (actor, metresEast, metresSouth) => ({ actorId: actor.id, actorLink: true, name: actor.name, x: from.x + metresEast * METRE, y: from.y + metresSouth * METRE });
+        // Measured from the middle of the watcher's token.
+        const middle = { x: from.x + METRE / 2, y: from.y + METRE / 2 };
+        const wallAt = (metresEast, fromSouth, toSouth) => ({ c: [middle.x + metresEast * METRE, middle.y + fromSouth * METRE, middle.x + metresEast * METRE, middle.y + toSouth * METRE] });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Seen" }, async other => {
+          await settled(watcher);
+          await settled(other);
+          // East of the watcher a wall ends 5 m to the south, far enough to hide who stands behind it from the door's ends as well; west of it glass runs on beyond sonar's reach, which lets sight pass and stops sound; 8 m ahead stands a closed door.
+          const door = { c: [middle.x - 2 * METRE, middle.y + 8 * METRE, middle.x + 2 * METRE, middle.y + 8 * METRE], door: CONST.WALL_DOOR_TYPES.DOOR };
+          const glass = { ...wallAt(-5, -25, 25), sight: CONST.WALL_SENSE_TYPES.NONE, light: CONST.WALL_SENSE_TYPES.NONE };
+          const walls = await scene.createEmbeddedDocuments("Wall", [wallAt(5, -10, 5), glass, door]);
+          // One stands round the corner of the wall, one behind the glass: a little ahead of the watcher, and too far off to be heard. A third stands behind the glass close by, at the watcher's back.
+          const created = await scene.createEmbeddedDocuments("Token", [{ ...stand(watcher, 0, 0), sight: { enabled: true }, rotation: 0 }, stand(other, 10, -5), stand(other, -12, 2), stand(other, -8, -2)]);
+          try {
+            const ids = created.map(token => token.id);
+            // A door's control is there only once its wall is drawn.
+            const doorId = walls.find(wall => wall.door).id;
+            const east = walls.find(wall => wall.c[0] === middle.x + 5 * METRE);
+            const drawn = () => ({
+              tokens: ids.map(id => !!canvas.tokens.get(id)),
+              walls: walls.map(wall => ({ door: wall.door, drawn: !!canvas.walls.get(wall.id), control: !!canvas.walls.get(wall.id)?.doorControl })),
+              controls: canvas.controls.doors.children.length
+            });
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)) && walls.every(wall => canvas.walls.get(wall.id)) && canvas.walls.get(doorId).doorControl, 5000, drawn);
+            const standing = metresEast => canvas.tokens.placeables.find(token => ids.includes(token.id) && token.document.x === from.x + metresEast * METRE);
+            const eye = standing(0);
+            const both = () => [10, -12].map(metres => seen(standing(metres)));
+            const lookWith = sight => eye.document.setFlag("eclipsephase", SIGHT_FLAG, sight);
+            const doorShows = () => canvas.walls.get(doorId).doorControl.isVisible;
+            // Where sonar looks from, for the error of a wait that gives up.
+            const echoes = () => ({ sight: eye.document.getFlag("eclipsephase", SIGHT_FLAG), from: sightPictures(eye.vision).map(part => [part.shape.origin?.x, part.shape.origin?.y]), shielded: !!east.flags.eclipsephase?.[SHIELDED_FLAG] });
+            eye.control();
+            await waitUntil(() => eye.vision?.active, 5000);
+            await waitUntil(() => seen(standing(-12)), 5000);
+            assert.deepEqual(both(), [false, true], "by plain sight nobody behind the wall, and through the glass who stands behind it");
+            assert.isFalse(seen(standing(-8)), "glass stops what a figure hears at its back");
+            assert.deepEqual(wallLines(eye.vision), [], "plain sight shows no walls as lines");
+            assert.isTrue(doorShows(), "the door ahead shows its control by plain sight");
+
+            const [sonar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Sonar", "sonar")], quiet);
+            const [radar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Radar", "radar")], quiet);
+            const [enhanced] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", "enhancedVision")], quiet);
+            await lookWith("sonar");
+            await waitUntil(() => seen(standing(10)), 5000, echoes);
+            assert.deepEqual(both(), [true, false], "sonar finds who stands round the corner, not who stands behind glass without an end in reach");
+            assert.strictEqual(wallLines(eye.vision).length, 3, "sonar shows the walls and the door as lines");
+            assert.isTrue(doorShows(), "and the door's control");
+
+            await lookWith("infrared");
+            await waitUntil(() => !seen(standing(10)) && eye.vision.data.lightRadius < eye.getLightRadius(SIGHT.clear), 5000);
+            assert.deepEqual(wallLines(eye.vision), [], "infrared shows no walls as lines");
+            assert.isTrue(doorShows(), "but the door's control");
+            await lookWith("sonar");
+            await waitUntil(() => seen(standing(10)), 5000, echoes);
+
+            await east.update({ flags: { eclipsephase: { [SHIELDED_FLAG]: true } } });
+            await waitUntil(() => !seen(standing(10)), 5000, echoes);
+            assert.deepEqual(both(), [false, false], "a shielded wall throws no echo round its corner");
+            await east.update({ flags: { eclipsephase: { [SHIELDED_FLAG]: false } } });
+            await waitUntil(() => seen(standing(10)), 5000, echoes);
+
+            await lookWith("radar");
+            await waitUntil(() => seen(standing(-12)) && wallLines(eye.vision).length === 3, 5000);
+            assert.strictEqual(wallLines(eye.vision).length, 3, "radar shows the walls and the door as lines");
+            assert.deepEqual(both(), [true, true], "and finds both");
+            assert.isTrue(doorShows(), "and shows the door's control");
+
+            await lookWith(NORMAL);
+            for (const given of [sonar, radar, enhanced]) await given.delete(quiet);
+            await waitUntil(() => !seen(standing(10)) && eye.vision.data.lightRadius === eye.getLightRadius(SIGHT.clear), 5000);
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+            await scene.deleteEmbeddedDocuments("Wall", walls.map(wall => wall.id));
+          }
+        }));
       });
 
       it("sight without light sees in the dark, all-round sight behind, and the map is drawn in the look of the sight chosen", async function () {

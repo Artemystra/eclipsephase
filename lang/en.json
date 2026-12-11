@@ -2754,7 +2754,7 @@
       "lowLight": "Low-Light Vision",
       "shielded": {
         "label": "Shielded",
-        "hint": "Stops the senses that otherwise pass through walls and only lose reach: T-Ray, X-Ray, Radar and Electrical Sense."
+        "hint": "Stops the senses that otherwise pass through walls and only lose reach: T-Ray, X-Ray, Radar and Electrical Sense. Sonar finds nothing round a corner of this wall."
       },
       "hud": {
         "lampOn": "Lamp: on",

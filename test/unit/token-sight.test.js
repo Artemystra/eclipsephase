@@ -16,7 +16,8 @@ foundry.canvas = {
       _getLightSourceData() { return { rotation: this.document.rotation, angle: 360, dim: this.document.light?.dim ?? 0, bright: this.document.light?.bright ?? 0 }; }
       _getVisionSourceData() { return { rotation: this.document.rotation, angle: 360, radius: 605, lightRadius: Infinity, visionMode: "basic" }; }
       _refreshVisibility() { this.visible = this.inSight; }
-      _refreshState() { this.nameplate.visible = this.bars.visible = true; }
+      _refreshState() { this.nameplate.visible = this.bars.visible = true; if (this.mesh) this.mesh.alpha = 1; }
+      _refreshMesh() { if (this.mesh) this.mesh.alpha = 1; }
     }
   }
 };
@@ -167,14 +168,43 @@ describe("a token that is noticed close by", () => {
     expect([dark.detectionFilter, lit.detectionFilter]).toEqual([heardFilter(), null]);
   });
 
-  test("for a watcher who sees without light it is drawn as the map shows it in the dark as well", () => {
+  test("a watcher who sees without light looks forward only: who is noticed beside that in the dark is drawn as heard", () => {
     const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true } } } });
     const watcher = place({ actor: gifted, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "lowLight" } } } });
     canvas.effects.visionSources.push({ active: true, object: watcher });
     const dark = place({ controlled: false, at: { x: 400, y: 0 }, noticedWith: heardFilter() });
 
     expect(dark.isVisible).toBe(true);
-    expect(dark.detectionFilter).toBeNull();
+    expect(dark.detectionFilter).toBe(heardFilter());
+  });
+
+  test("where nobody sees the ground it stands on, a token drawn with a filter of its own shows nothing but that", () => {
+    // Nobody has a line of sight here, so no ground is seen.
+    canvas.effects.visionSources.push({ active: true, object: place() });
+    const outlined = place({ controlled: false, at: { x: 50, y: 0 }, detectionFilter: {}, mesh: { alpha: 1 } });
+    const plain = place({ controlled: false, at: { x: 50, y: 0 }, mesh: { alpha: 1 } });
+    for (const token of [outlined, plain]) {
+      token._refreshVisibility();
+      token._refreshState();
+      token._refreshMesh();
+    }
+
+    expect([outlined.mesh.alpha, plain.mesh.alpha]).toEqual([0, 1]);
+    expect(outlined.renderFlags.set).toHaveBeenCalledWith({ refreshState: true });
+  });
+
+  test("on ground somebody sees, a token with a filter of its own keeps its picture under it", () => {
+    global.PIXI.Circle = class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { contains: () => false }; } };
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true } } } });
+    const watcher = place({ actor: gifted, externalRadius: 10, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "infrared" } } } });
+    // The heat picture is everything ahead of the watcher.
+    canvas.effects.visionSources.push({ active: true, x: 0, y: 0, updateId: 1, isBlinded: false, object: watcher, light: { contains: () => false }, los: { config: { radius: 100 }, contains: x => x >= 0 } });
+    const outlined = place({ controlled: false, at: { x: 200, y: 0 }, detectionFilter: {}, mesh: { alpha: 1 } });
+
+    outlined._refreshVisibility();
+    outlined._refreshState();
+
+    expect(outlined.mesh.alpha).toBe(1);
   });
 
   test("a token detected another way, or not seen at all, is left as Foundry has it", () => {

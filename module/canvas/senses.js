@@ -43,6 +43,10 @@ export const LAMP_FLAG = "lamp";
  * - walls: "block" stops at walls, "halve" loses half of what is left of its reach at every wall it
  *   crosses, "ignore" passes them
  * - free: how many walls a sense that halves crosses before the first one halves it
+ * - echoes: it works by sound: what stops sound stops it, glass as well, and it follows the ground
+ *   round corners as far as that is open to where the figure stands
+ * - alone: while a token looks with it, the map shows only what the figure perceives right now and
+ *   nothing of what it remembers
  * - targets: whom a sense recognises at all: "living" finds living bodies and "electric" finds
  *   machines; a living body that runs a cyberbrain is dimmed for both
  * - forward: it works through the eyes, so it follows the field of view and fails when blinded
@@ -62,7 +66,7 @@ export const SENSES = Object.freeze({
   tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "sketch", outline: true }),
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "sketch", outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sketch", outline: true }),
-  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", forward: false, findsInvisible: true, look: "sketch", outline: true }),
+  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, alone: true, forward: false, findsInvisible: true, look: "sketch", outline: true }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, outline: true, targets: "electric" }),
   egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, outline: true, targets: "living" })
 });
@@ -85,6 +89,16 @@ const WALL_DEPTH = 1;
 
 // How far apart, in degrees, the lines lie along which a sense's reach through walls is worked out.
 const FAN_STEP = 3;
+
+// How far past a corner, in metres, an echo is taken to turn round it, how wide the way past the
+// corner must be for it, and how many corners one sight follows at most.
+const ECHO_STEP = 0.5;
+const ECHO_WAY = 0.25;
+const ECHO_LIMIT = 12;
+
+// How strongly the map keeps ground that a sketching sight touched: less than ground seen, so it
+// stays known only vaguely.
+const SENSED_FILL = 0x7F0000;
 
 // Where an effect gives an actor a sense, and where it hides the actor from one.
 export const SENSE_KEY = "system.additionalSystems.senses.";
@@ -165,6 +179,25 @@ export function tokenSight(token) {
 export function seesPlainly(token) {
   const sight = tokenSight(token);
   return sight === NORMAL || !!SENSES[sight].plain;
+}
+
+/**
+ * Whether a token looks with a sight that shows only what it perceives right now.
+ * @param {Object} token - The token
+ * @returns {Boolean} True when the map shows nothing the figure remembers
+ */
+export function seesOnlyNow(token) {
+  return !!SENSES[tokenSight(token)]?.alone;
+}
+
+/**
+ * Whether a token notices what is around it without looking at it: it hears it. A sight that works
+ * by echoes takes up the hearing.
+ * @param {Object} token - The token
+ * @returns {Boolean} True when it hears what is around it
+ */
+export function hearsAround(token) {
+  return !SENSES[tokenSight(token)]?.echoes;
 }
 
 /**
@@ -317,26 +350,157 @@ export function reachOutline(origin, { radius, angle = 360, rotation = 0 }, wall
 const walled = new WeakMap();
 
 /**
- * The walls around a sight source that stand in the way of sight, as far as a sense could reach:
- * no windows, no open doors, and no wall that lets sight pass from the source's side. Kept until the
- * source changes.
+ * The walls around a sight source that stand in the way of sight or of sound, as far as a sense could
+ * reach: no open doors, nothing that lets it pass at all, and no wall that lets it pass from the
+ * source's side. Kept until the source changes.
  * @param {Object} source - The token's vision source
  * @param {Number} radius - How far the sense reaches, in pixels
+ * @param {String} [stops] - What the walls stand in the way of: "sight" or "sound"
+ * @param {Boolean} [sided] - False to take every such wall, whichever side the source stands on
  * @returns {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} The walls
  */
-function wallsAround(source, radius) {
+function wallsAround(source, radius, stops = "sight", sided = true) {
   const cached = walled.get(source);
-  if (cached?.stamp === source.updateId && cached.radius >= radius) return cached.walls;
+  if (cached?.stamp === source.updateId && cached.stops === stops && cached.sided === sided && cached.radius >= radius) return cached.walls;
   const stands = edge => {
-    if (edge.type !== "wall" || edge.sight === CONST.EDGE_SENSE_TYPES.NONE) return false;
+    if (edge.type !== "wall" || edge[stops] === CONST.EDGE_SENSE_TYPES.NONE) return false;
+    if (!sided) return true;
     const side = edge.orientPoint(source.origin);
     return !!side && !(edge.direction && side === edge.direction);
   };
   const around = new PIXI.Rectangle(source.x - radius, source.y - radius, radius * 2, radius * 2);
   const edges = source.level.edges.getEdges(around, { includeOuterBounds: false, collisionTest: stands });
   const walls = Array.from(edges, edge => ({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, shielded: !!edge.object?.flags?.eclipsephase?.[SHIELDED_FLAG] }));
-  walled.set(source, { stamp: source.updateId, radius, walls });
+  walled.set(source, { stamp: source.updateId, stops, sided, radius, walls });
   return walls;
+}
+
+const lined = new WeakMap();
+
+/**
+ * The walls a sketching sight shows as lines: every wall around the source that stops sight or
+ * movement, so no open door. Any other sight shows none. Kept until the source changes.
+ * @param {Object} source - The token's vision source
+ * @returns {{ax: Number, ay: Number, bx: Number, by: Number}[]} The walls
+ */
+export function wallLines(source) {
+  const token = source.object;
+  if (!token?.getLightRadius || !source.level) return [];
+  const id = tokenSight(token);
+  if (SENSES[id]?.look !== "sketch") return [];
+  const radius = token.getLightRadius(senseRange(token, id));
+  const stamp = `${source.updateId}|${id}:${radius}`;
+  const cached = lined.get(source);
+  if (cached?.stamp === stamp) return cached.walls;
+  const none = CONST.EDGE_SENSE_TYPES.NONE;
+  const stands = edge => edge.type === "wall" && (edge.sight !== none || edge.move !== none);
+  const around = new PIXI.Rectangle(source.x - radius, source.y - radius, radius * 2, radius * 2);
+  const edges = source.level.edges.getEdges(around, { includeOuterBounds: false, collisionTest: stands });
+  const walls = Array.from(edges, edge => ({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y }));
+  lined.set(source, { stamp, walls });
+  return walls;
+}
+
+/**
+ * Whether an outline holds a point.
+ * @param {Number[]} points - The outline, x and y in turn
+ * @param {Number} x - The point
+ * @param {Number} y - The point
+ * @returns {Boolean} True when the point lies inside
+ */
+function outlineHolds(points, x, y) {
+  let inside = false;
+  for (let index = 0, before = points.length - 2; index < points.length; before = index, index += 2) {
+    const [ax, ay, bx, by] = [points[index], points[index + 1], points[before], points[before + 1]];
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Where an echo turns round corners: a line of sight ends along a line straight away from its origin
+ * wherever the end of a wall hides the ground behind it, and from a little way along that line the
+ * hidden ground is open to view. A wall seen edge-on lies along that line and hides nothing: the corner
+ * is where the walls along the line end, and the echo is taken from the open stretch behind them. A
+ * corner of a shielded wall throws nothing back, and neither does a crack between two walls: the line
+ * of sight must be wide enough beside the line it ends along. A line of sight is taken from a whole
+ * pixel, so the echo is one, and no wall may part it from the ground seen beside it.
+ * @param {{x: Number, y: Number}} origin - Where the line of sight was taken from
+ * @param {Number[]} points - Its outline, x and y in turn
+ * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls around
+ * @param {{step: Number, way: Number, slack: Number}} measures - In pixels: how far past the corner the echo is taken from, how wide the line of sight must be there, and how far off points may lie and still count as on a line or as the same point
+ * @returns {{x: Number, y: Number, corner: String, hidden: Number}[]} Where to look from next, the corner each belongs to and how long the open line behind it is, the longest first
+ */
+export function echoPoints(origin, points, walls, { step, way = 0, slack = 1.5 }) {
+  const found = [];
+  const count = (points?.length ?? 0) / 2;
+  for (let index = 0; index < count; index++) {
+    const next = (index + 1) % count;
+    const [ax, ay, bx, by] = [points[index * 2], points[index * 2 + 1], points[next * 2], points[next * 2 + 1]];
+    const length = Math.hypot(bx - ax, by - ay);
+    if (length <= slack * 2) continue;
+    if (Math.abs((bx - ax) * (origin.y - ay) - (by - ay) * (origin.x - ax)) / length > slack) continue;
+    if ((ax - origin.x) * (bx - origin.x) + (ay - origin.y) * (by - origin.y) <= 0) continue;
+    const nearer = Math.hypot(ax - origin.x, ay - origin.y) < Math.hypot(bx - origin.x, by - origin.y);
+    const [nx, ny, fx, fy] = nearer ? [ax, ay, bx, by] : [bx, by, ax, ay];
+    if (Math.hypot(nx - origin.x, ny - origin.y) <= slack) continue;
+    const [ux, uy] = [(fx - nx) / length, (fy - ny) / length];
+    const place = (x, y) => ({ along: (x - nx) * ux + (y - ny) * uy, off: Math.abs((x - nx) * uy - (y - ny) * ux) });
+    const lined = walls.map(wall => [place(wall.ax, wall.ay), place(wall.bx, wall.by)])
+      .filter(ends => ends.every(end => end.off <= slack))
+      .map(ends => ends.map(end => end.along).sort((a, b) => a - b))
+      .filter(([from, to]) => to > 0 && from < length)
+      .sort((a, b) => a[0] - b[0]);
+    let [start, end] = [0, length];
+    for (const [from, to] of lined) {
+      if (from - start > slack * 2) { end = from; break; }
+      start = Math.max(start, to);
+    }
+    const hidden = end - start;
+    if (hidden <= slack * 2) continue;
+    const [cx, cy] = [nx + ux * start, ny + uy * start];
+    const ends = (x, y) => Math.hypot(x - cx, y - cy) <= slack;
+    if (walls.some(wall => wall.shielded && (ends(wall.ax, wall.ay) || ends(wall.bx, wall.by)))) continue;
+    const along = Math.min(step, hidden / 2);
+    const [x, y] = [Math.round(cx + ux * along), Math.round(cy + uy * along)];
+    const seen = [1, -1].map(side => ({ x: x - uy * way * side, y: y + ux * way * side })).find(beside => outlineHolds(points, beside.x, beside.y));
+    if (way && (!seen || wallsCrossed(seen, { x, y }, walls).length)) continue;
+    found.push({ x, y, corner: `${Math.round(cx)}:${Math.round(cy)}`, hidden });
+  }
+  return found.sort((a, b) => b.hidden - a.hidden);
+}
+
+/**
+ * The ground a sight covers that works by sound: what lies open to the source all round, and what
+ * lies open from behind every corner an echo turns round, none of it further from the source than the
+ * sight reaches. Walls count by what they do to sound, however near the source stands to them.
+ * @param {Object} source - The token's vision source
+ * @param {Number} reach - How far the sight reaches, in pixels
+ * @returns {Object[]} The shapes
+ */
+function roomShapes(source, reach) {
+  const sweep = CONFIG.Canvas.polygonBackends.sound;
+  const config = () => ({ ...source._getPolygonConfiguration(), type: "sound", useThreshold: false, angle: 360 });
+  const walls = wallsAround(source, reach, "sound", false);
+  const metre = canvas.dimensions.distancePixels;
+  const measures = { step: ECHO_STEP * metre, way: ECHO_WAY * metre };
+  const shapes = [sweep.create(source.origin, { ...config(), radius: reach })];
+  const turned = new Set();
+  let echoes = echoPoints(source.origin, shapes[0].points, walls, measures);
+  while (echoes.length && shapes.length <= ECHO_LIMIT) {
+    const further = [];
+    for (const echo of echoes) {
+      if (shapes.length > ECHO_LIMIT) break;
+      if (turned.has(echo.corner)) continue;
+      turned.add(echo.corner);
+      const from = { ...source.origin, x: echo.x, y: echo.y };
+      const shape = sweep.create(from, { ...config(), boundaryShapes: [new PIXI.Circle(source.x, source.y, reach)] });
+      shapes.push(shape);
+      further.push(...echoPoints(from, shape.points, walls, measures));
+    }
+    echoes = further.sort((a, b) => b.hidden - a.hidden);
+  }
+  return shapes;
 }
 
 /**
@@ -543,21 +707,20 @@ export function heardFilter() {
 
 /**
  * Whether a token the user notices is only heard: nobody sees the ground it stands on. What a figure
- * notices around itself is seen where there is light, whatever sight it looks with, and a sight that
- * needs no light sees it anyway.
+ * notices around itself is seen where there is light, whatever sight it looks with.
  * @param {Object} token - The token placeable
  * @returns {Boolean} True when the ground it stands on is not seen
  */
 export function onlyHeard(token) {
-  if (canvas.effects.visionSources.some(source => source.active && SENSES[tokenSight(source.object)]?.plain)) return false;
   const { x, y } = token.center;
   return !canvas.effects.testInsideLight({ x, y, elevation: token.document.elevation ?? 0 });
 }
 
 /**
  * The detection mode for what a figure notices around itself without looking at it: others close
- * by, also behind it and also in the dark, where it hears them. Walls stop it, and so does being
- * invisible; being blinded does not.
+ * by, also behind it and also in the dark, where it hears them. Whatever stops sight or sound stops
+ * it, a window for one, and so does being invisible; being blinded does not. A figure that looks
+ * with a sight working by echoes notices nothing this way.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The mode
  */
@@ -568,11 +731,11 @@ function awarenessMode(DetectionMode) {
     }
 
     _canDetect(visionSource, target) {
-      return !target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE) && !hiddenFrom(target?.actor, SIGHT_SENSE);
+      return hearsAround(visionSource.object) && !target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE) && !hiddenFrom(target?.actor, SIGHT_SENSE);
     }
 
     _testLOS(visionSource, mode, target, test) {
-      return clearAllRound(DetectionMode, visionSource, test);
+      return clearAllRound(DetectionMode, visionSource, test) && clearAllRound(DetectionMode, visionSource, test, "sound");
     }
   }
   return new AwarenessDetectionMode({ id: AWARENESS, label: "ep2e.targeting.awareness", tokenConfig: false, angle: false, walls: true });
@@ -584,10 +747,11 @@ function awarenessMode(DetectionMode) {
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @param {Object} visionSource - The figure's vision source
  * @param {Object} test - The point tested
+ * @param {String} [stops] - What the walls stand in the way of: "sight" or "sound"
  * @returns {Boolean} True when the way is clear
  */
-function clearAllRound(DetectionMode, visionSource, test) {
-  return !DetectionMode._testCollision(visionSource, test, { ...visionSource._getPolygonConfiguration(), angle: 360 });
+function clearAllRound(DetectionMode, visionSource, test, stops = "sight") {
+  return !DetectionMode._testCollision(visionSource, test, { ...visionSource._getPolygonConfiguration(), angle: 360, type: stops });
 }
 
 let sensed = null;
@@ -639,7 +803,12 @@ function senseModes(DetectionMode) {
     }
 
     _testPoint(visionSource, mode, target, test) {
-      if (SENSES[this.id].walls !== "halve") return super._testPoint(visionSource, mode, target, test);
+      const sense = SENSES[this.id];
+      if (sense.echoes) {
+        if (!this._testRange(visionSource, mode, target, test)) return false;
+        return sightPictures(visionSource).some(part => part.shape.contains(test.point.x, test.point.y));
+      }
+      if (sense.walls !== "halve") return super._testPoint(visionSource, mode, target, test);
       if (!this._testRange(visionSource, mode, target, test) || !this._testAngle(visionSource, mode, target, test)) return false;
       return reachesThrough(visionSource, this.id, test.point);
     }
@@ -671,7 +840,8 @@ function senseModes(DetectionMode) {
 function plainSightMode(mode) {
   class PlainSightDetectionMode extends mode.constructor {
     testVisibility(visionSource, listed, config) {
-      return seesPlainly(visionSource.object) && super.testVisibility(visionSource, listed, config);
+      if (seesPlainly(visionSource.object)) return super.testVisibility(visionSource, listed, config);
+      return shownBySight(visionSource, config);
     }
 
     _canDetect(visionSource, target, level) {
@@ -679,6 +849,21 @@ function plainSightMode(mode) {
     }
   }
   return new PlainSightDetectionMode(mode.toObject());
+}
+
+/**
+ * Whether what is tested is no token and lies on ground a source shows by the sight it looks with in
+ * place of plain sight, or by what it notices around itself where it does: a door's control, for one.
+ * @param {Object} source - The token's vision source
+ * @param {{object: Object, tests: {point: {x: Number, y: Number}}[]}} config - What is tested, and at which points
+ * @returns {Boolean} True when one of the points lies on such ground
+ */
+function shownBySight(source, config) {
+  const Token = foundry.canvas.placeables?.Token;
+  if (!config?.tests?.length || !source.los || (Token && config.object instanceof Token)) return false;
+  const shapes = sightPictures(source).map(part => part.shape);
+  if (hearsAround(source.object)) shapes.push(farShapes(source).around);
+  return config.tests.some(test => shapes.some(shape => shape.contains?.(test.point.x, test.point.y)));
 }
 
 /**
@@ -716,7 +901,8 @@ const shapes = new WeakMap();
 
 /**
  * What a sight source sees beyond clear sight: its line of sight as far as far sight goes, and its
- * surroundings as far as its awareness goes. Kept until the source changes.
+ * surroundings as far as its awareness goes, which ends at whatever stops sight or sound. Kept until
+ * the source changes.
  * @param {Object} source - The token's vision source
  * @returns {{far: Object, around: Object}} The two shapes
  */
@@ -728,7 +914,8 @@ function farShapes(source) {
   const reach = token.getLightRadius(SIGHT.far);
   const far = reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach));
   const config = { ...source._getPolygonConfiguration(), angle: 360, radius: token.getLightRadius(SIGHT.awareness) };
-  const around = CONFIG.Canvas.polygonBackends.sight.create(source.origin, config);
+  const heard = CONFIG.Canvas.polygonBackends.sound.create(source.origin, { ...config, type: "sound" });
+  const around = CONFIG.Canvas.polygonBackends.sight.create(source.origin, { ...config, boundaryShapes: [heard] });
   const entry = { stamp: source.updateId, far, around };
   shapes.set(source, entry);
   return entry;
@@ -737,12 +924,30 @@ function farShapes(source) {
 const pictures = new WeakMap();
 
 /**
+ * Whether anyone looking sees the ground at a point right now: in light as far as plain sight shows
+ * the map and around a figure that hears, or in the picture of a sight chosen in place of plain sight.
+ * @param {{x: Number, y: Number, elevation: Number}} point - The point on the map
+ * @returns {Boolean} True when the map shows that ground as seen
+ */
+export function groundSeen(point) {
+  let lit;
+  const inLight = () => (lit ??= !!canvas.effects.testInsideLight(point));
+  return canvas.effects.visionSources.some(source => {
+    if (!source.active || !source.los || !source.object?.getLightRadius) return false;
+    if (sightPictures(source).some(part => part.shape.contains?.(point.x, point.y))) return true;
+    const { far, around } = farShapes(source);
+    const ahead = tokenSight(source.object) === NORMAL && far.contains?.(point.x, point.y);
+    const beside = hearsAround(source.object) && around.contains?.(point.x, point.y);
+    return !!(ahead || beside) && inLight();
+  });
+}
+
+/**
  * What a sight source shows of the map by the sight it looks with in place of plain sight: its line
- * of sight as far as the sight reaches, all round where the sight does not work through the eyes, and
- * on through walls where it passes them. A
- * sight that is plain sight without light shows what the source notices around itself as well; one
- * that looks forward in place of plain sight shows the token's own space, so the token is whole in
- * its look. Plain sight has no picture. Kept until the source or the sight changes.
+ * of sight as far as the sight reaches, all round where the sight does not work through the eyes, on
+ * through walls where it passes them, and round corners where it follows them. A
+ * sight that looks forward shows the token's own space as well, so the token is whole in its look.
+ * Plain sight has no picture. Kept until the source or the sight changes.
  * @param {Object} source - The token's vision source
  * @returns {{id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean}[]} The parts of the picture, each with how far it reaches in pixels and whether it ends without fading out
  */
@@ -766,12 +971,9 @@ export function sightPictures(source) {
     const field = sense.forward ? { radius: reach, angle: source.data.angle, rotation: source.data.rotation } : { radius: reach };
     return new PIXI.Polygon(reachOutline(source, field, walls, options));
   };
-  const shape = sense.walls === "halve" ? through() : sense.forward ? forward() : allRound(reach);
-  const parts = [part(shape, reach)];
-  if (sense.plain) {
-    const around = token.getLightRadius(SIGHT.awareness);
-    parts.push(part(allRound(around), around));
-  } else if (sense.forward) {
+  const shapes = sense.echoes ? roomShapes(source, reach) : [sense.walls === "halve" ? through() : sense.forward ? forward() : allRound(reach)];
+  const parts = shapes.map(shape => part(shape, reach));
+  if (sense.forward) {
     const own = token.externalRadius;
     parts.push(part(new PIXI.Circle(source.x, source.y, own).toPolygon(), own, true));
   }
@@ -782,9 +984,10 @@ export function sightPictures(source) {
 /**
  * Shows what lies beyond clear sight. Plain sight shows far sight and awareness the way Foundry shows
  * a preview: seen where there is light, and left out of what the map keeps. Another sight shows its
- * picture with or without light, and none of it is kept; where it is plain sight without light, its
- * clear sight is seen without light as well and stays known. Awareness stays as it is under every
- * sight. The rim of a raised surface seen from below is shown as far as all of this reaches.
+ * picture with or without light. Of that the map keeps nothing as seen: where the sight is plain sight
+ * without light, its clear sight is seen without light as well and stays known, and what a sketching
+ * sight touched stays known vaguely. Awareness stays as it is under every sight that leaves the hearing
+ * free. The rim of a raised surface seen from below is shown as far as all of this reaches.
  * @param {Object} visibility - The canvas visibility group, its fills open
  * @returns {void}
  */
@@ -807,11 +1010,42 @@ function drawFarSight(visibility) {
       for (const shape of [far, around]) draw(shape, mask.preview, mask.surfaceExposure);
       continue;
     }
-    if (!SENSES[looking].plain) draw(farShapes(source).around, mask.preview, mask.surfaceExposure);
-    else if (!source.isPreview) draw(source.light, sight, sight.surfaceExposure);
+    if (hearsAround(source.object)) draw(farShapes(source).around, mask.preview, mask.surfaceExposure);
+    if (SENSES[looking].plain && !source.isPreview) draw(source.light, sight, sight.surfaceExposure);
     for (const picture of sightPictures(source)) draw(picture.shape, sight.preview, sight.surfaceExposure);
+    keepSensed(source);
   }
   if (rim && visibility.surfaceExposure) visibility.surfaceExposure.visible = true;
+}
+
+const kept = new WeakMap();
+let touched = null;
+
+/**
+ * Writes the ground a sketching sight touches into what the map keeps, weaker than ground seen and
+ * never over it: the figure knows what is there without having seen it. Foundry saves it with the
+ * rest of what the map keeps right after this.
+ * @param {Object} source - The token's vision source
+ * @returns {void}
+ */
+function keepSensed(source) {
+  if (source.isPreview || kept.get(source) === source.updateId) return;
+  const parts = sightPictures(source).filter(part => part.look === "sketch");
+  const fog = canvas.fog;
+  if (!parts.length || !fog?.fogExploration || !fog.tokenVision) return;
+  // The first time after loading, what the map keeps is a picture still; Foundry makes it writable with its own first write.
+  const texture = fog.sprite?.texture;
+  if (!(texture instanceof PIXI.RenderTexture) || !texture.valid) return;
+  kept.set(source, source.updateId);
+  if (!touched || touched.destroyed) {
+    touched = new PIXI.Graphics();
+    touched.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
+  }
+  touched.clear().beginFill(SENSED_FILL);
+  for (const part of parts) touched.drawShape(part.shape);
+  touched.endFill();
+  const { sceneX, sceneY } = canvas.dimensions;
+  canvas.app.renderer.render(touched, { renderTexture: texture, clear: false, transform: new PIXI.Matrix(1, 0, 0, 1, -sceneX, -sceneY) });
 }
 
 /**
