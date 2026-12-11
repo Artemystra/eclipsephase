@@ -58,18 +58,21 @@ export const LAMP_FLAG = "lamp";
  * - findsInvisible: it recognises who is invisible
  * - needs: something the figure must have to use it
  * - look: how a sight draws the map as far as it reaches; "points" is a scan with points of light,
- *   which recognises only whom its rays reach
+ *   "material" tells what lies behind walls from what lies before them
+ * - shadows: bodies stop it: it recognises only whom it reaches past the bodies that stand before
+ *   them, and shows nothing of what lies behind a body
  * - plain: the sight is plain sight that needs no light: clear and far as plain sight is, and what
  *   it sees clearly stays known on the map
  * - outline: whom it recognises is drawn as an outline over the map
+ * - colour: the colour of that outline, white where none is named
  * - names: whom it recognises within the range of clear sight shows name and bars
  * - hides: the sense a figure must be hidden from to escape it, where that is not the sense itself
  */
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
-  lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points" }),
-  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "sketch", outline: true }),
+  lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true }),
+  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "material", shadows: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "sketch", outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sketch", outline: true }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, alone: true, forward: false, findsInvisible: true, look: "sketch", outline: true }),
@@ -90,12 +93,13 @@ export const ALL_ROUND = "vision360";
 export const SCAN = Object.freeze({ rays: 314, dot: 0.15 });
 
 /**
- * Whether a look feels out what is there, as a sketch or as a scan with points of light: such a
- * sight shows walls as lines, and the map keeps the ground it touches only vaguely.
+ * Whether a look feels out what is there, as a sketch, as a scan with points of light or as a scan
+ * of what things are made of: such a sight shows walls as lines, and the map keeps the ground it
+ * touches only vaguely.
  * @param {String} look - The look
  * @returns {Boolean} True when it does
  */
-const sketches = look => look === "sketch" || look === "points";
+const sketches = look => look === "sketch" || look === "points" || look === "material";
 
 // What brings sights along: who has the first has the others as well.
 const CARRIED = Object.freeze({ enhancedVision: Object.freeze(["lowLight", "infrared"]) });
@@ -113,6 +117,9 @@ const WALL_DEPTH = 1;
 // How far apart, in degrees, the lines lie along which a sense's reach through walls is worked out.
 const FAN_STEP = 3;
 
+// How many straight stretches stand for the far side of a body that stops a sight.
+const BODY_STEPS = 8;
+
 // How far past a corner, in metres, an echo is taken to turn round it, how wide the way past the
 // corner must be for it, and how many corners one sight follows at most.
 const ECHO_STEP = 0.5;
@@ -126,6 +133,12 @@ const SENSED_FILL = 0x7F0000;
 // Where an effect gives an actor a sense, and where it hides the actor from one.
 export const SENSE_KEY = "system.additionalSystems.senses.";
 export const HIDDEN_KEY = "system.additionalSystems.hiddenFrom.";
+
+// Eases from 0 to 1, as the map's shaders do.
+const smooth = part => {
+  const within = Math.min(Math.max(part, 0), 1);
+  return within * within * (3 - within * 2);
+};
 
 /**
  * Whether an effect's value switches something on.
@@ -320,26 +333,37 @@ export function wallsCrossed(from, to, walls) {
 }
 
 /**
- * How far a sense gets along a line that crosses walls: every wall takes half of what is left of
- * its reach, a shielded wall stops it. Walls no further apart than a wall is deep count as one.
+ * How a sense gets along a line that crosses walls: every wall takes half of what is left of its
+ * reach, a shielded wall stops it. Walls no further apart than a wall is deep count as one.
  * @param {Number} range - How far it reaches without walls
  * @param {{at: Number, shielded: Boolean}[]} crossed - The walls on the line, in order
  * @param {{free: Number, depth: Number}} [options] - How many walls it crosses before one halves it, and how deep a wall is
- * @returns {Number} How far it gets
+ * @returns {{reach: Number, passed: Number[]}} How far it gets, and how far along the line each wall stands that it passes on the way
  */
-export function reachThroughWalls(range, crossed, { free = 0, depth = 0 } = {}) {
+export function wayThroughWalls(range, crossed, { free = 0, depth = 0 } = {}) {
   let reach = range;
   let spared = free;
-  let last = -Infinity;
+  const passed = [];
   for (const wall of crossed) {
     if (wall.at >= reach) break;
-    if (wall.shielded) return wall.at;
-    if (wall.at - last <= depth) continue;
-    last = wall.at;
+    if (wall.shielded) return { reach: wall.at, passed };
+    if (passed.length && wall.at - passed.at(-1) <= depth) continue;
+    passed.push(wall.at);
     if (spared > 0) spared -= 1;
     else reach = wall.at + (reach - wall.at) / 2;
   }
-  return reach;
+  return { reach, passed };
+}
+
+/**
+ * How far a sense gets along a line that crosses walls.
+ * @param {Number} range - How far it reaches without walls
+ * @param {{at: Number, shielded: Boolean}[]} crossed - The walls on the line, in order
+ * @param {{free: Number, depth: Number}} [options] - As for the way along the line
+ * @returns {Number} How far it gets
+ */
+export function reachThroughWalls(range, crossed, options) {
+  return wayThroughWalls(range, crossed, options).reach;
 }
 
 /**
@@ -357,12 +381,13 @@ export function reachOutline(origin, field, walls, options) {
 }
 
 /**
- * The same ground, with how each line ends: where its reach runs out, or at a shielded wall.
+ * The same ground, with how each line gets to its end: where its reach runs out, or at a shielded
+ * wall, and which walls it passes on the way.
  * @param {{x: Number, y: Number}} origin - Where the sense sits
  * @param {{radius: Number, angle: Number, rotation: Number}} field - As for the outline
  * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls
  * @param {{free: Number, depth: Number}} [options] - As for a single line
- * @returns {{points: Number[], stopped: Boolean[]}} The outline, x and y in turn, and per point whether a shielded wall stops the sense there
+ * @returns {{points: Number[], stopped: Boolean[], passed: Number[][]}} The outline, x and y in turn; per point whether a shielded wall stops the sense there, and how far from the origin each wall stands that the line to it passes
  */
 export function reachEnds(origin, { radius, angle = 360, rotation = 0 }, walls, options) {
   const whole = angle >= 360;
@@ -383,15 +408,90 @@ export function reachEnds(origin, { radius, angle = 360, rotation = 0 }, walls, 
   turns.sort((a, b) => a - b);
   const points = whole ? [] : [origin.x, origin.y];
   const stopped = whole ? [] : [false];
+  const passed = whole ? [] : [[]];
   for (const turn of turns) {
-    const x = Math.cos(start + turn);
-    const y = Math.sin(start + turn);
-    const crossed = wallsCrossed(origin, { x: origin.x + x * radius, y: origin.y + y * radius }, walls);
-    const reach = reachThroughWalls(radius, crossed, options);
-    points.push(origin.x + x * reach, origin.y + y * reach);
-    stopped.push(crossed.some(wall => wall.shielded && wall.at === reach));
+    const end = lineEnd(origin, start + turn, radius, walls, options);
+    points.push(end.x, end.y);
+    stopped.push(end.stopped);
+    passed.push(end.passed);
   }
-  return { points, stopped };
+  return { points, stopped, passed };
+}
+
+/**
+ * How a sense that loses reach at walls gets along one line.
+ * @param {{x: Number, y: Number}} origin - Where the sense sits
+ * @param {Number} turn - The direction of the line, in radians
+ * @param {Number} radius - How far the sense reaches without walls
+ * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls
+ * @param {{free: Number, depth: Number}} [options] - As for the way along a line
+ * @returns {{x: Number, y: Number, reach: Number, stopped: Boolean, passed: Number[]}} Where the line ends and how far from the origin, whether a shielded wall stops the sense there, and how far along the line each wall stands that it passes
+ */
+function lineEnd(origin, turn, radius, walls, options) {
+  const x = Math.cos(turn);
+  const y = Math.sin(turn);
+  const crossed = wallsCrossed(origin, { x: origin.x + x * radius, y: origin.y + y * radius }, walls);
+  const way = wayThroughWalls(radius, crossed, options);
+  return { x: origin.x + x * way.reach, y: origin.y + y * way.reach, reach: way.reach, stopped: crossed.some(wall => wall.shielded && wall.at === way.reach), passed: way.passed };
+}
+
+/**
+ * The far side of a body's round space, seen from a point outside it, as stretches that stop a sense
+ * the way shielded walls do: the body itself lies before them, what lies behind it does not.
+ * @param {{x: Number, y: Number}} origin - Where the sense sits
+ * @param {{x: Number, y: Number, radius: Number}} body - The body's middle and the radius of its space
+ * @returns {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} The stretches, none for a body the point lies in
+ */
+export function behindBody(origin, body) {
+  const away = Math.hypot(body.x - origin.x, body.y - origin.y);
+  if (!(away > body.radius)) return [];
+  const turn = Math.atan2(body.y - origin.y, body.x - origin.x);
+  // Seen from the body's middle: how far to either side of the way on from the point the lines lie that just touch the body.
+  const side = Math.PI / 2 + Math.asin(body.radius / away);
+  const corner = step => {
+    const at = turn - side + side * 2 * step / BODY_STEPS;
+    return [body.x + Math.cos(at) * body.radius, body.y + Math.sin(at) * body.radius];
+  };
+  const walls = [];
+  for (let step = 0; step < BODY_STEPS; step++) {
+    const [[ax, ay], [bx, by]] = [corner(step), corner(step + 1)];
+    walls.push({ ax, ay, bx, by, shielded: true });
+  }
+  return walls;
+}
+
+/**
+ * How strongly a sight's picture shows a place on a line from its source: in full, and less and less
+ * over the stretch before the end of its reach and before the end of the line, where the line ends
+ * short of that reach and nothing stops the sight there.
+ * @param {Number} away - How far the place lies from the source
+ * @param {{reach: Number, fade: Number, end: Number, stopped: Boolean}} line - How far the sight reaches, over what stretch before an end it fades out, how far it gets along this line, and whether something stops it there
+ * @returns {Number} From 0, not shown, to 1
+ */
+export function shownAlong(away, { reach, fade, end = reach, stopped = false }) {
+  if (away > end) return 0;
+  if (!(fade > 0)) return 1;
+  const full = 1 - smooth((away - reach + fade) / fade);
+  return stopped ? full : Math.min(full, smooth((end - away) / fade));
+}
+
+/**
+ * How much of a place lies in a field of view: all of it inside, none outside, and less and less
+ * over the last stretch towards either side, as the map draws it.
+ * @param {{x: Number, y: Number}} to - The place, counted from where the source stands
+ * @param {{facing: Number, half: Number, own: Number}} field - The way the source looks and half the width of its field in radians, and the radius of its own space
+ * @param {Number} edge - The angle that last stretch takes up, in radians
+ * @param {Number} band - How wide it is at least
+ * @returns {Number} From 0 to 1
+ */
+export function inField(to, { facing, half, own }, edge, band) {
+  const away = Math.hypot(to.x, to.y);
+  if (half >= 3.14 || away <= own) return 1;
+  const aside = Math.abs(Math.atan2(to.y, to.x) - facing) % (Math.PI * 2);
+  const inside = half - (aside > Math.PI ? Math.PI * 2 - aside : aside);
+  if (inside <= 0) return 0;
+  if (inside >= Math.PI / 2) return 1;
+  return smooth(away * Math.sin(inside) / Math.max(away * Math.sin(edge), band));
 }
 
 const walled = new WeakMap();
@@ -716,6 +816,41 @@ function throughWalls(source, id) {
 }
 
 /**
+ * The same, with the bodies that stand in the way of a sight they stop: the far side of each stops
+ * the sight as a shielded wall does.
+ * @param {Object} source - The token's vision source
+ * @param {String} id - The sight or sense
+ * @param {{x: Number, y: Number, radius: Number}[]} [bodies] - The bodies; left out, the ones the source reaches
+ * @returns {{radius: Number, walls: Object[], options: {free: Number, depth: Number}}} As without bodies
+ */
+function inTheWay(source, id, bodies = sightBodies(source, id)?.bodies ?? []) {
+  const way = throughWalls(source, id);
+  return bodies.length ? { ...way, walls: [...way.walls, ...bodies.flatMap(body => behindBody(source, body))] } : way;
+}
+
+const grounds = new WeakMap();
+
+/**
+ * The ground a sight source covers with a sight that loses reach at walls, and how each line gets to
+ * its end. Without bodies it is kept until the source or the sight changes.
+ * @param {Object} source - The token's vision source
+ * @param {String} id - The sight
+ * @param {{x: Number, y: Number, radius: Number}[]} [bodies] - The bodies that stop the sight
+ * @returns {{points: Number[], stopped: Boolean[], passed: Number[][]}} As reachEnds tells it
+ */
+function groundThrough(source, id, bodies = []) {
+  const { radius, walls, options } = inTheWay(source, id, bodies);
+  const field = SENSES[id].forward ? { radius, angle: source.data.angle, rotation: source.data.rotation } : { radius };
+  if (bodies.length) return reachEnds(source, field, walls, options);
+  const stamp = `${source.updateId}|${id}:${radius}`;
+  const cached = grounds.get(source);
+  if (cached?.stamp === stamp) return cached.ends;
+  const ends = reachEnds(source, field, walls, options);
+  grounds.set(source, { stamp, ends });
+  return ends;
+}
+
+/**
  * Whether a sense that loses reach at walls gets from a sight source to a point.
  * @param {Object} source - The token's vision source
  * @param {String} id - The sight or sense
@@ -979,16 +1114,83 @@ function clearAllRound(DetectionMode, visionSource, test, stops = "sight") {
   return !DetectionMode._testCollision(visionSource, test, { ...visionSource._getPolygonConfiguration(), angle: 360, type: stops });
 }
 
-let sensed = null;
+const sensed = new Map();
 
 /**
  * The filter a token is drawn with that only a sense recognises: its outline, over whatever the map
  * shows or hides there.
+ * @param {Number[]} [colour] - The outline's red, green and blue
+ * @returns {Object} The filter, the same one for the same colour
+ */
+export function sensedFilter(colour = [1, 1, 1]) {
+  const key = colour.join();
+  if (!sensed.has(key)) sensed.set(key, outlineFilter(colour));
+  return sensed.get(key);
+}
+
+let Outline = null;
+
+/**
+ * Makes a filter that draws a token as its outline: Foundry's own, with a strength the whole outline
+ * is drawn at, which the token sets each time it is drawn.
+ * @param {Number[]} colour - The outline's red, green and blue
  * @returns {Object} The filter
  */
-export function sensedFilter() {
-  sensed ??= foundry.canvas.rendering.filters.OutlineOverlayFilter.create({ outlineColor: [1, 1, 1, 1], knockout: true, wave: false });
-  return sensed;
+function outlineFilter(colour) {
+  const Core = foundry.canvas.rendering.filters.OutlineOverlayFilter;
+  Outline ??= class FadingOutlineFilter extends Core {
+    static get defaultUniforms() {
+      return { ...Core.defaultUniforms, strength: 1 };
+    }
+
+    // Foundry's class writes the shader itself: it reads what only it may read.
+    static _createFragmentShader() {
+      return Core._createFragmentShader().replace("uniform bool wave;", "uniform bool wave;\n    uniform float strength;").replace("gl_FragColor = texColor + oColor;", "gl_FragColor = (texColor + oColor) * strength;");
+    }
+  };
+  return Outline.create({ outlineColor: [...colour, 1], knockout: true, wave: false });
+}
+
+const outlined = new WeakMap();
+
+/**
+ * How strongly a token's outline shows: as strongly as the picture of the sight that recognises it
+ * shows the place where it does so best, so the outline fades out with the picture. In full for
+ * whom a sense recognises.
+ * @param {Object} token - The token placeable
+ * @returns {Number} From 0 to 1
+ */
+export function outlineStrength(token) {
+  return outlined.get(token) ?? 1;
+}
+
+/**
+ * How strongly a sight source's picture shows the points somebody is tested at, at its best.
+ * @param {Object} source - The token's vision source
+ * @param {String} id - The sight
+ * @param {{point: {x: Number, y: Number}}[]} tests - The points
+ * @returns {Number} From 0 to 1
+ */
+function shownAtBest(source, id, tests) {
+  if (!tests?.length) return 0;
+  const parts = sightPictures(source);
+  const field = fieldOfView(source);
+  const metre = canvas.dimensions.distancePixels;
+  const way = parts.some(part => part.stopped) ? inTheWay(source, id) : null;
+  let best = 0;
+  for (const { point } of tests) {
+    const to = { x: point.x - source.x, y: point.y - source.y };
+    const away = Math.hypot(to.x, to.y);
+    let shown = 0;
+    for (const part of parts) {
+      if (part.stopped) {
+        const line = lineEnd(source, Math.atan2(to.y, to.x), way.radius, way.walls, way.options);
+        shown = Math.max(shown, shownAlong(away, { reach: part.reach, fade: part.fade, end: line.reach, stopped: line.stopped }));
+      } else if (part.shape.contains(point.x, point.y)) shown = Math.max(shown, shownAlong(away, part));
+    }
+    best = Math.max(best, shown * inField(to, field, SIGHT.edge * Math.PI / 180, SIGHT.band * metre));
+  }
+  return best;
 }
 
 let dimmed = null;
@@ -998,7 +1200,7 @@ let dimmed = null;
  * @returns {Object} The filter
  */
 export function dimmedFilter() {
-  dimmed ??= foundry.canvas.rendering.filters.OutlineOverlayFilter.create({ outlineColor: [0.4, 0.4, 0.4, 1], knockout: true, wave: false });
+  dimmed ??= outlineFilter([0.4, 0.4, 0.4]);
   return dimmed;
 }
 
@@ -1022,8 +1224,9 @@ function shownTo(id, visionSource, target) {
  * The detection modes of the sights and senses beyond plain sight: each recognises others as far as
  * the figure's own reaches right now, by what it finds, through walls where it passes them. Whom a
  * sight recognises that draws the map in colours or scans it with points of light is drawn as that
- * picture shows them; the others show as an outline, a dim one where the sense finds them only
- * faintly.
+ * picture shows them; the others show as an outline, in the sense's own colour where it has one,
+ * and a dim one where the sense finds them only faintly. The outline of whom a sight recognises
+ * is as strong as that sight's picture is where they stand.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The modes by sight or sense
  */
@@ -1032,8 +1235,8 @@ function senseModes(DetectionMode) {
     testVisibility(visionSource, mode, config) {
       const range = senseRange(visionSource.object, this.id);
       if (!(range > 0)) return false;
-      // A scan recognises only whom its rays reach.
-      if (SENSES[this.id].look === "points" && config.object instanceof foundry.canvas.placeables.Token && !sightScan(visionSource)?.tokens.has(config.object)) return false;
+      // A sight that bodies stop recognises only whom it reaches past them.
+      if (SENSES[this.id].shadows && config.object instanceof foundry.canvas.placeables.Token && !sightBodies(visionSource, this.id)?.tokens.has(config.object)) return false;
       return super.testVisibility(visionSource, { ...mode, range }, config);
     }
 
@@ -1041,6 +1244,7 @@ function senseModes(DetectionMode) {
       const shows = shownTo(this.id, visionSource, target);
       // Foundry asks the class for the look right after a test, so the class keeps how the last one came out.
       this.constructor.faint = shows === "dimmed";
+      this.constructor.colour = SENSES[this.id].colour;
       return !!shows;
     }
 
@@ -1063,7 +1267,13 @@ function senseModes(DetectionMode) {
   // Foundry asks a mode's class for the look, so the outline has a class of its own.
   class OutlineDetectionMode extends SenseDetectionMode {
     static getDetectionFilter() {
-      return this.faint ? dimmedFilter() : sensedFilter();
+      return this.faint ? dimmedFilter() : sensedFilter(this.colour);
+    }
+
+    testVisibility(visionSource, mode, config) {
+      const found = super.testVisibility(visionSource, mode, config);
+      if (found && config.object) outlined.set(config.object, SENSES[this.id].kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : 1);
+      return found;
     }
   }
   const type = DetectionMode.DETECTION_TYPES?.OTHER;
@@ -1188,11 +1398,12 @@ export function groundSeen(point) {
 /**
  * What a sight source shows of the map by the sight it looks with in place of plain sight: its line
  * of sight as far as the sight reaches, all round where the sight does not work through the eyes, on
- * through walls where it passes them, and round corners where it follows them. A
+ * through walls where it passes them, and round corners where it follows them. Where bodies stop a
+ * sight that passes walls, it ends behind each body it reaches. A
  * sight that looks forward shows the token's own space as well, so the token is whole in its look.
- * Plain sight has no picture. Kept until the source or the sight changes.
+ * Plain sight has no picture. Kept until the source, the sight or those bodies change.
  * @param {Object} source - The token's vision source
- * @returns {{id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[]}[]} The parts of the picture, each with how far it reaches and over what stretch before its end it fades out, in pixels; a part that passes walls names per point of its outline whether a shielded wall stops it there
+ * @returns {{id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[], passed: Number[][], bodies: String}[]} The parts of the picture, each with how far it reaches and over what stretch before its end it fades out, in pixels; a part that passes walls names per point of its outline whether a shielded wall or a body stops it there, and how far from the source each wall stands that the line to it passes, and where bodies shape it, what tells their places apart
  */
 export function sightPictures(source) {
   const token = source.object;
@@ -1200,10 +1411,12 @@ export function sightPictures(source) {
   const id = tokenSight(token);
   if (id === NORMAL) return [];
   const metres = senseRange(token, id);
-  const stamp = `${source.updateId}|${id}:${metres}`;
+  const sense = SENSES[id];
+  // Where walls do not end the sight, the bodies it reaches shape its picture.
+  const reached = sense.walls === "halve" ? sightBodies(source, id) : null;
+  const stamp = `${source.updateId}|${id}:${metres}${reached ? `|${reached.stamp}` : ""}`;
   const cached = pictures.get(source);
   if (cached?.stamp === stamp) return cached.parts;
-  const sense = SENSES[id];
   const passage = SIGHT.passage * canvas.dimensions.distancePixels;
   const part = (shape, reach, hard = false) => ({ id, look: sense.look, plain: !!sense.plain, shape, reach, fade: hard ? 0 : Math.min(passage, reach / 2) });
   const allRound = radius => CONFIG.Canvas.polygonBackends.sight.create(source.origin, { ...source._getPolygonConfiguration(), angle: 360, radius });
@@ -1211,10 +1424,8 @@ export function sightPictures(source) {
   const los = source.los;
   const forward = () => (reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach)));
   const through = () => {
-    const { walls, options } = throughWalls(source, id);
-    const field = sense.forward ? { radius: reach, angle: source.data.angle, rotation: source.data.rotation } : { radius: reach };
-    const { points, stopped } = reachEnds(source, field, walls, options);
-    return { ...part(new PIXI.Polygon(points), reach), stopped };
+    const { points, stopped, passed } = groundThrough(source, id, reached?.bodies);
+    return { ...part(new PIXI.Polygon(points), reach), stopped, passed, bodies: reached?.stamp };
   };
   const shapes = () => (sense.echoes ? roomShapes(source, reach) : [sense.forward ? forward() : allRound(reach)]);
   const parts = sense.walls === "halve" ? [through()] : shapes().map(shape => part(shape, reach));
@@ -1226,42 +1437,71 @@ export function sightPictures(source) {
   return parts;
 }
 
-const scans = new WeakMap();
+const reaching = new WeakMap();
 
 /**
- * What a sight source finds that scans with points of light: the tokens its rays reach, and per ray
- * how far it gets and what stops it. A token counts while the scan could recognise it and its
- * middle lies on the ground the scan covers; one hidden from the players stops no ray. Kept for the
- * frame being drawn, and beyond it until the source, the sight or one of those tokens changes.
+ * The bodies a sight source reaches with a sight or sense that bodies stop: the one place where
+ * bodies are found that stand in the way, for every sight and sense the registry marks so. A token
+ * counts while the sense could recognise it and its middle lies on the ground the sense covers; one
+ * hidden from the players stops nothing. A nearer body hides whoever stands behind it, and a body
+ * too narrow at its distance is not reached. Kept for the frame being drawn, and beyond it until
+ * the source, the sense or one of those tokens changes: then what the user sees is worked out anew.
  * @param {Object} source - The token's vision source
- * @returns {{stamp: String, frame: Number, reach: Number, tokens: Set<Object>, ends: Float32Array, hits: Uint8Array}|null} The tokens reached, the scan's reach in pixels, and per ray, twice as many as a ring has points, how far it gets and what stops it; null for a source that does not scan
+ * @param {String} [id] - The sight or sense; left out, the sight the token looks with
+ * @returns {{stamp: String, frame: Number, update: Number, tokens: Set<Object>, bodies: {token: Object, x: Number, y: Number, radius: Number, away: Number, turn: Number}[]}|null} The tokens reached, and each as a body: its middle, the radius of its space, and how far and in which direction it lies from the source; null where no body stops the sense
  */
-export function sightScan(source) {
+export function sightBodies(source, id = tokenSight(source.object)) {
   const token = source.object;
-  const id = tokenSight(token);
-  if (SENSES[id]?.look !== "points") return null;
-  const picture = sightPictures(source)[0];
-  if (!picture) return null;
+  const sense = SENSES[id];
+  if (!sense?.shadows || !(senseRange(token, id) > 0) || !source.los || source.isBlinded) return null;
   const frame = canvas.app.ticker.lastTime;
-  const cached = scans.get(source);
+  if (!reaching.has(source)) reaching.set(source, new Map());
+  const cached = reaching.get(source).get(id);
   if (cached?.frame === frame) return cached;
-  const bodies = [];
+  // Walls end the ground of a sight they stop; that of a sense that passes them is worked out here.
+  const outline = sense.walls === "halve" ? groundThrough(source, id).points : null;
+  const shape = outline ? null : sightPictures(source)[0].shape;
+  const standing = [];
   for (const other of canvas.tokens.placeables) {
     if (other === token || other.document.hidden || !shownTo(id, source, other)) continue;
     const { x, y } = other.center;
-    if (!picture.shape.contains(x, y)) continue;
-    bodies.push({ token: other, x, y, radius: other.externalRadius, away: Math.hypot(x - source.x, y - source.y), turn: Math.atan2(y - source.y, x - source.x) });
+    if (!(outline ? outlineHolds(outline, x, y) : shape.contains(x, y))) continue;
+    standing.push({ token: other, x, y, radius: other.externalRadius, away: Math.hypot(x - source.x, y - source.y), turn: Math.atan2(y - source.y, x - source.x) });
   }
-  const stamp = `${source.updateId}|${id}:${picture.reach}|${bodies.map(body => `${body.token.id}:${body.x}:${body.y}:${body.radius}`).join("|")}`;
+  const stamp = `${source.updateId}|${id}:${senseRange(token, id)}|${standing.map(body => `${body.token.id}:${body.x}:${body.y}:${body.radius}`).join("|")}`;
   if (cached?.stamp === stamp) {
     cached.frame = frame;
     return cached;
   }
-  const reached = reachedByRays(bodies, Math.PI * 2 / SCAN.rays);
-  const hit = bodies.filter((body, index) => reached[index]);
+  const reached = reachedByRays(standing, Math.PI * 2 / SCAN.rays);
+  const bodies = standing.filter((body, index) => reached[index]);
+  const found = { stamp, frame, update: source.updateId, tokens: new Set(bodies.map(body => body.token)), bodies };
+  reaching.get(source).set(id, found);
+  // Whoever stood behind a body that moved may show now, and the other way round. A source that changed has what the user sees worked out anew by itself.
+  if (cached?.update === source.updateId) canvas.perception.update({ refreshVision: true });
+  return found;
+}
+
+const scans = new WeakMap();
+
+/**
+ * What a sight source finds that scans with points of light: the tokens its rays reach, and per ray
+ * how far it gets and what stops it. Kept until the source, the sight or one of the tokens on its
+ * ground changes.
+ * @param {Object} source - The token's vision source
+ * @returns {{stamp: String, reach: Number, tokens: Set<Object>, ends: Float32Array, hits: Uint8Array}|null} The tokens reached, the scan's reach in pixels, and per ray, twice as many as a ring has points, how far it gets and what stops it; null for a source that does not scan
+ */
+export function sightScan(source) {
+  const token = source.object;
+  if (SENSES[tokenSight(token)]?.look !== "points") return null;
+  const reached = sightBodies(source);
+  if (!reached) return null;
+  const cached = scans.get(source);
+  if (cached?.stamp === reached.stamp) return cached;
+  const picture = sightPictures(source)[0];
   const { rect, sceneRect } = canvas.dimensions;
-  const rays = scanRays(picture.shape.points, source, { count: SCAN.rays * 2, reach: picture.reach, own: token.externalRadius, bodies: hit, rims: [rect, sceneRect] });
-  const scan = { stamp, frame, reach: picture.reach, tokens: new Set(hit.map(body => body.token)), ...rays };
+  const rays = scanRays(picture.shape.points, source, { count: SCAN.rays * 2, reach: picture.reach, own: token.externalRadius, bodies: reached.bodies, rims: [rect, sceneRect] });
+  const scan = { stamp: reached.stamp, reach: picture.reach, tokens: reached.tokens, ...rays };
   scans.set(source, scan);
   return scan;
 }
@@ -1314,14 +1554,16 @@ let touched = null;
  * @returns {void}
  */
 function keepSensed(source) {
-  if (source.isPreview || kept.get(source) === source.updateId) return;
+  if (source.isPreview) return;
   const parts = sightPictures(source).filter(part => sketches(part.look));
+  // The picture changes with the source, and with the bodies that shape it.
+  const stamp = `${source.updateId}|${parts.map(part => part.bodies ?? "").join()}`;
   const fog = canvas.fog;
-  if (!parts.length || !fog?.fogExploration || !fog.tokenVision) return;
+  if (kept.get(source) === stamp || !parts.length || !fog?.fogExploration || !fog.tokenVision) return;
   // The first time after loading, what the map keeps is a picture still; Foundry makes it writable with its own first write.
   const texture = fog.sprite?.texture;
   if (!(texture instanceof PIXI.RenderTexture) || !texture.valid) return;
-  kept.set(source, source.updateId);
+  kept.set(source, stamp);
   if (!touched || touched.destroyed) {
     touched = new PIXI.Graphics();
     touched.blendMode = PIXI.BLEND_MODES.MAX_COLOR;

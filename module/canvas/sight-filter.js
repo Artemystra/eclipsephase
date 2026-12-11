@@ -1,4 +1,4 @@
-import { SCAN, SIGHT, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly, sightPictures, sightScan, wallLines } from "./senses.js";
+import { SCAN, SENSES, SIGHT, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly, sightPictures, sightScan, wallLines } from "./senses.js";
 
 // How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
 // already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
@@ -9,7 +9,9 @@ import { SCAN, SIGHT, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly,
 // shows there: where such a picture fades out before its end, it fades into what the map keeps of the
 // ground, or into nothing. A heat picture shows living bodies warm and machines cool, and the warmth
 // of a light close around it. A sketch shows
-// the walls as dark lines. A scan with points of light shows nothing but its points, red on black:
+// the walls as dark lines. A scan of what things are made of shows the map in closed areas of a few
+// colours, from deep blue for the darkest to pale cyan for the brightest, darker behind every wall
+// it passes, and the walls as bright lines. A scan with points of light shows nothing but its points, red on black:
 // on the ground on rings round the figure, close together near it and further and further apart,
 // each as bright as the map is there, and brighter ones where a ray ends at a wall or at a body,
 // behind which no points lie. Ground the map keeps only weakly - touched by a sketching sight, never
@@ -26,6 +28,13 @@ const FIELDS = 8;
 // How many rays a scan with points of light is worked out along: two per point of a ring, as every
 // other ring lies half a step aside.
 const SCAN_RAYS = SCAN.rays * 2;
+
+// How bright a scan of what things are made of shows what lies behind no wall, behind one, behind
+// two, and behind more.
+const FRONTS = Object.freeze([1, 0.62, 0.38, 0.24]);
+
+// The colour of the lines in such a scan: that of the outline of whom it recognises.
+const LINE = SENSES.tRay.colour.map(part => part.toFixed(3)).join(", ");
 
 // How much of a place lies in a field of view, by the line from the source to it: all of it, less over
 // the last stretch towards either side, which is at least a band wide. The source's own space lies in
@@ -53,7 +62,11 @@ const CONE = `
 // half a wall, in full a body. uScanAt says per scan where it starts, the radius of the scanning
 // token's own space and how far it reaches; uDot is the radius of a point in pixels of the map,
 // uFine how many pixels of the screen a pixel of the view is, and uScanOnly says that every sketch
-// in the picture is such a scan.
+// in the picture is such a scan. uMatter holds the scans of what things are made of: in red how
+// much each shows of a place, in alpha how bright it shows there, less with every wall between, and
+// in blue how much of the place such a scan covers at all: read between two pixels at the rim of a
+// scan, the brightness is its alpha by its blue. uMatterOnly says that every sketch in the picture
+// is such a scan.
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -69,6 +82,9 @@ const FILTER_FRAGMENT = `
   uniform float uDot;
   uniform float uFine;
   uniform vec4 uScanAt[${FIELDS}];
+  uniform sampler2D uMatter;
+  uniform float uHasMatter;
+  uniform float uMatterOnly;
   uniform float uDay;
   uniform float uFringe;
   uniform highp vec4 inputSize;
@@ -200,6 +216,17 @@ const FILTER_FRAGMENT = `
     float edge = clamp(length(vec2(gx, gy)) * 3.0, 0.0, 1.0);
     vec3 ground = vec3(lum(tap(0.0, 0.0)) * 0.25 + 0.05);
     return mix(ground, vec3(0.8), edge);
+  }
+
+  // The picture as a scan of what things are made of: the map blurred into areas, its brightness
+  // told in four steps and each step in a colour of its own.
+  vec3 material() {
+    vec3 wide = tap(-7.0, 0.0) + tap(7.0, 0.0) + tap(0.0, -7.0) + tap(0.0, 7.0) + tap(-5.0, -5.0) + tap(5.0, -5.0) + tap(-5.0, 5.0) + tap(5.0, 5.0);
+    float l = lum(blurred() * 0.5 + wide / 16.0);
+    float soft = 0.012;
+    vec3 colour = mix(vec3(0.02, 0.07, 0.18), vec3(0.0, 0.25, 0.36), smoothstep(0.07 - soft, 0.07 + soft, l));
+    colour = mix(colour, vec3(0.08, 0.55, 0.64), smoothstep(0.2 - soft, 0.2 + soft, l));
+    return mix(colour, vec3(0.38, 0.84, 0.86), smoothstep(0.42 - soft, 0.42 + soft, l));
   }
 
   // What a ray of a scan finds: how far it gets, in pixels of the map, and what stops it.
@@ -338,9 +365,16 @@ const FILTER_FRAGMENT = `
     }
     if (sense.r > 0.001) {
       vec3 scan = uScans > 0.5 ? scanned(pos, base.rgb) : vec3(0.0);
-      vec3 drawing = scan.z > 0.5
-        ? mix(vec3(1.0, 0.12, 0.08) * scan.x * (1.0 - mask.b), vec3(1.0, 0.45, 0.35), scan.y)
-        : sketch() * (1.0 - mask.b);
+      vec3 drawing;
+      if (scan.z > 0.5) drawing = mix(vec3(1.0, 0.12, 0.08) * scan.x * (1.0 - mask.b), vec3(1.0, 0.45, 0.35), scan.y);
+      else {
+        vec4 matter = uHasMatter > 0.5 ? texture2D(uMatter, pos / uScreen) : vec4(0.0);
+        float share = uMatterOnly > 0.5 ? 1.0 : clamp(matter.r / sense.r, 0.0, 1.0);
+        drawing = share < 0.999 ? sketch() * (1.0 - mask.b) : vec3(0.0);
+        // Where the rim of what is seen lies a pixel past the scan, nothing lies between.
+        float front = matter.b > 0.01 ? min(matter.a / matter.b, 1.0) : 1.0;
+        if (share > 0.001) drawing = mix(drawing, mix(material() * front, vec3(${LINE}), mask.b), share);
+      }
       color = mix(color, drawing * base.a, sense.r);
     }
     if (uOnlyNow > 0.5) color *= seen;
@@ -426,7 +460,7 @@ const PICTURE_VERTEX = `
 
 // The look's channel, full inside the sight's reach and fading out over the passage before its end,
 // also where walls have shortened it, and towards the sides of the field of view. Alpha marks where
-// plain sight is off: all of the part.
+// plain sight is off: all of the part. uWhole puts all of the part into blue as well.
 const PICTURE_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
@@ -434,6 +468,7 @@ const PICTURE_FRAGMENT = `
   uniform float uNear;
   uniform float uSoft;
   uniform vec4 uChannel;
+  uniform float uWhole;
   ${FIELD}
 
   void main() {
@@ -444,7 +479,8 @@ const PICTURE_FRAGMENT = `
       full = min(full, mix(1.0, smoothstep(0.0, uSoft, left), clamp(vRim.y / vRim.x, 0.0, 1.0)));
     }
     float field = inField(vPosition);
-    gl_FragColor = vec4(uChannel.rgb * full * field, uChannel.a);
+    vec3 shown = uChannel.rgb * full * field;
+    gl_FragColor = vec4(shown.rg, max(shown.b, uWhole), uChannel.a);
   }`;
 
 // What the user sees right now, by Foundry's own mask, taken back where a field of view ends towards
@@ -517,7 +553,15 @@ const WALL_FRAGMENT = `
 const WALL_LINE = Object.freeze({ metres: 0.6, pixels: 5 });
 
 // Where each look goes in the mask of what the sights draw.
-const CHANNELS = Object.freeze({ sketch: [1, 0, 0], points: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
+const CHANNELS = Object.freeze({ sketch: [1, 0, 0], points: [1, 0, 0], material: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
+
+/**
+ * Whether every picture that goes into the red of that mask has one look.
+ * @param {{look: String}[]} pictures - The parts of the sights' pictures
+ * @param {String} look - The look
+ * @returns {Boolean} True when no other such look is drawn
+ */
+const drawnOnlyAs = (pictures, look) => pictures.every(picture => !CHANNELS[picture.look][0] || picture.look === look);
 
 // What the sights draw once more, laid over the finished map: where it is dark, lighting has darkened
 // the map, and none of these is a picture of light. What the map keeps under a picture that fades out
@@ -618,13 +662,13 @@ function shapeStamp(token) {
  * their pictures.
  * @param {{width: Number, height: Number}} screen - The size of the view
  * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
- * @param {{source: Object, id: String, reach: Number}[]} pictures - The parts, each with its sight source
+ * @param {{source: Object, id: String, reach: Number, bodies: String}[]} pictures - The parts, each with its sight source, and where bodies shape a part, what tells their places apart
  * @param {Number} soft - The width of the passage in map pixels
  * @returns {String} The stamp
  */
 export function pictureStamp(screen, stage, pictures, soft) {
   const parts = [screen.width, screen.height, stage.tx, stage.ty, stage.a, soft];
-  for (const { source, id, reach } of pictures) parts.push(`${source.sourceId}:${source.updateId}:${id}:${reach}`);
+  for (const { source, id, reach, bodies } of pictures) parts.push(`${source.sourceId}:${source.updateId}:${id}:${reach}${bodies ? `:${bodies}` : ""}`);
   return parts.join("|");
 }
 
@@ -689,25 +733,45 @@ export function wallQuads(walls, width) {
 /**
  * The triangles a part of a sight's picture is drawn with where it passes walls: from the source to
  * every stretch of its outline. Each corner point says how far along its line from the source it lies,
- * none at the source and all the way on the outline, and whether the sight's reach ends there.
+ * none at the source and all the way on the outline, and whether the sight's reach ends there. The
+ * triangles may stop short of the outline, each line after a share of its own.
  * @param {Number[]} points - The outline, x and y in turn
  * @param {{x: Number, y: Number}} centre - Where the source stands
  * @param {Boolean[]} [stopped] - Per point of the outline whether a wall stops the sight there
+ * @param {Number[]} [shares] - Per point of the outline how much of the line to it the triangles cover, all of it where none is named
  * @returns {{vertices: Float32Array, rims: Float32Array, indices: Number[]}} The corner points, the two values of each, and three corner points per triangle
  */
-export function fanTriangles(points, centre, stopped = []) {
+export function fanTriangles(points, centre, stopped = [], shares = []) {
   const count = points.length / 2;
   if (count < 2) return { vertices: new Float32Array(0), rims: new Float32Array(0), indices: [] };
   const vertices = new Float32Array(points.length + 2);
   vertices.set([centre.x, centre.y]);
-  vertices.set(points, 2);
   const rims = new Float32Array(points.length + 2);
   const indices = [];
   for (let index = 0; index < count; index++) {
-    rims.set([1, stopped[index] ? 0 : 1], (index + 1) * 2);
+    const share = shares[index] ?? 1;
+    vertices.set([centre.x + (points[index * 2] - centre.x) * share, centre.y + (points[index * 2 + 1] - centre.y) * share], (index + 1) * 2);
+    rims.set([share, stopped[index] ? 0 : share], (index + 1) * 2);
     indices.push(0, index + 1, ((index + 1) % count) + 1);
   }
   return { vertices, rims, indices };
+}
+
+/**
+ * How much of every line from a source to its picture's outline lies before one of the walls the
+ * line passes.
+ * @param {Number[]} points - The outline, x and y in turn
+ * @param {{x: Number, y: Number}} centre - Where the source stands
+ * @param {Number[][]} passed - Per point of the outline how far from the source each wall stands that the line to it passes
+ * @param {Number} walls - How many walls may lie before the one that counts
+ * @returns {Number[]} Per point the share of its line, all of it where the line passes no such wall
+ */
+export function sharesBefore(points, centre, passed, walls) {
+  return passed.map((ways, index) => {
+    const at = ways[walls];
+    const away = Math.hypot(points[index * 2] - centre.x, points[index * 2 + 1] - centre.y);
+    return at === undefined || !(away > 0) ? 1 : Math.min(at / away, 1);
+  });
 }
 
 /**
@@ -805,20 +869,25 @@ function shapeSight(mesh, source, soft) {
 
 /**
  * Gives one part of what a sight draws its shape and its look: as far as the sight reaches, fading
- * out before its end.
+ * out before its end. Drawn for what lies behind a number of walls at most, the part ends at the next
+ * wall and tells how bright the picture is up to there.
  * @param {Object} mesh - The mesh drawn for the part
- * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[]}} picture - The part with its sight source and its place in that source's picture
+ * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[], passed: Number[][]}} picture - The part with its sight source and its place in that source's picture
+ * @param {{walls: Number, front: Number}} [layer] - How many walls may lie between, and how bright the picture is behind them
  * @returns {void}
  */
-function shapePicture(mesh, picture) {
-  const { source, part, id, look, plain, shape, reach, fade, stopped } = picture;
-  shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${part}:${reach}`, () => {
-    if (stopped) return fanTriangles(shape.points, source, stopped);
+function shapePicture(mesh, picture, layer = null) {
+  const { source, part, id, look, plain, shape, reach, fade, stopped, passed, bodies } = picture;
+  // Behind the last number of walls told apart lies all the rest of the part.
+  const whole = !layer || layer.walls === FRONTS.length - 1;
+  shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${part}:${reach}:${layer?.walls ?? ""}:${bodies ?? ""}`, () => {
+    if (stopped) return fanTriangles(shape.points, source, stopped, whole ? [] : sharesBefore(shape.points, source, passed, layer.walls));
     const cut = cutShape(shape);
     return { ...cut, rims: new Float32Array(cut.vertices.length) };
   });
   fadeMesh(mesh, source, reach - fade, fade);
-  mesh.shader.uniforms.uChannel = [...CHANNELS[look], plain ? 0 : 1];
+  mesh.shader.uniforms.uChannel = layer ? [1, 0, 0, layer.front] : [...CHANNELS[look], plain ? 0 : 1];
+  mesh.shader.uniforms.uWhole = layer ? 1 : 0;
 }
 
 /**
@@ -901,7 +970,7 @@ function sightMesh(kind = "sight") {
   const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(6), 2);
   if (kind === "picture") geometry.addAttribute("aRim", new Float32Array(6), 2);
   geometry.addIndex(new Uint16Array(3));
-  const uniforms = { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0, uChannel: [0, 0, 0, 0], uAhead: [1, 0], uHalf: Math.PI, uEdge: 0, uBand: 0, uOwn: 0, uGlow: 1, uCarried: 0 };
+  const uniforms = { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0, uChannel: [0, 0, 0, 0], uAhead: [1, 0], uHalf: Math.PI, uEdge: 0, uBand: 0, uOwn: 0, uGlow: 1, uCarried: 0, uWhole: 0 };
   const mesh = new PIXI.Mesh(geometry, PIXI.Shader.from(...SHADERS[kind], uniforms));
   mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
   mesh.filled = false;
@@ -960,7 +1029,9 @@ function drawMask(sources, tokens, soft, stage) {
 }
 
 /**
- * Draws the mask of what the sights draw again.
+ * Draws the mask of what the sights draw again, and with it what the scans of what things are made
+ * of show: each part of such a scan once per number of walls it tells apart, as far as no more than
+ * that many lie between, the nearer one counting where two overlap.
  * @param {Object[]} pictures - The parts of their pictures, each with its sight source
  * @param {Object} stage - The transform from the map to the view
  * @returns {void}
@@ -976,6 +1047,18 @@ function drawSense(pictures, stage) {
   });
 
   canvas.app.renderer.render(view.pictures, { renderTexture: view.sense, clear: true, transform: stage });
+
+  const layers = pictures.filter(picture => picture.look === "material")
+    .flatMap(picture => (picture.passed ? FRONTS.map((front, walls) => ({ picture, walls, front })) : [{ picture, walls: 0, front: FRONTS[0] }]));
+  if (!layers.length) return;
+  if ((view.matter.width !== screen.width) || (view.matter.height !== screen.height)) view.matter.resize(screen.width, screen.height);
+  while (view.fronts.children.length < layers.length) view.fronts.addChild(sightMesh("picture"));
+  view.fronts.children.forEach((mesh, index) => {
+    if (layers[index]) shapePicture(mesh, layers[index].picture, layers[index]);
+    else mesh.visible = false;
+  });
+
+  canvas.app.renderer.render(view.fronts, { renderTexture: view.matter, clear: true, transform: stage });
 }
 
 /**
@@ -1101,6 +1184,9 @@ function update() {
       drawLights(lights, cool, stage);
     }
   }
+  const matter = pictures.some(picture => picture.look === "material");
+  uniforms.uHasMatter = matter ? 1 : 0;
+  uniforms.uMatterOnly = matter && drawnOnlyAs(pictures, "material") ? 1 : 0;
   const senseStamp = pictureStamp(screen, stage, pictures, soft);
   const anew = senseStamp !== view.senseStamp;
   if (anew) {
@@ -1125,7 +1211,7 @@ function readScans(sources, pictures) {
   }
   const uniforms = view.filter.uniforms;
   uniforms.uScans = scans.length;
-  uniforms.uScanOnly = scans.length && pictures.every(picture => picture.look !== "sketch") ? 1 : 0;
+  uniforms.uScanOnly = scans.length && drawnOnlyAs(pictures, "points") ? 1 : 0;
   if (!scans.length) return;
   uniforms.uDot = SCAN.dot * canvas.dimensions.distancePixels;
   uniforms.uFine = canvas.app.renderer.resolution;
@@ -1258,6 +1344,8 @@ function detach() {
   view.lit.destroy({ children: true });
   view.light.destroy(true);
   view.scan.destroy(true);
+  view.fronts.destroy({ children: true });
+  view.matter.destroy(true);
   view = null;
 }
 
@@ -1273,11 +1361,13 @@ function attach() {
   const sense = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const light = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const scan = PIXI.Texture.fromBuffer(new Uint8Array(SCAN_RAYS * FIELDS * 4), SCAN_RAYS, FIELDS);
+  const matter = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uLight: light, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
     uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
     uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4),
-    uScan: scan, uScans: 0, uScanOnly: 0, uDot: 1, uFine: 1, uScanAt: new Float32Array(FIELDS * 4)
+    uScan: scan, uScans: 0, uScanOnly: 0, uDot: 1, uFine: 1, uScanAt: new Float32Array(FIELDS * 4),
+    uMatter: matter, uHasMatter: 0, uMatterOnly: 0
   });
   filter.enabled = false;
   const layer = new PIXI.Container();
@@ -1288,7 +1378,8 @@ function attach() {
   const lit = new PIXI.Container();
   const cool = lit.addChild(new PIXI.Container());
   const lights = lit.addChild(new PIXI.Container());
-  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", scan, scanStamp: "", overlay: senseOverlay(sense) };
+  const fronts = new PIXI.Container();
+  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", scan, scanStamp: "", matter, fronts, overlay: senseOverlay(sense) };
   // Above the lighting and below the fog.
   canvas.environment.addChild(view.overlay);
   group.filters ??= [];

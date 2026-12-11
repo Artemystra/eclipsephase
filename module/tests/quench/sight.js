@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, wallLines, sightPictures, sightScan } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, wallLines, sightPictures, sightScan, outlineStrength } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -60,6 +60,24 @@ function maskAt(texture, x, y, colour = 0) {
   const place = canvas.stage.worldTransform.apply({ x, y });
   const pixels = canvas.app.renderer.extract.pixels(texture, new PIXI.Rectangle(Math.round(place.x), Math.round(place.y), 1, 1));
   return Math.round(pixels[colour] / 255 * 100) / 100;
+}
+
+/**
+ * What a mask holds at a place on the map, as it was written there: maskAt reads through PIXI, which
+ * divides the colours by an alpha below 1.
+ * @param {Object} texture - The mask
+ * @param {Number} x - The place on the map
+ * @param {Number} y - The place on the map
+ * @returns {Number[]} Red, green, blue and alpha, each from 0 to 1
+ */
+function storedAt(texture, x, y) {
+  const place = canvas.stage.worldTransform.apply({ x, y });
+  const { renderer } = canvas.app;
+  const { resolution } = texture.baseTexture;
+  const pixels = new Uint8Array(4);
+  renderer.renderTexture.bind(texture);
+  renderer.gl.readPixels(Math.round(Math.round(place.x) * resolution), Math.round(Math.round(place.y) * resolution), 1, 1, renderer.gl.RGBA, renderer.gl.UNSIGNED_BYTE, pixels);
+  return [...pixels].map(value => Math.round(value / 255 * 100) / 100);
 }
 
 /**
@@ -455,8 +473,22 @@ export function registerSightBatch(quench) {
             await waitUntil(() => seen(standing(70)), 5000);
             assert.deepEqual(ahead(), [true, true], "x-rays pass their first wall untouched");
 
+            const [tRay] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("T-Ray", "tRay", 100)], quiet);
+            await lookWith("tRay");
+            await waitUntil(() => sightPictures(eye.vision)[0]?.id === "tRay" && seen(standing(40)) && !seen(standing(70)) && sightFilter().uniforms.uHasMatter === 1, 5000);
+            assert.deepEqual(ahead(), [true, false], "t-rays lose half their reach at the wall");
+            assert.strictEqual(drawnAs(40), sensedFilter(SENSES.tRay.colour), "and outline whom they recognise in the colour of their picture");
+            // The scan of what things are made of, straight ahead: how much it shows of a place, and how bright.
+            await canvas.pan({ x: eye.center.x, y: eye.center.y + 20 * METRE, scale: 1 });
+            const scanned = metresAhead => [0, 3].map(colour => storedAt(sightFilter().uniforms.uMatter, eye.center.x, eye.center.y + metresAhead * METRE)[colour]);
+            const layers = () => ({ before: scanned(10), behind: scanned(30) });
+            await waitUntil(() => layers().behind[1] === 0.62, 5000, layers);
+            assert.deepEqual(layers(), { before: [1, 1], behind: [1, 0.62] }, "the scan shows the ground whole before the wall and darker behind it");
+            assert.strictEqual(sightFilter().uniforms.uMatterOnly, 1, "and nothing is drawn as a sketch beside it");
+            assert.isAbove(wallLines(eye.vision).length, 0, "it knows the wall it shows as a line");
+
             await lookWith(NORMAL);
-            for (const given of [radar, enhanced, xRay]) await given.delete(quiet);
+            for (const given of [radar, enhanced, xRay, tRay]) await given.delete(quiet);
             await waitUntil(() => eye.vision.data.lightRadius === eye.getLightRadius(SIGHT.clear), 5000);
             assert.deepEqual(behind(), [false, false], "nobody behind the watcher's back by plain sight");
 
@@ -767,10 +799,35 @@ export function registerSightBatch(quench) {
             assert.deepEqual(rays().back, { away: eye.externalRadius, stops: 0 }, "behind the figure a ray ends with its own space, at nothing");
             assert.deepEqual([uniforms().uScanOnly, Array.from(uniforms().uScanAt.slice(0, 4))], [1, [eye.center.x, eye.center.y, eye.externalRadius, reach]], "one scan, from the figure as far as it reaches");
 
-            // The body in front steps aside: the one behind it is reached, and the ray ahead ends there.
-            await front.document.update({ x: from.x - 20 * METRE }, quiet);
+            // The body in front steps aside: the one behind it is reached, and the ray ahead ends there. Foundry writes
+            // a token's movement into the options it is given, so each move gets options of its own.
+            await front.document.update({ x: from.x - 20 * METRE }, { animate: false });
             await waitUntil(() => seen(behind) && rays().ahead.away > frontAt + METRE, 5000, () => ({ ...found(), ...rays() }));
             assert.approximately(rays().ahead.away, behind.center.y - eye.center.y - behind.externalRadius, 2, "the ray ahead ends at the body that was hidden");
+
+            // T-rays that reach 32 m are stopped by bodies the same way, and their picture ends behind the body in front.
+            const sense = (name, id, value) => ({ name, type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}${id}`, value, priority: null, type: "override" }] } });
+            await front.document.update({ x: from.x }, { animate: false });
+            await watcher.createEmbeddedDocuments("ActiveEffect", [sense("Enhanced Vision", "enhancedVision", true), sense("T-Ray", "tRay", 32)], quiet);
+            await eye.document.setFlag("eclipsephase", SIGHT_FLAG, "tRay");
+            await waitUntil(() => sightPictures(eye.vision)[0]?.id === "tRay" && uniforms().uHasMatter === 1 && seen(front) && !seen(behind) && !seen(aside), 5000, found);
+            assert.deepEqual(all(), [true, false, false, false, false], "t-rays recognise the body in front, not the one behind it, and nobody past their reach");
+            const outline = sensedFilter(SENSES.tRay.colour);
+            assert.strictEqual(front.detectionFilter, outline, "as an outline in the colour of their picture");
+            assert.isTrue(outline.program.fragmentSrc.includes("* strength"), "which Foundry's outline shader draws at a strength");
+            assert.strictEqual(outlineStrength(front), 1, "in full, well inside the picture");
+            await canvas.pan({ x: eye.center.x, y: eye.center.y + 12 * METRE, scale: 1 });
+            const scanned = (metresAhead, metresAside = 0) => storedAt(uniforms().uMatter, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE)[0];
+            const picture = () => [scanned(5), scanned(20), scanned(20, -10)];
+            await waitUntil(() => picture().join() === "1,0,1", 5000, picture);
+            assert.deepEqual(picture(), [1, 0, 1], "the picture shows the ground before the body and beside it, and nothing behind it");
+
+            // The body in front steps aside: the one behind it shows, near the end of the picture, with a fainter outline.
+            await front.document.update({ x: from.x - 20 * METRE }, { animate: false });
+            await waitUntil(() => seen(behind) && scanned(20) === 1, 5000, () => ({ ...found(), picture: picture() }));
+            assert.strictEqual(behind.detectionFilter, outline, "the body that was hidden is outlined");
+            assert.isTrue(outlineStrength(behind) > 0 && outlineStrength(behind) < 1, `its outline fades out with the picture: ${outlineStrength(behind)}`);
+            assert.strictEqual(outlineStrength(front), 1, "the one that stepped aside keeps its full outline");
 
             await eye.document.setFlag("eclipsephase", SIGHT_FLAG, NORMAL);
             await waitUntil(() => uniforms().uHasSense === 0 && all().every(Boolean), 5000, all);
