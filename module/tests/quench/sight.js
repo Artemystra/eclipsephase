@@ -36,6 +36,19 @@ function seen(token) {
 }
 
 /**
+ * How much a mask holds at a place on the map, in its first colour: from nothing to all.
+ * @param {Object} texture - The mask
+ * @param {Number} x - The place on the map
+ * @param {Number} y - The place on the map
+ * @returns {Number} From 0 to 1
+ */
+function maskAt(texture, x, y) {
+  const place = canvas.stage.worldTransform.apply({ x, y });
+  const pixels = canvas.app.renderer.extract.pixels(texture, new PIXI.Rectangle(Math.round(place.x), Math.round(place.y), 1, 1));
+  return Math.round(pixels[0] / 255 * 100) / 100;
+}
+
+/**
  * Registers the batch for sight by the rules.
  * @param {Object} quench - The Quench API
  * @returns {void}
@@ -148,9 +161,7 @@ export function registerSightBatch(quench) {
             // How much of a place the user sees right now, by Foundry's own mask: the token looks south.
             const read = (texture, metres, degreesOffAhead) => {
               const turn = degreesOffAhead * Math.PI / 180;
-              const place = canvas.stage.worldTransform.apply({ x: eye.center.x + Math.sin(turn) * metres * METRE, y: eye.center.y + Math.cos(turn) * metres * METRE });
-              const pixels = canvas.app.renderer.extract.pixels(texture, new PIXI.Rectangle(Math.round(place.x), Math.round(place.y), 1, 1));
-              return Math.round(pixels[0] / 255 * 100) / 100;
+              return maskAt(texture, eye.center.x + Math.sin(turn) * metres * METRE, eye.center.y + Math.cos(turn) * metres * METRE);
             };
             const shown = (metres, degreesOffAhead) => read(canvas.masks.vision.renderTexture, metres, degreesOffAhead);
             // How clearly the map filter draws a place, by its own mask of clear sight.
@@ -560,6 +571,13 @@ export function registerSightBatch(quench) {
             assert.strictEqual(eye.vision.visionMode.id, "basic", "no vision mode of its own");
             assert.deepEqual(both(), [true, false], "seen in the dark, forward only");
             assert.isTrue(standing(20).isVisible && !standing(20).detectionFilter, "seen as it is, not as an outline");
+
+            // The lamp's light floods the picture where it falls: 5 m ahead, not 5 m to the side.
+            await canvas.pan({ x: eye.center.x, y: eye.center.y, scale: 1 });
+            const lit = (metresAhead, metresAside) => maskAt(sightFilter().uniforms.uLight, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE);
+            const lights = () => ({ ahead: lit(5, 0), aside: lit(0, 5), day: sightFilter().uniforms.uDay });
+            await waitUntil(() => lights().ahead > 0.9 && lights().aside < 0.1 && lights().day === 0, 5000, lights);
+            assert.deepEqual([lights().ahead > 0.9, lights().aside < 0.1, lights().day], [true, true, 0], "light in the lamp's cone only, and no daylight");
 
             const [round] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("360 Vision", "vision360")], quiet);
             await waitUntil(() => eye.vision.data.angle === 360 && seen(standing(-20)), 5000);

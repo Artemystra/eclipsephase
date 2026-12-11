@@ -1,11 +1,11 @@
-import { SIGHT, fieldOfView, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./senses.js";
+import { SIGHT, daylight, fieldOfView, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./senses.js";
 
 // How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
 // already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
 // afar are never sharp, whatever ground they stand on, and neither is one a sense outlines there. What is seen through a tacnet only, and seen
 // right now, looks like a camera feed. A figure that looks with another sight than plain sight sees the
-// map in that sight's look as far as it reaches: almost colourless without light, as a heat picture,
-// or as a sketch of outlines. Except for the first, nothing of plain sight shows there. A sketch shows
+// map in that sight's look as far as it reaches: in shades of green without light, flooded where light
+// falls, as a heat picture, or as a sketch of outlines. Except for the first, nothing of plain sight shows there. A sketch shows
 // the walls as dark lines. Ground the map keeps only weakly - touched by a sketching sight, never
 // seen - is known vaguely and stays blurred. Some sights show only what is perceived right now, and
 // nothing the map keeps. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
@@ -35,6 +35,7 @@ const CONE = `
 // those drawn as they are, by half those drawn with a filter of their own. uVision is Foundry's own
 // mask of what the user sees right now, in red. uSense holds what the sights draw: the sketch in red,
 // sight without light in green, the heat picture in blue, and in alpha where plain sight is off.
+// uLight holds where light falls, in red; uDay says that daylight lies on all of the map.
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -43,6 +44,8 @@ const FILTER_FRAGMENT = `
   uniform sampler2D uFog;
   uniform sampler2D uVision;
   uniform sampler2D uSense;
+  uniform sampler2D uLight;
+  uniform float uDay;
   uniform highp vec4 inputSize;
   uniform highp vec4 outputFrame;
   uniform vec2 uScreen;
@@ -97,9 +100,13 @@ const FILTER_FRAGMENT = `
     return color * (1.0 - 0.25 * (0.5 + 0.5 * sin(gl_FragCoord.y * 1.0472)));
   }
 
-  // The picture as sight without light shows it: almost colourless.
-  vec3 lowLight(vec3 color) {
-    return mix(vec3(lum(color)), color, 0.25);
+  // The picture as sight without light shows it, the little light there is made more: shades of green,
+  // the brightest of them almost white. Where light falls it floods the picture, and hardly a detail is left.
+  vec3 lowLight(vec3 color, float lit) {
+    float l = min(lum(color) * 1.25, 1.0);
+    l = mix(l, 0.95 + 0.05 * l, lit);
+    vec3 green = mix(vec3(0.0, 0.06, 0.02), vec3(0.35, 1.0, 0.45), l);
+    return mix(green, vec3(0.82, 0.95, 0.85), smoothstep(0.7, 1.0, l));
   }
 
   // The picture as warmth shows it. The brighter a thing, the warmer it counts: the ground from black
@@ -170,7 +177,7 @@ const FILTER_FRAGMENT = `
     }
     if (fed > 0.001) color = mix(color, feed(color), fed);
     if (sense.a > 0.001) color *= 1.0 - sense.a;
-    if (sense.g > 0.001) color = mix(color, lowLight(color), sense.g);
+    if (sense.g > 0.001) color = mix(color, lowLight(color, max(uDay, texture2D(uLight, pos / uScreen).r)), sense.g);
     if (sense.b > 0.001) color = mix(color, heat(body) * base.a, sense.b);
     if (sense.r > 0.001) color = mix(color, sketch() * (1.0 - mask.b) * base.a, sense.r);
     if (uOnlyNow > 0.5) color *= texture2D(uVision, pos / uScreen).r;
@@ -418,6 +425,19 @@ export function maskStamp(screen, stage, sources, tokens, soft) {
 export function pictureStamp(screen, stage, pictures, soft) {
   const parts = [screen.width, screen.height, stage.tx, stage.ty, stage.a, soft];
   for (const { source, id, reach } of pictures) parts.push(`${source.sourceId}:${source.updateId}:${id}:${reach}`);
+  return parts.join("|");
+}
+
+/**
+ * Everything the mask of where light falls depends on, as one text: the view and the lights.
+ * @param {{width: Number, height: Number}} screen - The size of the view
+ * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
+ * @param {Object[]} lights - The light sources
+ * @returns {String} The stamp
+ */
+export function lightStamp(screen, stage, lights) {
+  const parts = [screen.width, screen.height, stage.tx, stage.ty, stage.a];
+  for (const light of lights) parts.push(`${light.sourceId}:${light.updateId}:${light.x}:${light.y}:${light.data.bright}:${light.data.dim}`);
   return parts.join("|");
 }
 
@@ -712,6 +732,47 @@ function drawSense(pictures, soft, stage) {
 }
 
 /**
+ * The lights that shine on the map right now, daylight aside.
+ * @returns {Object[]} The light sources
+ */
+function shiningLights() {
+  const lights = [];
+  for (const light of canvas.effects.lightSources) {
+    if (light.active && light !== canvas.environment.globalLightSource && light.shape?.points && light.data.dim > 0) lights.push(light);
+  }
+  return lights;
+}
+
+/**
+ * Draws the mask of where light falls again: every light as far as it shines, full in its bright
+ * light and less and less through its dim light.
+ * @param {Object[]} lights - The light sources
+ * @param {Object} stage - The transform from the map to the view
+ * @returns {void}
+ */
+function drawLights(lights, stage) {
+  const screen = canvas.app.renderer.screen;
+  if ((view.light.width !== screen.width) || (view.light.height !== screen.height)) view.light.resize(screen.width, screen.height);
+
+  while (view.lights.children.length < lights.length) view.lights.addChild(sightMesh());
+  view.lights.children.forEach((mesh, index) => {
+    const light = lights[index];
+    if (!light) {
+      mesh.visible = false;
+      return;
+    }
+    const { bright, dim } = light.data;
+    shapeMesh(mesh, `${light.sourceId}:${light.updateId}`, () => cutShape(light.shape));
+    const uniforms = mesh.shader.uniforms;
+    uniforms.uCenter = [light.x, light.y];
+    uniforms.uNear = Math.min(bright, dim);
+    uniforms.uSoft = Math.max(dim - bright, 0.001);
+  });
+
+  canvas.app.renderer.render(view.lights, { renderTexture: view.light, clear: true, transform: stage });
+}
+
+/**
  * Brings the filter up to date before every frame. It rests while nobody sees by the rules.
  * @returns {void}
  */
@@ -765,6 +826,17 @@ function update() {
   const map = canvas.primary.renderTexture;
   view.overlay.shader.uniforms.uScreen = [screen.width, screen.height];
   view.overlay.shader.uniforms.uMap = map?.valid ? map : PIXI.Texture.EMPTY;
+  // Sight without light is flooded where light falls.
+  const floods = pictures.some(picture => picture.look === "lowLight");
+  uniforms.uDay = floods && daylight() ? 1 : 0;
+  if (floods && !uniforms.uDay) {
+    const lights = shiningLights();
+    const stamp = lightStamp(screen, stage, lights);
+    if (stamp !== view.lightStamp) {
+      view.lightStamp = stamp;
+      drawLights(lights, stage);
+    }
+  }
   const senseStamp = pictureStamp(screen, stage, pictures, soft);
   if (senseStamp === view.senseStamp) return;
   view.senseStamp = senseStamp;
@@ -861,6 +933,8 @@ function detach() {
   if (!view.overlay.destroyed) view.overlay.destroy();
   view.pictures.destroy({ children: true });
   view.sense.destroy(true);
+  view.lights.destroy({ children: true });
+  view.light.destroy(true);
   view = null;
 }
 
@@ -874,9 +948,10 @@ function attach() {
   const screen = canvas.app.renderer.screen;
   const mask = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const sense = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
+  const light = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
-    uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
-    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0,
+    uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uLight: light, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
+    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0, uDay: 0,
     uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4)
   });
   filter.enabled = false;
@@ -885,7 +960,7 @@ function attach() {
   const sights = layer.addChild(new PIXI.Container());
   const walls = layer.addChild(wallMesh());
   const pictures = new PIXI.Container();
-  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", overlay: senseOverlay(sense) };
+  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lights: new PIXI.Container(), lightStamp: "", overlay: senseOverlay(sense) };
   // Above the lighting and below the fog.
   canvas.environment.addChild(view.overlay);
   group.filters ??= [];

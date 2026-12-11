@@ -1,6 +1,6 @@
 import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, reachEnds, fieldOfView, echoPoints, wallLines, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { maskStamp, pictureStamp, sightTriangles, fanTriangles, packFields, wallQuads } from "../../module/canvas/sight-filter.js";
+import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, packFields, wallQuads } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -1835,10 +1835,10 @@ describe("a source's field of view on the map", () => {
     expect(fieldOfView(source({ angle: 180, rotation: 0 }, { radar: true }, "radar")).heard).toBe(SIGHT.awareness * 10);
   });
 
-  test("only plain sight has far sight that ends somewhere; another sight ends where its picture does", () => {
+  test("only plain sight has far sight that ends somewhere, also the one that needs no light; another sight ends where its picture does", () => {
     expect(fieldOfView(source({ angle: 360, rotation: 0 })).far).toBe(SIGHT.far * 10);
     expect(["lidar", "radar", "sonar"].map(id => fieldOfView(source({ angle: 180, rotation: 0 }, { [id]: true }, id)).far)).toEqual([0, 0, 0]);
-    expect(fieldOfView(source({ angle: 180, rotation: 0 }, { enhancedVision: true }, "lowLight")).far).toBe(0);
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }, { enhancedVision: true }, "lowLight")).far).toBe(SENSES.lowLight.range * 10);
   });
 });
 
@@ -1858,5 +1858,26 @@ describe("the fields of view the softening of the seen takes", () => {
   test("no more sources are taken than there is room for", () => {
     expect(packFields(new Array(12).fill(field)).count).toBe(8);
     expect(packFields([])).toEqual({ count: 0, place: new Float32Array(32), field: new Float32Array(32) });
+  });
+});
+
+describe("the mask of where light falls", () => {
+  const screen = { width: 800, height: 600 };
+  const stage = { tx: 10, ty: 20, a: 1 };
+  const lamp = { sourceId: "Token.a", updateId: 1, x: 100, y: 200, data: { bright: 150, dim: 300 } };
+
+  test("it is the same while nothing moves", () => {
+    expect(lightStamp(screen, stage, [lamp])).toBe(lightStamp({ ...screen }, { ...stage }, [{ ...lamp }]));
+  });
+
+  test("it is drawn again when the view or a light changes, comes or goes", () => {
+    const now = lightStamp(screen, stage, [lamp]);
+    const changed = [
+      lightStamp({ ...screen, width: 900 }, stage, [lamp]), lightStamp(screen, { ...stage, a: 2 }, [lamp]), lightStamp(screen, stage, []),
+      lightStamp(screen, stage, [{ ...lamp, updateId: 2 }]), lightStamp(screen, stage, [{ ...lamp, x: 101 }]), lightStamp(screen, stage, [{ ...lamp, data: { bright: 150, dim: 400 } }])
+    ];
+
+    expect(changed.every(stamp => stamp !== now)).toBe(true);
+    expect(new Set(changed).size).toBe(changed.length);
   });
 });
