@@ -133,6 +133,57 @@ export function registerSightBatch(quench) {
         }));
       });
 
+      it("what a figure sees ends softly towards the sides of its field of view and at the rim of what it hears", async function () {
+        this.timeout(30000);
+        await withTempActor({ type: "character", name: "Quench Watcher" }, async watcher => {
+          await settled(watcher);
+          const [placed] = await scene.createEmbeddedDocuments("Token", [{ actorId: watcher.id, actorLink: true, name: watcher.name, sight: { enabled: true }, rotation: 0, x: WATCHER.x, y: WATCHER.y + 20 * METRE }]);
+          try {
+            await waitUntil(() => canvas.tokens.get(placed.id), 5000);
+            const eye = canvas.tokens.get(placed.id);
+            eye.control();
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+            await canvas.pan({ x: eye.center.x, y: eye.center.y, scale: 1 });
+
+            // How much of a place the user sees right now, by Foundry's own mask: the token looks south.
+            const read = (texture, metres, degreesOffAhead) => {
+              const turn = degreesOffAhead * Math.PI / 180;
+              const place = canvas.stage.worldTransform.apply({ x: eye.center.x + Math.sin(turn) * metres * METRE, y: eye.center.y + Math.cos(turn) * metres * METRE });
+              const pixels = canvas.app.renderer.extract.pixels(texture, new PIXI.Rectangle(Math.round(place.x), Math.round(place.y), 1, 1));
+              return Math.round(pixels[0] / 255 * 100) / 100;
+            };
+            const shown = (metres, degreesOffAhead) => read(canvas.masks.vision.renderTexture, metres, degreesOffAhead);
+            // How clearly the map filter draws a place, by its own mask of clear sight.
+            const clear = (metres, degreesOffAhead) => read(sightFilter().uniforms.uMask, metres, degreesOffAhead);
+            // Half way into the fading at the side: by degrees far from the token, by the band's width close to it.
+            const side = 90 - SIGHT.edge / 2;
+            const beside = 90 - Math.asin(SIGHT.band / 2 / 3) * 180 / Math.PI;
+            const softener = () => canvas.masks.vision.children.at(-1);
+            // Hearing is measured from the token's rim, so its circle ends half a token further out.
+            const heard = eye.getLightRadius(SIGHT.awareness) / METRE;
+            const places = () => ({ ahead: shown(12, 0), side: shown(12, side), past: shown(12, 97), close: shown(5, 180), rim: shown(heard - SIGHT.rim / 2, 180), beyond: shown(13, 180), nearAhead: clear(3, 45), nearSide: clear(3, beside), nearPast: clear(3, 97), heard, count: softener()?.shader?.uniforms?.uCount, on: softener()?.visible });
+            const between = (value, low, high) => value >= low && value <= high;
+            const soft = ({ ahead, side, past, close, rim, beyond, nearAhead, nearSide, nearPast }) => ahead > 0.9 && between(side, 0.2, 0.8) && past < 0.15 && close > 0.9 && between(rim, 0.2, 0.8) && beyond < 0.15
+              && nearAhead > 0.9 && between(nearSide, 0.2, 0.8) && nearPast < 0.15;
+
+            await waitUntil(() => soft(places()), 5000, places);
+            assert.strictEqual(softener().blendMode, PIXI.BLEND_MODES.DST_IN, "laid over Foundry's mask as its last part");
+            assert.isTrue(soft(places()), "full ahead and close behind, half way at the side and at the rim, nothing past them; close to the token the side is a band wide");
+            assert.strictEqual(sightFilter().uniforms.uCount, 1, "the map filter knows the field of view, for what nobody looks at");
+
+            const [round] = await watcher.createEmbeddedDocuments("ActiveEffect", [{ name: "360 Vision", type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}vision360`, value: true, priority: null, type: "override" }] } }], { animate: false });
+            await waitUntil(() => eye.vision.data.angle === 360 && shown(12, 97) > 0.9 && shown(12, side) > 0.9 && clear(3, 97) > 0.9, 5000, places);
+            assert.isAbove(shown(12, 180), 0.9, "all-round sight has no sides to fade");
+            await round.delete({ animate: false });
+
+            eye.release();
+            await waitUntil(() => !softener().visible, 5000, places);
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", [placed.id]);
+          }
+        });
+      });
+
       it("sight shared through a tacnet sees by the same rules, and the map draws it as a camera feed", async function () {
         this.timeout(30000);
         const tacnet = { name: "TacNet", type: "base", disabled: false, system: { changes: [{ key: TACNET_KEY, value: true, priority: null, type: "override" }] } };

@@ -11,8 +11,11 @@ import { CYBERBRAIN_MARKER, targetKinds } from "../common/morp-functions.js";
  * - far: seen blurred beyond that, and not kept
  * - awareness: noticed all round, heard where it is dark, walls stop it
  * - passage: how wide the passage from sharp to blurred is
+ * - edge: over how many degrees the field of view fades out at either side
+ * - band: how wide that fading is at least, close to the figure where the degrees span next to nothing
+ * - rim: over how many metres awareness fades out before its end
  */
-export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness: 10, passage: 4 });
+export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness: 10, passage: 4, edge: 8, band: 1, rim: 2 });
 
 export const AWARENESS = "awareness";
 
@@ -320,7 +323,19 @@ export function reachThroughWalls(range, crossed, { free = 0, depth = 0 } = {}) 
  * @param {{free: Number, depth: Number}} [options] - As for a single line
  * @returns {Number[]} The outline, x and y in turn
  */
-export function reachOutline(origin, { radius, angle = 360, rotation = 0 }, walls, options) {
+export function reachOutline(origin, field, walls, options) {
+  return reachEnds(origin, field, walls, options).points;
+}
+
+/**
+ * The same ground, with how each line ends: where its reach runs out, or at a shielded wall.
+ * @param {{x: Number, y: Number}} origin - Where the sense sits
+ * @param {{radius: Number, angle: Number, rotation: Number}} field - As for the outline
+ * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls
+ * @param {{free: Number, depth: Number}} [options] - As for a single line
+ * @returns {{points: Number[], stopped: Boolean[]}} The outline, x and y in turn, and per point whether a shielded wall stops the sense there
+ */
+export function reachEnds(origin, { radius, angle = 360, rotation = 0 }, walls, options) {
   const whole = angle >= 360;
   const circle = Math.PI * 2;
   const start = whole ? 0 : (rotation + 90 - angle / 2) * Math.PI / 180;
@@ -337,14 +352,17 @@ export function reachOutline(origin, { radius, angle = 360, rotation = 0 }, wall
     }
   }
   turns.sort((a, b) => a - b);
-  const outline = whole ? [] : [origin.x, origin.y];
+  const points = whole ? [] : [origin.x, origin.y];
+  const stopped = whole ? [] : [false];
   for (const turn of turns) {
     const x = Math.cos(start + turn);
     const y = Math.sin(start + turn);
-    const reach = reachThroughWalls(radius, wallsCrossed(origin, { x: origin.x + x * radius, y: origin.y + y * radius }, walls), options);
-    outline.push(origin.x + x * reach, origin.y + y * reach);
+    const crossed = wallsCrossed(origin, { x: origin.x + x * radius, y: origin.y + y * radius }, walls);
+    const reach = reachThroughWalls(radius, crossed, options);
+    points.push(origin.x + x * reach, origin.y + y * reach);
+    stopped.push(crossed.some(wall => wall.shielded && wall.at === reach));
   }
-  return outline;
+  return { points, stopped };
 }
 
 const walled = new WeakMap();
@@ -526,6 +544,25 @@ function reachesThrough(source, id, point) {
   const { radius, walls, options } = throughWalls(source, id);
   const distance = Math.hypot(point.x - source.x, point.y - source.y);
   return distance <= radius && distance <= reachThroughWalls(radius, wallsCrossed(source, point, walls), options);
+}
+
+/**
+ * How a sight source's field of view lies on the map: which way it looks and how wide, the token's
+ * own space, and how far it hears all round. A sight that does not work through the eyes looks all
+ * round.
+ * @param {Object} source - The token's vision source
+ * @returns {{facing: Number, half: Number, own: Number, heard: Number}} The way it looks and half the width of its field in radians, half a turn when it looks all round; the radius of its own space and of its hearing in pixels, none where it does not hear
+ */
+export function fieldOfView(source) {
+  const token = source.object;
+  const sense = SENSES[tokenSight(token)];
+  const angle = sense && !sense.forward ? 360 : source.data.angle;
+  return {
+    facing: (source.data.rotation + 90) * Math.PI / 180,
+    half: angle >= 360 ? Math.PI : angle * Math.PI / 360,
+    own: token?.externalRadius ?? 0,
+    heard: token?.getLightRadius && hearsAround(token) ? token.getLightRadius(SIGHT.awareness) : 0
+  };
 }
 
 /**
@@ -949,7 +986,7 @@ export function groundSeen(point) {
  * sight that looks forward shows the token's own space as well, so the token is whole in its look.
  * Plain sight has no picture. Kept until the source or the sight changes.
  * @param {Object} source - The token's vision source
- * @returns {{id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean}[]} The parts of the picture, each with how far it reaches in pixels and whether it ends without fading out
+ * @returns {{id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean, stopped: Boolean[]}[]} The parts of the picture, each with how far it reaches in pixels and whether it ends without fading out; a part that passes walls names per point of its outline whether a shielded wall stops it there
  */
 export function sightPictures(source) {
   const token = source.object;
@@ -969,10 +1006,11 @@ export function sightPictures(source) {
   const through = () => {
     const { walls, options } = throughWalls(source, id);
     const field = sense.forward ? { radius: reach, angle: source.data.angle, rotation: source.data.rotation } : { radius: reach };
-    return new PIXI.Polygon(reachOutline(source, field, walls, options));
+    const { points, stopped } = reachEnds(source, field, walls, options);
+    return { ...part(new PIXI.Polygon(points), reach), stopped };
   };
-  const shapes = sense.echoes ? roomShapes(source, reach) : [sense.walls === "halve" ? through() : sense.forward ? forward() : allRound(reach)];
-  const parts = shapes.map(shape => part(shape, reach));
+  const shapes = () => (sense.echoes ? roomShapes(source, reach) : [sense.forward ? forward() : allRound(reach)]);
+  const parts = sense.walls === "halve" ? [through()] : shapes().map(shape => part(shape, reach));
   if (sense.forward) {
     const own = token.externalRadius;
     parts.push(part(new PIXI.Circle(source.x, source.y, own).toPolygon(), own, true));

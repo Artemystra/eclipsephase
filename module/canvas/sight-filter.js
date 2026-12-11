@@ -1,4 +1,4 @@
-import { SIGHT, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./senses.js";
+import { SIGHT, fieldOfView, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./senses.js";
 
 // How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
 // already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
@@ -8,7 +8,27 @@ import { SIGHT, seesOnlyNow, seesPlainly, sightPictures, wallLines } from "./sen
 // or as a sketch of outlines. Except for the first, nothing of plain sight shows there. A sketch shows
 // the walls as dark lines. Ground the map keeps only weakly - touched by a sketching sight, never
 // seen - is known vaguely and stays blurred. Some sights show only what is perceived right now, and
-// nothing the map keeps.
+// nothing the map keeps. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
+// of view fades out towards either side, what it hears around itself towards its rim, and a sight that
+// passes walls before the end of its reach behind them. Ground nobody looks at right now is pale, almost
+// colourless, however well it is known: behind a figure, around it where it only hears, and wherever
+// the map shows what is remembered.
+
+// How many sources' fields of view are taken into account; with more, none is.
+const FIELDS = 8;
+
+// How much of a place lies in a field of view, by the line from the source to it: all of it, less over
+// the last stretch towards either side, which is at least a band wide. The source's own space lies in
+// it whole, and so does everything where it looks all round.
+const CONE = `
+  float inCone(vec2 to, vec2 ahead, float wide, float own, float edge, float band) {
+    float away = length(to);
+    if (wide >= 3.14 || away <= own) return 1.0;
+    float inside = wide - acos(clamp(dot(to / away, ahead), -1.0, 1.0));
+    if (inside <= 0.0) return 0.0;
+    if (inside >= 1.5708) return 1.0;
+    return smoothstep(0.0, max(away * sin(edge), band), away * sin(inside));
+  }`;
 
 // The map picture, judged pixel by pixel. uMask holds the user's own clear sight in red, clear sight
 // shared through a tacnet in green, the walls a sketch shows in blue and the tokens in alpha: in full
@@ -34,8 +54,28 @@ const FILTER_FRAGMENT = `
   uniform float uHasSense;
   uniform float uOnlyNow;
   uniform float uHasVision;
+  uniform float uCount;
+  uniform float uEdge;
+  uniform float uBand;
+  uniform vec4 uPlace[${FIELDS}];
+  uniform vec4 uField[${FIELDS}];
+  ${CONE}
 
   float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+  // How much somebody looks at a place right now: it is seen, and lies in a field of view. Where the
+  // fields of view are not known, all that is seen counts.
+  float lookedAt(vec2 pos) {
+    float seen = uHasVision > 0.5 ? texture2D(uVision, pos / uScreen).r : 1.0;
+    if (uCount < 0.5 || seen < 0.001) return seen;
+    vec2 at = (pos - uStage.xy) / uStage.z;
+    float looked = 0.0;
+    for (int i = 0; i < ${FIELDS}; i++) {
+      if (float(i) >= uCount) break;
+      looked = max(looked, inCone(at - uPlace[i].xy, uField[i].xy, uField[i].z, uPlace[i].z, uEdge, uBand));
+    }
+    return looked * seen;
+  }
   vec3 tap(float x, float y) { return texture2D(uSampler, vTextureCoord + vec2(x, y) * inputSize.zw).rgb; }
 
   // Ground kept at full strength was seen; kept at half strength or less it is known only vaguely.
@@ -120,11 +160,13 @@ const FILTER_FRAGMENT = `
       sharp = max(clear, smoothstep(0.0, 1.0, known) * (1.0 - figure));
     }
 
-    vec3 color = base.rgb;
+    // Ground nobody looks at is pale, sharp as it may be.
+    float looked = max(clear, lookedAt(pos));
+    vec3 color = mix(mix(vec3(lum(base.rgb)), base.rgb, 0.2), base.rgb, looked);
     if (sharp <= 0.999 && sense.a <= 0.999) {
       vec3 blur = blurred();
       vec3 far = mix(vec3(lum(blur)), blur, 0.2) * 0.75;
-      color = mix(far, base.rgb, sharp);
+      color = mix(far, color, sharp);
     }
     if (fed > 0.001) color = mix(color, feed(color), fed);
     if (sense.a > 0.001) color *= 1.0 - sense.a;
@@ -149,32 +191,98 @@ const SIGHT_VERTEX = `
     gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
   }`;
 
+// How much of a place lies in the field of view of the source a mesh is drawn for.
+const FIELD = `
+  uniform vec2 uCenter;
+  uniform vec2 uAhead;
+  uniform float uHalf;
+  uniform float uEdge;
+  uniform float uBand;
+  uniform float uOwn;
+  ${CONE}
+
+  float inField(vec2 place) {
+    return inCone(place - uCenter, uAhead, uHalf, uOwn, uEdge, uBand);
+  }`;
+
 const SIGHT_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
-  uniform vec2 uCenter;
   uniform float uNear;
   uniform float uSoft;
   uniform float uShared;
+  ${FIELD}
 
   void main() {
-    float clear = 1.0 - smoothstep(uNear, uNear + uSoft, distance(vPosition, uCenter));
+    float clear = (1.0 - smoothstep(uNear, uNear + uSoft, distance(vPosition, uCenter))) * inField(vPosition);
     gl_FragColor = vec4(clear * (1.0 - uShared), clear * uShared, 0.0, 0.0);
   }`;
 
-// One part of what a sight draws: its look's channel, full inside its reach and fading out over the
-// passage before its end. Alpha marks where plain sight is off, as far as the part goes.
+// One part of what a sight draws. Its corner points say how far along the line from the source to the
+// outline each lies, and how much of that end is the end of the sight's reach, not a wall that stops it.
+const PICTURE_VERTEX = `
+  precision highp float;
+  attribute vec2 aVertexPosition;
+  attribute vec2 aRim;
+  uniform mat3 projectionMatrix;
+  uniform mat3 translationMatrix;
+  varying vec2 vPosition;
+  varying vec2 vRim;
+
+  void main() {
+    vPosition = aVertexPosition;
+    vRim = aRim;
+    gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
+  }`;
+
+// The look's channel, full inside the sight's reach and fading out over the passage before its end,
+// also where walls have shortened it. Alpha marks where plain sight is off, as far as the part goes.
+// Towards the sides of the field of view both fade out.
 const PICTURE_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
-  uniform vec2 uCenter;
+  varying vec2 vRim;
   uniform float uNear;
   uniform float uSoft;
   uniform vec4 uChannel;
+  ${FIELD}
 
   void main() {
-    float full = 1.0 - smoothstep(uNear, uNear + uSoft, distance(vPosition, uCenter));
-    gl_FragColor = vec4(uChannel.rgb * full, uChannel.a);
+    float away = distance(vPosition, uCenter);
+    float full = 1.0 - smoothstep(uNear, uNear + uSoft, away);
+    if (vRim.x > 0.0001) {
+      float left = away * (1.0 - vRim.x) / vRim.x;
+      full = min(full, mix(1.0, smoothstep(0.0, uSoft, left), clamp(vRim.y / vRim.x, 0.0, 1.0)));
+    }
+    float field = inField(vPosition);
+    gl_FragColor = vec4(uChannel.rgb * full * field, uChannel.a * field);
+  }`;
+
+// What the user sees right now, by Foundry's own mask, taken back where a field of view ends towards
+// its sides and where hearing ends at its rim: per place the most that any source shows of it. uPlace
+// holds per source where it stands, its own space and how far it hears; uField the way it looks, half
+// the width of its field and the width of the rim.
+const SOFT_FRAGMENT = `
+  precision highp float;
+  varying vec2 vPosition;
+  uniform float uCount;
+  uniform float uEdge;
+  uniform float uBand;
+  uniform vec4 uPlace[${FIELDS}];
+  uniform vec4 uField[${FIELDS}];
+  ${CONE}
+
+  void main() {
+    float shown = 0.0;
+    for (int i = 0; i < ${FIELDS}; i++) {
+      if (float(i) >= uCount) break;
+      vec2 to = vPosition - uPlace[i].xy;
+      float cover = inCone(to, uField[i].xy, uField[i].z, uPlace[i].z, uEdge, uBand);
+      float heard = uPlace[i].w;
+      if (heard > 0.0) cover = max(cover, 1.0 - smoothstep(heard - uField[i].w, heard, length(to)));
+      shown = max(shown, cover);
+    }
+    gl_FragColor = vec4(shown);
   }`;
 
 // The walls a sketch shows, as lines in the blue of the mask: full along the middle, fading out
@@ -351,6 +459,46 @@ export function wallQuads(walls, width) {
 }
 
 /**
+ * The triangles a part of a sight's picture is drawn with where it passes walls: from the source to
+ * every stretch of its outline. Each corner point says how far along its line from the source it lies,
+ * none at the source and all the way on the outline, and whether the sight's reach ends there.
+ * @param {Number[]} points - The outline, x and y in turn
+ * @param {{x: Number, y: Number}} centre - Where the source stands
+ * @param {Boolean[]} [stopped] - Per point of the outline whether a wall stops the sight there
+ * @returns {{vertices: Float32Array, rims: Float32Array, indices: Number[]}} The corner points, the two values of each, and three corner points per triangle
+ */
+export function fanTriangles(points, centre, stopped = []) {
+  const count = points.length / 2;
+  if (count < 2) return { vertices: new Float32Array(0), rims: new Float32Array(0), indices: [] };
+  const vertices = new Float32Array(points.length + 2);
+  vertices.set([centre.x, centre.y]);
+  vertices.set(points, 2);
+  const rims = new Float32Array(points.length + 2);
+  const indices = [];
+  for (let index = 0; index < count; index++) {
+    rims.set([1, stopped[index] ? 0 : 1], (index + 1) * 2);
+    indices.push(0, index + 1, ((index + 1) % count) + 1);
+  }
+  return { vertices, rims, indices };
+}
+
+/**
+ * The fields of view of sight sources as the shaders take them.
+ * @param {{x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number}[]} fields - Per source where it stands and its field of view
+ * @param {Number} rim - Over what width hearing fades out before its end, in map pixels
+ * @returns {{count: Number, place: Float32Array, field: Float32Array}} How many there are, and four values each for where and for how
+ */
+export function packFields(fields, rim) {
+  const place = new Float32Array(FIELDS * 4);
+  const field = new Float32Array(FIELDS * 4);
+  fields.slice(0, FIELDS).forEach(({ x, y, facing, half, own, heard }, index) => {
+    place.set([x, y, own, heard], index * 4);
+    field.set([Math.cos(facing), Math.sin(facing), half, Math.min(rim, heard)], index * 4);
+  });
+  return { count: Math.min(fields.length, FIELDS), place, field };
+}
+
+/**
  * Gives the mesh of wall lines its shape: the walls every source shows that looks with a sketching
  * sight.
  * @param {Object} mesh - The mesh
@@ -389,7 +537,7 @@ function shapeSight(mesh, source, soft) {
   const reach = near + soft;
   shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${near}:${soft}`, () => {
     const los = source.los;
-    return reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach));
+    return cutShape(reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach)));
   });
   fadeMesh(mesh, source, near, soft);
   mesh.shader.uniforms.uShared = isShared(source) ? 1 : 0;
@@ -399,34 +547,47 @@ function shapeSight(mesh, source, soft) {
  * Gives one part of what a sight draws its shape and its look: as far as the sight reaches, fading
  * out over the passage before its end.
  * @param {Object} mesh - The mesh drawn for the part
- * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean}} picture - The part with its sight source and its place in that source's picture
+ * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, hard: Boolean, stopped: Boolean[]}} picture - The part with its sight source and its place in that source's picture
  * @param {Number} soft - The width of the passage in map pixels
  * @returns {void}
  */
 function shapePicture(mesh, picture, soft) {
-  const { source, part, id, look, plain, shape, reach, hard } = picture;
-  shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${part}:${reach}`, () => shape);
+  const { source, part, id, look, plain, shape, reach, hard, stopped } = picture;
+  shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${part}:${reach}`, () => {
+    if (stopped) return fanTriangles(shape.points, source, stopped);
+    const cut = cutShape(shape);
+    return { ...cut, rims: new Float32Array(cut.vertices.length) };
+  });
   const fade = hard ? 0 : Math.min(soft, reach / 2);
   fadeMesh(mesh, source, reach - fade, fade);
   mesh.shader.uniforms.uChannel = [...CHANNELS[look], plain ? 0 : 1];
 }
 
 /**
- * Cuts a mesh's shape into triangles anew when what it is drawn from has changed.
+ * Cuts a shape into triangles: its outline, and the rim of raised surfaces it shows from below.
+ * @param {Object} shape - The shape
+ * @returns {{vertices: Float32Array, indices: Number[]}} The corner points, and three of them per triangle
+ */
+function cutShape(shape) {
+  return sightTriangles(shape.points ?? [], PIXI.utils.earcut, shape.surfaceExposure?.triangulation);
+}
+
+/**
+ * Gives a mesh its triangles anew when what it is drawn from has changed.
  * @param {Object} mesh - The mesh
  * @param {String} stamp - What the shape depends on
- * @param {Function} outline - Returns the shape to cut
+ * @param {Function} cut - Returns the corner points, three of them per triangle and, for a part of a sight's picture, two values per corner point
  * @returns {void}
  */
-function shapeMesh(mesh, stamp, outline) {
+function shapeMesh(mesh, stamp, cut) {
   if (mesh.stamp !== stamp) {
     mesh.stamp = stamp;
-    const shape = outline();
-    const { vertices, indices } = sightTriangles(shape.points ?? [], PIXI.utils.earcut, shape.surfaceExposure?.triangulation);
+    const { vertices, indices, rims } = cut();
     mesh.filled = indices.length > 0;
     if (mesh.filled) {
-      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", vertices, 2)
-        .addIndex(vertices.length / 2 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices));
+      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", vertices, 2);
+      if (rims) geometry.addAttribute("aRim", rims, 2);
+      geometry.addIndex(vertices.length / 2 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices));
       const old = mesh.geometry;
       mesh.geometry = geometry;
       old.destroy();
@@ -436,7 +597,8 @@ function shapeMesh(mesh, stamp, outline) {
 }
 
 /**
- * Sets where a mesh is full and where it fades out, measured from its source.
+ * Sets where a mesh is full and where it fades out, measured from its source: beyond a distance, and
+ * towards the sides of the source's field of view.
  * @param {Object} mesh - The mesh
  * @param {Object} source - The vision source at its centre
  * @param {Number} near - How far it is full, in map pixels
@@ -445,9 +607,15 @@ function shapeMesh(mesh, stamp, outline) {
  */
 function fadeMesh(mesh, source, near, soft) {
   const uniforms = mesh.shader.uniforms;
+  const { facing, half, own } = fieldOfView(source);
   uniforms.uCenter = [source.x, source.y];
   uniforms.uNear = near;
   uniforms.uSoft = Math.max(soft, 0.001);
+  uniforms.uAhead = [Math.cos(facing), Math.sin(facing)];
+  uniforms.uHalf = half;
+  uniforms.uEdge = SIGHT.edge * Math.PI / 180;
+  uniforms.uBand = SIGHT.band * canvas.dimensions.distancePixels;
+  uniforms.uOwn = own;
 }
 
 /**
@@ -465,12 +633,15 @@ function wallMesh() {
 /**
  * A mesh for one source's clear sight, or for one part of what a sight draws. Where two overlap, the
  * fuller one counts.
- * @param {String} [fragment] - The shader that fills it, clear sight by default
+ * @param {Boolean} [picture] - True for a part of what a sight draws
  * @returns {Object} The mesh
  */
-function sightMesh(fragment = SIGHT_FRAGMENT) {
-  const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(6), 2).addIndex(new Uint16Array(3));
-  const shader = PIXI.Shader.from(SIGHT_VERTEX, fragment, { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0, uChannel: [0, 0, 0, 0] });
+function sightMesh(picture = false) {
+  const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(6), 2);
+  if (picture) geometry.addAttribute("aRim", new Float32Array(6), 2);
+  geometry.addIndex(new Uint16Array(3));
+  const uniforms = { uCenter: [0, 0], uNear: 0, uSoft: 1, uShared: 0, uChannel: [0, 0, 0, 0], uAhead: [1, 0], uHalf: Math.PI, uEdge: 0, uBand: 0, uOwn: 0 };
+  const shader = picture ? PIXI.Shader.from(PICTURE_VERTEX, PICTURE_FRAGMENT, uniforms) : PIXI.Shader.from(SIGHT_VERTEX, SIGHT_FRAGMENT, uniforms);
   const mesh = new PIXI.Mesh(geometry, shader);
   mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
   mesh.filled = false;
@@ -527,7 +698,7 @@ function drawSense(pictures, soft, stage) {
   const screen = canvas.app.renderer.screen;
   if ((view.sense.width !== screen.width) || (view.sense.height !== screen.height)) view.sense.resize(screen.width, screen.height);
 
-  while (view.pictures.children.length < pictures.length) view.pictures.addChild(sightMesh(PICTURE_FRAGMENT));
+  while (view.pictures.children.length < pictures.length) view.pictures.addChild(sightMesh(true));
   view.pictures.children.forEach((mesh, index) => {
     if (pictures[index]) shapePicture(mesh, pictures[index], soft);
     else mesh.visible = false;
@@ -562,6 +733,12 @@ function update() {
   uniforms.uVision = seen?.valid ? seen : PIXI.Texture.EMPTY;
   uniforms.uHasVision = seen?.valid ? 1 : 0;
   uniforms.uOnlyNow = seen?.valid && sources.every(source => seesOnlyNow(source.object)) ? 1 : 0;
+  const looking = packFields(shownFields() ?? [], 0);
+  uniforms.uCount = looking.count;
+  uniforms.uPlace = looking.place;
+  uniforms.uField = looking.field;
+  uniforms.uEdge = SIGHT.edge * Math.PI / 180;
+  uniforms.uBand = SIGHT.band * canvas.dimensions.distancePixels;
 
   const sprite = canvas.fog?.sprite;
   const texture = sprite && !sprite.destroyed ? sprite.texture : null;
@@ -604,6 +781,64 @@ function senseOverlay(sense) {
   return overlay;
 }
 
+let softener = null;
+
+/**
+ * The fields of view of everything that shows the user the map right now, or nothing where the
+ * softening does not apply: nobody looks, more look than it takes, or something shows ground that no
+ * field of view accounts for.
+ * @returns {Object[]|null} Per source where it stands and its field of view
+ */
+function shownFields() {
+  for (const light of canvas.effects.lightSources) if (light.hasActiveLayer && light.data.vision) return null;
+  const fields = [];
+  for (const source of canvas.effects.visionSources) {
+    if (!source.hasActiveLayer) continue;
+    if (source.isBlinded || !source.los || !source.object?.getLightRadius) return null;
+    fields.push({ x: source.x, y: source.y, ...fieldOfView(source) });
+  }
+  return fields.length && fields.length <= FIELDS ? fields : null;
+}
+
+/**
+ * Takes Foundry's own mask of what the user sees back towards the sides of every field of view and
+ * towards the rim of what is heard. Laid over the mask as its last part, it leaves of every place as
+ * much as the fields of view show of it.
+ * @returns {void}
+ */
+function softenSeen() {
+  const mask = canvas.masks?.vision;
+  if (!mask || mask.destroyed) return;
+  if (!softener || softener.destroyed) {
+    const { x, y, width, height } = canvas.dimensions.rect;
+    const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([x, y, x + width, y, x + width, y + height, x, y + height]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+    const shader = PIXI.Shader.from(SIGHT_VERTEX, SOFT_FRAGMENT, { uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4) });
+    softener = new PIXI.Mesh(geometry, shader);
+    softener.blendMode = PIXI.BLEND_MODES.DST_IN;
+    softener.eventMode = "none";
+  }
+  if (mask.children.at(-1) !== softener) mask.addChild(softener);
+  const fields = shownFields();
+  softener.visible = !!fields;
+  if (!fields) return;
+  const { count, place, field } = packFields(fields, SIGHT.rim * canvas.dimensions.distancePixels);
+  const uniforms = softener.shader.uniforms;
+  uniforms.uCount = count;
+  uniforms.uEdge = SIGHT.edge * Math.PI / 180;
+  uniforms.uBand = SIGHT.band * canvas.dimensions.distancePixels;
+  uniforms.uPlace = place;
+  uniforms.uField = field;
+}
+
+/**
+ * Takes the softening off Foundry's mask.
+ * @returns {void}
+ */
+function hardenSeen() {
+  if (softener && !softener.destroyed) softener.destroy();
+  softener = null;
+}
+
 /**
  * Takes the filter off the map and frees what it drew with.
  * @returns {void}
@@ -634,7 +869,8 @@ function attach() {
   const sense = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
-    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0
+    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0,
+    uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4)
   });
   filter.enabled = false;
   const layer = new PIXI.Container();
@@ -659,4 +895,6 @@ function attach() {
 export function registerSightFilter() {
   Hooks.on("canvasReady", attach);
   Hooks.on("canvasTearDown", detach);
+  Hooks.on("visibilityRefresh", softenSeen);
+  Hooks.on("canvasTearDown", hardenSeen);
 }

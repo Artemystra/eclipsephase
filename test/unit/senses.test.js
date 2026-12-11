@@ -1,6 +1,6 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, echoPoints, wallLines, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, reachOutline, reachEnds, fieldOfView, echoPoints, wallLines, dimmedFilter, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { maskStamp, pictureStamp, sightTriangles, wallQuads } from "../../module/canvas/sight-filter.js";
+import { maskStamp, pictureStamp, sightTriangles, fanTriangles, packFields, wallQuads } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -65,6 +65,18 @@ const reachAt = (points, degrees, within, origin = { x: 0, y: 0 }) => {
   }
   if (within !== undefined) return lines.filter(line => line.off <= within).map(line => line.reach).sort((a, b) => a - b);
   return lines.sort((a, b) => a.off - b.off)[0].reach;
+};
+
+/**
+ * How the line of an outline round the origin ends that points nearest to a direction.
+ * @param {Number[]} points - The outline, x and y in turn
+ * @param {Boolean[]} stopped - Per point whether a shielded wall stops the sense there
+ * @param {Number} degrees - The direction
+ * @returns {Boolean} True when a shielded wall stops it
+ */
+const stoppedAt = (points, stopped, degrees) => {
+  const off = index => Math.abs(((Math.atan2(points[index * 2 + 1], points[index * 2]) * 180 / Math.PI - degrees + 540) % 360) - 180);
+  return stopped[stopped.map((end, index) => index).sort((a, b) => off(a) - off(b))[0]];
 };
 
 describe("a token's sight by the rules", () => {
@@ -395,6 +407,8 @@ describe("what far sight shows of the map", () => {
       expect([reach(0), reach(90), reach(180), reach(270), reach(45)]).toEqual([75, 100, 50, 100, 100]);
       expect(reach(135)).toBeCloseTo((Math.hypot(35, 35) + 100) / 2, 5);
       expect(picture).toMatchObject({ id: "radar", look: "sketch", plain: false, reach: 100, hard: false });
+      expect(picture.stopped).toHaveLength(picture.shape.points.length / 2);
+      expect([0, 90, 180].map(degrees => stoppedAt(picture.shape.points, picture.stopped, degrees))).toEqual([false, false, true]);
       expect(level.asked).toHaveLength(1);
       expect(level.asked[0].rect).toEqual(new PIXI.Rectangle(-100, -100, 200, 200));
       expect(level.asked[0].options.includeOuterBounds).toBe(false);
@@ -1054,6 +1068,19 @@ describe("a sense that passes walls", () => {
     expect(reachOutline(origin, { radius: 100 }, [wall(500, -10, 500, 10)])).toHaveLength(240);
     expect(reachOutline(origin, { radius: 100, angle: 180, rotation: 0 }, near)).toHaveLength(2 + 61 * 2 + 4);
     expect(reachAt(reachOutline(origin, { radius: 100 }, near, { free: 1 }), 0)).toBe(100);
+  });
+
+  test("every line of the ground says how it ends: where the reach runs out, also behind a wall, or at a shielded wall", () => {
+    const walls = [wall(50, -10, 50, 10), wall(-50, -10, -50, 10, true)];
+    const { points, stopped } = reachEnds(origin, { radius: 100 }, walls);
+    const cone = reachEnds(origin, { radius: 100, angle: 180, rotation: 0 }, walls);
+    const ending = degrees => [reachAt(points, degrees), stoppedAt(points, stopped, degrees)];
+
+    expect(points).toEqual(reachOutline(origin, { radius: 100 }, walls));
+    expect(stopped).toHaveLength(points.length / 2);
+    expect([ending(0), ending(90), ending(180)]).toEqual([[75, false], [100, false], [50, true]]);
+    expect(cone.stopped).toHaveLength(cone.points.length / 2);
+    expect(cone.stopped[0]).toBe(false);
   });
 });
 
@@ -1758,5 +1785,73 @@ describe("the triangles of clear sight", () => {
 
     expect(sightTriangles(square, fan, empty).indices).toEqual([0, 1, 2, 0, 2, 3]);
     expect(sightTriangles([], fan, empty)).toEqual({ vertices: new Float32Array(0), indices: [] });
+  });
+});
+
+describe("the triangles of a picture that passes walls", () => {
+  test("they run from the source to every stretch of the outline, all the way round", () => {
+    const { vertices, rims, indices } = fanTriangles([10, 0, 0, 10, -10, 0, 0, -10], { x: 1, y: 2 });
+
+    expect(Array.from(vertices)).toEqual([1, 2, 10, 0, 0, 10, -10, 0, 0, -10]);
+    expect(indices).toEqual([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1]);
+    expect(Array.from(rims)).toEqual([0, 0, 1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  test("a point where a wall stops the sight is on the outline, and the reach does not end there", () => {
+    const { rims } = fanTriangles([10, 0, 0, 10, -10, 0, 0, -10], { x: 0, y: 0 }, [false, true, false, false]);
+
+    expect(Array.from(rims)).toEqual([0, 0, 1, 1, 1, 0, 1, 1, 1, 1]);
+  });
+
+  test("less than a stretch of outline is nothing to draw", () => {
+    expect(fanTriangles([10, 0], { x: 0, y: 0 })).toEqual({ vertices: new Float32Array(0), rims: new Float32Array(0), indices: [] });
+  });
+});
+
+describe("a source's field of view on the map", () => {
+  /**
+   * A sight source with the senses effects wrote on its token's actor and the sight chosen on the token.
+   * @param {{angle: Number, rotation: Number}} data - How wide the source looks and which way its token faces
+   * @param {Object} [senses] - The senses given, by id
+   * @param {String} [chosen] - The sight chosen on the token
+   * @returns {Object} The source
+   */
+  const source = (data, senses, chosen) => ({ data, object: { getLightRadius: metres => metres * 10, externalRadius: 15, actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } } });
+  const quarter = Math.PI / 2;
+
+  test("plain sight looks the way the token faces, half a circle wide, and hears as far as awareness goes", () => {
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }))).toEqual({ facing: quarter, half: quarter, own: 15, heard: SIGHT.awareness * 10 });
+    expect(fieldOfView(source({ angle: 180, rotation: 270 })).facing).toBeCloseTo(Math.PI * 2, 10);
+  });
+
+  test("all-round sight has no sides, and neither has a sight that does not work through the eyes", () => {
+    expect(fieldOfView(source({ angle: 360, rotation: 0 })).half).toBe(Math.PI);
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }, { radar: true }, "radar")).half).toBe(Math.PI);
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }, { lidar: true }, "lidar")).half).toBe(quarter);
+  });
+
+  test("a sight that takes up the hearing hears nothing around", () => {
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }, { sonar: true }, "sonar"))).toMatchObject({ half: Math.PI, heard: 0 });
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }, { radar: true }, "radar")).heard).toBe(SIGHT.awareness * 10);
+  });
+});
+
+describe("the fields of view the softening of the seen takes", () => {
+  const field = { x: 100, y: 200, facing: 0, half: Math.PI / 2, own: 15, heard: 100 };
+
+  test("per source where it stands, its own space and its hearing, then the way it looks, half its width and the rim", () => {
+    const { count, place, field: how } = packFields([field, { ...field, x: 5, facing: Math.PI / 2, heard: 0 }], 20);
+
+    expect(count).toBe(2);
+    expect(Array.from(place.slice(0, 8))).toEqual([100, 200, 15, 100, 5, 200, 15, 0]);
+    expect(Array.from(how.slice(0, 4))).toEqual([1, 0, Math.fround(Math.PI / 2), 20]);
+    expect(how[4]).toBeCloseTo(0, 6);
+    expect(Array.from(how.slice(5, 8))).toEqual([1, Math.fround(Math.PI / 2), 0]);
+  });
+
+  test("the rim is never wider than the hearing, and no more sources are taken than there is room for", () => {
+    expect(packFields([{ ...field, heard: 10 }], 20).field[3]).toBe(10);
+    expect(packFields(new Array(12).fill(field), 20).count).toBe(8);
+    expect(packFields([], 20)).toEqual({ count: 0, place: new Float32Array(32), field: new Float32Array(32) });
   });
 });
