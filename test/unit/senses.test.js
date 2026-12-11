@@ -1820,7 +1820,7 @@ describe("a source's field of view on the map", () => {
   const quarter = Math.PI / 2;
 
   test("plain sight looks the way the token faces, half a circle wide, and hears as far as awareness goes", () => {
-    expect(fieldOfView(source({ angle: 180, rotation: 0 }))).toEqual({ facing: quarter, half: quarter, own: 15, heard: SIGHT.awareness * 10 });
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }))).toEqual({ facing: quarter, half: quarter, own: 15, heard: SIGHT.awareness * 10, far: SIGHT.far * 10 });
     expect(fieldOfView(source({ angle: 180, rotation: 270 })).facing).toBeCloseTo(Math.PI * 2, 10);
   });
 
@@ -1834,24 +1834,29 @@ describe("a source's field of view on the map", () => {
     expect(fieldOfView(source({ angle: 180, rotation: 0 }, { sonar: true }, "sonar"))).toMatchObject({ half: Math.PI, heard: 0 });
     expect(fieldOfView(source({ angle: 180, rotation: 0 }, { radar: true }, "radar")).heard).toBe(SIGHT.awareness * 10);
   });
+
+  test("only plain sight has far sight that ends somewhere; another sight ends where its picture does", () => {
+    expect(fieldOfView(source({ angle: 360, rotation: 0 })).far).toBe(SIGHT.far * 10);
+    expect(["lidar", "radar", "sonar"].map(id => fieldOfView(source({ angle: 180, rotation: 0 }, { [id]: true }, id)).far)).toEqual([0, 0, 0]);
+    expect(fieldOfView(source({ angle: 180, rotation: 0 }, { enhancedVision: true }, "lowLight")).far).toBe(0);
+  });
 });
 
 describe("the fields of view the softening of the seen takes", () => {
-  const field = { x: 100, y: 200, facing: 0, half: Math.PI / 2, own: 15, heard: 100 };
+  const field = { x: 100, y: 200, facing: 0, half: Math.PI / 2, own: 15, heard: 100, far: 1000 };
 
-  test("per source where it stands, its own space and its hearing, then the way it looks, half its width and the rim", () => {
-    const { count, place, field: how } = packFields([field, { ...field, x: 5, facing: Math.PI / 2, heard: 0 }], 20);
+  test("per source where it stands, its own space and its hearing, then the way it looks, half its width and how far its far sight goes", () => {
+    const { count, place, field: how } = packFields([field, { ...field, x: 5, facing: Math.PI / 2, heard: 0, far: 0 }]);
 
     expect(count).toBe(2);
     expect(Array.from(place.slice(0, 8))).toEqual([100, 200, 15, 100, 5, 200, 15, 0]);
-    expect(Array.from(how.slice(0, 4))).toEqual([1, 0, Math.fround(Math.PI / 2), 20]);
+    expect(Array.from(how.slice(0, 4))).toEqual([1, 0, Math.fround(Math.PI / 2), 1000]);
     expect(how[4]).toBeCloseTo(0, 6);
     expect(Array.from(how.slice(5, 8))).toEqual([1, Math.fround(Math.PI / 2), 0]);
   });
 
-  test("the rim is never wider than the hearing, and no more sources are taken than there is room for", () => {
-    expect(packFields([{ ...field, heard: 10 }], 20).field[3]).toBe(10);
-    expect(packFields(new Array(12).fill(field), 20).count).toBe(8);
-    expect(packFields([], 20)).toEqual({ count: 0, place: new Float32Array(32), field: new Float32Array(32) });
+  test("no more sources are taken than there is room for", () => {
+    expect(packFields(new Array(12).fill(field)).count).toBe(8);
+    expect(packFields([])).toEqual({ count: 0, place: new Float32Array(32), field: new Float32Array(32) });
   });
 });

@@ -259,15 +259,17 @@ const PICTURE_FRAGMENT = `
   }`;
 
 // What the user sees right now, by Foundry's own mask, taken back where a field of view ends towards
-// its sides and where hearing ends at its rim: per place the most that any source shows of it. uPlace
-// holds per source where it stands, its own space and how far it hears; uField the way it looks, half
-// the width of its field and the width of the rim.
+// its sides, where far sight ends and where hearing ends at its rim: per place the most that any source
+// shows of it. uPlace holds per source where it stands, its own space and how far it hears; uField the
+// way it looks, half the width of its field and how far its far sight goes.
 const SOFT_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
   uniform float uCount;
   uniform float uEdge;
   uniform float uBand;
+  uniform float uRim;
+  uniform float uPassage;
   uniform vec4 uPlace[${FIELDS}];
   uniform vec4 uField[${FIELDS}];
   ${CONE}
@@ -277,9 +279,12 @@ const SOFT_FRAGMENT = `
     for (int i = 0; i < ${FIELDS}; i++) {
       if (float(i) >= uCount) break;
       vec2 to = vPosition - uPlace[i].xy;
+      float away = length(to);
       float cover = inCone(to, uField[i].xy, uField[i].z, uPlace[i].z, uEdge, uBand);
+      float reach = uField[i].w;
+      if (reach > 0.0) cover *= 1.0 - smoothstep(reach - uPassage, reach, away);
       float heard = uPlace[i].w;
-      if (heard > 0.0) cover = max(cover, 1.0 - smoothstep(heard - uField[i].w, heard, length(to)));
+      if (heard > 0.0) cover = max(cover, 1.0 - smoothstep(heard - min(uRim, heard), heard, away));
       shown = max(shown, cover);
     }
     gl_FragColor = vec4(shown);
@@ -484,16 +489,15 @@ export function fanTriangles(points, centre, stopped = []) {
 
 /**
  * The fields of view of sight sources as the shaders take them.
- * @param {{x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number}[]} fields - Per source where it stands and its field of view
- * @param {Number} rim - Over what width hearing fades out before its end, in map pixels
+ * @param {{x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number, far: Number}[]} fields - Per source where it stands and its field of view
  * @returns {{count: Number, place: Float32Array, field: Float32Array}} How many there are, and four values each for where and for how
  */
-export function packFields(fields, rim) {
+export function packFields(fields) {
   const place = new Float32Array(FIELDS * 4);
   const field = new Float32Array(FIELDS * 4);
-  fields.slice(0, FIELDS).forEach(({ x, y, facing, half, own, heard }, index) => {
+  fields.slice(0, FIELDS).forEach(({ x, y, facing, half, own, heard, far }, index) => {
     place.set([x, y, own, heard], index * 4);
-    field.set([Math.cos(facing), Math.sin(facing), half, Math.min(rim, heard)], index * 4);
+    field.set([Math.cos(facing), Math.sin(facing), half, far], index * 4);
   });
   return { count: Math.min(fields.length, FIELDS), place, field };
 }
@@ -733,7 +737,7 @@ function update() {
   uniforms.uVision = seen?.valid ? seen : PIXI.Texture.EMPTY;
   uniforms.uHasVision = seen?.valid ? 1 : 0;
   uniforms.uOnlyNow = seen?.valid && sources.every(source => seesOnlyNow(source.object)) ? 1 : 0;
-  const looking = packFields(shownFields() ?? [], 0);
+  const looking = packFields(shownFields() ?? []);
   uniforms.uCount = looking.count;
   uniforms.uPlace = looking.place;
   uniforms.uField = looking.field;
@@ -801,8 +805,8 @@ function shownFields() {
 }
 
 /**
- * Takes Foundry's own mask of what the user sees back towards the sides of every field of view and
- * towards the rim of what is heard. Laid over the mask as its last part, it leaves of every place as
+ * Takes Foundry's own mask of what the user sees back towards the sides of every field of view,
+ * towards the end of far sight and towards the rim of what is heard. Laid over the mask as its last part, it leaves of every place as
  * much as the fields of view show of it.
  * @returns {void}
  */
@@ -812,7 +816,7 @@ function softenSeen() {
   if (!softener || softener.destroyed) {
     const { x, y, width, height } = canvas.dimensions.rect;
     const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([x, y, x + width, y, x + width, y + height, x, y + height]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    const shader = PIXI.Shader.from(SIGHT_VERTEX, SOFT_FRAGMENT, { uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4) });
+    const shader = PIXI.Shader.from(SIGHT_VERTEX, SOFT_FRAGMENT, { uCount: 0, uEdge: 0, uBand: 0, uRim: 0, uPassage: 1, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4) });
     softener = new PIXI.Mesh(geometry, shader);
     softener.blendMode = PIXI.BLEND_MODES.DST_IN;
     softener.eventMode = "none";
@@ -821,11 +825,14 @@ function softenSeen() {
   const fields = shownFields();
   softener.visible = !!fields;
   if (!fields) return;
-  const { count, place, field } = packFields(fields, SIGHT.rim * canvas.dimensions.distancePixels);
+  const { count, place, field } = packFields(fields);
+  const metre = canvas.dimensions.distancePixels;
   const uniforms = softener.shader.uniforms;
   uniforms.uCount = count;
   uniforms.uEdge = SIGHT.edge * Math.PI / 180;
-  uniforms.uBand = SIGHT.band * canvas.dimensions.distancePixels;
+  uniforms.uBand = SIGHT.band * metre;
+  uniforms.uRim = SIGHT.rim * metre;
+  uniforms.uPassage = SIGHT.passage * metre;
   uniforms.uPlace = place;
   uniforms.uField = field;
 }

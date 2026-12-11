@@ -548,10 +548,10 @@ function reachesThrough(source, id, point) {
 
 /**
  * How a sight source's field of view lies on the map: which way it looks and how wide, the token's
- * own space, and how far it hears all round. A sight that does not work through the eyes looks all
- * round.
+ * own space, how far it hears all round, and how far plain sight shows the map. A sight that does not
+ * work through the eyes looks all round.
  * @param {Object} source - The token's vision source
- * @returns {{facing: Number, half: Number, own: Number, heard: Number}} The way it looks and half the width of its field in radians, half a turn when it looks all round; the radius of its own space and of its hearing in pixels, none where it does not hear
+ * @returns {{facing: Number, half: Number, own: Number, heard: Number, far: Number}} The way it looks and half the width of its field in radians, half a turn when it looks all round; the radius of its own space, of its hearing and of far sight in pixels, none where it does not hear or does not look with plain sight
  */
 export function fieldOfView(source) {
   const token = source.object;
@@ -561,7 +561,8 @@ export function fieldOfView(source) {
     facing: (source.data.rotation + 90) * Math.PI / 180,
     half: angle >= 360 ? Math.PI : angle * Math.PI / 360,
     own: token?.externalRadius ?? 0,
-    heard: token?.getLightRadius && hearsAround(token) ? token.getLightRadius(SIGHT.awareness) : 0
+    heard: token?.getLightRadius && hearsAround(token) ? token.getLightRadius(SIGHT.awareness) : 0,
+    far: token?.getLightRadius && !sense ? token.getLightRadius(SIGHT.far) : 0
   };
 }
 

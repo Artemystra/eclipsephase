@@ -171,6 +171,14 @@ export function registerSightBatch(quench) {
             assert.isTrue(soft(places()), "full ahead and close behind, half way at the side and at the rim, nothing past them; close to the token the side is a band wide");
             assert.strictEqual(sightFilter().uniforms.uCount, 1, "the map filter knows the field of view, for what nobody looks at");
 
+            // Far sight fades out over the passage before its end.
+            const end = eye.getLightRadius(SIGHT.far) / METRE;
+            const ends = () => ({ before: shown(end - SIGHT.passage - 2, 0), fading: shown(end - SIGHT.passage / 2, 0), after: shown(end + 2, 0), end });
+            await canvas.pan({ x: eye.center.x, y: eye.center.y + end * METRE, scale: 1 });
+            await waitUntil(() => ends().before > 0.9 && between(ends().fading, 0.2, 0.8) && ends().after < 0.15, 5000, ends);
+            assert.isTrue(between(ends().fading, 0.2, 0.8), "half way where far sight ends");
+            await canvas.pan({ x: eye.center.x, y: eye.center.y, scale: 1 });
+
             const [round] = await watcher.createEmbeddedDocuments("ActiveEffect", [{ name: "360 Vision", type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}vision360`, value: true, priority: null, type: "override" }] } }], { animate: false });
             await waitUntil(() => eye.vision.data.angle === 360 && shown(12, 97) > 0.9 && shown(12, side) > 0.9 && clear(3, 97) > 0.9, 5000, places);
             assert.isAbove(shown(12, 180), 0.9, "all-round sight has no sides to fade");
