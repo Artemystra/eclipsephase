@@ -10,7 +10,7 @@
         {{#if body.peripheralCount}}
             {{#if body.peripherals.armor.length}}
             <div class="flexrow subheader ep-subsection"><h3 class="subheader dialog">{{localize "ep2e.inventory.armorLabel"}}</h3></div>
-            <div class="itemBackground" style="padding: 10px 0.5em;">
+            <div class="itemBackground">
                 {{> systems/eclipsephase/templates/global-partials/armor-row-list.hbs item=body.peripherals.armor}}
             </div>
             {{/if}}
@@ -54,14 +54,14 @@
         {{#if body.internalCount}}
             {{#if (or body.traitsCount body.flawsCount)}}
             <div class="flexrow subheader ep-subsection"><h3 class="subheader dialog">{{localize "ep2e.inventory.traitsLabel"}}</h3></div>
-            <div class="itemBackground" style="padding: 0 0.5em;">
+            <div class="itemBackground">
                 {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=body.morphtraits}}
                 {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=body.morphflaws}}
             </div>
             {{/if}}
             {{#if body.gearCount}}
             <div class="flexrow subheader ep-subsection"><h3 class="subheader dialog">{{localize "ep2e.inventory.wareLabel"}}</h3></div>
-            <div class="itemBackground" style="padding: 0 0.5em;">
+            <div class="itemBackground">
                 {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=body.morphgear wareStash=true}}
             </div>
             {{/if}}
