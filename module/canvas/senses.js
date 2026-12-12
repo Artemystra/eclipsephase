@@ -46,7 +46,8 @@ export const LAMP_FLAG = "lamp";
  *   all the time beside whatever sight is chosen, and only recognises others
  * - range: how far it reaches, in metres
  * - walls: "block" stops at walls, "halve" loses half of what is left of its reach at every wall it
- *   crosses, "ignore" passes them
+ *   crosses, "ignore" passes them; the picture of a sight that halves tells what lies behind walls
+ *   from what lies before them: darker with every wall between
  * - free: how many walls a sense that halves crosses before the first one halves it
  * - echoes: it works by sound: what stops sound stops it, glass as well, and it follows the ground
  *   round corners as far as that is open to where the figure stands
@@ -54,13 +55,12 @@ export const LAMP_FLAG = "lamp";
  *   machines; a living body that runs a cyberbrain is dimmed for both
  * - forward: it works through the eyes, so it follows the field of view and fails when blinded
  * - findsInvisible: it recognises who is invisible
- * - needs: something the figure must have to use it
+ * - needs: what the figure must have as well to use it, each a sight, a sense or a state such as
+ *   enhanced vision
  * - look: how a sight draws the map as far as it reaches; "points" is a scan with points of light,
  *   "material" a scan of what things are made of, "radiograph" a picture of hard edges alone,
  *   "sweep" a vague picture a turning wiper lights up, "pulse" a sketch of outlines that a pulse
  *   running outward from the figure lights up
- * - depth: its picture tells what lies behind walls from what lies before them: darker with every
- *   wall between
  * - shadows: bodies stop it: it recognises only whom it reaches past the bodies that stand before
  *   them, and shows nothing of what lies behind a body
  * - plain: the sight is plain sight that needs no light: clear and far as plain sight is, and what
@@ -75,6 +75,9 @@ export const LAMP_FLAG = "lamp";
  * - colour: the colour of that outline or blip, white where none is named
  * - names: whom it recognises within the range of clear sight shows name and bars
  * - hides: the sense a figure must be hidden from to escape it, where that is not the sense itself
+ *
+ * These are the system's. An effect on a figure can configure one of them differently, or describe
+ * a sight or sense under a name of its own, see configured.
  */
 /**
  * How a sight that sweeps shows what it finds: a wiper turns round the figure at an even pace,
@@ -169,14 +172,17 @@ export const WAVES = Object.freeze({
   })
 });
 
+// Enhanced vision is a state of its own: it gives no sight, and some sights need it.
+const ENHANCED = Object.freeze(["enhancedVision"]);
+
 // A body is shown by the first of these that recognises it: ego sense comes before electrical sense.
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
   lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true }),
-  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "material", depth: true, shadows: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
-  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "radiograph", depth: true, outline: true }),
-  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", depth: true, blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
+  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: ENHANCED, look: "material", shadows: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
+  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", outline: true }),
+  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", outline: true, colour: PULSE.lines }),
   egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: "ego", fades: true, colour: WAVES.colours.ego.inner, targets: "living" }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
@@ -202,9 +208,6 @@ export const SCAN = Object.freeze({ rays: 314, dot: 0.15 });
  * @returns {Boolean} True when it does
  */
 const sketches = look => look === "pulse" || look === "points" || look === "material" || look === "radiograph" || look === "sweep";
-
-// What brings sights along: who has the first has the others as well.
-const CARRIED = Object.freeze({ enhancedVision: Object.freeze(["lowLight", "infrared"]) });
 
 // The kinds of body that live, and those that are machines.
 const LIVING = Object.freeze(["biomorph", "animal"]);
@@ -270,9 +273,49 @@ export function seesAllRound(actor) {
   return given(actor?.system?.additionalSystems?.senses?.[ALL_ROUND]);
 }
 
+// What a configuration says of a sight or sense beside its effect.
+const CONFIGURED = Object.freeze(["kind", "forward", "walls", "free", "shadows", "echoes", "findsInvisible", "targets"]);
+
+// The detection mode that stands for every sight and sense a figure has under a name of its own.
+export const OWN = "ownSenses";
+
+const described = new WeakMap();
+
 /**
- * The sights and senses an actor has, with how far each reaches: its own range where an effect names
- * one, the usual range otherwise. One that needs something else is left out without it.
+ * The sight or sense a configuration describes, as an effect on a figure wrote it. Its effect is
+ * that of one of the system's: it draws the map and shows whom it recognises as that one does, and
+ * who is hidden from that one escapes it. How far it reaches, what stops it, whom it finds and what
+ * it needs are as the configuration says, and as the system's has it where it says nothing.
+ * @param {*} data - The value as the effect wrote it: effect (one of the system's sights and senses), label, range, needs, and any of kind, forward, walls, free, shadows, echoes, findsInvisible, targets
+ * @returns {Object|null} The sight or sense, null for a value that describes none
+ */
+export function configured(data) {
+  if (!data || typeof data !== "object") return null;
+  if (!described.has(data)) {
+    const usual = SENSES[data.effect];
+    const said = Object.fromEntries(CONFIGURED.filter(field => data[field] !== undefined && data[field] !== null).map(field => [field, data[field]]));
+    const needs = Array.isArray(data.needs) ? Object.freeze([...data.needs]) : usual?.needs;
+    described.set(data, usual ? Object.freeze({ ...usual, ...said, needs, range: ownRange(data.range, usual.range), hides: usual.hides ?? data.effect, effect: data.effect, label: String(data.label ?? "") }) : null);
+  }
+  return described.get(data);
+}
+
+/**
+ * What a sight or sense of an actor is like: as its configuration on the actor describes it, one of
+ * the system's otherwise.
+ * @param {Actor} actor - The actor
+ * @param {String} id - The sight or sense
+ * @returns {Object|null} The sight or sense, null where there is none by that name
+ */
+export function senseOf(actor, id) {
+  return configured(actor?.system?.additionalSystems?.senses?.[id]) ?? SENSES[id] ?? null;
+}
+
+/**
+ * The sights and senses an actor has, with how far each reaches: the system's first, then those
+ * under a name of their own. A configuration says how far; without one a sight or sense reaches as
+ * far as the effect that switched it on names, its usual range otherwise. One that needs something
+ * else is left out without it.
  * @param {Actor} actor - The actor
  * @returns {Object} Metres by sight or sense
  */
@@ -280,12 +323,15 @@ export function actorSenses(actor) {
   const granted = actor?.system?.additionalSystems?.senses ?? {};
   const has = id => given(granted[id]);
   const senses = {};
-  for (const [id, sense] of Object.entries(SENSES)) {
-    const carried = Object.keys(CARRIED).some(key => CARRIED[key].includes(id) && has(key));
-    if (!has(id) && !carried) continue;
-    if (sense.needs && !has(sense.needs)) continue;
-    senses[id] = has(id) ? ownRange(granted[id], sense.range) : sense.range;
-  }
+  const take = id => {
+    if (!has(id)) return;
+    const own = configured(granted[id]);
+    const sense = own ?? SENSES[id];
+    if (!sense || sense.needs?.some(need => !has(need))) return;
+    senses[id] = own ? own.range : ownRange(granted[id], sense.range);
+  };
+  for (const id in SENSES) take(id);
+  for (const id in granted) if (!SENSES[id]) take(id);
   return senses;
 }
 
@@ -295,7 +341,7 @@ export function actorSenses(actor) {
  * @returns {String[]} The sights, plain sight first
  */
 export function actorSights(actor) {
-  return [NORMAL, ...Object.keys(actorSenses(actor)).filter(id => SENSES[id].kind === "sight")];
+  return [NORMAL, ...Object.keys(actorSenses(actor)).filter(id => senseOf(actor, id).kind === "sight")];
 }
 
 /**
@@ -310,15 +356,23 @@ export function tokenSight(token) {
 }
 
 /**
+ * What the sight is like that a token looks with in place of plain sight.
+ * @param {Object} token - The token placeable
+ * @returns {Object|null} The sight, null while the token looks with plain sight
+ */
+function lookingWith(token) {
+  return senseOf(token?.actor, tokenSight(token));
+}
+
+/**
  * Whether a token looks with plain sight, be it the usual one or one that needs no light.
  * @param {Object} token - The token placeable
  * @returns {Boolean} True unless another sight has taken its place
  */
 export function seesPlainly(token) {
-  const sight = tokenSight(token);
-  return sight === NORMAL || !!SENSES[sight].plain;
+  const sight = lookingWith(token);
+  return !sight || !!sight.plain;
 }
-
 
 /**
  * Whether a token notices what is around it without looking at it: it hears it. A sight that works
@@ -327,7 +381,7 @@ export function seesPlainly(token) {
  * @returns {Boolean} True when it hears what is around it
  */
 export function hearsAround(token) {
-  return !SENSES[tokenSight(token)]?.echoes;
+  return !lookingWith(token)?.echoes;
 }
 
 /**
@@ -335,10 +389,11 @@ export function hearsAround(token) {
  * that work beside it.
  * @param {Object} senses - Metres by sight or sense, as the actor has them
  * @param {String} [sight] - The sight the token looks with
+ * @param {Actor} [actor] - The actor, where it has sights or senses of its own
  * @returns {Object} Metres by sight or sense in use
  */
-export function sensesInUse(senses, sight) {
-  return Object.fromEntries(Object.entries(senses).filter(([id]) => SENSES[id].kind === "sense" || id === sight));
+export function sensesInUse(senses, sight, actor) {
+  return Object.fromEntries(Object.entries(senses).filter(([id]) => senseOf(actor, id).kind === "sense" || id === sight));
 }
 
 /**
@@ -348,7 +403,7 @@ export function sensesInUse(senses, sight) {
  * @returns {Number} Metres, 0 while it does not use it
  */
 export function senseRange(token, id) {
-  return sensesInUse(actorSenses(token?.actor), tokenSight(token))[id] ?? 0;
+  return sensesInUse(actorSenses(token?.actor), tokenSight(token), token?.actor)[id] ?? 0;
 }
 
 /**
@@ -363,13 +418,12 @@ export function hiddenFrom(actor, id) {
 
 /**
  * Whether a sight or sense recognises somebody, wherever the two stand.
- * @param {String} id - The sight or sense
+ * @param {Object} sense - What the sight or sense is like
  * @param {{blind: Boolean}} viewer - Who uses it
  * @param {{invisible: Boolean, hidden: Boolean}} target - Who it is used on, hidden meaning from this sense
  * @returns {Boolean} True when it does
  */
-export function senseFinds(id, viewer, target) {
-  const sense = SENSES[id];
+export function senseFinds(sense, viewer, target) {
   if (!sense || target.hidden) return false;
   if (sense.forward && viewer.blind) return false;
   return sense.findsInvisible || !target.invisible;
@@ -377,12 +431,12 @@ export function senseFinds(id, viewer, target) {
 
 /**
  * How a sense shows a body of the given kinds: fully, dimmed, or not at all.
- * @param {String} id - The sight or sense
+ * @param {Object} sense - What the sight or sense is like
  * @param {String[]} kinds - The kinds the body counts as, the body itself first
  * @returns {String|null} "full", "dimmed", or null when the sense does not find such a body
  */
-export function senseShows(id, kinds) {
-  const { targets, faintly } = SENSES[id] ?? {};
+export function senseShows(sense, kinds) {
+  const { targets, faintly } = sense ?? {};
   if (!targets) return faintly === "living" && LIVING.includes(kinds[0]) ? "dimmed" : "full";
   if (LIVING.includes(kinds[0])) {
     if (kinds.includes("cyberbrain")) return "dimmed";
@@ -711,7 +765,7 @@ export function wallLines(source) {
   const token = source.object;
   if (!token?.getLightRadius || !source.level) return [];
   const id = tokenSight(token);
-  if (!sketches(SENSES[id]?.look)) return [];
+  if (!sketches(lookingWith(token)?.look)) return [];
   const radius = token.getLightRadius(senseRange(token, id));
   const stamp = `${source.updateId}|${id}:${radius}`;
   const cached = lined.get(source);
@@ -989,7 +1043,7 @@ export function scanRays(points, origin, { count, reach, own = 0, bodies = [], r
 function throughWalls(source, id) {
   const token = source.object;
   const radius = token.getLightRadius(senseRange(token, id));
-  return { radius, walls: wallsAround(source, radius), options: { free: SENSES[id].free ?? 0, depth: WALL_DEPTH * canvas.dimensions.distancePixels } };
+  return { radius, walls: wallsAround(source, radius), options: { free: senseOf(token.actor, id).free ?? 0, depth: WALL_DEPTH * canvas.dimensions.distancePixels } };
 }
 
 /**
@@ -1017,7 +1071,7 @@ const grounds = new WeakMap();
  */
 function groundThrough(source, id, bodies = []) {
   const { radius, walls, options } = inTheWay(source, id, bodies);
-  const field = SENSES[id].forward ? { radius, angle: source.data.angle, rotation: source.data.rotation } : { radius };
+  const field = senseOf(source.object.actor, id).forward ? { radius, angle: source.data.angle, rotation: source.data.rotation } : { radius };
   if (bodies.length) return reachEnds(source, field, walls, options);
   const stamp = `${source.updateId}|${id}:${radius}`;
   const cached = grounds.get(source);
@@ -1052,7 +1106,7 @@ function reachesThrough(source, id, point) {
 export function fieldOfView(source) {
   const token = source.object;
   const id = tokenSight(token);
-  const sense = SENSES[id];
+  const sense = lookingWith(token);
   const angle = sense && !sense.forward ? 360 : source.data.angle;
   return {
     facing: (source.data.rotation + 90) * Math.PI / 180,
@@ -1126,13 +1180,17 @@ export function lampOff(token) {
 
 /**
  * What a token offers to choose from on its controls: the sights its actor can look with, and which
- * of them it looks with right now.
+ * of them it looks with right now. A sight goes by the label its configuration gives it, by its
+ * name otherwise; one under a name of its own names its effect.
  * @param {Object} token - The token placeable
- * @returns {{id: String, label: String, active: Boolean}[]} The sights, plain sight first
+ * @returns {{id: String, label: String, active: Boolean, effect: String}[]} The sights, plain sight first
  */
 export function sightChoices(token) {
   const chosen = tokenSight(token);
-  return actorSights(token?.actor).map(id => ({ id, label: `ep2e.senses.${id}`, active: id === chosen }));
+  return actorSights(token?.actor).map(id => {
+    const { label, effect } = senseOf(token.actor, id) ?? {};
+    return { id, label: label || `ep2e.senses.${effect ?? id}`, active: id === chosen, ...(effect && effect !== id ? { effect } : {}) };
+  });
 }
 
 /**
@@ -1157,6 +1215,7 @@ export function ruleDetection(modes) {
   if (modes.basicSight) modes.basicSight.range = 0;
   // Every sight and sense is listed; how far it reaches is worked out when it is used.
   for (const id of Object.keys(SENSES)) modes[id] ??= { enabled: true, range: 0 };
+  modes[OWN] ??= { enabled: true, range: 0 };
   modes[AWARENESS] ??= { enabled: true, range: SIGHT.awareness };
   return modes;
 }
@@ -1194,7 +1253,7 @@ export function seenOnlyFromAfar(point, sources) {
  */
 function namesAt(source, point) {
   const token = source.object;
-  if (!SENSES[tokenSight(token)]?.names) return false;
+  if (!lookingWith(token)?.names) return false;
   if (Math.hypot(point.x - source.x, point.y - source.y) > token.getLightRadius(SIGHT.clear)) return false;
   return !!sightPictures(source)[0]?.shape.contains(point.x, point.y);
 }
@@ -1512,12 +1571,13 @@ function sensedAtBest(source, way, tests) {
  * @returns {String|null} "full", "dimmed", or null when it does not find the token
  */
 function shownTo(id, visionSource, target) {
+  const sense = senseOf(visionSource.object?.actor, id);
   // Only a sense that tells bodies apart needs to know the body.
-  const shows = SENSES[id].targets || SENSES[id].faintly ? senseShows(id, targetKinds(target?.actor)) : "full";
+  const shows = sense.targets || sense.faintly ? senseShows(sense, targetKinds(target?.actor)) : "full";
   if (!shows) return null;
   const blind = !!visionSource.object?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND);
   const invisible = !!target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE);
-  return senseFinds(id, { blind }, { invisible, hidden: hiddenFrom(target?.actor, SENSES[id].hides ?? id) }) ? shows : null;
+  return senseFinds(sense, { blind }, { invisible, hidden: hiddenFrom(target?.actor, sense.hides ?? id) }) ? shows : null;
 }
 
 /**
@@ -1526,69 +1586,113 @@ function shownTo(id, visionSource, target) {
  * sight recognises that draws the map in colours or scans it with points of light is drawn as that
  * picture shows them; the others show as an outline or as a blip, in the sense's own colour where
  * it has one, and a dim or weak one where the sense finds them only faintly. The mark of whom a
- * sight recognises is as strong as that sight's picture is where they stand.
+ * sight recognises is as strong as that sight's picture is where they stand. One more mode stands
+ * for the sights and senses a figure has under names of their own, whichever recognises somebody
+ * first.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The modes by sight or sense
  */
 function senseModes(DetectionMode) {
   class SenseDetectionMode extends DetectionMode {
+    // The sight or sense a test runs with, and what it is like.
+    using = null;
+
+    /**
+     * The sights and senses this mode stands for with a figure.
+     * @param {Object} visionSource - The figure's vision source
+     * @returns {String[]} This mode's own, or every one the figure has under a name of its own
+     */
+    stands(visionSource) {
+      if (this.id !== OWN) return [this.id];
+      const actor = visionSource.object?.actor;
+      return Object.keys(actorSenses(actor)).filter(id => !SENSES[id]);
+    }
+
+    /**
+     * The sight or sense a test runs with: the one its test of somebody set, this mode's own otherwise.
+     * @param {Object} visionSource - The figure's vision source
+     * @returns {{id: String, sense: Object}} The sight or sense, and what it is like
+     */
+    inUse(visionSource) {
+      return this.using ?? { id: this.id, sense: senseOf(visionSource.object?.actor, this.id) };
+    }
+
     testVisibility(visionSource, mode, config) {
-      const range = senseRange(visionSource.object, this.id);
-      if (!(range > 0)) return false;
-      // A sight that bodies stop recognises only whom it reaches past them.
-      if (SENSES[this.id].shadows && config.object instanceof foundry.canvas.placeables.Token && !sightBodies(visionSource, this.id)?.tokens.has(config.object)) return false;
-      return super.testVisibility(visionSource, { ...mode, range }, config);
+      try {
+        for (const id of this.stands(visionSource)) {
+          const range = senseRange(visionSource.object, id);
+          if (!(range > 0)) continue;
+          const sense = senseOf(visionSource.object.actor, id);
+          this.using = { id, sense };
+          // Walls and the field of view count as the sense in use says.
+          this.walls = sense.walls !== "ignore";
+          this.angle = !!sense.forward;
+          // A sight that bodies stop recognises only whom it reaches past them.
+          if (sense.shadows && config.object instanceof foundry.canvas.placeables.Token && !sightBodies(visionSource, id)?.tokens.has(config.object)) continue;
+          const found = super.testVisibility(visionSource, { ...mode, range }, config);
+          if (!found) continue;
+          if (config.object && (sense.outline || sense.blips)) this.mark(visionSource, config);
+          return found;
+        }
+        return false;
+      } finally {
+        this.using = null;
+      }
+    }
+
+    /**
+     * Notes how the mark of somebody just recognised is to be drawn.
+     * @param {Object} visionSource - The figure's vision source
+     * @param {{object: Object, tests: Object[]}} config - Who was recognised, and at which points
+     * @returns {void}
+     */
+    mark(visionSource, config) {
+      const { id, sense } = this.using;
+      const token = visionSource.object;
+      const shown = sense.kind === "sight" ? shownAtBest(visionSource, id, config.tests) : sense.fades ? sensedAtBest(visionSource, sense.walls === "halve" ? throughWalls(visionSource, id) : openWay(token.getLightRadius(senseRange(token, id))), config.tests) : 1;
+      const { blips, faint } = this.constructor;
+      const reach = TIMED[sense.look] ? token.getLightRadius(senseRange(token, id)) : 0;
+      marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: sense.waves, look: sense.look, source: visionSource, reach });
     }
 
     _canDetect(visionSource, target) {
-      const shows = shownTo(this.id, visionSource, target);
+      const { id, sense } = this.inUse(visionSource);
+      const shows = shownTo(id, visionSource, target);
       // Foundry asks the class for the look right after a test, so the class keeps how the last one came out.
+      this.constructor.marks = !!(sense.outline || sense.blips);
       this.constructor.faint = shows === "dimmed";
-      this.constructor.colour = SENSES[this.id].colour;
-      this.constructor.blips = !!SENSES[this.id].blips;
+      this.constructor.colour = sense.colour;
+      this.constructor.blips = !!sense.blips;
       return !!shows;
     }
 
     _testPoint(visionSource, mode, target, test) {
-      const sense = SENSES[this.id];
+      const { id, sense } = this.inUse(visionSource);
       if (sense.echoes) {
         if (!this._testRange(visionSource, mode, target, test)) return false;
         return sightPictures(visionSource).some(part => part.shape.contains(test.point.x, test.point.y));
       }
       if (sense.walls !== "halve") return super._testPoint(visionSource, mode, target, test);
       if (!this._testRange(visionSource, mode, target, test) || !this._testAngle(visionSource, mode, target, test)) return false;
-      return reachesThrough(visionSource, this.id, test.point);
+      return reachesThrough(visionSource, id, test.point);
     }
 
     _testLOS(visionSource, mode, target, test) {
       if (this.walls && !this.angle) return clearAllRound(DetectionMode, visionSource, test);
       return super._testLOS(visionSource, mode, target, test);
     }
-  }
-  // Foundry asks a mode's class for the look, so outlines and blips have a class of their own.
-  class MarkDetectionMode extends SenseDetectionMode {
+
     static getDetectionFilter() {
+      if (!this.marks) return undefined;
       if (this.blips) return blipMark(this.colour);
       return sensedFilter(this.colour);
     }
-
-    testVisibility(visionSource, mode, config) {
-      const found = super.testVisibility(visionSource, mode, config);
-      if (found && config.object) {
-        const sense = SENSES[this.id];
-        const shown = sense.kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : sense.fades ? sensedAtBest(visionSource, sense.walls === "halve" ? throughWalls(visionSource, this.id) : openWay(visionSource.object.getLightRadius(senseRange(visionSource.object, this.id))), config.tests) : 1;
-        const { blips, faint } = this.constructor;
-        const reach = TIMED[sense.look] ? visionSource.object.getLightRadius(senseRange(visionSource.object, this.id)) : 0;
-        marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: sense.waves, look: sense.look, source: visionSource, reach });
-      }
-      return found;
-    }
   }
   const type = DetectionMode.DETECTION_TYPES?.OTHER;
-  return Object.fromEntries(Object.entries(SENSES).map(([id, sense]) => {
-    const Mode = sense.outline || sense.blips ? MarkDetectionMode : SenseDetectionMode;
-    return [id, new Mode({ id, label: `ep2e.senses.${id}`, tokenConfig: false, walls: sense.walls !== "ignore", angle: sense.forward, type })];
-  }));
+  const mode = (id, label, sense) => new SenseDetectionMode({ id, label, tokenConfig: false, walls: sense.walls !== "ignore", angle: !!sense.forward, type });
+  const modes = Object.fromEntries(Object.entries(SENSES).map(([id, sense]) => [id, mode(id, `ep2e.senses.${id}`, sense)]));
+  modes[OWN] = mode(OWN, "ep2e.senses.custom", { walls: "block", forward: true });
+  return modes;
 }
 
 /**
@@ -1714,7 +1818,7 @@ export function groundSeen(point) {
  * sight that looks forward shows the token's own space as well, so the token is whole in its look.
  * Plain sight has no picture. Kept until the source, the sight or those bodies change.
  * @param {Object} source - The token's vision source
- * @returns {{id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[], passed: Number[][], bodies: String}[]} The parts of the picture, each with how far it reaches and over what stretch before its end it fades out, in pixels; a part that passes walls names per point of its outline whether a shielded wall or a body stops it there, and how far from the source each wall stands that the line to it passes, and where bodies shape it, what tells their places apart
+ * @returns {{id: String, look: String, plain: Boolean, depth: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[], passed: Number[][], bodies: String}[]} The parts of the picture, each with how far it reaches and over what stretch before its end it fades out, in pixels; a part that passes walls names per point of its outline whether a shielded wall or a body stops it there, and how far from the source each wall stands that the line to it passes, and where bodies shape it, what tells their places apart
  */
 export function sightPictures(source) {
   const token = source.object;
@@ -1722,14 +1826,14 @@ export function sightPictures(source) {
   const id = tokenSight(token);
   if (id === NORMAL) return [];
   const metres = senseRange(token, id);
-  const sense = SENSES[id];
+  const sense = lookingWith(token);
   // Where walls do not end the sight, the bodies it reaches shape its picture.
   const reached = sense.walls === "halve" ? sightBodies(source, id) : null;
   const stamp = `${source.updateId}|${id}:${metres}${reached ? `|${reached.stamp}` : ""}`;
   const cached = pictures.get(source);
   if (cached?.stamp === stamp) return cached.parts;
   const passage = SIGHT.passage * canvas.dimensions.distancePixels;
-  const part = (shape, reach, hard = false) => ({ id, look: sense.look, plain: !!sense.plain, shape, reach, fade: hard ? 0 : Math.min(passage, reach / 2) });
+  const part = (shape, reach, hard = false) => ({ id, look: sense.look, plain: !!sense.plain, depth: sense.walls === "halve", shape, reach, fade: hard ? 0 : Math.min(passage, reach / 2) });
   const allRound = radius => CONFIG.Canvas.polygonBackends.sight.create(source.origin, { ...source._getPolygonConfiguration(), angle: 360, radius });
   const reach = token.getLightRadius(metres);
   const los = source.los;
@@ -1763,7 +1867,7 @@ const reaching = new WeakMap();
  */
 export function sightBodies(source, id = tokenSight(source.object)) {
   const token = source.object;
-  const sense = SENSES[id];
+  const sense = senseOf(token?.actor, id);
   if (!sense?.shadows || !(senseRange(token, id) > 0) || !source.los || source.isBlinded) return null;
   const frame = canvas.app.ticker.lastTime;
   if (!reaching.has(source)) reaching.set(source, new Map());
@@ -1804,7 +1908,7 @@ const scans = new WeakMap();
  */
 export function sightScan(source) {
   const token = source.object;
-  if (SENSES[tokenSight(token)]?.look !== "points") return null;
+  if (lookingWith(token)?.look !== "points") return null;
   const reached = sightBodies(source);
   if (!reached) return null;
   const cached = scans.get(source);
@@ -1846,7 +1950,7 @@ function drawFarSight(visibility) {
     if (looking === NORMAL) draw(farShapes(source).far, mask.preview, mask.surfaceExposure);
     if (day && hearsAround(source.object)) draw(farShapes(source).around, mask.preview, mask.surfaceExposure);
     if (looking === NORMAL) continue;
-    if (SENSES[looking].plain && !source.isPreview) draw(source.light, sight, sight.surfaceExposure);
+    if (lookingWith(source.object).plain && !source.isPreview) draw(source.light, sight, sight.surfaceExposure);
     for (const picture of sightPictures(source)) draw(picture.shape, sight.preview, sight.surfaceExposure);
     keepSensed(source);
   }

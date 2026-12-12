@@ -72,13 +72,13 @@ describe("a token's sight on the canvas", () => {
   });
 
   test("a token whose actor has all-round sight sees behind itself, and nothing more in the dark whatever else it has", () => {
-    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, vision360: true } } } });
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, lowLight: true, infrared: true, vision360: true } } } });
 
     expect(place({ actor: gifted })._getVisionSourceData()).toEqual({ rotation: 90, angle: 360, radius: 0, lightRadius: SIGHT.clear * 10 + 5, visionMode: "basic" });
   });
 
   test("the sight chosen on a token decides whether plain sight is on: with sight without light it is, with another sight it shows the token's own place only", () => {
-    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true } } } });
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, lowLight: true, infrared: true } } } });
     const looking = sight => place({ actor: gifted, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight } } } })._getVisionSourceData().lightRadius;
 
     expect([looking("normal"), looking("lowLight"), looking("infrared"), looking("radar")]).toEqual([SIGHT.clear * 10 + 5, SIGHT.clear * 10 + 5, 1, SIGHT.clear * 10 + 5]);
@@ -118,7 +118,7 @@ describe("a token's sight on the canvas", () => {
     blind._prepareDetectionModes();
 
     const listed = Object.fromEntries(["lowLight", "infrared", "lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"].map(id => [id, { enabled: true, range: 0 }]));
-    expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, ...listed, [AWARENESS]: { enabled: true, range: SIGHT.awareness } });
+    expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, ...listed, ownSenses: { enabled: true, range: 0 }, [AWARENESS]: { enabled: true, range: SIGHT.awareness } });
     expect(blind.detectionModes).toEqual({});
   });
 });
@@ -197,7 +197,7 @@ describe("a token that is noticed close by", () => {
 
   test("on ground somebody sees, a token with a filter of its own keeps its picture under it", () => {
     global.PIXI.Circle = class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { contains: () => false }; } };
-    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true } } } });
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, lowLight: true, infrared: true } } } });
     const watcher = place({ actor: gifted, externalRadius: 10, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "infrared" } } } });
     // The heat picture is everything ahead of the watcher.
     canvas.effects.visionSources.push({ active: true, x: 0, y: 0, updateId: 1, isBlinded: false, object: watcher, light: { contains: () => false }, los: { config: { radius: 100 }, contains: x => x >= 0 } });
@@ -302,7 +302,7 @@ describe("the name and the bars of a token seen only from afar", () => {
 
   test("under infrared who stands in the heat picture within the range of clear sight keeps them, under a sketching sight nobody does", () => {
     global.PIXI.Circle = class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { contains: () => true }; } };
-    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, lidar: true } } } });
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, lowLight: true, infrared: true, lidar: true } } } });
     const watcher = place({ actor: gifted, externalRadius: 10, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "infrared" } } } });
     // The picture is everything ahead of the watcher, who sees nothing clearly.
     canvas.effects.visionSources.push({ active: true, x: 0, y: 0, updateId: 1, isBlinded: false, object: watcher, light: { contains: () => false }, los: { config: { radius: 100 }, contains: x => x >= 0 } });

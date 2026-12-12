@@ -2685,6 +2685,7 @@
       "egoSense": "Sentido do ego",
       "normal": "Visão normal",
       "lowLight": "Visão de baixa luminosidade",
+      "custom": "Personalizada",
       "shielded": {
         "label": "Blindada",
         "hint": "Barra os sentidos que normalmente atravessam paredes e só perdem alcance: T-Ray, X-Ray, Radar e Electrical Sense. O Sonar não encontra nada depois de um canto desta parede."

@@ -1192,7 +1192,7 @@ function drawSense(pictures, stage) {
 
   canvas.app.renderer.render(view.pictures, { renderTexture: view.sense, clear: true, transform: stage });
 
-  const layers = pictures.filter(picture => SENSES[picture.id].depth)
+  const layers = pictures.filter(picture => picture.depth)
     .flatMap(picture => (picture.passed ? FRONTS.map((front, walls) => ({ picture, walls, front })) : [{ picture, walls: 0, front: FRONTS[0] }]));
   if (!layers.length) return;
   if ((view.depth.width !== screen.width) || (view.depth.height !== screen.height)) view.depth.resize(screen.width, screen.height);
@@ -1328,7 +1328,7 @@ function update() {
     }
   }
   const looks = new Set(pictures.map(picture => picture.look));
-  uniforms.uHasDepth = pictures.some(picture => SENSES[picture.id].depth) ? 1 : 0;
+  uniforms.uHasDepth = pictures.some(picture => picture.depth) ? 1 : 0;
   for (const [look, only] of Object.entries(ALONE)) uniforms[only] = looks.has(look) && drawnOnlyAs(pictures, look) ? 1 : 0;
   const sweeps = packTimed(pictures, "sweep");
   uniforms.uSweeps = sweeps.count;

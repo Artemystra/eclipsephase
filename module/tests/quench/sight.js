@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -426,6 +426,31 @@ export function registerSightBatch(quench) {
             for (const given of [infrared, radar, ego]) await given.delete(quiet);
             await waitUntil(() => !seen(standing(40)) && !seen(standing(-40)), 5000);
             assert.deepEqual(all(), [false, false, false], "without the senses nobody again");
+
+            // A sight an effect configures: under a name of its own, with radar's effect, looking forward only.
+            const [pinger] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Pinger", `${SENSE_KEY}pinger`, { effect: "radar", label: "Pinger", range: 60, forward: true })], quiet);
+            await waitUntil(() => sightChoices(eye).length === 2, 5000);
+            assert.deepEqual(sightChoices(eye)[1], { id: "pinger", label: "Pinger", active: false, effect: "radar" }, "the token offers it by its own name");
+            assert.deepEqual([senseOf(watcher, "pinger").look, senseOf(watcher, "pinger").range], ["sweep", 60], "it draws as radar does and reaches as far as it says");
+            await lookWith("pinger");
+            await waitUntil(() => seen(standing(40)), 5000);
+            assert.deepEqual(all(), [true, false, false], "it recognises ahead as far as it reaches, and nobody behind");
+            assert.strictEqual(drawnAs(40), blipMark(SENSES.radar.colour), "drawn as radar's blips");
+            assert.strictEqual(sightPictures(eye.vision)[0]?.look, "sweep", "and the map as radar's sweep");
+            const [hidden] = await other.createEmbeddedDocuments("ActiveEffect", [effect("Radar Absorbent", `${HIDDEN_KEY}radar`)], quiet);
+            await waitUntil(() => !seen(standing(40)), 5000);
+            assert.deepEqual(all(), [false, false, false], "who is hidden from radar escapes it");
+            await hidden.delete(quiet);
+            await pinger.delete(quiet);
+
+            // The system's radar, configured differently by an effect.
+            const [weak] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Weak Radar", `${SENSE_KEY}radar`, { effect: "radar", range: 30 })], quiet);
+            await lookWith("radar");
+            await waitUntil(() => sightPictures(eye.vision)[0]?.look === "sweep", 5000);
+            assert.deepEqual([all(), sightPictures(eye.vision)[0].reach], [[false, false, false], eye.getLightRadius(30)], "radar that reaches 30 m finds nobody 40 m away");
+            await lookWith(NORMAL);
+            await weak.delete(quiet);
+            await waitUntil(() => sightChoices(eye).length === 1, 5000);
           } finally {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
             await scene.update({ "environment.globalLight.enabled": true });
@@ -642,7 +667,7 @@ export function registerSightBatch(quench) {
 
             const [sonar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Sonar", "sonar")], quiet);
             const [radar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Radar", "radar")], quiet);
-            const [enhanced] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", "enhancedVision")], quiet);
+            const [infrared] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Infrared", "infrared")], quiet);
             await lookWith("sonar");
             await waitUntil(() => seen(standing(10)), 5000, echoes);
             assert.deepEqual(both(), [true, false], "sonar finds who stands round the corner, not who stands behind glass without an end in reach");
@@ -680,7 +705,7 @@ export function registerSightBatch(quench) {
             assert.isTrue(doorShows(), "and shows the door's control");
 
             await lookWith(NORMAL);
-            for (const given of [sonar, radar, enhanced]) await given.delete(quiet);
+            for (const given of [sonar, radar, infrared]) await given.delete(quiet);
             await waitUntil(() => !seen(standing(10)) && eye.vision.data.lightRadius === eye.getLightRadius(SIGHT.clear), 5000);
           } finally {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
@@ -715,7 +740,7 @@ export function registerSightBatch(quench) {
             assert.deepEqual(both(), [false, false], "in the dark beside the lamp and behind");
             assert.strictEqual(sightFilter().uniforms.uHasSense, 0, "plain sight draws no picture of its own");
 
-            const [enhanced] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", "enhancedVision")], quiet);
+            const eyes = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Low-Light Vision", "lowLight"), effect("Infrared", "infrared")], quiet);
             await lookWith("lowLight");
             await waitUntil(() => sightFilter().uniforms.uHasSense === 1 && seen(standing(20)), 5000);
             assert.deepEqual([eye.vision.data.radius, eye.vision.data.lightRadius], [0, clear], "plain sight stays as it is");
@@ -766,7 +791,7 @@ export function registerSightBatch(quench) {
             await lidar.delete(quiet);
             await waitUntil(() => sightFilter().uniforms.uHasSense === 0 && eye.vision.data.lightRadius === clear, 5000);
             assert.strictEqual(sightFilter().uniforms.uHasSense, 0, "a sight the actor has lost gives way to plain sight");
-            await enhanced.delete(quiet);
+            for (const given of eyes) await given.delete(quiet);
           } finally {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
             await scene.update({ "environment.globalLight.enabled": true });
@@ -797,7 +822,7 @@ export function registerSightBatch(quench) {
             const lookWith = sight => eye.document.setFlag("eclipsephase", SIGHT_FLAG, sight);
             eye.control();
             await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000, () => looking(eye));
-            await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", "enhancedVision"), effect("Lidar", "lidar")], quiet);
+            await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Infrared", "infrared"), effect("Lidar", "lidar")], quiet);
             await lookWith("infrared");
             await waitUntil(() => sightFilter().uniforms.uHasSense === 1, 5000);
             await canvas.pan({ x: eye.center.x, y: eye.center.y, scale: 1 });
@@ -946,7 +971,7 @@ export function registerSightBatch(quench) {
             assert.isNull(chosen(), "no choice with plain sight alone");
             assert.isTrue(lamp().classList.contains("active"), "the lamp is on");
 
-            await watcher.createEmbeddedDocuments("ActiveEffect", [{ name: "Enhanced Vision", type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}enhancedVision`, value: true, priority: null, type: "override" }] } }], quiet);
+            await watcher.createEmbeddedDocuments("ActiveEffect", [{ name: "Eyes", type: "base", disabled: false, system: { changes: ["lowLight", "infrared"].map(id => ({ key: `${SENSE_KEY}${id}`, value: true, priority: null, type: "override" })) } }], quiet);
             await hud.render();
             await waitUntil(() => sights().length === 2, 5000);
             assert.strictEqual(chosen().dataset.epSightChosen, NORMAL, "the button shows plain sight");

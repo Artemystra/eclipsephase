@@ -81,7 +81,7 @@ function hudControl(icon, title) {
  * a row of buttons to its left, one for every other sight.
  * @param {Object} hud - The token's controls
  * @param {HTMLElement} column - The left column
- * @param {{id: String, label: String, active: Boolean}[]} choices - The sights offered
+ * @param {{id: String, label: String, active: Boolean, effect: String}[]} choices - The sights offered, one under a name of its own with its effect
  * @param {Function} choose - Called with the sight picked
  * @returns {void}
  */
@@ -90,7 +90,7 @@ function sightFlyout(hud, column, choices, choose) {
   // The button and its row share a holder, so the row keeps to the button wherever the column puts it.
   const holder = column.appendChild(document.createElement("div"));
   Object.assign(holder.style, { position: "relative", display: "flex", flex: "none" });
-  const open = holder.appendChild(hudControl(SIGHT_ICONS[chosen.id], chosen.label));
+  const open = holder.appendChild(hudControl(SIGHT_ICONS[chosen.effect ?? chosen.id], chosen.label));
   open.dataset.action = "togglePalette";
   open.dataset.palette = SIGHT_PALETTE;
   open.dataset.epSightChosen = chosen.id;
@@ -99,7 +99,7 @@ function sightFlyout(hud, column, choices, choose) {
   row.dataset.palette = SIGHT_PALETTE;
   Object.assign(row.style, { display: "flex", gap: "8px", padding: "8px", right: "calc(100% + 8px)", top: "50%", transform: "translateY(-50%)" });
   for (const choice of choices.filter(other => !other.active)) {
-    const button = row.appendChild(hudControl(SIGHT_ICONS[choice.id], choice.label));
+    const button = row.appendChild(hudControl(SIGHT_ICONS[choice.effect ?? choice.id], choice.label));
     button.style.height = "var(--control-size)";
     button.dataset.epSight = choice.id;
     button.addEventListener("click", () => {

@@ -2677,6 +2677,7 @@
       "egoSense": "自我感知",
       "normal": "普通视觉",
       "lowLight": "微光视觉",
+      "custom": "自定义",
       "shielded": {
         "label": "屏蔽",
         "hint": "阻挡原本可以穿过墙壁、只会损失距离的感知：T-Ray、X-Ray、Radar 和 Electrical Sense。Sonar 无法探知此墙拐角后的区域。"

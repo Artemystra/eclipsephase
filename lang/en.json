@@ -2752,6 +2752,7 @@
       "egoSense": "Ego Sense",
       "normal": "Normal Sight",
       "lowLight": "Low-Light Vision",
+      "custom": "Custom",
       "shielded": {
         "label": "Shielded",
         "hint": "Stops the senses that otherwise pass through walls and only lose reach: T-Ray, X-Ray, Radar and Electrical Sense. Sonar finds nothing round a corner of this wall."
