@@ -1,0 +1,18 @@
+{{!-- A dialog wraps its content in a form of its own, so this is no form. --}}
+<div class="eclipsephase assign-sensors-form">
+    <div class="contentBoxMargin">
+        <div class="flexrow subheader">
+            <h3 class="subheader dialog">{{actor}}</h3>
+        </div>
+        <p class="footnote">{{localize "ep2e.item.visual.sensors.hint"}}</p>
+        {{#each sensors as |sensor|}}
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="assign-sensor-{{sensor.id}}">{{sensor.name}}</label>
+            <select id="assign-sensor-{{sensor.id}}" data-item-id="{{sensor.id}}">
+                <option value="">{{localize "ep2e.item.visual.sensors.none"}}</option>
+                {{#each ../kinds as |kind|}}<option value="{{kind.value}}">{{kind.label}}</option>{{/each}}
+            </select>
+        </div>
+        {{/each}}
+    </div>
+</div>

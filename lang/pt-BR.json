@@ -1577,12 +1577,22 @@
         }
       },
       "visual": {
+        "sensors": {
+          "notice": "{actor} carrega {count} Portable Sensor sem tipo. Um Portable Sensor agora é um sensor de um só tipo e dá a visão desse tipo. Escolha de que tipo é cada um.",
+          "button": "Atribuir tipos de sensor",
+          "title": "Portable Sensors",
+          "hint": "Escolha o tipo de cada sensor. Um sensor sem tipo fica como está e não dá nenhuma visão.",
+          "none": "Ainda sem tipo",
+          "assign": "Atribuir",
+          "nothingLeft": "{actor} não carrega mais nenhum Portable Sensor sem tipo."
+        },
         "headline": "Modificador visual",
         "effectName": "Modificador visual",
         "add": "Adicionar modificador visual",
         "type": "Tipo",
         "typeSense": "Sentido",
         "typeHidden": "Oculto de",
+        "hiddenAdd": "Adicionar visão ou sentido",
         "customEffects": "Efeitos personalizados",
         "details": "Detalhes",
         "remove": "Remover",

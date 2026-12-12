@@ -4530,6 +4530,29 @@ li:has(.ep-system-notice) .message-header {
   flex: 1;
 }
 
+/* What the bearer is hidden from takes the rest of the row: its pills, then the row's delete.
+   The pills may wrap, so the row's fields start at its top. */
+.eclipsephase .visual-row-hidden {
+  align-items: start;
+}
+
+.eclipsephase .visual-hidden {
+  grid-column: 2 / -1;
+}
+
+.eclipsephase .visual-hidden-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.eclipsephase .visual-hidden-pills {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+
 /* The footnote of a row spans the row and keeps its place while it is not shown. */
 .eclipsephase .visual-footnote {
   grid-column: 1 / -1;

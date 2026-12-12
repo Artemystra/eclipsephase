@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.3";
+const LATEST_MIGRATION = "2.9.0.4";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // What every world below 2.9 sees, whatever its data: the 2.9 notice and its closing dialog.
@@ -785,5 +785,68 @@ describe("the 2.7 backfill of what C added", () => {
 
     expect(drug.system.rollOptions).toEqual([own]);
     expect(drug.system.wearOff).toEqual({ d10: 0, d6: 2, bonus: 0 });
+  });
+});
+
+describe("the 3.0 sights and senses of items", () => {
+  const SENSES = "system.additionalSystems.senses.";
+  const kept = (...ids) => ({ name: "Visual Modifier", flags: { eclipsephase: { visualModifier: true } }, system: { changes: ids.map(id => ({ key: `${SENSES}${id}`, value: true, type: "override" })) } });
+  const catalogue = () => {
+    const [radar, ego] = [{ effects: [kept("radar")], targetRule: null }, { effects: [kept("egoSense")], targetRule: "self" }];
+    return { byId: new Map([["AWng0YXfn5GxJxJ3", radar], ["YXR7kiITYgQRJp8F", ego]]), byName: new Map([["ware:Radar", radar], ["aspect:Ego Sense", ego]]) };
+  };
+
+  test("an item gets the sights of the compendium entry it was made from or is named after, once, and keeps a sight of its own", async () => {
+    const { _ep30_senseUpdate } = await import("../../module/common/migration.js");
+    const made = { type: "ware", name: "My Scanner", effects: [], _stats: { compendiumSource: "Compendium.eclipsephase.ware.Item.AWng0YXfn5GxJxJ3" } };
+    const named = { type: "ware", name: "Radar", effects: [] };
+
+    expect(_ep30_senseUpdate(made, catalogue())).toEqual({ update: null, effects: [kept("radar")] });
+    expect(_ep30_senseUpdate({ ...made, _stats: { compendiumSource: "Compendium.eclipsephase.ware.AWng0YXfn5GxJxJ3" } }, catalogue()).effects).toEqual([kept("radar")]);
+    expect(_ep30_senseUpdate(named, catalogue()).effects).toEqual([kept("radar")]);
+    // The effects are copies: the catalogue's own stay untouched.
+    expect(_ep30_senseUpdate(named, catalogue()).effects[0]).not.toBe(catalogue().byName.get("ware:Radar").effects[0]);
+    expect(_ep30_senseUpdate({ ...named, effects: [kept("radar")] }, catalogue())).toBeNull();
+    // An effect written by hand counts as a sight of its own.
+    expect(_ep30_senseUpdate({ ...named, effects: [{ name: "Own", changes: [{ key: `${SENSES}lidar`, value: 50 }] }] }, catalogue())).toBeNull();
+    expect(_ep30_senseUpdate({ ...named, effects: [{ name: "Other", system: { changes: [{ key: "system.mods.woundMod", value: 1 }] } }] }, catalogue()).effects).toEqual([kept("radar")]);
+    expect(_ep30_senseUpdate({ ...named, type: "gear" }, catalogue())).toBeNull();
+    expect(_ep30_senseUpdate({ ...named, name: "Radar Mk II" }, catalogue())).toBeNull();
+  });
+
+  test("ego sense is aimed at the async itself, unless the sleight already says where it works", async () => {
+    const { _ep30_senseUpdate } = await import("../../module/common/migration.js");
+    const sleight = rule => ({ type: "aspect", name: "Ego Sense", effects: [], _source: { system: rule === undefined ? {} : { targetRule: rule } } });
+
+    expect(_ep30_senseUpdate(sleight(undefined), catalogue()).update).toEqual({ "system.targetRule": "self" });
+    expect(_ep30_senseUpdate(sleight("any"), catalogue()).update).toEqual({ "system.targetRule": "self" });
+    expect(_ep30_senseUpdate(sleight("others"), catalogue()).update).toBeNull();
+  });
+
+  test("a portable sensor of no kind is one made from the entry that is gone or of its exact name, without a sight of its own", async () => {
+    const { _ep30_oldSensor } = await import("../../module/common/migration.js");
+    const sensor = { type: "gear", name: "Portable Sensor", effects: [] };
+
+    expect(_ep30_oldSensor(sensor)).toBe(true);
+    expect(_ep30_oldSensor({ type: "gear", name: "Scanner", effects: [], _stats: { compendiumSource: "Compendium.eclipsephase.gear.Item.IiA1uIjBE2oL0p02" } })).toBe(true);
+    expect(_ep30_oldSensor({ ...sensor, effects: [kept("radar")] })).toBe(false);
+    expect(_ep30_oldSensor({ ...sensor, name: "Portable Sensor (Radar)" })).toBe(false);
+    expect(_ep30_oldSensor({ ...sensor, type: "ware" })).toBe(false);
+  });
+
+  test("the compendium has a portable sensor for every kind the dialog offers, each with its sight, and none without a kind", async () => {
+    const { PORTABLE_SENSORS } = await import("../../module/common/migration.js");
+    const fs = require("fs");
+    const folder = "src/packs/gear/";
+    const sources = fs.readdirSync(folder).filter(file => file.endsWith(".json")).map(file => JSON.parse(fs.readFileSync(folder + file, "utf8")));
+    const rows = item => (item?.effects ?? []).filter(effect => effect.flags?.eclipsephase?.visualModifier).flatMap(effect => effect.system.changes.map(change => change.key.slice(SENSES.length)));
+
+    for (const [kind, id] of Object.entries(PORTABLE_SENSORS)) {
+      const item = sources.find(source => source._id === id);
+      expect([kind, item?.type, item?.name.startsWith("Portable Sensor ("), rows(item).includes(kind)]).toEqual([kind, "gear", true, true]);
+    }
+    // The two that work with rays they send out bring enhanced vision along.
+    expect([PORTABLE_SENSORS.tRay, PORTABLE_SENSORS.xRay].map(id => rows(sources.find(source => source._id === id)))).toEqual([["enhancedVision", "tRay"], ["enhancedVision", "xRay"]]);
+    expect(sources.filter(source => source.name === "Portable Sensor")).toEqual([]);
   });
 });

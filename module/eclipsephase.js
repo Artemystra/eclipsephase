@@ -445,6 +445,7 @@ Hooks.once("ready", async function() {
   const beforeConditions = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.CONDITIONS_MIGRATION, gameVersion);
   const beforeInventory = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.INVENTORY_MIGRATION, gameVersion);
   const beforeJam = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.JAM_MIGRATION, gameVersion);
+  const beforeSenses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SENSES_MIGRATION, gameVersion);
   //For testing against the latest version: game.system.version
 
 
@@ -762,6 +763,8 @@ Hooks.once("ready", async function() {
   if (beforeInventory && (!before29 || startMigration)) await update.migrationPre30Inventory();
   // Whoever was jamming the retired way is back in its own body.
   if (beforeJam && (!before29 || startMigration)) await update.migrationPre30Jam();
+  // Items that give or hide from a sight or sense get what their compendium entries have.
+  if (beforeSenses && (!before29 || startMigration)) await update.migrationPre30Senses();
 
     if(endMigration){
       await migrationEnd(endMigration)

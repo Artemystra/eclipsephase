@@ -110,21 +110,40 @@ export function diverges(id, details) {
 }
 
 /**
- * The rows an effect's changes stand for.
+ * Whether a change hides its bearer from a sight or sense.
+ * @param {Object} change - The change
+ * @returns {Boolean} True when it does
+ */
+const isHiding = change => !!change.key?.startsWith(ROW_KINDS.hidden.prefix);
+
+/**
+ * The rows an effect's changes stand for. Everything the bearer is hidden from is one row, where
+ * the first such change stands.
  * @param {Object[]} changes - The effect's changes
- * @returns {{index: Number, kind: String, id: String, choice: String, sense: Object, label: String, diverges: Boolean}[]} Per row which change it is, its kind, what it writes to and what its choice shows; a sight or sense also what it is like, its own name, and whether it differs from the system's of that name
+ * @returns {{index: Number, kind: String, id: String, ids: String[], choice: String, sense: Object, label: String, diverges: Boolean}[]} Per row which change it is and its kind. A sense row: what it writes to and what its choice shows; a sight or sense also what it is like, its own name, and whether it differs from the system's of that name. The hiding row: everything it hides from
  */
 export function visualRows(changes) {
-  return Array.from(changes ?? []).flatMap((change, index) => {
+  const rows = [];
+  let hiding = null;
+  Array.from(changes ?? []).forEach((change, index) => {
     const kind = Object.keys(ROW_KINDS).find(name => change.key?.startsWith(ROW_KINDS[name].prefix));
-    if (!kind) return [];
+    if (!kind) return;
     const id = change.key.slice(ROW_KINDS[kind].prefix.length);
-    if (kind === "hidden" || STATES.includes(id)) return [{ index, kind, id, choice: id }];
+    if (kind === "hidden") {
+      if (hiding) hiding.ids.push(id);
+      else rows.push(hiding = { index, kind, ids: [id] });
+      return;
+    }
+    if (STATES.includes(id)) {
+      rows.push({ index, kind, id, choice: id });
+      return;
+    }
     const sense = configured(change.value) ?? SENSES[id];
-    if (!sense) return [];
+    if (!sense) return;
     const standard = !!SENSES[id];
-    return [{ index, kind, id, choice: standard ? id : CUSTOM, sense, label: sense.label ?? "", diverges: standard && sense !== SENSES[id] }];
+    rows.push({ index, kind, id, choice: standard ? id : CUSTOM, sense, label: sense.label ?? "", diverges: standard && sense !== SENSES[id] });
   });
+  return rows;
 }
 
 /**
@@ -137,19 +156,37 @@ export function visualRows(changes) {
 const rowChange = (kind, id, value = true) => ({ key: `${ROW_KINDS[kind].prefix}${id}`, type: ROW_KINDS[kind].operator, value });
 
 /**
- * Adds a row: the first choice of its kind no row has yet. Where every sight and sense is taken, a
- * new sense row is one under a name of its own.
+ * Adds a row. A sense row takes the first choice no row has yet, and is one under a name of its own
+ * where every sight and sense is taken. The hiding row starts with plain sight; there is only one.
  * @param {Object[]} changes - The effect's changes
  * @param {String} kind - "sense" or "hidden"
  * @param {String} newId - The name for a sight or sense of its own
  * @returns {Object[]} The changes with the row
  */
 export function addRow(changes, kind, newId) {
+  if (kind === "hidden") return changes.some(isHiding) ? changes : [...changes, rowChange(kind, rowChoices(kind)[0])];
   const used = visualRows(changes).filter(row => row.kind === kind).map(row => row.id);
   const free = rowChoices(kind).find(id => !used.includes(id));
   if (free) return [...changes, rowChange(kind, free)];
   const [first] = Object.keys(SENSES);
-  return kind === "sense" ? [...changes, rowChange(kind, newId, detailsValue(senseDetails(SENSES[first]), first))] : changes;
+  return [...changes, rowChange(kind, newId, detailsValue(senseDetails(SENSES[first]), first))];
+}
+
+/**
+ * Hides the bearer from a sight or sense as well, or no longer. The last one stays: the hiding row
+ * goes as a whole.
+ * @param {Object[]} changes - The effect's changes
+ * @param {String} id - The sight or sense
+ * @param {Boolean} on - Whether to hide from it
+ * @returns {Object[]} The changes with it
+ */
+export function hideFrom(changes, id, on) {
+  const { key } = rowChange("hidden", id);
+  const has = changes.some(change => change.key === key);
+  if (!on) return has && changes.filter(isHiding).length > 1 ? changes.filter(change => change.key !== key) : changes;
+  if (has || !rowChoices("hidden").includes(id)) return changes;
+  const after = changes.findLastIndex(isHiding) + 1 || changes.length;
+  return [...changes.slice(0, after), rowChange("hidden", id), ...changes.slice(after)];
 }
 
 /**
@@ -189,8 +226,9 @@ export function setDetails(changes, index, details, { effect, label } = {}) {
 }
 
 /**
- * Turns a row into one of another kind: the first choice of that kind no row has yet. A row stays
- * as it is where that kind has no choice left.
+ * Turns a row into one of the other kind, in its place: a sense row into the hiding row, which
+ * starts with plain sight, and the hiding row into a sense row with the first choice no row has
+ * yet. A sense row stays as it is where there is a hiding row already.
  * @param {Object[]} changes - The effect's changes
  * @param {Number} index - Which change the row is
  * @param {String} kind - "sense" or "hidden"
@@ -200,19 +238,21 @@ export function setDetails(changes, index, details, { effect, label } = {}) {
 export function retypeRow(changes, index, kind, newId) {
   const row = visualRows(changes).find(entry => entry.index === index);
   if (!row || row.kind === kind) return changes;
-  const added = addRow(removeRow(changes, index), kind, newId);
-  if (added.length !== changes.length) return changes;
-  return changes.map((entry, at) => (at === index ? { ...entry, ...added.at(-1) } : entry));
+  const rest = removeRow(changes, index);
+  const added = addRow(rest, kind, newId);
+  if (added.length === rest.length) return changes;
+  return [...rest.slice(0, index), added.at(-1), ...rest.slice(index)];
 }
 
 /**
- * Takes a row away.
+ * Takes a row away; the hiding row with everything it hides from.
  * @param {Object[]} changes - The effect's changes
  * @param {Number} index - Which change the row is
  * @returns {Object[]} The changes without it
  */
 export function removeRow(changes, index) {
-  return changes.filter((entry, at) => at !== index);
+  const row = visualRows(changes).find(entry => entry.index === index);
+  return row?.kind === "hidden" ? changes.filter(change => !isHiding(change)) : changes.filter((entry, at) => at !== index);
 }
 
 /**
@@ -246,29 +286,40 @@ function visualChanges(item) {
 /**
  * What the rows on an item's Effects tab show.
  * @param {Item} item - The item
- * @returns {{rows: Object[]}|null} The rows with the choices of their kind and of what they are set to; null for an item that has no such rows
+ * @returns {{rows: Object[]}|null} The rows with the choices of their kind and of what they are set to: a sense row its list, the hiding row what it hides from as pills and what is left to choose; null for an item that has no such rows
  */
 export function visualContext(item) {
   if (!VISUAL_TYPES.includes(item.type)) return null;
   const rows = visualRows(visualChanges(item));
   const text = key => game.i18n.localize(`ep2e.item.visual.${key}`);
   const name = id => game.i18n.localize(`ep2e.senses.${id === SIGHT_SENSE ? "normal" : id}`);
-  const taken = kind => rows.filter(row => row.kind === kind).map(row => row.id);
-  const canHide = taken("hidden").length < rowChoices("hidden").length;
-  const option = row => id => ({ value: id, label: `${name(id)}${row.diverges && id === row.id ? " *" : ""}`, selected: id === row.choice, disabled: id !== row.id && taken(row.kind).includes(id) });
+  const taken = rows.filter(row => row.kind === "sense").map(row => row.id);
+  const hides = rows.some(row => row.kind === "hidden");
+  const option = row => id => ({ value: id, label: `${name(id)}${row.diverges && id === row.id ? " *" : ""}`, selected: id === row.choice, disabled: id !== row.id && taken.includes(id) });
+  const entry = id => ({ value: id, label: name(id) });
   return {
     rows: rows.map(row => {
       const hidden = row.kind === "hidden";
+      const types = [{ value: "sense", label: text("typeSense"), selected: !hidden, disabled: false }, { value: "hidden", label: text("typeHidden"), selected: hidden, disabled: !hidden && hides }];
+      if (hidden) {
+        const known = rowChoices("hidden");
+        return {
+          index: row.index, kind: row.kind, hidden, types, listLabel: text("typeHidden"), details: false, diverges: false,
+          // In the order of the list, whatever the order they were chosen in.
+          pills: [...known.filter(id => row.ids.includes(id)), ...row.ids.filter(id => !known.includes(id))].map(entry),
+          removable: row.ids.length > 1,
+          options: known.filter(id => !row.ids.includes(id)).map(entry)
+        };
+      }
       return {
         ...row,
+        hidden,
         details: !!row.sense,
         diverges: !!row.diverges,
-        types: [{ value: "sense", label: text("typeSense"), selected: !hidden, disabled: false }, { value: "hidden", label: text("typeHidden"), selected: hidden, disabled: !hidden && !canHide }],
-        listLabel: text(hidden ? "typeHidden" : "typeSense"),
-        groups: hidden
-          ? [{ label: "", options: rowChoices("hidden").map(option(row)) }]
-          : [{ label: text("groupSenses"), options: Object.keys(SENSES).map(option(row)) }, { label: text("groupStates"), options: STATES.map(option(row)) }],
-        custom: hidden ? null : { value: CUSTOM, label: row.choice === CUSTOM && row.label ? `${text("custom")}: ${row.label}` : text("custom"), selected: row.choice === CUSTOM }
+        types,
+        listLabel: text("typeSense"),
+        groups: [{ label: text("groupSenses"), options: Object.keys(SENSES).map(option(row)) }, { label: text("groupStates"), options: STATES.map(option(row)) }],
+        custom: { value: CUSTOM, label: row.choice === CUSTOM && row.label ? `${text("custom")}: ${row.label}` : text("custom"), selected: row.choice === CUSTOM }
       };
     })
   };
@@ -403,7 +454,7 @@ async function askDetails(row, pills) {
 
 /**
  * Makes the rows on an item's Effects tab work: adding and removing a row, setting its kind and
- * its choice, and the details of its sight or sense.
+ * its choice, what the hiding row hides from, and the details of a sight or sense.
  * @param {HTMLElement} html - The sheet's element
  * @param {Item} item - The item
  * @param {Function} pills - What makes a combobox with pills work, given its element and what its choices are switched on
@@ -432,6 +483,21 @@ export function registerVisualModifier(html, item, pills) {
     const label = SENSES[row.id] ? game.i18n.localize(`ep2e.senses.${row.id}`) : "";
     writeRows(item, chooseRow(changes, row.index, select.value, { newId: `own${foundry.utils.randomID(8)}`, label }));
   }));
+  html.querySelectorAll(".visual-hidden-pills").forEach(widget => {
+    // The combobox switches a choice at <path>.<key>.value.
+    const store = {
+      update: async switched => {
+        for (const [path, on] of Object.entries(switched)) await writeRows(item, hideFrom(visualChanges(item), path.split(".")[1], on));
+      }
+    };
+    // Named only while it is wired: the sheet wires every combobox that names a path to the item,
+    // and this one writes to the effect.
+    widget.dataset.path = "hidden";
+    pills(widget.parentElement, store);
+    delete widget.dataset.path;
+    // The sheet's form does not take what is typed: it belongs to the effect, not to the item.
+    widget.querySelector(".multiselect-input")?.addEventListener("change", event => event.stopPropagation());
+  });
   html.querySelectorAll(".visual-details").forEach(button => button.addEventListener("click", async event => {
     event.preventDefault();
     const index = indexOf(button);

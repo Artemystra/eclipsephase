@@ -1570,12 +1570,22 @@
         }
       },
       "visual": {
+        "sensors": {
+          "notice": "{actor} 携带 {count} 个未指定类型的 Portable Sensor。现在每个 Portable Sensor 都是单一类型的传感器，并提供该类型的视觉。请为每个传感器选择类型。",
+          "button": "指定传感器类型",
+          "title": "Portable Sensors",
+          "hint": "请为每个传感器选择类型。未指定类型的传感器保持原样，不提供任何视觉。",
+          "none": "尚未指定类型",
+          "assign": "指定",
+          "nothingLeft": "{actor} 已没有未指定类型的 Portable Sensor。"
+        },
         "headline": "视觉修正",
         "effectName": "视觉修正",
         "add": "添加视觉修正",
         "type": "类型",
         "typeSense": "感官",
         "typeHidden": "隐匿于",
+        "hiddenAdd": "添加视觉或感官",
         "customEffects": "自定义效果",
         "details": "详情",
         "remove": "移除",

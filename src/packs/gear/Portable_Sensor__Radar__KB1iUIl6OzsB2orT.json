@@ -1,0 +1,86 @@
+{
+  "name": "Portable Sensor (Radar)",
+  "type": "gear",
+  "flags": {},
+  "img": "systems/eclipsephase/resources/icons/technical-support.png",
+  "effects": [
+    {
+      "name": "Visual Modifier",
+      "img": "systems/eclipsephase/resources/icons/technical-support.png",
+      "_id": "visualModifier00",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "system.additionalSystems.senses.radar",
+            "value": true,
+            "priority": null,
+            "type": "override"
+          }
+        ]
+      },
+      "disabled": false,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {
+        "eclipsephase": {
+          "visualModifier": true
+        }
+      },
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!KB1iUIl6OzsB2orT.visualModifier00"
+    }
+  ],
+  "_id": "KB1iUIl6OzsB2orT",
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "coreVersion": "14.360",
+    "systemId": "eclipsephase",
+    "systemVersion": "3.0",
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null,
+    "exportSource": null
+  },
+  "ownership": {
+    "default": 0,
+    "4j5oR1x1MdY89nTc": 3
+  },
+  "system": {
+    "additionalSystems": {},
+    "description": "Portable/wearable radar sensor system.",
+    "active": true,
+    "displayCategory": "gear",
+    "updated": "",
+    "cost": "moderate",
+    "slotType": "accessory",
+    "quantity": 1
+  },
+  "folder": "5MWGmQszLn4SFvtG",
+  "sort": 600000,
+  "_key": "!items!KB1iUIl6OzsB2orT"
+}

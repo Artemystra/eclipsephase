@@ -380,7 +380,69 @@
       "name": "Enhanced Vision",
       "type": "ware",
       "img": "systems/eclipsephase/resources/icons/sensory.png",
-      "effects": [],
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/sensory.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.enhancedVision",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              },
+              {
+                "key": "system.additionalSystems.senses.lowLight",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              },
+              {
+                "key": "system.additionalSystems.senses.infrared",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!wjfP9LZPQdsW26Sm.ZgA0uFrvgyCh7fp2.visualModifier00"
+        }
+      ],
       "flags": {
         "core": {}
       },
@@ -550,7 +612,57 @@
         "core": {}
       },
       "img": "systems/eclipsephase/resources/icons/sensory.png",
-      "effects": [],
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/sensory.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.tRay",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!wjfP9LZPQdsW26Sm.Ad2BA1t0Dh33axvF.visualModifier00"
+        }
+      ],
       "system": {
         "additionalSystems": {},
         "description": "Use enhanced vision to see through materials.",

@@ -5,7 +5,57 @@
     "core": {}
   },
   "img": "systems/eclipsephase/resources/icons/bond.png",
-  "effects": [],
+  "effects": [
+    {
+      "name": "Visual Modifier",
+      "img": "systems/eclipsephase/resources/icons/bond.png",
+      "_id": "visualModifier00",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "system.additionalSystems.senses.egoSense",
+            "value": true,
+            "priority": null,
+            "type": "override"
+          }
+        ]
+      },
+      "disabled": false,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {
+        "eclipsephase": {
+          "visualModifier": true
+        }
+      },
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!YXR7kiITYgQRJp8F.visualModifier00"
+    }
+  ],
   "system": {
     "additionalSystems": {},
     "description": "You detect the presence and location (rough direction from yourself ) of other sentient and biological life forms (i.e., egos and animals) within Close range. \n\nEach life form makes an opposed test against your roll.\nYou suffer modifiers for size, the same as for ranged attacks. Superior successes provide additional details: approximate size, exact distance, type of creature, etc. If the target moves during the duration (WIL ÷ 5 action turns), you will have a rough idea of their speed and bearing.",
@@ -16,7 +66,8 @@
     "psiType": "gamma",
     "strainFamily": "psi",
     "actionType": "complex",
-    "duration": "action"
+    "duration": "action",
+    "targetRule": "self"
   },
   "folder": "kp6gA22jUj1D588w",
   "_stats": {

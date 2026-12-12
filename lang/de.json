@@ -1590,12 +1590,22 @@
         }
       },
       "visual": {
+        "sensors": {
+          "notice": "{actor} trägt {count} Portable Sensor(s) ohne Art. Ein Portable Sensor ist jetzt ein Sensor einer Art und gibt die Sicht dieser Art. Wähle, welche Art jeder von ihnen ist.",
+          "button": "Sensorarten zuweisen",
+          "title": "Portable Sensors",
+          "hint": "Wähle die Art jedes Sensors. Ein Sensor ohne Art bleibt, wie er ist, und gibt keine Sicht.",
+          "none": "Noch keine Art",
+          "assign": "Zuweisen",
+          "nothingLeft": "{actor} trägt keinen Portable Sensor ohne Art mehr."
+        },
         "headline": "Visual Modifier",
         "effectName": "Visual Modifier",
         "add": "Visual Modifier hinzufügen",
         "type": "Typ",
         "typeSense": "Sinn",
         "typeHidden": "Verborgen vor",
+        "hiddenAdd": "Sicht oder Sinn hinzufügen",
         "customEffects": "Custom Effects",
         "details": "Details",
         "remove": "Entfernen",

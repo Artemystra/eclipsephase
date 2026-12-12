@@ -366,6 +366,15 @@ Hooks.on("quenchReady", quench => {
             await waitUntil(() => changes()[1]?.[0] === `${HIDDEN_KEY}sight` && rows()[1]?.querySelector(".visual-type")?.value === "hidden", 5000, state);
             assert.lengthOf(changes(), 2, "a row turned into a hiding stays one row, and starts with plain sight");
             assert.isNull(rows()[1].querySelector(".visual-details"), "a hiding has no details");
+            assert.deepEqual(Array.from(rows()[1].querySelectorAll(".multiselect-pill"), pill => !!pill.querySelector(".multiselect-pill-remove")), [false], "what it hides from shows as a pill, and the only one stays");
+
+            rows()[1].querySelector('.multiselect-option[data-key="radar"]').click();
+            await waitUntil(() => changes().length === 3 && rows()[1]?.querySelectorAll(".multiselect-pill-remove").length === 2, 5000, state);
+            assert.deepEqual([rows().length, changes()[2][0]], [2, `${HIDDEN_KEY}radar`], "hiding from one more is a pill more in the same row");
+            assert.isTrue(rows()[0].querySelector('.visual-type option[value="hidden"]').disabled, "and there is only one such row");
+            assert.isUndefined(rows()[1].querySelector(".visual-hidden-pills").dataset.path, "its combobox names no path the sheet would write to the item");
+            rows()[1].querySelector('.multiselect-pill-remove[data-key="sight"]').click();
+            await waitUntil(() => changes().length === 2 && changes()[1][0] === `${HIDDEN_KEY}radar`, 5000, state);
 
             rows()[1].querySelector(".visual-delete").click();
             await waitUntil(() => rows().length === 1, 5000, state);

@@ -1,4 +1,4 @@
-import { CUSTOM, ROW_KINDS, VISUAL_FLAG, rowChoices, senseDetails, kindOf, detailsValue, diverges, visualRows, addRow, chooseRow, setDetails, retypeRow, removeRow, tabLayout, customEffects, visualContext } from "../../module/item/effect-editor.js";
+import { CUSTOM, ROW_KINDS, VISUAL_FLAG, rowChoices, senseDetails, kindOf, detailsValue, diverges, visualRows, addRow, hideFrom, chooseRow, setDetails, retypeRow, removeRow, tabLayout, customEffects, visualContext } from "../../module/item/effect-editor.js";
 import { SENSES, SENSE_KEY, HIDDEN_KEY, actorSenses, configured } from "../../module/canvas/senses.js";
 
 const sense = (id, value = true) => ({ key: `${SENSE_KEY}${id}`, type: "override", value });
@@ -51,8 +51,9 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
       [2, "sense", "radar", "radar", true, ""],
       [3, "sense", "ownAbc", CUSTOM, false, "Scanner"],
       [4, "sense", "enhancedVision", "enhancedVision", false, null],
-      [5, "hidden", "sight", "sight", false, null]
+      [5, "hidden", undefined, undefined, false, null]
     ]);
+    expect(rows[4].ids).toEqual(["sight"]);
     expect([rows[0].sense, rows[1].sense.range, rows[2].sense.look, rows[3].sense]).toEqual([SENSES.infrared, 30, "material", undefined]);
     expect(visualRows(undefined)).toEqual([]);
   });
@@ -65,7 +66,7 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
     expect(first).toEqual([sense("lowLight")]);
     expect(addRow(first, "sense", "ownNew")).toEqual([sense("lowLight"), sense("infrared")]);
     expect(addRow(first, "hidden", "ownNew")).toEqual([sense("lowLight"), hidden("sight")]);
-    expect(addRow([hidden("sight")], "hidden")).toEqual([hidden("sight"), hidden("lowLight")]);
+    expect(addRow([hidden("radar")], "hidden")).toEqual([hidden("radar")]);
     expect(addRow(all, "sense", "ownNew").at(-1)).toEqual(sense("ownNew", detailsValue(senseDetails(SENSES.lowLight), "lowLight")));
     expect(addRow(everyHiding, "hidden", "ownNew")).toBe(everyHiding);
   });
@@ -102,16 +103,31 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
     expect(removeRow(short.concat(hidden("sight")), 0)).toEqual([hidden("sight")]);
   });
 
-  test("a row turns into one of the other kind in its place, taking the first choice no row has, and stays where none is left", () => {
-    const changes = [sense("radar"), hidden("sight"), sense("lowLight")];
+  test("a row turns into one of the other kind in its place: a sense row into the one hiding row, the hiding row with all it hides from into a sense row", () => {
+    const changes = [sense("radar"), hidden("sight"), sense("lowLight"), hidden("radar")];
 
-    expect(retypeRow(changes, 0, "hidden", "ownNew")).toEqual([hidden("lowLight"), hidden("sight"), sense("lowLight")]);
+    expect(retypeRow([sense("radar"), sense("lowLight")], 0, "hidden", "ownNew")).toEqual([hidden("sight"), sense("lowLight")]);
     expect(retypeRow(changes, 1, "sense", "ownNew")).toEqual([sense("radar"), sense("infrared"), sense("lowLight")]);
+    expect(retypeRow(changes, 0, "hidden", "ownNew")).toBe(changes);
     expect(retypeRow(changes, 0, "sense", "ownNew")).toBe(changes);
     expect(retypeRow(changes, 7, "hidden", "ownNew")).toBe(changes);
+    expect(removeRow(changes, 1)).toEqual([sense("radar"), sense("lowLight")]);
+    expect(removeRow(changes, 2)).toEqual([sense("radar"), hidden("sight"), hidden("radar")]);
+  });
 
-    const full = [sense("radar"), ...rowChoices("hidden").map(hidden)];
-    expect(retypeRow(full, 0, "hidden", "ownNew")).toBe(full);
+  test("everything the bearer is hidden from is one row, which takes more and gives up all but its last", () => {
+    const changes = [sense("radar"), hidden("sight"), { key: "system.mods.globalMod", value: 5 }, hidden("radar"), sense("lowLight")];
+
+    expect(visualRows(changes).map(row => [row.index, row.kind, row.ids ?? row.id])).toEqual([[0, "sense", "radar"], [1, "hidden", ["sight", "radar"]], [4, "sense", "lowLight"]]);
+    expect(hideFrom(changes, "sonar", true)).toEqual([...changes.slice(0, 4), hidden("sonar"), sense("lowLight")]);
+    expect(hideFrom(changes, "radar", true)).toBe(changes);
+    expect(hideFrom(changes, "noSuchSense", true)).toBe(changes);
+    expect(hideFrom(changes, "sight", false)).toEqual([sense("radar"), changes[2], hidden("radar"), sense("lowLight")]);
+    expect(hideFrom(changes, "sonar", false)).toBe(changes);
+
+    const last = [sense("radar"), hidden("sight")];
+    expect(hideFrom(last, "sight", false)).toBe(last);
+    expect(hideFrom([sense("radar")], "sight", true)).toEqual([sense("radar"), hidden("sight")]);
   });
 
   test("what the rows write gives a figure the sense as the row says", () => {
@@ -160,29 +176,34 @@ describe("what the rows show on the sheet", () => {
   test("a row offers the system's senses and the states, one taken by another row greyed out, a differing one starred, and its own name", () => {
     const weak = detailsValue({ ...senseDetails(SENSES.radar), range: 30 }, "radar");
     const own = detailsValue(senseDetails(SENSES.tRay), "tRay", "Scanner");
-    const { rows } = visualContext(item("gear", [sense("radar", weak), sense("infrared"), sense("ownAbc", own), sense("vision360"), hidden("radar")]));
+    const { rows } = visualContext(item("gear", [sense("radar", weak), sense("infrared"), sense("ownAbc", own), sense("vision360"), hidden("radar"), hidden("sight")]));
     const options = row => row.groups.flatMap(group => group.options);
 
     const types = row => row.types.map(type => [type.value, type.label, type.selected, type.disabled]);
 
-    expect(types(rows[0])).toEqual([["sense", "ep2e.item.visual.typeSense", true, false], ["hidden", "ep2e.item.visual.typeHidden", false, false]]);
+    expect(rows).toHaveLength(5);
+    expect(types(rows[0])).toEqual([["sense", "ep2e.item.visual.typeSense", true, false], ["hidden", "ep2e.item.visual.typeHidden", false, true]]);
     expect(types(rows[4])).toEqual([["sense", "ep2e.item.visual.typeSense", false, false], ["hidden", "ep2e.item.visual.typeHidden", true, false]]);
     expect(rows.map(row => row.listLabel)).toEqual([...Array(4).fill("ep2e.item.visual.typeSense"), "ep2e.item.visual.typeHidden"]);
-    expect(rows.map(row => [row.kind === "hidden", row.details, row.diverges, row.groups.map(group => group.label), row.custom?.label ?? null, row.custom?.selected ?? null])).toEqual([
+    expect(rows.map(row => [row.hidden, row.details, row.diverges, row.groups?.map(group => group.label) ?? null, row.custom?.label ?? null, row.custom?.selected ?? null])).toEqual([
       [false, true, true, ["ep2e.item.visual.groupSenses", "ep2e.item.visual.groupStates"], "ep2e.item.visual.custom", false],
       [false, true, false, ["ep2e.item.visual.groupSenses", "ep2e.item.visual.groupStates"], "ep2e.item.visual.custom", false],
       [false, true, false, ["ep2e.item.visual.groupSenses", "ep2e.item.visual.groupStates"], "ep2e.item.visual.custom: Scanner", true],
       [false, false, false, ["ep2e.item.visual.groupSenses", "ep2e.item.visual.groupStates"], "ep2e.item.visual.custom", false],
-      [true, false, false, [""], null, null]
+      [true, false, false, null, null, null]
     ]);
     expect(options(rows[0]).filter(option => option.selected).map(option => option.label)).toEqual(["ep2e.senses.radar *"]);
     expect(options(rows[0]).filter(option => option.disabled).map(option => option.value)).toEqual(["infrared", "vision360"]);
     expect(options(rows[1]).filter(option => option.disabled).map(option => option.value)).toEqual(["radar", "vision360"]);
     expect(options(rows[1]).find(option => option.value === "radar").label).toBe("ep2e.senses.radar");
     expect(options(rows[2]).some(option => option.selected)).toBe(false);
-    expect(options(rows[4]).map(option => [option.value, option.label, option.selected, option.disabled]).slice(0, 2)).toEqual([["sight", "ep2e.senses.normal", false, false], ["lowLight", "ep2e.senses.lowLight", false, false]]);
+    expect(rows[4].pills).toEqual([{ value: "sight", label: "ep2e.senses.normal" }, { value: "radar", label: "ep2e.senses.radar" }]);
+    expect(rows[4].removable).toBe(true);
+    expect(rows[4].options.map(option => option.value)).toEqual(rowChoices("hidden").filter(id => !["sight", "radar"].includes(id)));
 
-    const full = visualContext(item("gear", [sense("radar"), ...rowChoices("hidden").map(hidden)])).rows;
-    expect(full.map(row => row.types[1].disabled)).toEqual([true, ...rowChoices("hidden").map(() => false)]);
+    const alone = visualContext(item("gear", [sense("radar"), hidden("lidar")])).rows;
+    expect([alone[1].removable, alone[1].pills.map(pill => pill.value)]).toEqual([false, ["lidar"]]);
+    expect(visualContext(item("gear", [sense("radar")])).rows[0].types[1].disabled).toBe(false);
+    expect(visualContext(item("gear", rowChoices("hidden").map(hidden))).rows.map(row => [row.pills.length, row.options])).toEqual([[rowChoices("hidden").length, []]]);
   });
 });

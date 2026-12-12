@@ -3443,6 +3443,194 @@ export async function migrationPre30Jam() {
   await game.settings.set("eclipsephase", "migrationVersion", JAM_MIGRATION);
 }
 
+// A world stamped with it has the sights and senses of its items from the compendiums.
+export const SENSES_MIGRATION = "2.9.0.4";
+
+// The compendiums whose entries say which sights and senses an item gives or hides from.
+const _ep30_SENSE_PACKS = ["eclipsephase.ware", "eclipsephase.gear", "eclipsephase.psi-sleights"];
+
+// What the changes that give a sight or sense, or hide from one, write to.
+const _ep30_SENSE_KEYS = ["system.additionalSystems.senses.", "system.additionalSystems.hiddenFrom."];
+
+// The portable sensor of no kind that left the compendium, and the sensors of one kind in its place.
+const _ep30_OLD_SENSOR = Object.freeze({ id: "IiA1uIjBE2oL0p02", name: "Portable Sensor", type: "gear" });
+export const PORTABLE_SENSORS = Object.freeze({
+  lowLight: "dA45rUIVGsGW88J3", infrared: "0YN4UrxM9J1bGJM8", lidar: "hF6zmlOZLcRmSA79", tRay: "JjWzNzdA626yEzRH",
+  xRay: "CgWIEJLVjtQpT3Y9", radar: "KB1iUIl6OzsB2orT", sonar: "9HCuajCL3MEmFdEZ"
+});
+
+/**
+ * Whether an effect gives or hides from a sight or sense.
+ * @param {Object} effect - The effect, or its data
+ * @returns {Boolean} True when the editor keeps it or one of its changes writes a sight, a sense or a hiding
+ */
+function _ep30_sightEffect(effect) {
+  if (effect?.flags?.eclipsephase?.visualModifier) return true;
+  return Array.from(effect?.system?.changes ?? effect?.changes ?? []).some(change => _ep30_SENSE_KEYS.some(key => change.key?.startsWith(key)));
+}
+
+/**
+ * The compendium entry an item was made from.
+ * @param {Item} item - The item
+ * @returns {String} The entry's id, empty when the item names none
+ */
+function _ep30_sourceId(item) {
+  return String(item?._stats?.compendiumSource ?? item?._source?._stats?.compendiumSource ?? "").split(".").pop();
+}
+
+/**
+ * An effect's data without its id, to make a new effect from.
+ * @param {Object} effect - The effect, or its data
+ * @returns {Object} The data
+ */
+function _ep30_effectData(effect) {
+  const data = typeof effect.toObject === "function" ? effect.toObject() : foundry.utils.deepClone(effect);
+  delete data._id;
+  return data;
+}
+
+/**
+ * Reads which sights and senses the system compendiums' entries give or hide from.
+ * @returns {Promise<{byId: Map<String, Object>, byName: Map<String, Object>}>} Per entry its sight effects and, for a sleight, its target rule: by the entry's id and by type and name
+ */
+async function _ep30_senseCatalogue() {
+  const catalogue = { byId: new Map(), byName: new Map() };
+  for (const id of _ep30_SENSE_PACKS) {
+    const pack = game.packs.get(id);
+    if (!pack) continue;
+    for (const item of await pack.getDocuments()) {
+      const effects = Array.from(item.effects ?? []).filter(_ep30_sightEffect).map(_ep30_effectData);
+      if (!effects.length) continue;
+      const entry = { effects, targetRule: item._source?.system?.targetRule ?? null };
+      catalogue.byId.set(item.id, entry);
+      catalogue.byName.set(`${item.type}:${item.name}`, entry);
+    }
+  }
+  return catalogue;
+}
+
+/**
+ * What an item placed before 3.0 lacks of the sights and senses its compendium entry has: found by
+ * the entry it was made from, or by its type and exact name. An item with a sight effect of its
+ * own keeps it.
+ * @param {Item} item - The item
+ * @param {{byId: Map<String, Object>, byName: Map<String, Object>}} catalogue - What _ep30_senseCatalogue read
+ * @returns {{update: Object|null, effects: Object[]}|null} The item update and the effects to create, null when it lacks nothing
+ */
+export function _ep30_senseUpdate(item, catalogue) {
+  if (Array.from(item.effects ?? []).some(_ep30_sightEffect)) return null;
+  const entry = catalogue.byId.get(_ep30_sourceId(item)) ?? catalogue.byName.get(`${item.type}:${item.name}`);
+  if (!entry) return null;
+  const rule = item._source?.system?.targetRule ?? item.system?.targetRule ?? "any";
+  const update = entry.targetRule && rule === "any" ? { "system.targetRule": entry.targetRule } : null;
+  return { update, effects: entry.effects.map(data => foundry.utils.deepClone(data)) };
+}
+
+/**
+ * Whether an item is a portable sensor of no kind: made from the entry that left the compendium or
+ * of its exact name, and without a sight of its own.
+ * @param {Item} item - The item
+ * @returns {Boolean} True when it is
+ */
+export function _ep30_oldSensor(item) {
+  if (item?.type !== _ep30_OLD_SENSOR.type || Array.from(item.effects ?? []).some(_ep30_sightEffect)) return false;
+  return _ep30_sourceId(item) === _ep30_OLD_SENSOR.id || item.name === _ep30_OLD_SENSOR.name;
+}
+
+/**
+ * Tells whoever plays an actor, or the GMs where nobody does, that it carries portable sensors of
+ * no kind, with a button to give each its kind.
+ * @param {Actor} actor - The actor
+ * @param {Number} count - How many such sensors it carries
+ * @returns {Promise<void>}
+ */
+async function _ep30_sensorNotice(actor, count) {
+  const players = game.users.filter(user => !user.isGM && actor.testUserPermission(user, "OWNER"));
+  const readers = players.length ? players : game.users.filter(user => user.isGM);
+  const text = game.i18n.format("ep2e.item.visual.sensors.notice", { actor: Handlebars.escapeExpression(actor.name), count });
+  const button = `<button type="button" class="chatButton assignSensors ep-chat-primary" data-actor-uuid="${actor.uuid}">${game.i18n.localize("ep2e.item.visual.sensors.button")}</button>`;
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    whisper: readers.map(user => user.id),
+    content: `<p>${text}</p><div class="chatControls ep-chat-stack">${button}</div>`
+  });
+}
+
+/**
+ * Asks which kind each of an actor's portable sensors of no kind is, and makes each one chosen the
+ * compendium's sensor of that kind: its name, its description and its sight. One left without a
+ * kind stays as it is.
+ * @param {String} actorUuid - The actor
+ * @returns {Promise<void>}
+ */
+export async function assignPortableSensors(actorUuid) {
+  const actor = actorUuid ? await fromUuid(actorUuid) : null;
+  if (!actor?.isOwner) return;
+  const sensors = actor.items.filter(_ep30_oldSensor);
+  if (!sensors.length) {
+    ui.notifications.info(game.i18n.format("ep2e.item.visual.sensors.nothingLeft", { actor: actor.name }));
+    return;
+  }
+  const kinds = Object.keys(PORTABLE_SENSORS).map(id => ({ value: id, label: game.i18n.localize(`ep2e.senses.${id}`) }));
+  const content = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/item/assign-sensors-dialog.hbs", {
+    actor: actor.name, kinds, sensors: sensors.map(item => ({ id: item.id, name: item.name }))
+  });
+  const chosen = await foundry.applications.api.DialogV2.wait({
+    window: { title: game.i18n.localize("ep2e.item.visual.sensors.title") },
+    classes: ["ep2e-primary-right"],
+    content,
+    buttons: [
+      {
+        action: "assign",
+        label: game.i18n.localize("ep2e.item.visual.sensors.assign"),
+        default: true,
+        callback: (event, button) => Array.from(button.form.querySelectorAll("select[data-item-id]"), select => [select.dataset.itemId, select.value]).filter(([, kind]) => kind)
+      },
+      { action: "cancel", label: game.i18n.localize("ep2e.roll.dialog.button.cancel"), callback: () => null }
+    ],
+    position: { width: 420 },
+    modal: true,
+    rejectClose: false
+  });
+  const pack = game.packs.get("eclipsephase.gear");
+  for (const [itemId, kind] of chosen ?? []) {
+    const item = actor.items.get(itemId);
+    const entry = await pack?.getDocument(PORTABLE_SENSORS[kind]);
+    if (!item || !entry) continue;
+    await item.update({ name: entry.name, "system.description": entry.system.description, "_stats.compendiumSource": entry.uuid });
+    await item.createEmbeddedDocuments("ActiveEffect", Array.from(entry.effects).filter(_ep30_sightEffect).map(_ep30_effectData));
+  }
+}
+
+/**
+ * Gives the items placed before 3.0 the sights and senses their compendium entries have: the
+ * world's own items, every actor's and every unlinked token's, and the world's item compendiums.
+ * Whoever carries a portable sensor of no kind is told so in the chat.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Senses() {
+  const catalogue = await _ep30_senseCatalogue();
+  const actors = [...game.actors];
+  for (const scene of game.scenes?.contents ?? []) {
+    for (const token of scene.tokens?.contents ?? scene.tokens ?? []) {
+      if (!token.actorLink && token.actor) actors.push(token.actor);
+    }
+  }
+  const items = [...game.items, ...actors.flatMap(actor => Array.from(actor.items))];
+  for (const pack of game.packs.filter(each => each.metadata?.type === "Item" && each.metadata?.package === "world")) items.push(...await pack.getDocuments());
+  await runOverDocuments(items, async item => {
+    const result = _ep30_senseUpdate(item, catalogue);
+    if (!result) return;
+    if (result.update) await item.update(result.update);
+    await item.createEmbeddedDocuments("ActiveEffect", result.effects);
+  }, "Migration 3.0", true);
+  for (const actor of actors) {
+    const count = actor.items.filter(_ep30_oldSensor).length;
+    if (count) await _ep30_sensorNotice(actor, count);
+  }
+  await game.settings.set("eclipsephase", "migrationVersion", SENSES_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

@@ -93,6 +93,13 @@ export async function addChatListeners(html) {
       return;
     }
 
+    const assignSensors = event.target.closest("button.assignSensors");
+    if (assignSensors) {
+      // Loaded when asked for: the migrations are no part of what a chat card needs otherwise.
+      import("../common/migration.js").then(migration => migration.assignPortableSensors(assignSensors.dataset.actorUuid));
+      return;
+    }
+
     const usePool = event.target.closest("button.usePool");
     if (usePool) {
       poolFunctions.usePoolFromChat({ currentTarget: usePool });

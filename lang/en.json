@@ -1607,12 +1607,22 @@
         }
       },
       "visual": {
+        "sensors": {
+          "notice": "{actor} carries {count} Portable Sensor(s) without a kind. A Portable Sensor now is a sensor of one kind and gives the sight of that kind. Choose which kind each of them is.",
+          "button": "Assign Sensor Kinds",
+          "title": "Portable Sensors",
+          "hint": "Choose the kind of each sensor. A sensor left without a kind stays as it is and gives no sight.",
+          "none": "No kind yet",
+          "assign": "Assign",
+          "nothingLeft": "{actor} carries no Portable Sensor without a kind any more."
+        },
         "headline": "Visual Modifier",
         "effectName": "Visual Modifier",
         "add": "Add Visual Modifier",
         "type": "Type",
         "typeSense": "Sense",
         "typeHidden": "Hidden From",
+        "hiddenAdd": "Add sight or sense",
         "customEffects": "Custom Effects",
         "details": "Details",
         "remove": "Remove",
