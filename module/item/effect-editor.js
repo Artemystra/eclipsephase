@@ -1,4 +1,5 @@
 import { SENSES, SENSE_KEY, HIDDEN_KEY, SIGHT_SENSE, ALL_ROUND, ENHANCED_VISION, BODY_KINDS, configured } from "../canvas/senses.js";
+import { TACNET_KEY } from "../common/morp-functions.js";
 
 // The section Visual Modifier of an item's Effects tab: rows that give the item's bearer a sight
 // or sense, or hide the bearer from one. The rows are the changes of one effect kept on the item.
@@ -9,8 +10,11 @@ export const VISUAL_FLAG = "visualModifier";
 // The choice of a sight or sense under a name of its own.
 export const CUSTOM = "custom";
 
-// What a row can switch on that is neither a sight nor a sense.
+// The states a sight or sense can need or be highlighted by.
 const STATES = Object.freeze([ENHANCED_VISION, ALL_ROUND]);
+
+// What a row can switch on that is neither a sight nor a sense: the states, and the tacnet.
+const ENHANCEMENTS = Object.freeze([...STATES, TACNET_KEY.slice(SENSE_KEY.length)]);
 
 // The item types whose Effects tab shows the rows.
 const VISUAL_TYPES = Object.freeze(["ware", "gear", "armor", "traits", "aspect", "rangedWeapon", "ccWeapon"]);
@@ -42,10 +46,10 @@ export const ROW_KINDS = Object.freeze({
 /**
  * What a row of a kind can be set to.
  * @param {String} kind - "sense" or "hidden"
- * @returns {String[]} For a sense the system's sights and senses, then the states; for hiding plain sight first
+ * @returns {String[]} For a sense the system's sights and senses, then the states and the tacnet; for hiding plain sight first
  */
 export function rowChoices(kind) {
-  return kind === "hidden" ? [SIGHT_SENSE, ...Object.keys(SENSES)] : [...Object.keys(SENSES), ...STATES];
+  return kind === "hidden" ? [SIGHT_SENSE, ...Object.keys(SENSES)] : [...Object.keys(SENSES), ...ENHANCEMENTS];
 }
 
 /**
@@ -129,7 +133,7 @@ export function visualRows(changes) {
       else rows.push(hiding = { index, kind, ids: [id] });
       return;
     }
-    if (STATES.includes(id)) {
+    if (ENHANCEMENTS.includes(id)) {
       rows.push({ index, kind, id, choice: id });
       return;
     }
@@ -309,7 +313,7 @@ export function visualContext(item) {
         diverges: !!row.diverges,
         types,
         listLabel: text("typeSense"),
-        groups: [{ label: text("groupSenses"), options: Object.keys(SENSES).map(option(row)) }, { label: text("groupStates"), options: STATES.map(option(row)) }],
+        groups: [{ label: text("groupSenses"), options: Object.keys(SENSES).map(option(row)) }, { label: text("groupStates"), options: ENHANCEMENTS.map(option(row)) }],
         custom: { value: CUSTOM, label: row.choice === CUSTOM && row.label ? `${text("custom")}: ${row.label}` : text("custom"), selected: row.choice === CUSTOM }
       };
     })

@@ -1,7 +1,7 @@
 import { wareAwaitingSetup } from "../rolls/modifiers.js";
 import { normaliseDrugSystem } from "./drugs.js";
 import { defaultArmorUsed, weaponDataRepairs } from "./weapon-functions.js";
-import { TACNET_KEY, carriedItemPlacements, keepBodyDamage } from "./morp-functions.js";
+import { TACNET_KEY, OLD_TACNET_KEY, carriedItemPlacements, keepBodyDamage } from "./morp-functions.js";
 import { setAsideBodyConditions, bringBackBodyConditions } from "./conditions.js";
 import { isDrone } from "./drones.js";
 
@@ -63,7 +63,8 @@ export const MIGRATION_NOTES = {
     bullets: [
       "What your characters carry finds its place on their **bodies** or in the **Stash**.",
       "Ware, gear and sleights on your sheets get their **sights and senses** from the compendium.",
-      "A **Portable Sensor** is a sensor of one kind: whoever carries an old one is asked in the chat which kind it is."
+      "A **Portable Sensor** is a sensor of one kind: whoever carries an old one is asked in the chat which kind it is.",
+      "A **TacNet** is an entry of the section **Visual Modifier**: existing ones are converted."
     ],
     comments: []
   }
@@ -3317,8 +3318,8 @@ export async function migrationPre285(startMigration) {
  */
 export function _ep29_tacnetEffects(item) {
   if (item.type !== "gear" || item.name?.toLowerCase() !== "tacnet") return [];
-  if (Array.from(item.effects ?? []).some(effect => Array.from(effect.system?.changes ?? effect.changes ?? []).some(change => change.key === TACNET_KEY))) return [];
-  return [{ name: "TacNet", img: "icons/svg/aura.svg", type: "base", transfer: true, disabled: false, system: { changes: [{ key: TACNET_KEY, value: true, priority: null, type: "override" }] } }];
+  if (Array.from(item.effects ?? []).some(effect => Array.from(effect.system?.changes ?? effect.changes ?? []).some(change => [OLD_TACNET_KEY, TACNET_KEY].includes(change.key)))) return [];
+  return [{ name: "TacNet", img: "icons/svg/aura.svg", type: "base", transfer: true, disabled: false, system: { changes: [{ key: OLD_TACNET_KEY, value: true, priority: null, type: "override" }] } }];
 }
 
 // The stamp of the conditions' migration: a world stamped 2.9 before the conditions came along picks
@@ -3619,13 +3620,10 @@ export async function assignPortableSensors(actorUuid) {
 }
 
 /**
- * Gives the items placed before 3.0 the sights and senses their compendium entries have: the
- * world's own items, every actor's and every unlinked token's, and the world's item compendiums.
- * Whoever carries a portable sensor of no kind is told so in the chat.
- * @returns {Promise<void>}
+ * The actors and items the 3.0 steps go over.
+ * @returns {Promise<{actors: Actor[], items: Item[]}>} Every actor and every unlinked token's; the world's own items, those actors' and those of the world's item compendiums
  */
-export async function migrationPre30Senses() {
-  const catalogue = await _ep30_senseCatalogue();
+async function _ep30_actorsAndItems() {
   const actors = [...game.actors];
   for (const scene of game.scenes?.contents ?? []) {
     for (const token of scene.tokens?.contents ?? scene.tokens ?? []) {
@@ -3634,6 +3632,18 @@ export async function migrationPre30Senses() {
   }
   const items = [...game.items, ...actors.flatMap(actor => Array.from(actor.items))];
   for (const pack of game.packs.filter(each => each.metadata?.type === "Item" && each.metadata?.package === "world")) items.push(...await pack.getDocuments());
+  return { actors, items };
+}
+
+/**
+ * Gives the items placed before 3.0 the sights and senses their compendium entries have: the
+ * world's own items, every actor's and every unlinked token's, and the world's item compendiums.
+ * Whoever carries a portable sensor of no kind is told so in the chat.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Senses() {
+  const catalogue = await _ep30_senseCatalogue();
+  const { actors, items } = await _ep30_actorsAndItems();
   await runOverDocuments(items, async item => {
     const result = _ep30_senseUpdate(item, catalogue);
     if (!result) return;
@@ -3675,6 +3685,70 @@ export async function switchOnSight() {
 export async function migrationPre30Vision(sight = false) {
   if (sight) await switchOnSight();
   await game.settings.set("eclipsephase", "migrationVersion", VISION_MIGRATION);
+}
+
+// A world stamped with it has its tacnets as rows of the section Visual Modifier.
+export const TACNET_MIGRATION = "2.9.0.6";
+
+/**
+ * What turns the effects that joined a tacnet before 3.0 into the tacnet row of the section
+ * Visual Modifier. An item's effect that does nothing else becomes the effect the section keeps,
+ * or gives its row to the one the item has; any other effect only writes to the new key.
+ * @param {Object[]} effects - The effects of an item or actor
+ * @param {String} [name] - For an item the name of the effect the section keeps
+ * @returns {{updates: Object[], remove: String[]}} The effect updates and the ids of the effects to delete
+ */
+export function _ep30_tacnetChanges(effects, name = null) {
+  const changesOf = effect => Array.from(effect.system?.changes ?? effect.changes ?? [], change => ({ ...change }));
+  const idOf = effect => effect.id ?? effect._id;
+  const joins = change => change.key === TACNET_KEY;
+  const updates = new Map();
+  const remove = [];
+  let kept = name ? effects.find(effect => effect.flags?.eclipsephase?.visualModifier) : null;
+  let rows = kept ? changesOf(kept) : null;
+  for (const effect of effects) {
+    const changes = changesOf(effect);
+    const old = changes.find(change => change.key === OLD_TACNET_KEY);
+    if (!old) continue;
+    const rest = changes.filter(change => change.key !== OLD_TACNET_KEY);
+    const row = { ...old, key: TACNET_KEY };
+    if (!name || rest.length || effect === kept) {
+      updates.set(idOf(effect), { ...updates.get(idOf(effect)), _id: idOf(effect), "system.changes": rest.some(joins) ? rest : [...rest, row] });
+      if (effect === kept) rows = updates.get(idOf(effect))["system.changes"];
+      continue;
+    }
+    if (!kept) {
+      kept = effect;
+      rows = [row];
+      updates.set(idOf(effect), { _id: idOf(effect), name, "system.changes": rows, "flags.eclipsephase.visualModifier": true });
+      continue;
+    }
+    if (!rows.some(joins)) {
+      rows = [...rows, row];
+      updates.set(idOf(kept), { ...updates.get(idOf(kept)), _id: idOf(kept), "system.changes": rows });
+    }
+    remove.push(idOf(effect));
+  }
+  return { updates: [...updates.values()], remove };
+}
+
+/**
+ * Turns the tacnets of before 3.0 into rows of the section Visual Modifier: on the world's own
+ * items, every actor's and every unlinked token's, the world's item compendiums, and in the
+ * effects actors have of their own. Without a dialog or progress bar.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Tacnet() {
+  const name = game.i18n.localize("ep2e.item.visual.effectName");
+  const { actors, items } = await _ep30_actorsAndItems();
+  const convert = async (owner, keeps) => {
+    const { updates, remove } = _ep30_tacnetChanges(Array.from(owner.effects ?? []), keeps);
+    if (updates.length) await owner.updateEmbeddedDocuments("ActiveEffect", updates);
+    if (remove.length) await owner.deleteEmbeddedDocuments("ActiveEffect", remove);
+  };
+  await runOverDocuments(items, item => convert(item, name), "Migration 3.0", true);
+  await runOverDocuments(actors, actor => convert(actor, null), "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", TACNET_MIGRATION);
 }
 
 /**

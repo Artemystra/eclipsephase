@@ -447,6 +447,7 @@ Hooks.once("ready", async function() {
   const beforeJam = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.JAM_MIGRATION, gameVersion);
   const beforeSenses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SENSES_MIGRATION, gameVersion);
   const before30 = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.VISION_MIGRATION, gameVersion);
+  const beforeTacnet = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.TACNET_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -776,6 +777,8 @@ Hooks.once("ready", async function() {
   if (beforeSenses && (!before29 || startMigration)) await update.migrationPre30Senses();
   // Existing characters and drones see for themselves where the GM chose so.
   if (before30 && (!before29 || startMigration)) await update.migrationPre30Vision(sight);
+  // Tacnets of before 3.0 become rows of the section Visual Modifier.
+  if (beforeTacnet && (!before29 || startMigration)) await update.migrationPre30Tacnet();
 
     if(endMigration){
       await migrationEnd(endMigration)

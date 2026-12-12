@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
 
@@ -2244,6 +2244,25 @@ describe("recognising others by a sense", () => {
       expect([modes.infrared.testVisibility(warm, listed, at(plain)), modes.infrared.constructor.getDetectionFilter()]).toEqual(["tested", undefined]);
     });
 
+    test("a tacnet mate that is only heard, or not found at all, still shows the aura the viewer's eyes see around it", () => {
+      const viewer = { ...source({ senses: { enhancedVision: true } }), active: true, x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, data: { angle: 180, rotation: -90 }, los: { config: { radius: 5000 }, applyConstraint: () => ground, contains: (x, y) => x > 0 && Math.abs(y) <= x } };
+      const mate = (x, options) => {
+        const body = Object.assign(standing("m", x, 0, 15, options), { sightIsShared: true });
+        body.document = { ...body.document, getVisibilityTestPoints: () => [{ x, y: 0 }] };
+        return body;
+      };
+      const shown = (body, found, mark) => {
+        place([body, viewer.object]);
+        canvas.effects = { ...canvas.effects, visionSources: [viewer, { ...viewer, object: body }] };
+        canvas.visibility = { testVisibility: (points, { object }) => { object.detectionFilter = found ? mark : null; return found; } };
+        return [sharedTokenShown(body), body.detectionFilter];
+      };
+      const scanning = { senses: { lidar: true }, active: "lidar" };
+
+      expect([shown(mate(50, scanning), true, blipMark([1, 1, 1], true)), shown(mate(50, scanning), false)]).toEqual([[true, kinMark()], [true, kinMark()]]);
+      expect([shown(mate(50), true, blipMark([1, 1, 1], true)), shown(mate(-50, scanning), false)]).toEqual([[true, null], [true, null]]);
+    });
+
     test("asked whether somebody gives itself away, a mode looks at nothing else but a blinded eye", () => {
       const mode = modes.lidar;
       const hidden = standing("h", 300, 0, 15, { hidden: { lidar: true }, statuses: ["invisible"] });
@@ -2624,6 +2643,54 @@ describe("whether the ground at a point is seen right now", () => {
   test("nobody looking, or a source that is not in use, sees nothing", () => {
     expect(seenBy([])(0, 50)).toBe(false);
     expect(seenBy([watcher(token(), { active: false })])(0, 50)).toBe(false);
+  });
+
+  test("a token that shares its sight through a tacnet sends plain sight whatever it looks with, and none of its senses", () => {
+    const scout = shared => ({ ...token({ radar: 60, egoSense: true }, "radar"), sightIsShared: shared });
+
+    expect([viewedSight(scout(false)), viewedSight(scout(true)), tokenSight(scout(true))]).toEqual(["radar", NORMAL, "radar"]);
+    expect([seesPlainly(scout(false)), seesPlainly(scout(true)), clearSight(scout(false)), clearSight(scout(true))]).toEqual([false, true, 60, SIGHT.clear]);
+    expect(["radar", "egoSense"].map(id => [senseRange(scout(false), id), senseRange(scout(true), id)])).toEqual([[60, 0], [10, 0]]);
+    expect(sightPictures(watcher(scout(true)))).toEqual([]);
+    expect(seenBy([watcher(scout(true))], false)(0, 300)).toBe(false);
+  });
+
+  test("shared sight leaves to the user's own sight what lies in its picture, and keeps the rest", () => {
+    const own = watcher(token({ lidar: 50 }, "lidar"));
+    const plain = watcher(token());
+    const shared = watcher({ ...token(), sightIsShared: true });
+    const at = (x, y) => ({ tests: [{ point: { x, y } }, { point: { x: 0, y: 900 } }] });
+    seenBy([own, plain, shared]);
+
+    expect([yieldsToOwnSight(shared, at(0, 300)), yieldsToOwnSight(shared, at(0, 800)), yieldsToOwnSight(shared, at(0, -50))]).toEqual([true, false, false]);
+    expect([yieldsToOwnSight(own, at(0, 300)), yieldsToOwnSight(plain, at(0, 300)), yieldsToOwnSight(shared, { tests: [] })]).toEqual([false, false, false]);
+    seenBy([plain, shared, watcher({ ...token({ lidar: 50 }, "lidar"), sightIsShared: true }), watcher(token({ lidar: 50 }, "lidar"), { active: false })]);
+    expect(yieldsToOwnSight(shared, at(0, 300))).toBe(false);
+  });
+
+  test("shared sight never finds its own token, and judges a token by its middle", () => {
+    const own = watcher(token({ lidar: 50 }, "lidar"));
+    const shared = watcher({ ...token(), sightIsShared: true });
+    const standing = (x, y) => ({ object: { center: { x, y } }, tests: [{ point: { x: 0, y: 900 } }] });
+    seenBy([own, shared]);
+
+    expect([yieldsToOwnSight(shared, standing(0, 300)), yieldsToOwnSight(shared, standing(0, 800))]).toEqual([true, false]);
+    expect([yieldsToOwnSight(shared, { object: shared.object, tests: [] }), yieldsToOwnSight(own, { object: own.object, tests: [] })]).toEqual([true, false]);
+  });
+
+  test("a token that shares its sight shows as the user's own sight finds it in that sight's picture, and as it is elsewhere, with an aura where it is highlighted", () => {
+    const own = watcher(token({ lidar: 50 }, "lidar"));
+    const mate = (x, y) => ({ ...token(), sightIsShared: true, center: { x, y }, document: { getVisibilityTestPoints: () => [{ x, y }] } });
+    const shown = (standing, found, mark) => {
+      seenBy([own, watcher(standing)]);
+      canvas.visibility = { testVisibility: (points, { object }) => { object.detectionFilter = found ? mark : null; return found; } };
+      return [sharedTokenShown(standing), standing.detectionFilter];
+    };
+    const blip = blipMark([1, 0, 0]);
+
+    expect([shown(mate(0, 300), true, blip), shown(mate(0, 300), false)]).toEqual([[true, blip], [false, null]]);
+    expect([shown(mate(0, 800), true, blip), shown(mate(0, 800), false), shown(mate(0, 800), true, null)]).toEqual([[true, null], [true, null], [true, null]]);
+    expect([shown(mate(0, 800), true, kinMark(null, true)), shown(mate(0, 800), true, kinMark())]).toEqual([[true, kinMark()], [true, kinMark()]]);
   });
 });
 

@@ -668,8 +668,9 @@ export function sleevedNervousSystem(actor){
 }
 
 // The vectors a sealed suit or a mask keeps out, by the flag an item's effect sets on the actor.
-// The key an effect joins a tacnet with.
-export const TACNET_KEY = "system.additionalSystems.tacnet";
+// The key an effect joins a tacnet with, and the key that did before 3.0.
+export const TACNET_KEY = "system.additionalSystems.senses.tacnet";
+export const OLD_TACNET_KEY = "system.additionalSystems.tacnet";
 
 /**
  * The tacnet channel an actor shares its sight on (Core p.327): the one its effect names, or for a
@@ -678,7 +679,7 @@ export const TACNET_KEY = "system.additionalSystems.tacnet";
  * @returns {String|null} The channel, null when it is on no tacnet
  */
 export function tacnetChannel(actor) {
-  const value = actor?.system?.additionalSystems?.tacnet;
+  const value = actor?.system?.additionalSystems?.senses?.tacnet;
   if (!value || value === "false") return null;
   if (value === true || value === "true") return actor.hasPlayerOwner ? "player" : "nonPlayer";
   return String(value);

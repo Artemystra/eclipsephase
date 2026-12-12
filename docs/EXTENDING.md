@@ -1036,6 +1036,9 @@ The system's ids:
   `radar`, `sonar`
 - senses (work beside the chosen sight): `egoSense`, `electricalSense`
 - states: `enhancedVision`, `vision360`
+- the tacnet: `tacnet`. Everybody on the same channel gets each other's plain sight and hearing
+  as a camera picture. `true` joins the channel of the bearer's side (player-owned or not), a
+  text a channel of that name
 - to hide from only: `sight` (plain sight and low light)
 
 On an item the changes belong into the one effect flagged `flags.eclipsephase.visualModifier`: the

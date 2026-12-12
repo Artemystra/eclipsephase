@@ -2821,6 +2821,7 @@
       "custom": "Custom",
       "enhancedVision": "Enhanced Vision",
       "vision360": "360° Vision",
+      "tacnet": "TacNet",
       "emissions": "Emissions",
       "shielded": {
         "label": "Shielded",

@@ -2773,6 +2773,7 @@
       "custom": "Eigene Sicht",
       "enhancedVision": "Enhanced Vision",
       "vision360": "360°-Sicht",
+      "tacnet": "TacNet",
       "emissions": "Abstrahlung",
       "shielded": {
         "label": "Abgeschirmt",

@@ -51,7 +51,7 @@ function place(changes = {}) {
  * @param {String} name - Its name
  * @returns {Object} The actor
  */
-const onTacnet = name => makeActor({ type: "character", name, system: { additionalSystems: { tacnet: true } } });
+const onTacnet = (name, senses = {}) => makeActor({ type: "character", name, system: { additionalSystems: { senses: { tacnet: true, ...senses } } } });
 
 beforeAll(async () => {
   ({ default: EPtoken, EPtokenDocument } = await import("../../module/canvas/EPtoken.js"));
@@ -96,6 +96,16 @@ describe("a token's sight on the canvas", () => {
     expect(sharing._isVisionSource()).toBe(true);
     expect(sharing._getVisionSourceData()).toEqual(watcher._getVisionSourceData());
     expect([watcher.sightIsShared, sharing.sightIsShared]).toEqual([false, true]);
+  });
+
+  test("a token that shares its sight sends plain sight, whichever sight it looks with itself", () => {
+    const watcher = place({ actor: onTacnet("Watcher") });
+    const scanning = { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "infrared" } } };
+    const sharing = place({ actor: onTacnet("Scout", { enhancedVision: true, infrared: true }), document: scanning, controlled: false });
+    const own = place({ actor: onTacnet("Scout", { enhancedVision: true, infrared: true }), document: scanning });
+
+    expect(sharing._getVisionSourceData()).toEqual(watcher._getVisionSourceData());
+    expect(own._getVisionSourceData().lightRadius).toBe(1);
   });
 
   test("a token that stops sharing its sight is no longer marked", () => {

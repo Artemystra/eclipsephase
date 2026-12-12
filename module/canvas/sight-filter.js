@@ -424,7 +424,7 @@ const FILTER_FRAGMENT = `
     float shape = min(mask.a * 2.0, 1.0);
     float figure = shape * seen;
     float body = max(mask.a * 2.0 - 1.0, 0.0);
-    float fed = uFeed * mask.g * (1.0 - mask.r) * seen;
+    float fed = uFeed * mask.g * (1.0 - mask.r) * seen * (1.0 - max(max(sense.r, sense.g), max(sense.b, sense.a)));
 
     float sharp = clear;
     float kept = clear;
@@ -582,6 +582,7 @@ const PICTURE_FRAGMENT = `
   }`;
 
 // GLSL: what the user sees right now, softened where a field of view, far sight or hearing ends.
+// Where a picture switches plain sight off, only the picture counts.
 // - uPlace: per source its position, own radius and hearing radius
 // - uField: per source its facing, half its field and its far sight (negative: its picture counts)
 // - uSense, uScreen, uStage: what the sights draw, and where the map lies in it
@@ -616,7 +617,7 @@ const SOFT_FRAGMENT = `
     }
     if (uHasSense > 0.5) {
       vec4 sense = texture2D(uSense, (vPosition * uStage.z + uStage.xy) / uScreen);
-      shown = max(shown, max(sense.r, sense.b));
+      shown = max(shown * (1.0 - sense.a), max(sense.r, sense.b));
     }
     gl_FragColor = vec4(shown);
   }`;

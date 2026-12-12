@@ -522,7 +522,7 @@ describe("what a body carries when it is about to be deleted", () => {
 describe("sight shared through a tacnet", () => {
   const actor = (tacnet, hasPlayerOwner = true, observed = false) => ({
     hasPlayerOwner,
-    system: { additionalSystems: { tacnet } },
+    system: { additionalSystems: { senses: { tacnet } } },
     testUserPermission: () => observed
   });
   const token = (a, controlled = false) => ({ actor: a, controlled });

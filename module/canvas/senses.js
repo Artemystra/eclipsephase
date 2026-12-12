@@ -338,12 +338,22 @@ export function tokenSight(token) {
 }
 
 /**
- * What the sight is like that a token looks with in place of plain sight.
+ * The sight the user sees a token's view in. A token that shares its sight through a tacnet
+ * sends plain sight, whichever sight it looks with itself.
  * @param {Object} token - The token placeable
- * @returns {Object|null} The sight, null while the token looks with plain sight
+ * @returns {String} The sight
+ */
+export function viewedSight(token) {
+  return token?.sightIsShared ? NORMAL : tokenSight(token);
+}
+
+/**
+ * What the sight is like that the user sees a token's view in, in place of plain sight.
+ * @param {Object} token - The token placeable
+ * @returns {Object|null} The sight, null for plain sight
  */
 function lookingWith(token) {
-  return senseOf(token?.actor, tokenSight(token));
+  return senseOf(token?.actor, viewedSight(token));
 }
 
 /**
@@ -377,13 +387,16 @@ export function sensesInUse(senses, sight, actor) {
 }
 
 /**
- * How far a token finds others with a sight or sense right now.
+ * How far a token finds others for the user with a sight or sense right now. A token that
+ * shares its sight through a tacnet sends none of its senses.
  * @param {Object} token - The token placeable
  * @param {String} id - The sight or sense
  * @returns {Number} Metres, 0 while it does not use it
  */
 export function senseRange(token, id) {
-  return sensesInUse(actorSenses(token?.actor), tokenSight(token), token?.actor)[id] ?? 0;
+  const sight = viewedSight(token);
+  if (token?.sightIsShared && id !== sight) return 0;
+  return sensesInUse(actorSenses(token?.actor), sight, token?.actor)[id] ?? 0;
 }
 
 /**
@@ -404,7 +417,7 @@ export function sharpRange(token, id) {
  * @returns {Number} Metres
  */
 export function clearSight(token) {
-  const id = tokenSight(token);
+  const id = viewedSight(token);
   return id === NORMAL ? SIGHT.clear : sharpRange(token, id);
 }
 
@@ -435,7 +448,7 @@ const statesOf = actor => [ENHANCED_VISION, ALL_ROUND].filter(id => given(actor?
  */
 function seesEmitting(visionSource, config) {
   const viewer = visionSource.object;
-  if (!(config?.object instanceof foundry.canvas.placeables.Token) || visionSource.isBlinded || !visionSource.los) return false;
+  if (!(config?.object instanceof foundry.canvas.placeables.Token) || viewer?.sightIsShared || visionSource.isBlinded || !visionSource.los) return false;
   const states = statesOf(viewer?.actor);
   if (!states.length || !givesAway(config.object, states)) return false;
   const reach = viewer.getLightRadius(SIGHT.far);
@@ -794,7 +807,7 @@ const lined = new WeakMap();
 export function wallLines(source) {
   const token = source.object;
   if (!token?.getLightRadius || !source.level) return [];
-  const id = tokenSight(token);
+  const id = viewedSight(token);
   if (!sketches(lookingWith(token)?.look)) return [];
   const radius = token.getLightRadius(senseRange(token, id));
   const stamp = `${source.updateId}|${id}:${radius}`;
@@ -1134,7 +1147,7 @@ function reachesThrough(source, id, point) {
  */
 export function fieldOfView(source) {
   const token = source.object;
-  const id = tokenSight(token);
+  const id = viewedSight(token);
   const sense = lookingWith(token);
   const angle = sense && !sense.forward ? 360 : source.data.angle;
   return {
@@ -1306,6 +1319,7 @@ function awarenessMode(DetectionMode) {
     }
 
     testVisibility(visionSource, mode, config) {
+      if (yieldsToOwnSight(visionSource, config)) return false;
       const found = super.testVisibility(visionSource, mode, config);
       if (found && config.object) {
         const shown = sensedAtBest(visionSource, openWay(visionSource.object.getLightRadius(SIGHT.awareness)), config.tests);
@@ -1790,6 +1804,48 @@ function senseModes(DetectionMode) {
 }
 
 /**
+ * Whether a point lies in the picture of a sight a token of the user's own looks with.
+ * @param {{x: Number, y: Number}} point - The point on the map
+ * @returns {Boolean} True when it does
+ */
+function inOwnPicture(point) {
+  return canvas.effects.visionSources.some(source => source.active && !source.object?.sightIsShared && sightPictures(source).some(part => part.shape.contains?.(point.x, point.y)));
+}
+
+/**
+ * Whether sight shared through a tacnet leaves what it tests to the user's own sight: its own
+ * token, and what has its middle in the picture of a sight of the user's own.
+ * @param {Object} visionSource - The figure's vision source
+ * @param {{object: Object, tests: {point: {x: Number, y: Number}}[]}} config - What is tested, and its test points
+ * @returns {Boolean} True when the user's own sight decides
+ */
+export function yieldsToOwnSight(visionSource, config) {
+  const token = visionSource.object;
+  if (!token?.sightIsShared) return false;
+  if (config?.object === token) return true;
+  const point = config?.object?.center ?? config?.tests?.[0]?.point;
+  return !!point && inOwnPicture(point);
+}
+
+/**
+ * Whether a token that shares its sight through a tacnet shows to the user, and with which
+ * mark. In the picture of a sight of the user's own that sight decides. Elsewhere the token
+ * shows as it is, with an aura where the user's sight highlights it, however else it is found.
+ * @param {Object} token - The token placeable
+ * @returns {Boolean} True when it shows
+ */
+export function sharedTokenShown(token) {
+  const points = token.document.getVisibilityTestPoints();
+  const found = canvas.visibility.testVisibility(points, { tolerance: 0, object: token });
+  if (inOwnPicture(token.center)) return found;
+  const config = { object: token, tests: points.map(point => ({ point })) };
+  const highlighted = (found && token.detectionFilter?.aura) || canvas.effects.visionSources.some(source => source.active && seesEmitting(source, config));
+  marked.delete(token);
+  token.detectionFilter = highlighted ? kinMark() : null;
+  return true;
+}
+
+/**
  * The detection mode of plain sight: off while another sight looks, and blind to who is hidden
  * from sight.
  * @param {Object} mode - Foundry's light perception mode
@@ -1798,6 +1854,7 @@ function senseModes(DetectionMode) {
 function plainSightMode(mode) {
   class PlainSightDetectionMode extends mode.constructor {
     testVisibility(visionSource, listed, config) {
+      if (yieldsToOwnSight(visionSource, config)) return false;
       if (!seesPlainly(visionSource.object)) return shownBySight(visionSource, config);
       const seen = super.testVisibility(visionSource, listed, config);
       if (seen && seesEmitting(visionSource, config)) {
@@ -1919,7 +1976,7 @@ export function groundSeen(point) {
     if (!source.active || !source.los || !source.object?.getLightRadius) return false;
     if (sightPictures(source).some(part => part.shape.contains?.(point.x, point.y))) return true;
     const { far, around } = farShapes(source);
-    const ahead = tokenSight(source.object) === NORMAL && far.contains?.(point.x, point.y);
+    const ahead = viewedSight(source.object) === NORMAL && far.contains?.(point.x, point.y);
     const beside = hearsAround(source.object) && daylight() && around.contains?.(point.x, point.y);
     return !!(ahead || beside) && inLight();
   });
@@ -1934,7 +1991,7 @@ export function groundSeen(point) {
 export function sightPictures(source) {
   const token = source.object;
   if (!token?.getLightRadius || !source.los || source.isBlinded) return [];
-  const id = tokenSight(token);
+  const id = viewedSight(token);
   if (id === NORMAL) return [];
   const metres = senseRange(token, id);
   const sense = lookingWith(token);
@@ -1974,7 +2031,7 @@ const reaching = new WeakMap();
  * @param {String} [id] - The sight or sense; by default the sight the token looks with
  * @returns {{stamp: String, frame: Number, update: Number, tokens: Set<Object>, given: Set<Object>, bodies: {token: Object, x: Number, y: Number, radius: Number, away: Number, turn: Number}[]}|null} The tokens reached, those that only give themselves away, and each body with its place; null where no body stops the sense
  */
-export function sightBodies(source, id = tokenSight(source.object)) {
+export function sightBodies(source, id = viewedSight(source.object)) {
   const token = source.object;
   const sense = senseOf(token?.actor, id);
   if (!sense?.shadows || !(senseRange(token, id) > 0) || !source.los || source.isBlinded) return null;
@@ -2052,7 +2109,7 @@ function drawFarSight(visibility) {
   const day = daylight();
   for (const source of canvas.effects.visionSources) {
     if (!source.hasActiveLayer || source.isBlinded || !(source.lightRadius > 0) || !source.los || !source.object?.getLightRadius) continue;
-    const looking = tokenSight(source.object);
+    const looking = viewedSight(source.object);
     if (looking === NORMAL) draw(farShapes(source).far, mask.preview, mask.surfaceExposure);
     if (day && hearsAround(source.object)) draw(farShapes(source).around, mask.preview, mask.surfaceExposure);
     if (looking === NORMAL) continue;

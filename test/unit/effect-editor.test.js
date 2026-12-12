@@ -7,7 +7,7 @@ const hidden = id => ({ key: `${HIDDEN_KEY}${id}`, type: "override", value: true
 describe("the rows of an item's Effects tab for what its bearer perceives with", () => {
   test("a row writes one value onto its bearer, a sense where senses are kept and a hiding where hidings are", () => {
     expect(ROW_KINDS).toEqual({ sense: { prefix: SENSE_KEY, target: "self", operator: "override" }, hidden: { prefix: HIDDEN_KEY, target: "self", operator: "override" } });
-    expect(rowChoices("sense")).toEqual([...Object.keys(SENSES), "enhancedVision", "vision360"]);
+    expect(rowChoices("sense")).toEqual([...Object.keys(SENSES), "enhancedVision", "vision360", "tacnet"]);
     expect(rowChoices("hidden")).toEqual(["sight", ...Object.keys(SENSES)]);
   });
 
@@ -128,6 +128,15 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
     const last = [sense("radar"), hidden("sight")];
     expect(hideFrom(last, "sight", false)).toBe(last);
     expect(hideFrom([sense("radar")], "sight", true)).toEqual([sense("radar"), hidden("sight")]);
+  });
+
+  test("the tacnet is a row of its own without details, offered among the states, and gives no sight or sense", () => {
+    const rows = visualRows([sense("tacnet"), sense("radar")]);
+    const { groups } = visualContext({ type: "gear", effects: [{ flags: { eclipsephase: { [VISUAL_FLAG]: true } }, toObject: () => ({ system: { changes: [sense("tacnet")] } }) }] }).rows[0];
+
+    expect(rows.map(row => [row.kind, row.id, row.choice, row.sense])).toEqual([["sense", "tacnet", "tacnet", undefined], ["sense", "radar", "radar", SENSES.radar]]);
+    expect(groups[1].options.map(option => [option.value, option.label, option.selected])).toEqual([["enhancedVision", "ep2e.senses.enhancedVision", false], ["vision360", "ep2e.senses.vision360", false], ["tacnet", "ep2e.senses.tacnet", true]]);
+    expect(actorSenses({ system: { additionalSystems: { senses: { tacnet: true, radar: true } } } })).toEqual({ radar: 100 });
   });
 
   test("what the rows write gives a figure the sense as the row says", () => {

@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.5";
+const LATEST_MIGRATION = "2.9.0.6";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -931,5 +931,60 @@ describe("the 3.0 sights and senses of items", () => {
     // The two that work with rays they send out bring enhanced vision along.
     expect([PORTABLE_SENSORS.tRay, PORTABLE_SENSORS.xRay].map(id => rows(sources.find(source => source._id === id)))).toEqual([["enhancedVision", "tRay"], ["enhancedVision", "xRay"]]);
     expect(sources.filter(source => source.name === "Portable Sensor")).toEqual([]);
+  });
+});
+
+describe("the 3.0 tacnets as rows of the section Visual Modifier", () => {
+  const OLD = "system.additionalSystems.tacnet";
+  const NEW = "system.additionalSystems.senses.tacnet";
+  const VISION = "2.9.0.5";
+  const change = (key, value = true) => ({ key, value, priority: null, type: "override" });
+  const effect = (id, changes, more = {}) => ({ id, name: id, system: { changes }, ...more });
+  const kept = (id, changes) => effect(id, changes, { flags: { eclipsephase: { visualModifier: true } } });
+
+  test("an item's effect that only joined the tacnet becomes the effect the section keeps, with its channel", async () => {
+    const { _ep30_tacnetChanges } = await import("../../module/common/migration.js");
+
+    expect(_ep30_tacnetChanges([effect("old", [change(OLD, "alpha")])], "Visual Modifier")).toEqual({
+      updates: [{ _id: "old", name: "Visual Modifier", "system.changes": [change(NEW, "alpha")], "flags.eclipsephase.visualModifier": true }], remove: []
+    });
+    expect(_ep30_tacnetChanges([effect("other", [change("system.mods.woundMod", 1)]), kept("rows", [change(NEW)])], "Visual Modifier")).toEqual({ updates: [], remove: [] });
+  });
+
+  test("where the section already keeps an effect the row moves there once, and the old effect goes", async () => {
+    const { _ep30_tacnetChanges } = await import("../../module/common/migration.js");
+    const radar = change("system.additionalSystems.senses.radar");
+
+    expect(_ep30_tacnetChanges([effect("old", [change(OLD)]), kept("rows", [radar])], "Visual Modifier")).toEqual({ updates: [{ _id: "rows", "system.changes": [radar, change(NEW)] }], remove: ["old"] });
+    expect(_ep30_tacnetChanges([kept("rows", [change(NEW)]), effect("old", [change(OLD)])], "Visual Modifier")).toEqual({ updates: [], remove: ["old"] });
+    expect(_ep30_tacnetChanges([effect("first", [change(OLD)]), effect("second", [change(OLD)])], "Visual Modifier")).toMatchObject({ updates: [{ _id: "first", "system.changes": [change(NEW)] }], remove: ["second"] });
+  });
+
+  test("an effect that does more, and any effect an actor has of its own, only writes to the new key", async () => {
+    const { _ep30_tacnetChanges } = await import("../../module/common/migration.js");
+    const wound = change("system.mods.woundMod", 1);
+
+    expect(_ep30_tacnetChanges([effect("mixed", [change(OLD), wound])], "Visual Modifier")).toEqual({ updates: [{ _id: "mixed", "system.changes": [wound, change(NEW)] }], remove: [] });
+    expect(_ep30_tacnetChanges([effect("own", [change(OLD)])])).toEqual({ updates: [{ _id: "own", "system.changes": [change(NEW)] }], remove: [] });
+    expect(_ep30_tacnetChanges([effect("both", [change(OLD), change(NEW, "alpha")])])).toEqual({ updates: [{ _id: "both", "system.changes": [change(NEW, "alpha")] }], remove: [] });
+  });
+
+  test("a world past the question about sight converts its tacnets without a notice, once", async () => {
+    const calls = [];
+    const item = {
+      id: "tacnet", name: "TacNet", type: "gear", effects: [effect("old", [change(OLD)]), kept("rows", [])],
+      updateEmbeddedDocuments: async (type, updates) => calls.push(["update", type, updates]),
+      deleteEmbeddedDocuments: async (type, ids) => calls.push(["delete", type, ids])
+    };
+    game.items.set(item.id, item);
+    try {
+      expect(await runLadderFrom(VISION)).toEqual([]);
+      expect(calls).toEqual([["update", "ActiveEffect", [{ _id: "rows", "system.changes": [change(NEW)] }]], ["delete", "ActiveEffect", ["old"]]]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect(calls).toHaveLength(2);
+    } finally {
+      game.items.delete(item.id);
+    }
   });
 });

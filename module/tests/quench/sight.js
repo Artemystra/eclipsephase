@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -235,9 +235,10 @@ export function registerSightBatch(quench) {
         });
       });
 
-      it("sight shared through a tacnet sees by the same rules, and the map draws it as a camera feed", async function () {
+      it("sight shared through a tacnet sees by the same rules, the map draws it as a camera feed, and it sends plain sight only and yields to the user's own sight", async function () {
         this.timeout(30000);
         const tacnet = { name: "TacNet", type: "base", disabled: false, system: { changes: [{ key: TACNET_KEY, value: true, priority: null, type: "override" }] } };
+        const radar = { name: "Radar", type: "base", disabled: false, system: { changes: [{ key: `${SENSE_KEY}radar`, value: true, priority: null, type: "override" }] } };
         const stand = (actor, metresAside) => ({ actorId: actor.id, actorLink: true, name: actor.name, sight: { enabled: true }, x: WATCHER.x + metresAside * METRE, y: WATCHER.y });
         await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "character", name: "Quench Scout" }, async scout => {
           await settled(watcher);
@@ -258,6 +259,25 @@ export function registerSightBatch(quench) {
             assert.strictEqual(lens.vision.visionMode.id, "basic", "no vision mode of its own");
             await waitUntil(() => sightFilter().uniforms.uFeed === (game.settings.get("eclipsephase", "visionEffects") ? 1 : 0), 5000);
             assert.strictEqual(sightFilter().uniforms.uVision, canvas.masks.vision.renderTexture, "the look keeps to what is seen right now");
+
+            await scout.createEmbeddedDocuments("ActiveEffect", [radar]);
+            await lens.document.setFlag("eclipsephase", SIGHT_FLAG, "radar");
+            await waitUntil(() => tokenSight(lens) === "radar" && lens.vision?.active, 5000);
+            assert.deepEqual([viewedSight(lens), sightPictures(lens.vision), lens.vision.data.lightRadius], [NORMAL, [], lens.getLightRadius(SIGHT.clear)], "the scout looks with radar, the watcher still gets its plain sight");
+            assert.isFalse(yieldsToOwnSight(lens.vision, { tests: [{ point: lens.center }] }), "the watcher's plain sight takes nothing over");
+
+            await watcher.createEmbeddedDocuments("ActiveEffect", [radar]);
+            await eye.document.setFlag("eclipsephase", SIGHT_FLAG, "radar");
+            await waitUntil(() => sightPictures(eye.vision).length > 0, 5000);
+            const far = { x: eye.center.x, y: eye.center.y + 150 * METRE };
+            assert.deepEqual([lens.center, far].map(point => yieldsToOwnSight(lens.vision, { tests: [{ point }] })), [true, false], "the watcher's own radar decides as far as it reaches");
+            assert.isFalse(yieldsToOwnSight(eye.vision, { tests: [{ point: lens.center }] }), "and only shared sight yields");
+            const drawn = () => lens.isVisible && (lens.detectionFilter ?? null);
+            await waitUntil(() => drawn() === blipMark(SENSES.radar.colour, false, true), 5000);
+            assert.strictEqual(drawn(), blipMark(SENSES.radar.colour, false, true), "in the watcher's radar the scout is radar's blip, with the aura of one that looks with radar itself");
+            await eye.document.setFlag("eclipsephase", SIGHT_FLAG, NORMAL);
+            await waitUntil(() => drawn() === null, 5000);
+            assert.strictEqual(drawn(), null, "and by plain sight the token as it is");
 
             eye.release();
             await waitUntil(() => !sightFilter().enabled, 5000);

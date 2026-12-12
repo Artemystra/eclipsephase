@@ -2746,6 +2746,7 @@
       "custom": "自定义",
       "enhancedVision": "增强视觉",
       "vision360": "360°视觉",
+      "tacnet": "TacNet",
       "emissions": "辐射",
       "shielded": {
         "label": "屏蔽",
