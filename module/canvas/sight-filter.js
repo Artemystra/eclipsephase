@@ -1,4 +1,4 @@
-import { SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, runsCool, seesOnlyNow, seesPlainly, sightPictures, sightScan, sweepTurn, wallLines } from "./senses.js";
+import { PULSE, SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, pulsePhase, runsCool, seesPlainly, sightPictures, sightScan, sweepTurn, wallLines } from "./senses.js";
 
 // How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
 // already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
@@ -8,8 +8,9 @@ import { SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, runsCool, seesOnlyNo
 // falls, as a heat picture, or as a sketch of outlines. Except for the first, nothing of plain sight
 // shows there: where such a picture fades out before its end, it fades into what the map keeps of the
 // ground, or into nothing. A heat picture shows living bodies warm and machines cool, and the warmth
-// of a light close around it. A sketch shows
-// the walls as dark lines. A scan of what things are made of shows the map in closed areas of a few
+// of a light close around it. A sketch of outlines is lit up by a pulse that runs outward from the
+// figure again and again: what it passes shows in every detail, in the pulse's colour, then fades
+// and blurs until the next one, the walls as nearly white lines that fade most slowly. A scan of what things are made of shows the map in closed areas of a few
 // colours, from deep blue for the darkest to pale cyan for the brightest, darker behind every wall
 // it passes, and the walls as bright lines. A sweep shows the map vague and green under a wiper that
 // turns round the figure: ground and walls light up as it passes and fade until it comes round
@@ -17,8 +18,7 @@ import { SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, runsCool, seesOnlyNo
 // on the ground on rings round the figure, close together near it and further and further apart,
 // each as bright as the map is there, and brighter ones where a ray ends at a wall or at a body,
 // behind which no points lie. Ground the map keeps only weakly - touched by a sketching sight, never
-// seen - is known vaguely and stays blurred. Some sights show only what is perceived right now, and
-// nothing the map keeps. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
+// seen - is known vaguely and stays blurred. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
 // of view fades out towards either side, what it hears around itself towards its rim, and every sight
 // before the end of its reach, behind walls it passes as well. Ground nobody looks at right now is pale, almost
 // colourless, however well it is known: behind a figure, around it where it only hears, and wherever
@@ -47,8 +47,8 @@ const LINE = SENSES.tRay.colour.map(part => part.toFixed(3)).join(", ");
 // The brightest light that sight without light shows. The walls a sweep lights up are as bright.
 const BRIGHT = "0.82, 0.95, 0.85";
 
-// How something fades behind the wiper of a sweep, as the shader's glow takes it.
-const fading = ({ fades, least, most }) => [fades, least, most].map(decimal).join(", ");
+// How something fades behind the wiper of a sweep or the pulse of a sight, as the shader's glow takes it.
+const fading = ({ fades, least, most }, { lead }) => [lead, fades, least, most].map(decimal).join(", ");
 
 // How much of a place lies in a field of view, by the line from the source to it: all of it, less over
 // the last stretch towards either side, which is at least a band wide. The source's own space lies in
@@ -84,7 +84,9 @@ const CONE = `
 // that every sketch in the picture is such a scan, uFilmOnly that every one is a radiograph. What
 // such a picture covers without either is a sweep, where there are sweeps at all: uSweeps is how
 // many, uSweepAt says per sweep where it turns and how far it reaches, uSweep which way the wipers
-// point, and uSweepOnly that every sketch in the picture is a sweep.
+// point, and uSweepOnly that every sketch in the picture is a sweep. What is left is a sketch under
+// a pulse: uPulses is how many sights pulse, uPulseAt says per sight where its pulses start and how
+// far they reach, and uPulse how long ago the last one left.
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -108,6 +110,9 @@ const FILTER_FRAGMENT = `
   uniform float uSweeps;
   uniform float uSweep;
   uniform vec3 uSweepAt[${FIELDS}];
+  uniform float uPulses;
+  uniform float uPulse;
+  uniform vec3 uPulseAt[${FIELDS}];
   uniform float uDay;
   uniform float uFringe;
   uniform highp vec4 inputSize;
@@ -119,7 +124,6 @@ const FILTER_FRAGMENT = `
   uniform float uSoft;
   uniform float uFeed;
   uniform float uHasSense;
-  uniform float uOnlyNow;
   uniform float uHasVision;
   uniform float uCount;
   uniform float uEdge;
@@ -223,9 +227,8 @@ const FILTER_FRAGMENT = `
     return mix(ground, mix(living, machine, cool), figure);
   }
 
-  // How hard an edge the map has at the place: nothing on even ground.
-  float edges() {
-    float e = 1.5;
+  // How hard an edge the map has at the place, read so many pixels apart: nothing on even ground.
+  float edges(float e) {
     float tl = lum(tap(-e, -e));
     float tc = lum(tap(0.0, -e));
     float tr = lum(tap(e, -e));
@@ -239,18 +242,13 @@ const FILTER_FRAGMENT = `
     return length(vec2(gx, gy)) * 3.0;
   }
 
-  // The picture as a sketch: the outlines of things, pulled out of a dim ground.
-  vec3 sketch() {
-    vec3 ground = vec3(lum(tap(0.0, 0.0)) * 0.25 + 0.05);
-    return mix(ground, vec3(0.8), clamp(edges(), 0.0, 1.0));
-  }
 
   // The picture as a radiograph: only the hard edges of things, cold and bright on a ground that is
   // almost black; faint edges stay out of it. A figure glows faintly in it.
   vec3 radiograph(float figure) {
     float l = lum(tap(0.0, 0.0));
     // An edge counts by how it stands out where it lies, so a dark map shows its edges as a bright one does.
-    float edge = smoothstep(${FILM.faint}, ${FILM.hard}, edges() / (0.3 + 1.6 * l));
+    float edge = smoothstep(${FILM.faint}, ${FILM.hard}, edges(1.5) / (0.3 + 1.6 * l));
     vec3 ground = vec3(0.03, 0.05, 0.09) + l * vec3(0.04, 0.07, 0.12);
     vec3 film = mix(ground, vec3(0.74, 0.87, 1.0), edge);
     return film + vec3(0.07, 0.13, 0.22) * figure;
@@ -292,11 +290,42 @@ const FILTER_FRAGMENT = `
     return mix(0.5, ago, reached);
   }
 
-  // How brightly something shows that lies a part of a turn behind the wiper: at its brightest
-  // right behind it, then fading down to the least that is left, and at its brightest again as
-  // the wiper comes up to it.
-  float glow(float ago, float fades, float least, float most) {
-    return mix(least, most, max(exp(-ago * fades), smoothstep(${decimal(1 - SWEEP.lead)}, 1.0, ago)));
+  // How long ago the pulse of a sight passed a place, as a part of the time between two pulses: of
+  // the sights that reach it, the one whose pulse passed last.
+  float pulsed(vec2 pos) {
+    vec2 at = (pos - uStage.xy) / uStage.z;
+    float ago = 1.0;
+    float reached = 0.0;
+    for (int i = 0; i < ${FIELDS}; i++) {
+      if (float(i) >= uPulses) break;
+      float share = length(at - uPulseAt[i].xy) / uPulseAt[i].z;
+      if (share > 1.02) continue;
+      ago = min(ago, fract(uPulse - min(share, 1.0) * ${decimal(PULSE.travel)}));
+      reached = 1.0;
+    }
+    return mix(0.5, ago, reached);
+  }
+
+  // How brightly something shows that a wiper or a pulse passed that long ago: at its brightest
+  // right behind it, then fading down to the least that is left, and at its brightest again over
+  // the lead before the next one comes up to it.
+  float glow(float ago, float lead, float fades, float least, float most) {
+    return mix(least, most, max(exp(-ago * fades), smoothstep(1.0 - lead, 1.0, ago)));
+  }
+
+  // The picture as a sketch under a pulse, in the pulse's colour: the outlines of things, pulled
+  // out of a dim ground, lit up in every detail as the pulse passes, then fading and losing their
+  // details: read further and further apart, the outlines grow wide and weak. The walls are lines
+  // that are nearly white and fade most slowly. Right behind the pulse lies a ring of its own light.
+  vec3 pulse(vec2 pos, float lines) {
+    float ago = pulsed(pos);
+    float apart = mix(${decimal(PULSE.blur.sharp)}, ${decimal(PULSE.blur.vague)}, smoothstep(0.0, ${decimal(PULSE.blur.over)}, ago));
+    float outline = clamp(edges(apart) * sqrt(${decimal(PULSE.blur.sharp)} / apart), 0.0, 1.0);
+    vec3 colour = vec3(${PULSE.colour.map(decimal).join(", ")});
+    // The outlines are a little paler than the ground, so they stay bright in a dark colour.
+    vec3 ground = mix(colour * (lum(tap(0.0, 0.0)) * 0.3 + 0.06), mix(colour, vec3(1.0), 0.25) * 0.9, outline) * glow(ago, ${fading(PULSE.ground, PULSE)});
+    ground += colour * ${decimal(PULSE.ring.most)} * exp(-ago * ${decimal(PULSE.ring.fades)});
+    return mix(ground, vec3(${PULSE.lines.map(decimal).join(", ")}) * glow(ago, ${fading(PULSE.walls, PULSE)}), lines);
   }
 
   // The picture as a sweep: the map vague and green, darker behind every wall, and the walls as
@@ -305,7 +334,7 @@ const FILTER_FRAGMENT = `
   // as itself keeps its light.
   vec3 sweep(vec2 pos, float front, float lines, float own) {
     float ago = swept(pos);
-    float lit = mix(glow(ago, ${fading(SWEEP.ground)}), ${decimal(SWEEP.ground.most)}, own);
+    float lit = mix(glow(ago, ${fading(SWEEP.ground, SWEEP)}), ${decimal(SWEEP.ground.most)}, own);
     // Where hardly anything is left of the map's light, the map is not read at all: the ground is one even shade there.
     float shown = smoothstep(${decimal(SWEEP.ground.least * 2)}, ${decimal(SWEEP.ground.least * 3)}, lit);
     float l = 0.35;
@@ -314,7 +343,7 @@ const FILTER_FRAGMENT = `
     // The wiper's own light lies on everything right behind it.
     ground += vec3(0.1, 1.0, 0.2) * ${decimal(SWEEP.beam.most)} * exp(-ago * ${decimal(SWEEP.beam.fades)}) * (1.0 - own);
     ground *= front;
-    return mix(ground, vec3(${BRIGHT}) * glow(ago, ${fading(SWEEP.walls)}), lines);
+    return mix(ground, vec3(${BRIGHT}) * glow(ago, ${fading(SWEEP.walls, SWEEP)}), lines);
   }
 
   // What a ray of a scan finds: how far it gets, in pixels of the map, and what stops it.
@@ -424,7 +453,7 @@ const FILTER_FRAGMENT = `
         }
         // Known ground is sharp up to its edge; the passage lies outside it.
         known = max(knownAt(uv), known / 9.0);
-        if (sense.a > 0.001 && uOnlyNow < 0.5) kept = max(clear, smoothstep(0.0, 0.4, keptAt(uv)));
+        if (sense.a > 0.001) kept = max(clear, smoothstep(0.0, 0.4, keptAt(uv)));
       }
       sharp = max(clear, smoothstep(0.0, 1.0, known) * (1.0 - figure));
     }
@@ -464,14 +493,13 @@ const FILTER_FRAGMENT = `
         float sweeps = uSweepOnly > 0.5 ? 1.0 : uSweeps > 0.5 ? clamp(depth.b / sense.r, 0.0, 1.0 - scans - films) : 0.0;
         float sketched = 1.0 - scans - films - sweeps;
         drawing = vec3(0.0);
-        if (sketched > 0.001) drawing += sketch() * (1.0 - mask.b) * front * sketched;
+        if (sketched > 0.001) drawing += pulse(pos, mask.b) * front * sketched;
         if (films > 0.001) drawing += radiograph(shape) * (1.0 - mask.b) * front * films;
         if (scans > 0.001) drawing += mix(material() * front, vec3(${LINE}), mask.b) * scans;
         if (sweeps > 0.001) drawing += sweep(pos, front, mask.b, body) * sweeps;
       }
       color = mix(color, drawing * base.a, sense.r);
     }
-    if (uOnlyNow > 0.5) color *= seen;
     gl_FragColor = vec4(color, base.a);
   }`;
 
@@ -647,7 +675,7 @@ const WALL_FRAGMENT = `
 const WALL_LINE = Object.freeze({ metres: 0.6, pixels: 5 });
 
 // Where each look goes in the mask of what the sights draw.
-const CHANNELS = Object.freeze({ sketch: [1, 0, 0], points: [1, 0, 0], material: [1, 0, 0], radiograph: [1, 0, 0], sweep: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
+const CHANNELS = Object.freeze({ pulse: [1, 0, 0], points: [1, 0, 0], material: [1, 0, 0], radiograph: [1, 0, 0], sweep: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
 
 // Where a picture that tells walls apart says which look it has, in the mask of such pictures: red
 // and green. A sweep is what such a picture covers without either.
@@ -904,16 +932,18 @@ export function packFields(fields) {
 }
 
 /**
- * Where the sights turn that sweep, as the map picture reads it: per sweep where its source stands
- * and how far it reaches.
+ * Where the sights stand that draw in a look that works in time, a sweep or a pulse, as the map
+ * picture reads it: per sight where its source stands and how far it reaches. A sight whose
+ * picture has several parts counts once.
  * @param {{look: String, source: {x: Number, y: Number}, reach: Number}[]} pictures - The parts of the sights' pictures
- * @returns {{count: Number, places: Float32Array}} How many sweeps there are, and three values for each
+ * @param {String} look - The look
+ * @returns {{count: Number, places: Float32Array}} How many such sights there are, and three values for each
  */
-export function packSweeps(pictures) {
-  const sweeps = pictures.filter(picture => picture.look === "sweep").slice(0, FIELDS);
+export function packTimed(pictures, look) {
+  const sights = pictures.filter((picture, index) => picture.look === look && pictures.findIndex(other => other.look === look && other.source === picture.source) === index).slice(0, FIELDS);
   const places = new Float32Array(FIELDS * 3);
-  sweeps.forEach(({ source, reach }, index) => places.set([source.x, source.y, reach], index * 3));
-  return { count: sweeps.length, places };
+  sights.forEach(({ source, reach }, index) => places.set([source.x, source.y, reach], index * 3));
+  return { count: sights.length, places };
 }
 
 /**
@@ -1249,7 +1279,6 @@ function update() {
   uniforms.uFeed = feedLook && seen?.valid ? 1 : 0;
   uniforms.uVision = seen?.valid ? seen : PIXI.Texture.EMPTY;
   uniforms.uHasVision = seen?.valid ? 1 : 0;
-  uniforms.uOnlyNow = seen?.valid && sources.every(source => seesOnlyNow(source.object)) ? 1 : 0;
   const looking = packFields(shownFields() ?? []);
   uniforms.uCount = looking.count;
   uniforms.uPlace = looking.place;
@@ -1301,11 +1330,17 @@ function update() {
   const looks = new Set(pictures.map(picture => picture.look));
   uniforms.uHasDepth = pictures.some(picture => SENSES[picture.id].depth) ? 1 : 0;
   for (const [look, only] of Object.entries(ALONE)) uniforms[only] = looks.has(look) && drawnOnlyAs(pictures, look) ? 1 : 0;
-  const sweeps = packSweeps(pictures);
+  const sweeps = packTimed(pictures, "sweep");
   uniforms.uSweeps = sweeps.count;
   if (sweeps.count) {
     uniforms.uSweepAt = sweeps.places;
     uniforms.uSweep = sweepTurn(canvas.app.ticker.lastTime);
+  }
+  const pulses = packTimed(pictures, "pulse");
+  uniforms.uPulses = pulses.count;
+  if (pulses.count) {
+    uniforms.uPulseAt = pulses.places;
+    uniforms.uPulse = pulsePhase(canvas.app.ticker.lastTime);
   }
   const senseStamp = pictureStamp(screen, stage, pictures, soft);
   const anew = senseStamp !== view.senseStamp;
@@ -1484,10 +1519,10 @@ function attach() {
   const depth = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uLight: light, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
-    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uOnlyNow: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
+    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
     uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4),
     uScan: scan, uScans: 0, uScanOnly: 0, uDot: 1, uFine: 1, uScanAt: new Float32Array(FIELDS * 4),
-    uDepth: depth, uHasDepth: 0, uMatterOnly: 0, uFilmOnly: 0, uSweepOnly: 0, uSweeps: 0, uSweep: 0, uSweepAt: new Float32Array(FIELDS * 3)
+    uDepth: depth, uHasDepth: 0, uMatterOnly: 0, uFilmOnly: 0, uSweepOnly: 0, uSweeps: 0, uSweep: 0, uSweepAt: new Float32Array(FIELDS * 3), uPulses: 0, uPulse: 0, uPulseAt: new Float32Array(FIELDS * 3)
   });
   filter.enabled = false;
   const layer = new PIXI.Container();

@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, SWEEP, BLIP, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, blipMark, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, blipMark, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -611,6 +611,17 @@ export function registerSightBatch(quench) {
             assert.deepEqual(both(), [true, false], "sonar finds who stands round the corner, not who stands behind glass without an end in reach");
             assert.strictEqual(wallLines(eye.vision).length, 3, "sonar shows the walls and the door as lines");
             assert.isTrue(doorShows(), "and the door's control");
+            // Its picture is a sketch under a pulse that starts where the watcher stands, however many parts the picture has round the corners.
+            await waitUntil(() => sightFilter().uniforms.uPulses === 1, 5000, () => sightFilter().uniforms.uPulses);
+            assert.deepEqual(Array.from(sightFilter().uniforms.uPulseAt.slice(0, 3)), [eye.vision.x, eye.vision.y, eye.getLightRadius(20)], "the pulse starts where the watcher stands and reaches as far as sonar does");
+            assert.strictEqual(sightFilter().uniforms.uSweeps, 0, "and no wiper turns");
+            assert.strictEqual(standing(10).isVisible && standing(10).detectionFilter, sensedFilter(SENSES.sonar.colour), "whom sonar recognises is outlined in the colour of its walls");
+            const pulse = sightFilter().uniforms.uPulse;
+            const strong = markStrength(standing(10));
+            await new Promise(resolve => setTimeout(resolve, PULSE.every * 250));
+            assert.notStrictEqual(sightFilter().uniforms.uPulse, pulse, "the pulse runs");
+            assert.notStrictEqual(markStrength(standing(10)), strong, "and the outline of whom sonar recognises brightens and fades with it");
+            assert.isAtMost(markStrength(standing(10)), PULSE.marks.most, "never beyond the most a pulse leaves");
 
             await lookWith("infrared");
             await waitUntil(() => !seen(standing(10)) && eye.vision.data.lightRadius < eye.getLightRadius(SIGHT.clear), 5000);

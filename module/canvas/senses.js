@@ -50,8 +50,6 @@ export const LAMP_FLAG = "lamp";
  * - free: how many walls a sense that halves crosses before the first one halves it
  * - echoes: it works by sound: what stops sound stops it, glass as well, and it follows the ground
  *   round corners as far as that is open to where the figure stands
- * - alone: while a token looks with it, the map shows only what the figure perceives right now and
- *   nothing of what it remembers
  * - targets: whom a sense recognises at all: "living" finds living bodies and "electric" finds
  *   machines; a living body that runs a cyberbrain is dimmed for both
  * - forward: it works through the eyes, so it follows the field of view and fails when blinded
@@ -59,7 +57,8 @@ export const LAMP_FLAG = "lamp";
  * - needs: something the figure must have to use it
  * - look: how a sight draws the map as far as it reaches; "points" is a scan with points of light,
  *   "material" a scan of what things are made of, "radiograph" a picture of hard edges alone,
- *   "sweep" a vague picture a turning wiper lights up
+ *   "sweep" a vague picture a turning wiper lights up, "pulse" a sketch of outlines that a pulse
+ *   running outward from the figure lights up
  * - depth: its picture tells what lies behind walls from what lies before them: darker with every
  *   wall between
  * - shadows: bodies stop it: it recognises only whom it reaches past the bodies that stand before
@@ -99,6 +98,34 @@ export const SWEEP = Object.freeze({
 });
 
 /**
+ * How a sight that pulses shows what it finds: again and again a pulse runs outward from the figure
+ * to the end of the sight's reach. What it has just passed shows at its brightest and in every
+ * detail; from then on it fades, never to nothing, and loses its details until the next pulse.
+ * - every: how long it takes from one pulse to the next, in seconds
+ * - travel: the part of that time a pulse takes to the end of the reach
+ * - lead: the part of that time over which a place lights up before the pulse reaches it
+ * - colour: the colour of the map in its picture and of the pulse's own light: red, green and blue
+ * - lines: the colour of the walls and of the outline of whom the sight recognises, nearly white
+ * - ring: the light of the pulse itself, a bright ring right behind it whatever the map shows
+ *   there: how fast it fades, and how strong it is at the pulse
+ * - ground: how the map fades behind the pulse: how fast, the least that is left of it and the
+ *   most it shows
+ * - blur: how the map loses its details behind the pulse: how far apart it is read for its
+ *   outlines right behind the pulse and at the last, in pixels of the view, and over what part of
+ *   the time between two pulses it gets there
+ * - walls: how walls fade
+ * - marks: how the outline of whom the sight recognises fades
+ */
+export const PULSE = Object.freeze({
+  every: 3, travel: 0.2, lead: 0.012, colour: Object.freeze([0.5, 0.9, 1]), lines: Object.freeze([0.85, 0.97, 1]),
+  ring: Object.freeze({ fades: 30, most: 0.3 }),
+  ground: Object.freeze({ fades: 3, least: 0.1, most: 1 }),
+  blur: Object.freeze({ sharp: 1.5, vague: 7, over: 0.8 }),
+  walls: Object.freeze({ fades: 1.6, least: 0.2, most: 1 }),
+  marks: Object.freeze({ fades: 2, least: 0.18, most: 1 })
+});
+
+/**
  * How a blip looks, the mark of a token a sight or sense recognises without telling what it is: a
  * bright spot in the token's middle with a glow around it, measured in the radius of the token.
  * - spot: the radius of the spot
@@ -117,7 +144,7 @@ export const SENSES = Object.freeze({
   tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "material", depth: true, shadows: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "radiograph", depth: true, outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", depth: true, blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
-  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, alone: true, forward: false, findsInvisible: true, look: "sketch", outline: true }),
+  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", outline: true, colour: PULSE.lines }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, outline: true, targets: "electric" }),
   egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, outline: true, targets: "living" })
 });
@@ -141,7 +168,7 @@ export const SCAN = Object.freeze({ rays: 314, dot: 0.15 });
  * @param {String} look - The look
  * @returns {Boolean} True when it does
  */
-const sketches = look => look === "sketch" || look === "points" || look === "material" || look === "radiograph" || look === "sweep";
+const sketches = look => look === "pulse" || look === "points" || look === "material" || look === "radiograph" || look === "sweep";
 
 // What brings sights along: who has the first has the others as well.
 const CARRIED = Object.freeze({ enhancedVision: Object.freeze(["lowLight", "infrared"]) });
@@ -259,14 +286,6 @@ export function seesPlainly(token) {
   return sight === NORMAL || !!SENSES[sight].plain;
 }
 
-/**
- * Whether a token looks with a sight that shows only what it perceives right now.
- * @param {Object} token - The token
- * @returns {Boolean} True when the map shows nothing the figure remembers
- */
-export function seesOnlyNow(token) {
-  return !!SENSES[tokenSight(token)]?.alone;
-}
 
 /**
  * Whether a token notices what is around it without looking at it: it hears it. A sight that works
@@ -557,16 +576,43 @@ export function sweptAgo(turn, wiper) {
 }
 
 /**
- * How brightly something shows that lies behind the wiper of a sweep, as the map draws it: at its
- * brightest right behind the wiper, then fading, and at its brightest again as the wiper comes up
- * to it.
- * @param {Number} ago - The part of a turn it lies behind the wiper
+ * How long ago the pulse of a sight that pulses left the figure.
+ * @param {Number} time - The time, in milliseconds
+ * @returns {Number} The part of the time between two pulses, from 0 to 1
+ */
+export function pulsePhase(time) {
+  return time / 1000 / PULSE.every % 1;
+}
+
+/**
+ * How long ago a pulse passed a place.
+ * @param {Number} share - How far the place lies from the figure, as a part of the sight's reach
+ * @param {Number} phase - How long ago the pulse left the figure
+ * @returns {Number} The part of the time between two pulses, from 0 to 1
+ */
+export function pulsedAgo(share, phase) {
+  const part = phase - Math.min(share, 1) * PULSE.travel;
+  return part - Math.floor(part);
+}
+
+/**
+ * How brightly something shows that the wiper of a sweep or the pulse of a sight has passed, as the
+ * map draws it: at its brightest right behind it, then fading, and at its brightest again as the
+ * next one comes up to it.
+ * @param {Number} ago - How long ago it was passed, as a part of a turn or of the time between two pulses
  * @param {{fades: Number, least: Number, most: Number}} kind - How fast it fades, the least that is left of it and the most it shows
+ * @param {Number} lead - The part over which it lights up before it is passed again
  * @returns {Number} From the least to the most
  */
-export function sweepGlow(ago, { fades, least, most }) {
-  return least + (most - least) * Math.max(Math.exp(-ago * fades), smooth((ago - 1 + SWEEP.lead) / SWEEP.lead));
+export function afterglow(ago, { fades, least, most }, lead) {
+  return least + (most - least) * Math.max(Math.exp(-ago * fades), smooth((ago - 1 + lead) / lead));
 }
+
+// The looks that show what they find for a time: how long ago their light passed a place seen from a source, and how the marks of whom they recognise fade.
+const TIMED = Object.freeze({
+  sweep: Object.freeze({ ago: (source, at, time) => sweptAgo(Math.atan2(at.y - source.y, at.x - source.x), sweepTurn(time)), lead: SWEEP.lead, marks: SWEEP.blips, faint: SWEEP.faint }),
+  pulse: Object.freeze({ ago: (source, at, time, reach) => pulsedAgo(Math.hypot(at.x - source.x, at.y - source.y) / reach, pulsePhase(time)), lead: PULSE.lead, marks: PULSE.marks })
+});
 
 const walled = new WeakMap();
 
@@ -1266,17 +1312,18 @@ const marked = new WeakMap();
  * How strongly the outline or blip of a token shows: as strongly as the picture of the sight that
  * recognises it shows the place where it does so best, so the mark fades out with the picture, and
  * in full for whom a sense recognises. A blip is weaker for a body recognised only faintly, and
- * the mark of a sight that sweeps brightens and fades with its wiper, a faint one less brightly.
+ * the mark of a sight that sweeps or pulses brightens and fades with its wiper or pulse, a faint
+ * one less brightly.
  * @param {Object} token - The token placeable
  * @returns {Number} From 0 to 1
  */
 export function markStrength(token) {
   const mark = marked.get(token);
   if (!mark) return 1;
-  if (!mark.sweeps) return mark.blip && mark.faint ? mark.shown * BLIP.faint : mark.shown;
-  const { x, y } = token.center;
-  const ago = sweptAgo(Math.atan2(y - mark.sweeps.y, x - mark.sweeps.x), sweepTurn(canvas.app.ticker.lastTime));
-  return mark.shown * sweepGlow(ago, mark.faint ? SWEEP.faint : SWEEP.blips);
+  const timed = TIMED[mark.look];
+  if (!timed) return mark.blip && mark.faint ? mark.shown * BLIP.faint : mark.shown;
+  const ago = timed.ago(mark.source, token.center, canvas.app.ticker.lastTime, mark.reach);
+  return mark.shown * afterglow(ago, (mark.faint && timed.faint) || timed.marks, timed.lead);
 }
 
 /**
@@ -1421,7 +1468,8 @@ function senseModes(DetectionMode) {
         const sense = SENSES[this.id];
         const shown = sense.kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : 1;
         const { blips, faint } = this.constructor;
-        marked.set(config.object, { shown, blip: blips, faint, sweeps: sense.look === "sweep" ? visionSource : null });
+        const reach = TIMED[sense.look] ? visionSource.object.getLightRadius(senseRange(visionSource.object, this.id)) : 0;
+        marked.set(config.object, { shown, blip: blips, faint, look: sense.look, source: visionSource, reach });
       }
       return found;
     }

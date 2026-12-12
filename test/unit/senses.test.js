@@ -1,6 +1,6 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, sweepGlow, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, afterglow, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packSweeps } from "../../module/canvas/sight-filter.js";
+import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -188,15 +188,10 @@ describe("the sight a token looks with", () => {
   });
 });
 
-describe("a sight that shows only what is perceived right now", () => {
-  const looking = (senses, chosen) => ({ actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } });
-
-  test("sonar shows nothing the figure remembers, every other sight does", () => {
-    const all = { enhancedVision: true, lidar: true, tRay: true, xRay: true, radar: true, sonar: true };
-
-    expect(seesOnlyNow(looking(all, "sonar"))).toBe(true);
-    expect([undefined, NORMAL, "lowLight", "infrared", "lidar", "tRay", "xRay", "radar"].map(id => seesOnlyNow(looking(all, id)))).toEqual([false, false, false, false, false, false, false, false]);
-    expect(seesOnlyNow(looking({}, "sonar"))).toBe(false);
+describe("what the map keeps under a sight", () => {
+  test("no sight shows only what is perceived right now: under every one the map keeps what it remembers", () => {
+    expect(Object.values(SENSES).filter(sense => "alone" in sense)).toEqual([]);
+    expect(SENSES.sonar.look).toBe("pulse");
   });
 });
 
@@ -402,7 +397,7 @@ describe("what far sight shows of the map", () => {
 
       expect(looks).toEqual({
         lowLight: ["lowLight", "lowLight", true, 1000], infrared: ["infrared", "infrared", false, 1000], lidar: ["lidar", "points", false, 1000],
-        tRay: ["tRay", "material", false, 200], xRay: ["xRay", "radiograph", false, 200], radar: ["radar", "sweep", false, 1000], sonar: ["sonar", "sketch", false, 200]
+        tRay: ["tRay", "material", false, 200], xRay: ["xRay", "radiograph", false, 200], radar: ["radar", "sweep", false, 1000], sonar: ["sonar", "pulse", false, 200]
       });
     });
 
@@ -562,7 +557,7 @@ describe("what far sight shows of the map", () => {
 
         const parts = sightPictures(seeing);
 
-        expect(parts.map(part => [part.shape.name, part.look, part.reach, part.fade])).toEqual([["from 0:0", "sketch", 200, 40], ["from 55:0", "sketch", 200, 40]]);
+        expect(parts.map(part => [part.shape.name, part.look, part.reach, part.fade])).toEqual([["from 0:0", "pulse", 200, 40], ["from 55:0", "pulse", 200, 40]]);
         expect(created[0].config).toMatchObject({ type: "sound", useThreshold: false, angle: 360, radius: 200 });
         expect(created[1].config).toMatchObject({ type: "sound", useThreshold: false, angle: 360, boundaryShapes: [{ x: 0, y: 0, radius: 200 }] });
         expect(created[1].config.radius).toBeUndefined();
@@ -1513,8 +1508,9 @@ describe("recognising others by a sense", () => {
     }));
     const white = sensedFilter();
 
-    expect(Object.keys(SENSES).filter(id => drawn[id] === white)).toEqual(["xRay", "sonar", "electricalSense", "egoSense"]);
+    expect(Object.keys(SENSES).filter(id => drawn[id] === white)).toEqual(["xRay", "electricalSense", "egoSense"]);
     expect(drawn.tRay).toBe(sensedFilter(SENSES.tRay.colour));
+    expect(drawn.sonar).toBe(sensedFilter(SENSES.sonar.colour));
     expect(drawn.radar).toBe(blipMark(SENSES.radar.colour));
     expect([drawn.lowLight, drawn.infrared, drawn.lidar]).toEqual([undefined, undefined, undefined]);
     expect(outline.create.mock.calls[0][0]).toMatchObject({ knockout: true });
@@ -1640,12 +1636,42 @@ describe("recognising others by a sense", () => {
     const behind = part => sweptAgo(-Math.PI / 2, sweepTurn(part * SWEEP.turn * 1000));
 
     expect(after(0)).toEqual([SWEEP.blips.most, SWEEP.faint.most]);
-    expect(after(0.5)[0]).toBeCloseTo(sweepGlow(behind(0.5), SWEEP.blips), 10);
-    expect(after(0.5)[1]).toBeCloseTo(sweepGlow(behind(0.5), SWEEP.faint), 10);
+    expect(after(0.5)[0]).toBeCloseTo(afterglow(behind(0.5), SWEEP.blips, SWEEP.lead), 10);
+    expect(after(0.5)[1]).toBeCloseTo(afterglow(behind(0.5), SWEEP.faint, SWEEP.lead), 10);
     expect(after(0.5)[0]).toBeLessThan(after(0.25)[0]);
     expect(after(0.9)[0]).toBeGreaterThanOrEqual(SWEEP.blips.least);
     expect(after(0.9)[1]).toBeLessThan(after(0.9)[0]);
     expect(after(1)[0]).toBeCloseTo(SWEEP.blips.most, 6);
+  });
+
+  test("the outline of whom sonar recognises lights up as the pulse passes and fades until the next one, later the further off it stands", () => {
+    global.canvas = { dimensions: { distancePixels: 10 }, environment: DAY, app: { ticker: { lastTime: 0 } } };
+    const viewer = { ...source({ senses: { sonar: true }, active: "sonar" }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level: levelOf([]), los: { config: { radius: 5000 } }, data: { angle: 180, rotation: 0 }, _getPolygonConfiguration: () => ({}) };
+    // Open ground all round: one room, no corner to turn.
+    const backends = CONFIG.Canvas.polygonBackends;
+    CONFIG.Canvas.polygonBackends = { sound: { create: () => ({ points: [-300, -300, 300, -300, 300, 300, -300, 300], contains: () => true }) } };
+    // Sonar reaches 200 pixels here: one stands at a quarter of that, one at three quarters.
+    const standing = away => ({ ...token({ body: body("synth") }), center: { x: 0, y: -away } });
+    const [near, far] = [standing(50), standing(150)];
+    for (const target of [near, far]) {
+      modes.sonar._canDetect(viewer, target);
+      modes.sonar.testVisibility(viewer, { enabled: true, range: 0 }, { object: target, tests: [{ point: target.center }] });
+    }
+    CONFIG.Canvas.polygonBackends = backends;
+    const after = part => {
+      canvas.app.ticker.lastTime = part * PULSE.every * 1000;
+      return [markStrength(near), markStrength(far)];
+    };
+    const passedNear = 0.25 * PULSE.travel;
+    const passedFar = 0.75 * PULSE.travel;
+
+    expect(after(passedNear)[0]).toBeCloseTo(PULSE.marks.most, 6);
+    expect(after(passedNear)[1]).toBeLessThan(PULSE.marks.most);
+    expect(after(passedFar)[1]).toBeCloseTo(PULSE.marks.most, 6);
+    expect(after(passedFar)[0]).toBeLessThan(PULSE.marks.most);
+    expect(after(0.5)[0]).toBeCloseTo(afterglow(0.5 - passedNear, PULSE.marks, PULSE.lead), 10);
+    expect(after(0.5)[0]).toBeLessThan(after(0.5)[1]);
+    expect(Math.min(...after(0.99 + passedNear - 0.5))).toBeGreaterThanOrEqual(PULSE.marks.least);
   });
 
   test("a blip no wiper passes over is weaker for a body recognised only faintly, by a fixed part", () => {
@@ -1718,19 +1744,52 @@ describe("recognising others by a sense", () => {
     expect(sweptAgo(-Math.PI, Math.PI / 2)).toBeCloseTo(0.75, 10);
 
     for (const kind of [SWEEP.ground, SWEEP.walls, SWEEP.blips, SWEEP.faint]) {
-      expect(sweepGlow(0, kind)).toBe(kind.most);
-      expect(sweepGlow(1, kind)).toBe(kind.most);
-      expect(sweepGlow(0.25, kind)).toBeCloseTo(kind.least + (kind.most - kind.least) * Math.exp(-0.25 * kind.fades), 10);
-      expect(sweepGlow(0.6, kind)).toBeLessThan(sweepGlow(0.3, kind));
-      expect(sweepGlow(1 - SWEEP.lead, kind)).toBeCloseTo(kind.least + (kind.most - kind.least) * Math.exp(-(1 - SWEEP.lead) * kind.fades), 10);
+      expect(afterglow(0, kind, SWEEP.lead)).toBe(kind.most);
+      expect(afterglow(1, kind, SWEEP.lead)).toBe(kind.most);
+      expect(afterglow(0.25, kind, SWEEP.lead)).toBeCloseTo(kind.least + (kind.most - kind.least) * Math.exp(-0.25 * kind.fades), 10);
+      expect(afterglow(0.6, kind, SWEEP.lead)).toBeLessThan(afterglow(0.3, kind, SWEEP.lead));
+      expect(afterglow(1 - SWEEP.lead, kind, SWEEP.lead)).toBeCloseTo(kind.least + (kind.most - kind.least) * Math.exp(-(1 - SWEEP.lead) * kind.fades), 10);
     }
     // Walls show from a tenth up to all of their light and the map from a twentieth to four fifths; a machine's blip never falls below three tenths, a living body's never rises above six.
     const range = kind => [kind.least, kind.most];
     expect([range(SWEEP.walls), range(SWEEP.ground), range(SWEEP.blips), range(SWEEP.faint)]).toEqual([[0.1, 1], [0.05, 0.8], [0.3, 1], [0.05, 0.6]]);
-    expect(sweepGlow(0.5, SWEEP.walls)).toBeGreaterThan(sweepGlow(0.5, SWEEP.ground));
+    expect(afterglow(0.5, SWEEP.walls, SWEEP.lead)).toBeGreaterThan(afterglow(0.5, SWEEP.ground, SWEEP.lead));
     expect(SWEEP.walls.fades).toBeLessThan(SWEEP.ground.fades);
     // The wiper's own light is gone long before the ground has faded.
     expect(SWEEP.beam.fades).toBeGreaterThan(SWEEP.ground.fades * 2);
+  });
+
+  test("a pulse leaves the figure at an even pace and reaches the end of the sight's reach in its part of the time", () => {
+    const at = part => pulsePhase(part * PULSE.every * 1000);
+
+    expect([at(0), at(0.25), at(1)]).toEqual([0, 0.25, 0]);
+    expect(at(1.5)).toBeCloseTo(0.5, 10);
+    // At the figure the pulse passed when it left; at the end of the reach after its travel; beyond that as at the end.
+    expect(pulsedAgo(0, 0.3)).toBeCloseTo(0.3, 10);
+    expect(pulsedAgo(1, PULSE.travel)).toBeCloseTo(0, 10);
+    expect(pulsedAgo(0.5, 0.3)).toBeCloseTo(0.3 - PULSE.travel / 2, 10);
+    expect(pulsedAgo(2, 0.3)).toBe(pulsedAgo(1, 0.3));
+    // Before the pulse reaches a place, the one before it is what passed it.
+    expect(pulsedAgo(1, PULSE.travel / 2)).toBeCloseTo(1 - PULSE.travel / 2, 10);
+  });
+
+  test("behind a pulse the walls stay longest, the outlines of figures a little less, and the ground fades first and loses its details", () => {
+    for (const kind of [PULSE.ground, PULSE.walls, PULSE.marks]) {
+      expect(afterglow(0, kind, PULSE.lead)).toBe(kind.most);
+      expect(afterglow(0.6, kind, PULSE.lead)).toBeLessThan(afterglow(0.3, kind, PULSE.lead));
+      expect(afterglow(0.9, kind, PULSE.lead)).toBeGreaterThanOrEqual(kind.least);
+      expect(kind.least).toBeGreaterThan(0);
+    }
+    const left = kind => afterglow(0.5, kind, PULSE.lead);
+    expect(left(PULSE.walls)).toBeGreaterThan(left(PULSE.marks));
+    expect(left(PULSE.marks)).toBeGreaterThan(left(PULSE.ground));
+    expect([PULSE.walls.most, PULSE.marks.most, PULSE.ground.most]).toEqual([1, 1, 1]);
+    expect(PULSE.blur.vague).toBeGreaterThan(PULSE.blur.sharp);
+    expect(PULSE.ring.fades).toBeGreaterThan(PULSE.ground.fades * 2);
+    expect(PULSE.travel).toBeLessThan(0.5);
+    // The ground is a light cyan; walls and outlines are nearly white with a touch of it, and sonar outlines whom it recognises in that colour.
+    expect([PULSE.colour, PULSE.lines]).toEqual([[0.5, 0.9, 1], [0.85, 0.97, 1]]);
+    expect(SENSES.sonar.colour).toBe(PULSE.lines);
   });
 
   describe("and by a scan with points of light", () => {
@@ -2484,11 +2543,11 @@ describe("the rays of a scan with points of light", () => {
   });
 });
 
-describe("where the sweeps turn, as the map picture reads it", () => {
+describe("where the sights stand that sweep or pulse, as the map picture reads it", () => {
   const picture = (look, x, y, reach) => ({ look, source: { x, y }, reach });
 
   test("every picture that sweeps gives where its source stands and how far it reaches, the others nothing", () => {
-    const { count, places } = packSweeps([picture("sketch", 1, 2, 3), picture("sweep", 100, 200, 1000), picture("material", 4, 5, 6), picture("sweep", -50, 60, 400)]);
+    const { count, places } = packTimed([picture("pulse", 1, 2, 3), picture("sweep", 100, 200, 1000), picture("material", 4, 5, 6), picture("sweep", -50, 60, 400)], "sweep");
 
     expect(count).toBe(2);
     expect(Array.from(places.slice(0, 6))).toEqual([100, 200, 1000, -50, 60, 400]);
@@ -2496,11 +2555,21 @@ describe("where the sweeps turn, as the map picture reads it", () => {
   });
 
   test("without a sweep there is none, and more than the map picture takes are left out", () => {
-    expect(packSweeps([picture("sketch", 1, 2, 3)]).count).toBe(0);
-    const many = packSweeps(Array.from({ length: 12 }, (unused, index) => picture("sweep", index, 0, 10)));
+    expect(packTimed([picture("pulse", 1, 2, 3)], "sweep").count).toBe(0);
+    const many = packTimed(Array.from({ length: 12 }, (unused, index) => picture("sweep", index, 0, 10)), "sweep");
 
     expect(many.count).toBe(8);
     expect(many.places).toHaveLength(24);
+  });
+
+  test("a sight that pulses counts once, however many parts its picture has round the corners", () => {
+    const here = { x: 10, y: 20 };
+    const there = { x: 300, y: 40 };
+    const part = (source, reach) => ({ look: "pulse", source, reach });
+    const { count, places } = packTimed([part(here, 200), part(here, 200), picture("sweep", 1, 2, 3), part(there, 150), part(here, 200)], "pulse");
+
+    expect(count).toBe(2);
+    expect(Array.from(places.slice(0, 6))).toEqual([10, 20, 200, 300, 40, 150]);
   });
 });
 
