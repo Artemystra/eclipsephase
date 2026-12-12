@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, usesKind, BODY_KINDS, shownAlong, inField, markStrength, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, usesKind, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
 
@@ -1628,6 +1628,14 @@ describe("recognising others by a sense", () => {
     // Its colours are taken down by its alpha already.
     const middle = (size / 2 * size + 40) * 4;
     expect([bytes[middle], bytes[middle + 1], bytes[middle + 2]]).toEqual([bytes[middle + 3], bytes[middle + 3], bytes[middle + 3]]);
+
+    // A picture with a spot and glow of its own: the usual ones give the usual picture, the flash of a sweep a wider spot and a stronger glow.
+    const flash = blipPixels(size, 0, { spot: SWEEP.flash.spot, shine: SWEEP.flash.shine });
+    const flashed = away => flash[(size / 2 * size + Math.round(size / 2 + away / BLIP.glow * size / 2)) * 4 + 3];
+    expect(blipPixels(size, 0, { spot: BLIP.spot, shine: BLIP.shine })).toEqual(bytes);
+    expect(flashed(BLIP.spot * 0.9)).toBe(255);
+    expect(flashed(BLIP.spot * 1.1)).toBeGreaterThan(at(BLIP.spot * 1.1));
+    expect(flashed(BLIP.glow * 0.8)).toBeGreaterThan(at(BLIP.glow * 0.8));
   });
 
   test("ego sense recognises living bodies and electrical sense machines, a living body with a cyberbrain only faintly, and what hides a body still hides it", () => {
@@ -1920,6 +1928,28 @@ describe("recognising others by a sense", () => {
     readyMark(living);
     expect([living.blip.width, living.blip.alpha, living.border.alpha]).toEqual([40 * BLIP.glow, SWEEP.faint.most, SWEEP.faint.most]);
 
+    // The wiper has just passed it: the blip flashes in the flash's colour, drawn from its brightest picture, and the frame has the same colour.
+    const rgb = colour => foundry.utils.Color.fromRGB(colour);
+    const mixed = fresh => rgb(SENSES.radar.colour.map((part, index) => part + (SWEEP.flash.colour[index] - part) * fresh));
+    const brightest = living.blip.texture;
+    expect(markFreshness(living)).toBe(1);
+    expect([living.blip.tint, living.border.tint]).toEqual([rgb(SWEEP.flash.colour), rgb(SWEEP.flash.colour)]);
+    expect(brightest).not.toBe(blipped.blip.texture);
+    // Half a turn later it has settled part of the way: a picture in between, a colour in between.
+    canvas.app.ticker.lastTime = SWEEP.turn * 500;
+    readyMark(living);
+    expect(markFreshness(living)).toBeCloseTo(Math.exp(-0.5 * SWEEP.faint.fades), 10);
+    expect([living.blip.texture === brightest, living.blip.texture === blipped.blip.texture]).toEqual([false, false]);
+    expect([living.blip.tint, living.border.tint]).toEqual([mixed(Math.exp(-0.5 * SWEEP.faint.fades)), mixed(Math.exp(-0.5 * SWEEP.faint.fades))]);
+    // Right before the wiper comes up again it is the usual blip, in very nearly its usual colour.
+    canvas.app.ticker.lastTime = SWEEP.turn * 1000 * (1 - SWEEP.lead * 2);
+    readyMark(living);
+    expect(living.blip.texture).toBe(blipped.blip.texture);
+    expect(markFreshness(living)).toBeLessThan(0.05);
+    // A blip that no wiper lights up never flashes.
+    expect([markFreshness(blipped), markFreshness({})]).toEqual([0, 0]);
+    canvas.app.ticker.lastTime = 0;
+
     // A living body that looks with radar itself shows as radar shows it, with an aura of waves around it.
     const sweeping = Object.assign(new foundry.canvas.placeables.Token(), token({ body: body("bio"), senses: { radar: true }, active: "radar" }), standing(null), { center: { x: 0, y: -20 } });
     modes.radar._canDetect(viewer, sweeping);
@@ -1927,7 +1957,7 @@ describe("recognising others by a sense", () => {
     sweeping.detectionFilter = modes.radar.constructor.getDetectionFilter();
     expect(sweeping.detectionFilter).toBe(blipMark(SENSES.radar.colour, false, true));
     readyMark(sweeping);
-    expect([sweeping.blip.width, sweeping.blip.tint, sweeping.blip.alpha]).toEqual([40 * BLIP.glow, 0xff8073, SWEEP.faint.most]);
+    expect([sweeping.blip.width, sweeping.blip.tint, sweeping.blip.alpha]).toEqual([40 * BLIP.glow, rgb(SWEEP.flash.colour), SWEEP.faint.most]);
     // The aura starts at the token's rim and is as strong as the blip.
     expect([sweeping.aura.width, sweeping.aura.height, sweeping.aura.alpha, sweeping.aura.visible, sweeping.aura.eventMode]).toEqual([40 / WAVES.colours.kin.from, 40 / WAVES.colours.kin.from, SWEEP.faint.most, true, "none"]);
     expect(sweeping.aura.position.set).toHaveBeenLastCalledWith(20, 20);
@@ -2027,9 +2057,13 @@ describe("recognising others by a sense", () => {
       expect(afterglow(0.6, kind, SWEEP.lead)).toBeLessThan(afterglow(0.3, kind, SWEEP.lead));
       expect(afterglow(1 - SWEEP.lead, kind, SWEEP.lead)).toBeCloseTo(kind.least + (kind.most - kind.least) * Math.exp(-(1 - SWEEP.lead) * kind.fades), 10);
     }
-    // Walls show from a tenth up to all of their light and the map from a twentieth to four fifths; a machine's blip never falls below three tenths, a living body's never rises above six.
+    // Walls show from a tenth up to all of their light and the map from a twentieth up to all of it; a machine's blip never falls below three tenths, a living body's never rises above six.
     const range = kind => [kind.least, kind.most];
-    expect([range(SWEEP.walls), range(SWEEP.ground), range(SWEEP.blips), range(SWEEP.faint)]).toEqual([[0.1, 1], [0.05, 0.8], [0.3, 1], [0.05, 0.6]]);
+    expect([range(SWEEP.walls), range(SWEEP.ground), range(SWEEP.blips), range(SWEEP.faint)]).toEqual([[0.1, 1], [0.05, 1], [0.3, 1], [0.05, 0.6]]);
+    // The map loses its details faster than its light, and a blip's flash is larger, brighter and a stronger red than the blip.
+    expect(SWEEP.clear.fades).toBeGreaterThan(SWEEP.ground.fades);
+    expect([SWEEP.flash.spot > BLIP.spot, SWEEP.flash.shine > BLIP.shine, SWEEP.flash.spot < BLIP.glow]).toEqual([true, true, true]);
+    expect(SWEEP.flash.colour.map((part, index) => part <= SENSES.radar.colour[index])).toEqual([true, true, true]);
     expect(afterglow(0.5, SWEEP.walls, SWEEP.lead)).toBeGreaterThan(afterglow(0.5, SWEEP.ground, SWEEP.lead));
     expect(SWEEP.walls.fades).toBeLessThan(SWEEP.ground.fades);
     // The wiper's own light is gone long before the ground has faded.

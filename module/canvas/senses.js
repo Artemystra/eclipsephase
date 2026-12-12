@@ -87,8 +87,8 @@ export const LAMP_FLAG = "lamp";
  */
 /**
  * How a sight that sweeps shows what it finds: a wiper turns round the figure at an even pace,
- * clockwise from straight up. What it has just passed shows at its brightest and fades from then
- * on, never to nothing, until the wiper comes round again.
+ * clockwise from straight up. What it has just passed shows at its brightest and clearest and
+ * fades from then on, never to nothing, until the wiper comes round again.
  * - turn: how long the wiper takes all round, in seconds
  * - from: the direction it starts from, in radians
  * - lead: the part of a turn over which a place lights up before the wiper reaches it
@@ -96,17 +96,24 @@ export const LAMP_FLAG = "lamp";
  *   there: how fast it fades, and how strong it is at the wiper
  * - ground: how the map fades behind the wiper: how fast, the least that is left of it and the
  *   most it shows
- * - walls: the same for walls
+ * - clear: how the map shows its details right behind the wiper: how fast it loses them, and how
+ *   strongly its outlines show at the wiper
+ * - walls: the same as ground for walls
  * - blips: the same for whom the sight recognises
  * - faint: the same for whom it recognises only faintly
+ * - flash: how a blip looks right behind the wiper, before it settles into its usual look: its
+ *   colour, the radius of its spot and the strength of its glow as BLIP has them, and in how many
+ *   steps it settles
  */
 export const SWEEP = Object.freeze({
   turn: 4, from: -Math.PI / 2, lead: 0.012,
   beam: Object.freeze({ fades: 18, most: 0.5 }),
-  ground: Object.freeze({ fades: 6, least: 0.05, most: 0.8 }),
+  ground: Object.freeze({ fades: 6, least: 0.05, most: 1 }),
+  clear: Object.freeze({ fades: 8, lines: 0.9 }),
   walls: Object.freeze({ fades: 3.5, least: 0.1, most: 1 }),
   blips: Object.freeze({ fades: 3.5, least: 0.3, most: 1 }),
-  faint: Object.freeze({ fades: 3.5, least: 0.05, most: 0.6 })
+  faint: Object.freeze({ fades: 3.5, least: 0.05, most: 0.6 }),
+  flash: Object.freeze({ colour: Object.freeze([1, 0.14, 0.1]), spot: 0.75, shine: 0.9, steps: 8 })
 });
 
 /**
@@ -785,7 +792,7 @@ export function flicker(time, place) {
 
 // The looks that show what they find for a time: how long ago their light passed a place seen from a source, and how the marks of whom they recognise fade.
 const TIMED = Object.freeze({
-  sweep: Object.freeze({ ago: (source, at, time) => sweptAgo(Math.atan2(at.y - source.y, at.x - source.x), sweepTurn(time)), lead: SWEEP.lead, marks: SWEEP.blips, faint: SWEEP.faint }),
+  sweep: Object.freeze({ ago: (source, at, time) => sweptAgo(Math.atan2(at.y - source.y, at.x - source.x), sweepTurn(time)), lead: SWEEP.lead, marks: SWEEP.blips, faint: SWEEP.faint, flash: SWEEP.flash }),
   pulse: Object.freeze({ ago: (source, at, time, reach) => pulsedAgo(Math.hypot(at.x - source.x, at.y - source.y) / reach, pulsePhase(time)), lead: PULSE.lead, marks: PULSE.marks })
 });
 
@@ -1447,16 +1454,17 @@ function outlineFilter(colour) {
  * same picture broken up into specks, some of which have lost part of their light: static.
  * @param {Number} size - How many pixels wide and high the picture is
  * @param {Number} [grain] - Which picture of the grain, counted from 1; left out, the picture without grain
+ * @param {{spot: Number, shine: Number}} [look] - The radius of its spot and the strength of its glow, where they are not the usual ones
  * @returns {Uint8Array} Red, green, blue and alpha of every pixel, the colours already taken down by the alpha
  */
-export function blipPixels(size, grain = 0) {
+export function blipPixels(size, grain = 0, { spot: reach = BLIP.spot, shine = BLIP.shine } = {}) {
   const bytes = new Uint8Array(size * size * 4);
-  const inner = BLIP.spot * 0.6;
+  const inner = reach * 0.6;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const away = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2) * BLIP.glow;
-      const spot = 1 - smooth((away - inner) / (BLIP.spot - inner));
-      const glow = (1 - smooth((away - inner) / (BLIP.glow - inner))) * BLIP.shine;
+      const spot = 1 - smooth((away - inner) / (reach - inner));
+      const glow = (1 - smooth((away - inner) / (BLIP.glow - inner))) * shine;
       const speck = grain ? 1 - FLICKER.grain * chance(Math.floor(y / FLICKER.speck) * size + Math.floor(x / FLICKER.speck), grain) : 1;
       bytes.fill(Math.round(Math.max(spot, glow) * speck * 255), (y * size + x) * 4, (y * size + x) * 4 + 4);
     }
@@ -1507,16 +1515,20 @@ const blipPictures = new Map();
 
 /**
  * The texture a blip is drawn from, made once: the one every plain blip shares, one of those with
- * a grain, or one of the pictures of waves in the colours of a name.
- * @param {String} [kind] - "grain", or the name of the colours of waves; left out, the plain picture
- * @param {Number} [which] - Which picture of the grain, counted from 1, or of the waves, counted from 0
+ * a grain, one of the steps of a blip that a wiper has just passed, or one of the pictures of
+ * waves in the colours of a name.
+ * @param {String} [kind] - "grain", "flash", or the name of the colours of waves; left out, the plain picture
+ * @param {Number} [which] - Which picture of the grain, counted from 1, which step of the flash, counted from 1 up to the brightest, or which picture of the waves, counted from 0
  * @returns {Object} The texture
  */
 function blipPicture(kind = "plain", which = 0) {
+  if (kind === "flash" && !which) kind = "plain";
   const key = `${kind}:${which}`;
   if (!blipPictures.has(key)) {
     const colours = WAVES.colours[kind];
-    const bytes = colours ? wavePixels(BLIP.size, which / WAVES.frames, colours) : blipPixels(BLIP.size, which);
+    const part = which / SWEEP.flash.steps;
+    const flash = { spot: BLIP.spot + (SWEEP.flash.spot - BLIP.spot) * part, shine: BLIP.shine + (SWEEP.flash.shine - BLIP.shine) * part };
+    const bytes = colours ? wavePixels(BLIP.size, which / WAVES.frames, colours) : kind === "flash" ? blipPixels(BLIP.size, 0, flash) : blipPixels(BLIP.size, which);
     blipPictures.set(key, PIXI.Texture.fromBuffer(bytes, BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA }));
   }
   return blipPictures.get(key);
@@ -1604,12 +1616,28 @@ export function markStrength(token) {
 }
 
 /**
+ * How fresh the mark of a token is that a wiper or a pulse lights up: 1 right behind it, falling
+ * towards 0 as the mark fades, and 1 again as the next one comes up to it.
+ * @param {Object} token - The token placeable
+ * @returns {Number} From 0 to 1; 0 for a mark that nothing lights up
+ */
+export function markFreshness(token) {
+  const mark = marked.get(token);
+  const timed = TIMED[mark?.look];
+  if (!timed) return 0;
+  const { fades } = (mark.faint && timed.faint) || timed.marks;
+  return afterglow(timed.ago(mark.source, token.center, canvas.app.ticker.lastTime, mark.reach), { fades, least: 0, most: 1 }, timed.lead);
+}
+
+/**
  * Gets a token's mark ready right before the token is drawn: an outline is told how strongly it
  * shows; a blip is put on the token as a picture of its own, in the blip's colour and strength,
  * larger for a body recognised in full and small for one only heard, with the grain of the moment
  * where it flickers or as its waves stand right now, and the frame around the token is as strong
- * as the blip; an aura is put on the token as a picture of its own as well, its waves starting at
- * the token's rim, as strong as the rest of the mark.
+ * as the blip; a blip that a wiper has just passed flashes, larger, brighter and in a stronger
+ * colour, and settles into its usual look as it fades, and so does the frame's colour; an aura is
+ * put on the token as a picture of its own as well, its waves starting at the token's rim, as
+ * strong as the rest of the mark.
  * @param {Object} token - The token placeable
  * @returns {Object|null} The filter the token is to be drawn with, null when there is none
  */
@@ -1633,11 +1661,19 @@ export function readyMark(token) {
   }
   const blip = markSprite(token, "blip", blipPicture());
   const found = marked.get(token);
+  const flash = TIMED[found?.look]?.flash;
+  const fresh = flash ? markFreshness(token) : 0;
   if (found?.waves) blip.texture = blipPicture(found.waves, waveFrame(time, token.center));
+  else if (flash) blip.texture = blipPicture("flash", Math.round(fresh * flash.steps));
   else blip.texture = found?.flickers ? blipPicture("grain", 1 + flicker(time, token.center).frame) : blipPicture();
   blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (found?.faint || found?.small ? 1 : BLIP.full);
   // Waves have their own colours.
   blip.tint = found?.waves ? 0xffffff : mark.tint;
+  if (flash) {
+    const colour = mark.colour.map((part, index) => part + (flash.colour[index] - part) * fresh);
+    // The frame takes the colour of the moment as well.
+    blip.tint = token.border.tint = Number(foundry.utils.Color.fromRGB(colour));
+  }
   blip.alpha = strength;
   return filter;
 }

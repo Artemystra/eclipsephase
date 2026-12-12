@@ -526,9 +526,9 @@ export function registerSightBatch(quench) {
             assert.deepEqual([standing(40), standing(-30)].map(token => token.mesh.alpha), [0, 0], "and not as the token's own picture");
             assert.isAtLeast(markStrength(standing(-30)), SWEEP.blips.least, "a machine's blip never fades below the least a sweep leaves");
             assert.isAtMost(markStrength(standing(-20)), SWEEP.faint.most, "a living body's blip is weaker");
-            // The frame shown on hovering has the blip's colour and strength, whoever the token belongs to.
+            // The frame shown on hovering has the blip's colour of the moment and its strength, whoever the token belongs to.
             standing(-30).renderFlags.set({ refreshState: true });
-            await waitUntil(() => standing(-30).border.tint === blip.tint, 5000, () => standing(-30).border.tint);
+            await waitUntil(() => standing(-30).blip && standing(-30).border.tint === standing(-30).blip.tint, 5000, () => standing(-30).border.tint);
             await waitUntil(() => standing(-30).border.alpha < 1, 5000, () => standing(-30).border.alpha);
             assert.isAtLeast(standing(-30).border.alpha, SWEEP.blips.least, "and fades with the blip, never below the least a sweep leaves");
             const wiper = sightFilter().uniforms.uSweep;
@@ -536,7 +536,12 @@ export function registerSightBatch(quench) {
             await new Promise(resolve => setTimeout(resolve, SWEEP.turn * 250));
             assert.notStrictEqual(sightFilter().uniforms.uSweep, wiper, "the wiper turns");
             assert.notStrictEqual(markStrength(standing(-30)), strong, "and the blips brighten and fade with it");
-            assert.deepEqual([standing(-30).blip.visible, standing(-30).blip.tint, standing(-30).blip.alpha], [true, blip.tint, standing(-30).border.alpha], "the blip is a picture on the token, in its colour and as strong as its frame");
+            assert.deepEqual([standing(-30).blip.visible, standing(-30).blip.alpha], [true, standing(-30).border.alpha], "the blip is a picture on the token, as strong as its frame");
+            // Red stays full; green tells how far the flash has settled into the blip's usual colour.
+            const [red, green] = [standing(-30).blip.tint >> 16, (standing(-30).blip.tint >> 8) & 0xff];
+            assert.strictEqual(red, 255, "in a red");
+            assert.isAtLeast(green, Math.round(SWEEP.flash.colour[1] * 255), "between the strong red of its flash right behind the wiper");
+            assert.isAtMost(green, Math.round(SENSES.radar.colour[1] * 255), "and its usual colour");
             assert.closeTo(standing(-30).blip.width / standing(-20).blip.width, BLIP.full, 0.01, "and a machine's blip is larger than a living body's");
 
             await wall.update({ flags: { eclipsephase: { [SHIELDED_FLAG]: true } } });

@@ -284,6 +284,14 @@ const FILTER_FRAGMENT = `
     return film + vec3(0.07, 0.13, 0.22) * figure;
   }
 
+  // How hard an edge the map has at the place, read from the four places beside it so many pixels
+  // apart: rougher than edges, at half the reads.
+  float edgesRough(float e) {
+    float gx = lum(tap(e, 0.0)) - lum(tap(-e, 0.0));
+    float gy = lum(tap(0.0, e)) - lum(tap(0.0, -e));
+    return length(vec2(gx, gy)) * 12.0;
+  }
+
   // What the map shows in a wide ring around a place, eight places added up.
   vec3 around() {
     return tap(-7.0, 0.0) + tap(7.0, 0.0) + tap(0.0, -7.0) + tap(0.0, 7.0) + tap(-5.0, -5.0) + tap(5.0, -5.0) + tap(-5.0, 5.0) + tap(5.0, 5.0);
@@ -358,18 +366,30 @@ const FILTER_FRAGMENT = `
     return mix(ground, vec3(${PULSE.lines.map(decimal).join(", ")}) * glow(ago, ${fading(PULSE.walls, PULSE)}), lines);
   }
 
-  // The picture as a sweep: the map vague and green, darker behind every wall, and the walls as
-  // lines, all of it lit up by the wiper and fading behind it, the walls to the brightest light
-  // of sight without light. Right behind the wiper lies a wedge of its own light. A token drawn
-  // as itself keeps its light.
+  // The picture as a sweep: the map green, darker behind every wall, and the walls as lines, all
+  // of it lit up by the wiper and fading behind it, the walls to the brightest light of sight
+  // without light. Right behind the wiper the map shows in every detail, its outlines bright;
+  // from there it loses them and turns vague. Right behind the wiper lies a wedge of its own
+  // light as well. A token drawn as itself keeps its light.
   vec3 sweep(vec2 pos, float front, float lines, float own) {
     float ago = swept(pos);
     float lit = mix(glow(ago, ${fading(SWEEP.ground, SWEEP)}), ${decimal(SWEEP.ground.most)}, own);
     // Where hardly anything is left of the map's light, the map is not read at all: the ground is one even shade there.
     float shown = smoothstep(${decimal(SWEEP.ground.least * 2)}, ${decimal(SWEEP.ground.least * 3)}, lit);
+    float clear = glow(ago, ${fading({ fades: SWEEP.clear.fades, least: 0, most: 1 }, SWEEP)}) * (1.0 - own);
     float l = 0.35;
-    if (shown > 0.001) l = mix(l, min(lum((tap(0.0, 0.0) + around()) / 9.0) * 1.8, 1.0), shown);
-    vec3 ground = mix(vec3(0.05, 0.24, 0.11), vec3(0.24, 0.85, 0.36), l) * lit;
+    float outline = 0.0;
+    if (shown > 0.001) {
+      vec3 here = tap(0.0, 0.0);
+      float seen = min(lum((here + around()) / 9.0) * 1.8, 1.0);
+      // The details are read only where enough of them is left to show.
+      if (clear > 0.04) {
+        seen = mix(seen, min(lum(here) * 1.8, 1.0), clear);
+        outline = clamp(edgesRough(1.5) * 1.6, 0.0, 1.0) * clear * ${decimal(SWEEP.clear.lines)};
+      }
+      l = mix(l, seen, shown);
+    }
+    vec3 ground = mix(mix(vec3(0.05, 0.24, 0.11), vec3(0.24, 0.85, 0.36), l), vec3(0.62, 0.96, 0.68), outline) * lit;
     // The wiper's own light lies on everything right behind it.
     ground += vec3(0.1, 1.0, 0.2) * ${decimal(SWEEP.beam.most)} * exp(-ago * ${decimal(SWEEP.beam.fades)}) * (1.0 - own);
     ground *= front;
