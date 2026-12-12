@@ -12,10 +12,10 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
   });
 
   test("details name a sense in the editor's terms: walls it passes, and after how many it loses reach", () => {
-    expect(senseDetails(SENSES.lidar)).toEqual({ range: 100, extra: 0, forward: true, through: false, weakens: null, shadows: true, bodies: [], echoes: false, findsInvisible: false, targets: "", kin: true, needs: [] });
+    expect(senseDetails(SENSES.lidar)).toEqual({ range: 100, extra: 0, forward: true, through: false, weakens: null, shadows: true, bodies: [], echoes: false, findsInvisible: false, targets: "", needs: [], highlightedBy: ["enhancedVision", "lidar"] });
     expect(senseDetails(SENSES.xRay)).toMatchObject({ through: true, weakens: 1, needs: ["enhancedVision"] });
     expect(senseDetails(SENSES.radar)).toMatchObject({ forward: false, through: true, weakens: 0 });
-    expect(senseDetails(SENSES.egoSense)).toMatchObject({ through: true, weakens: null, targets: "living", kin: false });
+    expect(senseDetails(SENSES.egoSense)).toMatchObject({ through: true, weakens: null, targets: "living", highlightedBy: [] });
     expect(senseDetails(SENSES.sonar)).toMatchObject({ echoes: true, through: false });
     expect(senseDetails(SENSES.lowLight)).toMatchObject({ range: 30, extra: 70 });
   });
@@ -35,7 +35,7 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
     const radar = senseDetails(SENSES.radar);
 
     expect(back).toEqual(Object.keys(SENSES).map(() => false));
-    expect([{ range: 10 }, { extra: 20 }, { forward: true }, { through: false }, { weakens: null }, { weakens: 2 }, { shadows: true }, { echoes: true }, { findsInvisible: false }, { targets: "living" }, { needs: ["infrared"] }, { kin: false }].map(change => diverges("radar", { ...radar, ...change }))).toEqual(Array(12).fill(true));
+    expect([{ range: 10 }, { extra: 20 }, { forward: true }, { through: false }, { weakens: null }, { weakens: 2 }, { shadows: true }, { echoes: true }, { findsInvisible: false }, { targets: "living" }, { needs: ["infrared"] }, { highlightedBy: [] }].map(change => diverges("radar", { ...radar, ...change }))).toEqual(Array(12).fill(true));
     expect([diverges("lidar", { ...senseDetails(SENSES.lidar), bodies: ["bot"] }), diverges("radar", { ...radar, bodies: ["bot"] })]).toEqual([true, false]);
     expect(detailsValue({ ...radar, through: false }, "radar", "Short")).toMatchObject({ effect: "radar", label: "Short", walls: "block", free: 0 });
     expect([detailsValue({ ...radar, weakens: null }, "radar").walls, detailsValue({ ...radar, weakens: 2 }, "radar")]).toEqual(["ignore", expect.objectContaining({ walls: "halve", free: 2 })]);

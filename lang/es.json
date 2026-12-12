@@ -1617,8 +1617,11 @@
             "bot": "Bot",
             "vehicle": "Vehículo"
           },
-          "kin": "Visto por los suyos",
-          "kinHint": "Quien lo usa muestra ondas que salen de su figura a todos los que usan el mismo efecto en ese momento.",
+          "highlightedBy": "Resaltado por",
+          "highlightedByHint": "Quien usa uno de estos ahora mismo, o tiene uno de estos estados, ve un aura de ondas alrededor de quien usa este sentido.",
+          "highlightedByNone": "Nadie",
+          "needsNone": "Nada",
+          "choiceAdd": "Añadir vista, sentido o estado",
           "needs": "Necesita",
           "save": "Guardar"
         }
@@ -2685,6 +2688,8 @@
         "reachOut": "¡No olvides ponerte en contacto, agente!",
         "migrate": "¡Migrar ahora!",
         "close": "Cerrar sin migrar",
+        "vision": "Migrar y actualizar la visión",
+        "visionHint": "«Migrar y actualizar la visión» activa además la visión de todos los personajes existentes y de todos los drones desplegados: en sus fichas de todas las escenas y en las que se coloquen a partir de ahora. Los personajes y drones nuevos ven por sí mismos de todos modos. Sin ello, activas la visión de una ficha en sus ajustes.",
         "unreadableRanges": "Estos alcances de armas no se pudieron leer como metros y se dejaron como estaban. Introdúcelos como número en la hoja del arma:<br>{list}"
       }
     },
@@ -2734,6 +2739,7 @@
       "custom": "Personalizada",
       "enhancedVision": "Visión mejorada",
       "vision360": "Visión de 360°",
+      "emissions": "Emisiones",
       "shielded": {
         "label": "Blindado",
         "hint": "Detiene los sentidos que de otro modo atraviesan las paredes y solo pierden alcance: T-Ray, X-Ray, Radar y Electrical Sense. El Sonar no encuentra nada tras una esquina de esta pared."

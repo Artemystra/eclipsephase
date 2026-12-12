@@ -1643,9 +1643,12 @@
             "synthmorph": "Synthmorph",
             "bot": "Bot",
             "vehicle": "Fahrzeug"
-          },
-          "kin": "Von seiner Art gesehen",
-          "kinHint": "Wer es benutzt, zeigt allen, die gerade denselben Effekt benutzen, Wellen, die von ihm ausgehen.",
+          },
+          "highlightedBy": "Hervorgehoben durch",
+          "highlightedByHint": "Wer eines davon gerade benutzt oder einen dieser Zustände hat, sieht eine Aura aus Wellen um jeden, der diesen Sinn benutzt.",
+          "highlightedByNone": "Niemand",
+          "needsNone": "Nichts",
+          "choiceAdd": "Sicht, Sinn oder Zustand hinzufügen",
           "needs": "Braucht",
           "save": "Speichern"
         }
@@ -2720,6 +2723,8 @@
         "reachOut": "Melde dich gern, Agent!",
         "migrate": "Jetzt migrieren!",
         "close": "Ohne Migration schließen",
+        "vision": "Migrieren und Sicht aktualisieren",
+        "visionHint": "„Migrieren und Sicht aktualisieren“ schaltet zusätzlich die Sicht aller bestehenden Charaktere und aller ausgesetzten Drohnen ein: bei ihren Tokens in allen Szenen und bei denen, die künftig platziert werden. Neue Charaktere und Drohnen sehen ohnehin selbst. Ohne das schaltest du die Sicht eines Tokens in seinen Einstellungen ein.",
         "unreadableRanges": "Diese Waffenreichweiten ließen sich nicht als Meter lesen und blieben unverändert. Bitte trag sie im Waffenbogen als Zahl ein:<br>{list}"
       }
     },
@@ -2768,6 +2773,7 @@
       "custom": "Eigene Sicht",
       "enhancedVision": "Enhanced Vision",
       "vision360": "360°-Sicht",
+      "emissions": "Abstrahlung",
       "shielded": {
         "label": "Abgeschirmt",
         "hint": "Hält die Sinne auf, die sonst durch Wände gehen und nur Reichweite verlieren: T-Ray, X-Ray, Radar und Electrical Sense. Sonar findet um eine Ecke dieser Wand herum nichts."

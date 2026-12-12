@@ -54,7 +54,7 @@ export function rowChoices(kind) {
  * A sight or sense in the terms its details are edited in. Whether it is a sight or a sense is not
  * among them: that follows from its effect.
  * @param {Object} sense - What the sight or sense is like
- * @returns {{range: Number, extra: Number, forward: Boolean, through: Boolean, weakens: Number|null, shadows: Boolean, bodies: String[], echoes: Boolean, findsInvisible: Boolean, targets: String, kin: Boolean, needs: String[]}} Its details: weakens is the number of walls it passes before it loses reach, null when it never does; bodies are the kinds of body that stop it, none for every body
+ * @returns {{range: Number, extra: Number, forward: Boolean, through: Boolean, weakens: Number|null, shadows: Boolean, bodies: String[], echoes: Boolean, findsInvisible: Boolean, targets: String, needs: String[], highlightedBy: String[]}} Its details: weakens is the number of walls it passes before it loses reach, null when it never does; bodies are the kinds of body that stop it, none for every body
  */
 export function senseDetails(sense) {
   return {
@@ -68,8 +68,8 @@ export function senseDetails(sense) {
     echoes: !!sense.echoes,
     findsInvisible: !!sense.findsInvisible,
     targets: sense.targets ?? "",
-    kin: !!sense.kin,
-    needs: [...(sense.needs ?? [])].sort()
+    needs: [...(sense.needs ?? [])].sort(),
+    highlightedBy: [...(sense.highlightedBy ?? [])].sort()
   };
 }
 
@@ -95,7 +95,7 @@ export function detailsValue(details, effect, label = "") {
   return {
     effect, label, range: details.range, extra: kindOf(effect) === "sight" ? details.extra : 0, forward: details.forward, walls, free: walls === "halve" ? details.weakens : 0,
     shadows: details.shadows, bodies: details.shadows ? [...details.bodies] : [], echoes: details.echoes, findsInvisible: details.findsInvisible, targets: details.targets,
-    kin: details.kin, needs: [...details.needs]
+    needs: [...details.needs], highlightedBy: [...details.highlightedBy]
   };
 }
 
@@ -343,18 +343,16 @@ async function writeRows(item, changes) {
 }
 
 /**
- * Draws the kinds of body that stop a sight as a combobox with pills, and keeps it up to date: a
- * kind chosen from the list becomes a pill, a pill taken away goes back into the list.
+ * Draws a choice of several as a combobox with pills, and keeps it up to date: one chosen from the
+ * list becomes a pill, a pill taken away goes back into the list.
  * @param {HTMLElement} widget - The combobox
- * @param {Set<String>} chosen - The kinds chosen, changed in place
+ * @param {Set<String>} chosen - What is chosen, changed in place
  * @param {Function} pills - What makes a combobox with pills work, given its element and what its choices are switched on
- * @param {Function} locked - Whether nothing can be chosen right now
+ * @param {{choices: String[], label: Function, empty: String, add: String, locked: Function}} options - What can be chosen, the name shown for each, the text of the field while nothing is chosen and while something is, and whether nothing can be chosen right now
  * @returns {Function} Draws it anew
  */
-function bodyPills(widget, chosen, pills, locked) {
-  const text = key => game.i18n.localize(`ep2e.item.visual.dialog.${key}`);
+function choicePills(widget, chosen, pills, { choices, label, empty, add, locked = () => false }) {
   const make = (tag, className, content = "") => Object.assign(document.createElement(tag), { className, textContent: content });
-  // The combobox switches a choice at <path>.<key>.value.
   const store = {
     update: async changes => {
       for (const [path, on] of Object.entries(changes)) chosen[on ? "add" : "delete"](path.split(".")[1]);
@@ -363,14 +361,14 @@ function bodyPills(widget, chosen, pills, locked) {
   };
   const draw = () => {
     widget.replaceChildren();
-    for (const kind of BODY_KINDS.filter(each => chosen.has(each))) {
-      const pill = widget.appendChild(make("span", "multiselect-pill", text(`body.${kind}`)));
-      if (!locked()) pill.appendChild(make("a", "multiselect-pill-remove", "\u00d7")).dataset.key = kind;
+    for (const choice of choices.filter(each => chosen.has(each))) {
+      const pill = widget.appendChild(make("span", "multiselect-pill", label(choice)));
+      if (!locked()) pill.appendChild(make("a", "multiselect-pill-remove", "\u00d7")).dataset.key = choice;
     }
-    const input = widget.appendChild(Object.assign(make("input", "multiselect-input"), { type: "text", placeholder: text(chosen.size ? "bodiesAdd" : "bodiesAll"), disabled: locked() }));
-    input.id = "visual-bodies";
+    const input = widget.appendChild(Object.assign(make("input", "multiselect-input"), { type: "text", placeholder: chosen.size ? add : empty, disabled: locked() }));
+    input.id = widget.dataset.field;
     const list = widget.appendChild(make("div", "multiselect-dropdown noShow"));
-    for (const kind of BODY_KINDS.filter(each => !chosen.has(each))) Object.assign(list.appendChild(make("a", "multiselect-option", text(`body.${kind}`))).dataset, { key: kind, value: text(`body.${kind}`) });
+    for (const choice of choices.filter(each => !chosen.has(each))) Object.assign(list.appendChild(make("a", "multiselect-option", label(choice))).dataset, { key: choice, value: label(choice) });
     pills(widget.parentElement, store);
   };
   draw();
@@ -387,14 +385,15 @@ async function askDetails(row, pills) {
   const own = row.choice === CUSTOM;
   const details = senseDetails(row.sense);
   const name = id => game.i18n.localize(`ep2e.senses.${id}`);
-  const bodies = new Set(details.bodies);
+  const text = key => game.i18n.localize(`ep2e.item.visual.dialog.${key}`);
+  const [bodies, needs, highlightedBy] = [details.bodies, details.needs, details.highlightedBy].map(list => new Set(list));
+  const others = [...Object.keys(SENSES), ...STATES];
   const content = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/item/visual-details-dialog.hbs", {
     own, details, label: row.label,
     title: own ? row.label || game.i18n.localize("ep2e.item.visual.custom") : name(row.id),
     extra: details.extra || "",
     weakens: details.weakens ?? "",
-    effects: Object.keys(SENSES).map(id => ({ value: id, label: name(id), selected: id === (row.sense.effect ?? row.id) })),
-    needs: [ENHANCED_VISION, ...Object.keys(SENSES)].filter(id => id !== row.id).map(id => ({ value: id, label: name(id), checked: details.needs.includes(id) }))
+    effects: Object.keys(SENSES).map(id => ({ value: id, label: name(id), selected: id === (row.sense.effect ?? row.id) }))
   });
   const result = await foundry.applications.api.DialogV2.wait({
     window: { title: game.i18n.localize("ep2e.item.visual.dialog.title") },
@@ -406,8 +405,7 @@ async function askDetails(row, pills) {
         label: game.i18n.localize("ep2e.item.visual.dialog.save"),
         default: true,
         callback: (event, button) => {
-          const form = button.form;
-          const field = form.elements;
+          const field = button.form.elements;
           const through = field.through.checked;
           return {
             label: field.label?.value.trim() ?? "",
@@ -423,8 +421,8 @@ async function askDetails(row, pills) {
               echoes: field.echoes.checked,
               findsInvisible: field.findsInvisible.checked,
               targets: field.targets.value,
-              kin: field.kin.checked,
-              needs: Array.from(form.querySelectorAll('input[name="needs"]:checked'), box => box.value).sort()
+              needs: [...needs].sort(),
+              highlightedBy: [...highlightedBy].sort()
             }
           };
         }
@@ -437,7 +435,9 @@ async function askDetails(row, pills) {
     render: (event, dialog) => {
       const find = selector => dialog.element.querySelector(selector);
       const [through, weakens, shadows, extra, effect] = ['input[name="through"]', 'input[name="weakens"]', 'input[name="shadows"]', 'input[name="extra"]', 'select[name="effect"]'].map(find);
-      const draw = bodyPills(find(".visual-bodies"), bodies, pills, () => !shadows.checked);
+      const draw = choicePills(find(".visual-bodies"), bodies, pills, { choices: BODY_KINDS, label: kind => text(`body.${kind}`), empty: text("bodiesAll"), add: text("bodiesAdd"), locked: () => !shadows.checked });
+      choicePills(find(".visual-needs"), needs, pills, { choices: others.filter(id => id !== row.id), label: name, empty: text("needsNone"), add: text("choiceAdd") });
+      choicePills(find(".visual-highlighted"), highlightedBy, pills, { choices: others, label: name, empty: text("highlightedByNone"), add: text("choiceAdd") });
       const sync = () => {
         weakens.disabled = !through.checked;
         // Only a sight draws a picture that can go on past its range.

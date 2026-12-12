@@ -446,6 +446,8 @@ Hooks.once("ready", async function() {
   const beforeInventory = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.INVENTORY_MIGRATION, gameVersion);
   const beforeJam = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.JAM_MIGRATION, gameVersion);
   const beforeSenses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SENSES_MIGRATION, gameVersion);
+  const before30 = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.VISION_MIGRATION, gameVersion);
+  let sight = false;
   //For testing against the latest version: game.system.version
 
 
@@ -748,16 +750,23 @@ Hooks.once("ready", async function() {
 
   // Every world below 2.9 runs these again, even if stamped past them: they only fill what is missing.
   if (before29) {
-    const migration = await update.migrationNotice("2.9");
+    const migration = await update.migrationNotice(["2.9", "3.0"], { vision: true });
     if (migration.cancelled) return;
     startMigration = migration.start;
+    sight = !!migration.vision;
     endMigration = (await update.migrationPre28(startMigration))["endMigration"] || endMigration;
     endMigration = (await update.migrationPre285(startMigration))["endMigration"] || endMigration;
     if (startMigration) await update.migrationPre29();
     if (startMigration) await update.migrationPre29Conditions();
   }
+  // A world on 2.9 is asked about 3.0 before anything of it changes.
+  else if (before30) {
+    const migration = await update.migrationNotice("3.0", { vision: true });
+    if (migration.cancelled) return;
+    sight = !!migration.vision;
+  }
   // A world already on 2.9 when the conditions came along picks them up quietly.
-  else if (beforeConditions) await update.migrationPre29Conditions({ silent: true });
+  if (!before29 && beforeConditions) await update.migrationPre29Conditions({ silent: true });
   // Characters' items find their place with the inventory on bodies - unless an earlier step was
   // put off, which must not be stamped past.
   if (beforeInventory && (!before29 || startMigration)) await update.migrationPre30Inventory();
@@ -765,6 +774,8 @@ Hooks.once("ready", async function() {
   if (beforeJam && (!before29 || startMigration)) await update.migrationPre30Jam();
   // Items that give or hide from a sight or sense get what their compendium entries have.
   if (beforeSenses && (!before29 || startMigration)) await update.migrationPre30Senses();
+  // Existing characters and drones see for themselves where the GM chose so.
+  if (before30 && (!before29 || startMigration)) await update.migrationPre30Vision(sight);
 
     if(endMigration){
       await migrationEnd(endMigration)

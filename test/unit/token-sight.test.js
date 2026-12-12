@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS, LAMP, SENSES, WAVES, blipMark } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, WAVES, blipMark } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -118,7 +118,7 @@ describe("a token's sight on the canvas", () => {
     blind._prepareDetectionModes();
 
     const listed = Object.fromEntries(["lowLight", "infrared", "lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"].map(id => [id, { enabled: true, range: 0 }]));
-    expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, ...listed, ownSenses: { enabled: true, range: 0 }, [AWARENESS]: { enabled: true, range: SIGHT.awareness } });
+    expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, ...listed, ownSenses: { enabled: true, range: 0 }, [AWARENESS]: { enabled: true, range: SIGHT.awareness }, [EMISSIONS]: { enabled: true, range: SIGHT.far } });
     expect(blind.detectionModes).toEqual({});
   });
 });

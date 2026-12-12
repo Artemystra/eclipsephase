@@ -361,7 +361,7 @@ export function registerSightBatch(quench) {
       });
 
       it("a token recognises others by the one sight it looks with and by the senses beside it, and not who is hidden from them", async function () {
-        this.timeout(30000);
+        this.timeout(60000);
         const effect = (name, key, value = true) => ({ name, type: "base", disabled: false, system: { changes: [{ key, value, priority: null, type: "override" }] } });
         // Without the text that floats up from a token: it would still be moving when the scene is cleared away.
         const quiet = { animate: false };
@@ -463,6 +463,27 @@ export function registerSightBatch(quench) {
             await lookWith(NORMAL);
             await weak.delete(quiet);
             await waitUntil(() => sightChoices(eye).length === 1, 5000);
+
+            // Enhanced vision notices who looks with lidar, as far as the eyes see.
+            const [enhanced] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Enhanced Vision", `${SENSE_KEY}enhancedVision`)], quiet);
+            const [scanning] = await other.createEmbeddedDocuments("ActiveEffect", [effect("Lidar", `${SENSE_KEY}lidar`)], quiet);
+            for (const metres of [40, 120, -40]) await standing(metres).document.setFlag("eclipsephase", SIGHT_FLAG, "lidar");
+            await waitUntil(() => seen(standing(40)), 5000, all);
+            assert.deepEqual(all(), [true, false, false], "in the dark, of three that look with lidar: the one ahead, not the one past 100 m and not the one behind");
+            assert.strictEqual(drawnAs(40), kinMark(null, true), "as nothing but an aura of waves");
+            const [warm] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Infrared", `${SENSE_KEY}infrared`)], quiet);
+            await lookWith("infrared");
+            await waitUntil(() => drawnAs(40) === kinMark(), 5000, () => drawnAs(40));
+            assert.deepEqual([all(), drawnAs(40)], [[true, false, false], kinMark()], "found by another sight, it is drawn as that sight shows it with the aura around it");
+            await lookWith(NORMAL);
+            await scene.update({ "environment.globalLight.enabled": true });
+            await waitUntil(() => canvas.environment.globalLightSource.active && drawnAs(40) === kinMark(), 5000, () => drawnAs(40));
+            assert.deepEqual([all(), drawnAs(40)], [[true, false, false], kinMark()], "and seen by plain sight in daylight the same");
+            await enhanced.delete(quiet);
+            await waitUntil(() => drawnAs(40) === null, 5000, () => drawnAs(40));
+            assert.strictEqual(drawnAs(40), null, "without enhanced vision it is a token like any other");
+            for (const metres of [40, 120, -40]) await standing(metres).document.unsetFlag("eclipsephase", SIGHT_FLAG);
+            for (const given of [scanning, warm]) await given.delete(quiet);
           } finally {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
             await scene.update({ "environment.globalLight.enabled": true });

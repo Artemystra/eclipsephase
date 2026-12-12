@@ -1660,9 +1660,12 @@
             "synthmorph": "Synthmorph",
             "bot": "Bot",
             "vehicle": "Vehicle"
-          },
-          "kin": "Seen by its kind",
-          "kinHint": "Whoever uses it shows waves running out around itself to everybody who uses the same effect right now.",
+          },
+          "highlightedBy": "Highlighted by",
+          "highlightedByHint": "Whoever uses one of these right now, or has one of these states, sees an aura of waves around whoever uses this sense.",
+          "highlightedByNone": "Nobody",
+          "needsNone": "Nothing",
+          "choiceAdd": "Add sight, sense or state",
           "needs": "Needs",
           "save": "Save"
         }
@@ -2767,6 +2770,8 @@
         "reachOut": "Don't forget to reach out, agent!",
         "migrate": "Migrate Now!",
         "close": "Close Without Migration",
+        "vision": "Migrate and Update Vision",
+        "visionHint": "“Migrate and Update Vision” also switches on the sight of every existing character and of every drone that is out: on their tokens in all scenes and on those placed from now on. New characters and drones see for themselves anyway. Without it, you switch a token’s sight on in its settings.",
         "unreadableRanges": "These weapon ranges could not be read as metres and were left as they were. Please enter them as a number on the weapon sheet:<br>{list}"
       }
     },
@@ -2816,6 +2821,7 @@
       "custom": "Custom",
       "enhancedVision": "Enhanced Vision",
       "vision360": "360° Vision",
+      "emissions": "Emissions",
       "shielded": {
         "label": "Shielded",
         "hint": "Stops the senses that otherwise pass through walls and only lose reach: T-Ray, X-Ray, Radar and Electrical Sense. Sonar finds nothing round a corner of this wall."

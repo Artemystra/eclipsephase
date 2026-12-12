@@ -1020,6 +1020,69 @@ without touching wounds or traumas.
   blind), not as the melee test. A touch, in melee or for a sleight, refuses targets farther than
   point-blank while picking (`refuseFor(form)` on what `attackPicking` returns).
 
+## Sights and senses (3.0)
+
+A sight or sense comes from an ActiveEffect: an item gives it to its bearer, or hides the bearer
+from one. There is no registry for it. A module ships items with such effects, or creates them.
+
+| Change key (type `override`) | Value | What it does |
+| --- | --- | --- |
+| `system.additionalSystems.senses.<id>` | `true`, a range in metres, or a configuration | Gives the sight, sense or state |
+| `system.additionalSystems.hiddenFrom.<id>` | `true` | Hides the bearer from it |
+
+The system's ids:
+
+- sights (a token looks with one at a time): `lowLight`, `infrared`, `lidar`, `tRay`, `xRay`,
+  `radar`, `sonar`
+- senses (work beside the chosen sight): `egoSense`, `electricalSense`
+- states: `enhancedVision`, `vision360`
+- to hide from only: `sight` (plain sight and low light)
+
+On an item the changes belong into the one effect flagged `flags.eclipsephase.visualModifier`: the
+section Visual Modifier of the item sheet reads and edits that effect.
+
+```js
+await item.createEmbeddedDocuments("ActiveEffect", [{
+  name: "Visual Modifier",
+  transfer: true,
+  flags: { eclipsephase: { visualModifier: true } },
+  system: { changes: [
+    { key: "system.additionalSystems.senses.radar", type: "override", value: true },
+    { key: "system.additionalSystems.hiddenFrom.infrared", type: "override", value: true }
+  ] }
+}]);
+```
+
+### A configuration
+
+A configuration sets one of the system's sights or senses up differently. Under an id of your own
+it describes a sight or sense with its own name: it looks and marks tokens like the system's one
+named in `effect`, and whoever is hidden from that one is hidden from it.
+
+```js
+{ key: "system.additionalSystems.senses.myModuleGroundRadar", type: "override",
+  value: { effect: "radar", label: "Ground Radar", range: 40, walls: "block" } }
+```
+
+| Field | Value |
+| --- | --- |
+| `effect` | The system's sight or sense it works as. Decides the look, and whether it is a sight or a sense. |
+| `label` | Its name, for an id of your own |
+| `range` | Reach in metres |
+| `extra` | Sights only: metres past the range, drawn blurred and not remembered |
+| `forward` | `true`: follows the field of view |
+| `walls` | `"block"`, `"halve"` (half the reach left at every wall) or `"ignore"` |
+| `free` | With `"halve"`: walls passed before the first one halves |
+| `shadows` | `true`: bodies stop it |
+| `bodies` | Kinds of body that stop it: `biomorph`, `animal`, `synthmorph`, `bot`, `vehicle`; empty for all |
+| `echoes` | `true`: works by sound and follows the room round corners |
+| `findsInvisible` | `true`: recognises who is invisible |
+| `targets` | `"living"`, `"electric"` or `""` for everybody |
+| `needs` | Ids the bearer must have as well, e.g. `["enhancedVision"]` |
+| `highlightedBy` | Ids: whoever looks with one of these sights, or has one of these senses or states, sees an aura around the one using this sight |
+
+A field left out is as the system's sight or sense has it.
+
 ## Chat message context
 
 `RollCheck()` stores the data a chat card's buttons need in `flags.eclipsephase.roll` on the

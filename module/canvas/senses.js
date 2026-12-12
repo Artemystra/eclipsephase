@@ -21,6 +21,9 @@ export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness:
 
 export const AWARENESS = "awareness";
 
+// The detection mode for who gives itself away to a state of the figure and to nothing else.
+export const EMISSIONS = "emissions";
+
 /**
  * The lamp a figure carries where there is no daylight: a cone forward, in degrees and metres.
  */
@@ -66,9 +69,8 @@ export const LAMP_FLAG = "lamp";
  * - shadows: bodies stop it: it recognises only whom it reaches past the bodies that stand before
  *   them, and shows nothing of what lies behind a body
  * - bodies: the kinds of body that stop it where bodies do; every body where none is named
- * - kin: who uses it gives itself away to everybody who uses a sight or sense of the same effect
- *   right now: within that one's own reach, with walls as that one's passes them, and whatever
- *   hides the user otherwise
+ * - highlightedBy: who uses it gives itself away to everybody who uses one of the sights or senses
+ *   named, or has one of the states named: they see an aura around it
  * - plain: the sight is plain sight that needs no light: clear as far as its range and far as far
  *   as its extra range, and what it sees clearly stays known on the map
  * - outline: whom it recognises is drawn as an outline over the map
@@ -197,11 +199,11 @@ const ENHANCED = Object.freeze([ENHANCED_VISION]);
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 30, extra: 70, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
-  lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true, kin: true }),
-  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: ENHANCED, look: "material", shadows: true, kin: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
-  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", kin: true, outline: true }),
-  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", kin: true, blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
-  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", kin: true, outline: true, colour: PULSE.lines }),
+  lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true, highlightedBy: Object.freeze(["lidar", ENHANCED_VISION]) }),
+  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: ENHANCED, look: "material", shadows: true, highlightedBy: Object.freeze(["tRay", ENHANCED_VISION]), outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
+  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", highlightedBy: Object.freeze(["xRay"]), outline: true }),
+  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", highlightedBy: Object.freeze(["radar"]), blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
+  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", highlightedBy: Object.freeze(["sonar"]), outline: true, colour: PULSE.lines }),
   egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: "ego", fades: true, colour: WAVES.colours.ego.inner, targets: "living" }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
 });
@@ -296,7 +298,7 @@ export function seesAllRound(actor) {
 
 // What a configuration says of a sight or sense beside its effect. Whether it is a sight or a sense
 // is not among it: that follows from the effect.
-const CONFIGURED = Object.freeze(["forward", "walls", "free", "shadows", "echoes", "findsInvisible", "targets", "kin"]);
+const CONFIGURED = Object.freeze(["forward", "walls", "free", "shadows", "echoes", "findsInvisible", "targets"]);
 
 /**
  * How far a sight or sense reaches at most: its range, and the extra range of its picture.
@@ -316,7 +318,7 @@ const described = new WeakMap();
  * who is hidden from that one escapes it. How far it reaches, what stops it, whom it finds and what
  * it needs are as the configuration says, and as the system's has it where it says nothing.
  * Only a sight has an extra range.
- * @param {*} data - The value as the effect wrote it: effect (one of the system's sights and senses), label, range, extra, needs, bodies, and any of forward, walls, free, shadows, echoes, findsInvisible, targets, kin
+ * @param {*} data - The value as the effect wrote it: effect (one of the system's sights and senses), label, range, extra, needs, highlightedBy, bodies, and any of forward, walls, free, shadows, echoes, findsInvisible, targets
  * @returns {Object|null} The sight or sense, null for a value that describes none
  */
 export function configured(data) {
@@ -325,10 +327,11 @@ export function configured(data) {
     const usual = SENSES[data.effect];
     const said = Object.fromEntries(CONFIGURED.filter(field => data[field] !== undefined && data[field] !== null).map(field => [field, data[field]]));
     const needs = Array.isArray(data.needs) ? Object.freeze([...data.needs]) : usual?.needs;
+    const highlightedBy = Array.isArray(data.highlightedBy) ? Object.freeze([...data.highlightedBy]) : usual?.highlightedBy;
     const bodies = Array.isArray(data.bodies) ? Object.freeze(data.bodies.filter(kind => BODY_KINDS.includes(kind))) : usual?.bodies;
     const own = Number(data.extra);
     const extra = usual?.kind !== "sight" ? 0 : data.extra === undefined || data.extra === null || data.extra === "" || !Number.isFinite(own) ? usual.extra ?? 0 : Math.max(own, 0);
-    described.set(data, usual ? Object.freeze({ ...usual, ...said, needs, bodies, range: ownRange(data.range, usual.range), extra, hides: usual.hides ?? data.effect, effect: data.effect, label: String(data.label ?? "") }) : null);
+    described.set(data, usual ? Object.freeze({ ...usual, ...said, needs, highlightedBy, bodies, range: ownRange(data.range, usual.range), extra, hides: usual.hides ?? data.effect, effect: data.effect, label: String(data.label ?? "") }) : null);
   }
   return described.get(data);
 }
@@ -463,18 +466,37 @@ export function clearSight(token) {
 }
 
 /**
- * Whether a token gives itself away to a sight or sense of an effect: it uses one of that effect
- * right now that is seen by its kind.
+ * Whether a token gives itself away: it uses a sight or sense right now that one of these highlights.
  * @param {Object} token - The token placeable
- * @param {String} effect - The effect, by the name of the system's sight or sense that has it
+ * @param {String[]} by - Sights and senses of the system, and states
  * @returns {Boolean} True when it does
  */
-export function usesKind(token, effect) {
+export function givesAway(token, by) {
   const actor = token?.actor;
-  return Object.keys(sensesInUse(actorSenses(actor), tokenSight(token), actor)).some(id => {
-    const sense = senseOf(actor, id);
-    return !!sense?.kin && (sense.effect ?? id) === effect;
-  });
+  return Object.keys(sensesInUse(actorSenses(actor), tokenSight(token), actor)).some(id => senseOf(actor, id)?.highlightedBy?.some(entry => by.includes(entry)));
+}
+
+/**
+ * The states a figure has that can highlight who uses a sight or sense.
+ * @param {Actor} actor - The actor
+ * @returns {String[]} The states
+ */
+const statesOf = actor => [ENHANCED_VISION, ALL_ROUND].filter(id => given(actor?.system?.additionalSystems?.senses?.[id]));
+
+/**
+ * Whether a figure sees a token give itself away to one of the figure's states. It sees that with
+ * its eyes: in its line of sight as far as far sight goes, in the dark as well.
+ * @param {Object} visionSource - The figure's vision source
+ * @param {{object: Object, tests: {point: {x: Number, y: Number}}[]}} config - The token tested, and at which points
+ * @returns {Boolean} True when it does
+ */
+function seesEmitting(visionSource, config) {
+  const viewer = visionSource.object;
+  if (!(config?.object instanceof foundry.canvas.placeables.Token) || visionSource.isBlinded || !visionSource.los) return false;
+  const states = statesOf(viewer?.actor);
+  if (!states.length || !givesAway(config.object, states)) return false;
+  const reach = viewer.getLightRadius(SIGHT.far);
+  return config.tests.some(({ point }) => Math.hypot(point.x - visionSource.x, point.y - visionSource.y) <= reach && visionSource.los.contains(point.x, point.y));
 }
 
 /**
@@ -1309,6 +1331,7 @@ export function ruleDetection(modes) {
   for (const id of Object.keys(SENSES)) modes[id] ??= { enabled: true, range: 0 };
   modes[OWN] ??= { enabled: true, range: 0 };
   modes[AWARENESS] ??= { enabled: true, range: SIGHT.awareness };
+  modes[EMISSIONS] ??= { enabled: true, range: SIGHT.far };
   return modes;
 }
 
@@ -1811,13 +1834,14 @@ function senseModes(DetectionMode) {
           const scan = sense.shadows && token ? sightBodies(visionSource, id) : null;
           const reached = !(sense.shadows && token) || !!scan?.tokens.has(token);
           if (!reached && !scan?.given.has(token)) continue;
-          // Who uses a sight or sense of the same effect gives itself away.
-          const kin = !!token && usesKind(token, sense.effect ?? id);
+          // Who uses a sight or sense that this one highlights gives itself away.
+          const kin = !!token && givesAway(token, [sense.effect ?? id]);
           this.constructor.sameKind = false;
           const found = reached && super.testVisibility(visionSource, { ...mode, range }, config);
           if (found) {
-            this.constructor.sameKind = kin && "found";
-            if (config.object && (kin || sense.outline || sense.blips)) this.mark(visionSource, config);
+            const highlighted = kin || seesEmitting(visionSource, config);
+            this.constructor.sameKind = highlighted && "found";
+            if (config.object && (highlighted || sense.outline || sense.blips)) this.mark(visionSource, config);
             return found;
           }
           // It does so hidden from the sight or sense as well.
@@ -1910,8 +1934,13 @@ function senseModes(DetectionMode) {
 function plainSightMode(mode) {
   class PlainSightDetectionMode extends mode.constructor {
     testVisibility(visionSource, listed, config) {
-      if (seesPlainly(visionSource.object)) return super.testVisibility(visionSource, listed, config);
-      return shownBySight(visionSource, config);
+      if (!seesPlainly(visionSource.object)) return shownBySight(visionSource, config);
+      const seen = super.testVisibility(visionSource, listed, config);
+      if (seen && seesEmitting(visionSource, config)) {
+        marked.delete(config.object);
+        config.object.detectionFilter = kinMark();
+      }
+      return seen;
     }
 
     _canDetect(visionSource, target, level) {
@@ -1919,6 +1948,27 @@ function plainSightMode(mode) {
     }
   }
   return new PlainSightDetectionMode(mode.toObject());
+}
+
+/**
+ * The detection mode for who gives itself away to a state of the figure, enhanced vision for one,
+ * and whom nothing else recognises: an aura in place of the token.
+ * @param {Function} DetectionMode - Foundry's detection mode class
+ * @returns {Object} The mode
+ */
+function emissionsMode(DetectionMode) {
+  class EmissionsDetectionMode extends DetectionMode {
+    static getDetectionFilter() {
+      return kinMark(null, true);
+    }
+
+    testVisibility(visionSource, mode, config) {
+      if (!seesEmitting(visionSource, config)) return false;
+      marked.set(config.object, { shown: 1 });
+      return true;
+    }
+  }
+  return new EmissionsDetectionMode({ id: EMISSIONS, label: "ep2e.senses.emissions", tokenConfig: false, angle: true, walls: true });
 }
 
 /**
@@ -2093,7 +2143,7 @@ export function sightBodies(source, id = tokenSight(source.object)) {
     if (other === token || other.document.hidden) continue;
     // Who the sight does not find stops no ray; who uses its kind gives itself away where a ray would reach it.
     const given = !shownTo(id, source, other);
-    if (given && !usesKind(other, sense.effect ?? id)) continue;
+    if (given && !givesAway(other, [sense.effect ?? id])) continue;
     const { x, y } = other.center;
     if (!(outline ? outlineHolds(outline, x, y) : shape.contains(x, y))) continue;
     standing.push({ token: other, x, y, radius: other.externalRadius, away: Math.hypot(x - source.x, y - source.y), turn: Math.atan2(y - source.y, x - source.x), stops: !given && stops(other), given });
@@ -2257,6 +2307,7 @@ export function registerRuleSight() {
     modes[AWARENESS] = awarenessMode(DetectionMode);
     Object.assign(modes, senseModes(DetectionMode));
     if (modes.lightPerception) modes.lightPerception = plainSightMode(modes.lightPerception);
+    modes[EMISSIONS] = emissionsMode(DetectionMode);
   }
   const refresh = foundry.utils.debounce(seeAnew, 50);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, effect => { if (touchesSenses(effect)) refresh(); });

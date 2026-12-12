@@ -3,6 +3,7 @@ import { normaliseDrugSystem } from "./drugs.js";
 import { defaultArmorUsed, weaponDataRepairs } from "./weapon-functions.js";
 import { TACNET_KEY, carriedItemPlacements, keepBodyDamage } from "./morp-functions.js";
 import { setAsideBodyConditions, bringBackBodyConditions } from "./conditions.js";
+import { isDrone } from "./drones.js";
 
 // The migration notice from 2.7 on: one dialog, its fixed parts translated, each release bringing
 // only its own English text - a title, an introduction, the bullets of what changed and footnote
@@ -55,6 +56,16 @@ export const MIGRATION_NOTES = {
     comments: [
       "Using the Ki module? Update it to 1.1 together with the system. Ki sleights already on your sheets keep their old data: drop them on the sheet again from the compendium to get the new effects."
     ]
+  },
+  "3.0": {
+    title: "Release 3.0",
+    intro: "This text stands in for the release notes, which are still to be written.",
+    bullets: [
+      "What your characters carry finds its place on their **bodies** or in the **Stash**.",
+      "Ware, gear and sleights on your sheets get their **sights and senses** from the compendium.",
+      "A **Portable Sensor** is a sensor of one kind: whoever carries an old one is asked in the chat which kind it is."
+    ],
+    comments: []
   }
 };
 
@@ -71,10 +82,12 @@ export function noticeText(text) {
  * Asks whether to migrate to a release, showing what the release brings. Several releases a world
  * takes at once share one notice: the first one's title and introduction, and everything they bring.
  * @param {String|String[]} versions - The release, or releases, keys of MIGRATION_NOTES
- * @param {Object} [options] - extra: a further note for this world only
- * @returns {Promise<Object>} { start: true } to migrate, { cancelled: true } otherwise
+ * @param {Object} [options] - extra: a further note for this world only; vision: offer to switch
+ *   sight on for existing characters as well
+ * @returns {Promise<Object>} { start: true } to migrate, with vision: true to switch sight on as
+ *   well; { cancelled: true } otherwise
  */
-export async function migrationNotice(versions, { extra = "" } = {}) {
+export async function migrationNotice(versions, { extra = "", vision = false } = {}) {
   const list = [versions].flat();
   const notes = list.map(version => MIGRATION_NOTES[version] ?? {});
   const content = await foundry.applications.handlebars.renderTemplate(MIGRATION_NOTICE_TEMPLATE, {
@@ -85,14 +98,17 @@ export async function migrationNotice(versions, { extra = "" } = {}) {
     bullets: notes.flatMap(note => note.bullets ?? []).map(noticeText),
     comments: notes.flatMap(note => note.comments ?? []).map(noticeText),
     extra: extra ? noticeText(extra) : "",
+    vision,
     links: SUPPORT_LINKS
   });
+  const withSight = { action: "vision", label: game.i18n.localize("ep2e.migration.notice.vision"), callback: () => ({ start: true, vision: true }) };
   const result = await foundry.applications.api.DialogV2.wait({
     window: { title: game.i18n.localize("ep2e.migration.notice.windowTitle") },
     classes: ["ep2e-primary-right", "ep-migration-dialog"],
     content,
     buttons: [
       { action: "start", label: game.i18n.localize("ep2e.migration.notice.migrate"), default: true, callback: () => ({ start: true }) },
+      ...(vision ? [withSight] : []),
       { action: "cancel", label: game.i18n.localize("ep2e.migration.notice.close"), callback: () => ({ cancelled: true }) }
     ],
     modal: true,
@@ -3629,6 +3645,36 @@ export async function migrationPre30Senses() {
     if (count) await _ep30_sensorNotice(actor, count);
   }
   await game.settings.set("eclipsephase", "migrationVersion", SENSES_MIGRATION);
+}
+
+// A world stamped with it has been asked whether its characters' tokens should see.
+export const VISION_MIGRATION = "2.9.0.5";
+
+/**
+ * Switches sight on for every character and every deployed drone: on the token each is placed
+ * with and on their tokens in all scenes.
+ * @returns {Promise<void>}
+ */
+export async function switchOnSight() {
+  const sees = actor => actor?.type === "character" || isDrone(actor);
+  await runOverDocuments(game.actors.filter(actor => sees(actor) && !actor.prototypeToken?.sight?.enabled),
+    actor => actor.update({ "prototypeToken.sight.enabled": true }), "Migration 3.0", true);
+  for (const scene of game.scenes?.contents ?? []) {
+    const updates = Array.from(scene.tokens?.contents ?? scene.tokens ?? [])
+      .filter(token => sees(token.actor) && !token.sight?.enabled)
+      .map(token => ({ _id: token.id, "sight.enabled": true }));
+    if (updates.length) await scene.updateEmbeddedDocuments("Token", updates);
+  }
+}
+
+/**
+ * Closes the 3.0 migration, switching sight on for existing characters where the GM chose so.
+ * @param {Boolean} [sight] - Whether to switch sight on
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Vision(sight = false) {
+  if (sight) await switchOnSight();
+  await game.settings.set("eclipsephase", "migrationVersion", VISION_MIGRATION);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, usesKind, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
 
@@ -115,6 +115,9 @@ describe("a token's sight by the rules", () => {
 
   test("it notices others close by all round, unless the token is set up otherwise", () => {
     expect(ruleDetection({})[AWARENESS]).toEqual({ enabled: true, range: SIGHT.awareness });
+    // Who only gives itself away is asked last, after everything that shows more of it.
+    expect(ruleDetection({})[EMISSIONS]).toEqual({ enabled: true, range: SIGHT.far });
+    expect(Object.keys(ruleDetection({})).at(-1)).toBe(EMISSIONS);
     expect(ruleDetection({ [AWARENESS]: { enabled: false, range: 3 } })[AWARENESS]).toEqual({ enabled: false, range: 3 });
   });
 
@@ -992,23 +995,28 @@ describe("the senses a figure has beyond plain sight", () => {
     expect([undefined, "lowLight", "ownEyes", "radar"].map(id => clearSight(looking(id)))).toEqual([SIGHT.clear, 30, 50, 20]);
   });
 
-  test("a configuration names the kinds of body that stop a sight, and whether its user is seen by its kind", () => {
+  test("a configuration names the kinds of body that stop a sight, and what highlights its user", () => {
     expect(BODY_KINDS).toEqual(["biomorph", "animal", "synthmorph", "bot", "vehicle"]);
     expect([configured({ effect: "lidar" }).bodies, configured({ effect: "lidar", bodies: ["synthmorph", "ghost", "bot"] }).bodies, configured({ effect: "lidar", bodies: [] }).bodies]).toEqual([undefined, ["synthmorph", "bot"], []]);
-    expect(Object.keys(SENSES).filter(id => SENSES[id].kin)).toEqual(["lidar", "tRay", "xRay", "radar", "sonar"]);
-    expect([configured({ effect: "radar" }).kin, configured({ effect: "radar", kin: false }).kin, configured({ effect: "infrared", kin: true }).kin]).toEqual([true, false, true]);
+    expect(Object.fromEntries(Object.keys(SENSES).filter(id => SENSES[id].highlightedBy).map(id => [id, SENSES[id].highlightedBy]))).toEqual({
+      lidar: ["lidar", "enhancedVision"], tRay: ["tRay", "enhancedVision"], xRay: ["xRay"], radar: ["radar"], sonar: ["sonar"]
+    });
+    expect([configured({ effect: "radar" }).highlightedBy, configured({ effect: "radar", highlightedBy: [] }).highlightedBy, configured({ effect: "infrared", highlightedBy: ["radar"] }).highlightedBy]).toEqual([["radar"], [], ["radar"]]);
   });
 
-  test("a token gives itself away to an effect while it uses a sight or sense of that effect that is seen by its kind", () => {
+  test("a token gives itself away while it uses a sight or sense that one of the things named highlights", () => {
     const using = (senses, chosen) => ({ actor: actor(senses), document: { flags: { eclipsephase: { sight: chosen } } } });
 
-    expect([usesKind(using({ radar: true }, "radar"), "radar"), usesKind(using({ radar: true }), "radar"), usesKind(using({ radar: true }, "radar"), "sonar")]).toEqual([true, false, false]);
-    expect(usesKind(using({ pinger: { effect: "radar", label: "Pinger" } }, "pinger"), "radar")).toBe(true);
-    expect(usesKind(using({ radar: { effect: "radar", kin: false } }, "radar"), "radar")).toBe(false);
-    expect(usesKind(using({ infrared: true }, "infrared"), "infrared")).toBe(false);
+    expect([givesAway(using({ radar: true }, "radar"), ["radar"]), givesAway(using({ radar: true }), ["radar"]), givesAway(using({ radar: true }, "radar"), ["sonar"])]).toEqual([true, false, false]);
+    expect(givesAway(using({ pinger: { effect: "radar", label: "Pinger" } }, "pinger"), ["radar"])).toBe(true);
+    expect(givesAway(using({ radar: { effect: "radar", highlightedBy: [] } }, "radar"), ["radar"])).toBe(false);
+    expect(givesAway(using({ infrared: true }, "infrared"), ["infrared"])).toBe(false);
+    // Lidar is highlighted by enhanced vision as well, radar is not; any one of those named is enough.
+    expect([givesAway(using({ lidar: true }, "lidar"), ["enhancedVision"]), givesAway(using({ radar: true }, "radar"), ["enhancedVision"]), givesAway(using({ lidar: true }, "lidar"), ["sonar", "enhancedVision"])]).toEqual([true, false, true]);
+    expect(givesAway(using({ radar: { effect: "radar", highlightedBy: ["infrared"] } }, "radar"), ["infrared"])).toBe(true);
     // A sense works beside any sight.
-    expect([usesKind(using({ egoSense: { effect: "egoSense", kin: true } }), "egoSense"), usesKind(using({ egoSense: true }), "egoSense")]).toEqual([true, false]);
-    expect(usesKind(undefined, "radar")).toBe(false);
+    expect([givesAway(using({ egoSense: { effect: "egoSense", highlightedBy: ["egoSense"] } }), ["egoSense"]), givesAway(using({ egoSense: true }), ["egoSense"])]).toEqual([true, false]);
+    expect([givesAway(undefined, ["radar"]), givesAway(using({ radar: true }, "radar"), [])]).toEqual([false, false]);
   });
 
   test("an actor's sight is as its configuration says, under the system's name or under one of its own", () => {
@@ -2199,6 +2207,41 @@ describe("recognising others by a sense", () => {
       expect(markStrength(hider)).toBe(1);
       expect(modes.lidar.testVisibility(from, listed, { object: hider, tests: [{ point: { x: 990, y: 0 } }] })).toBe("tested");
       expect(markStrength(hider)).toBeLessThan(0.2);
+    });
+
+    test("who uses a sight that a state of the viewer highlights gives itself away to the viewer's eyes: an aura around a token another mode shows, an aura alone otherwise", () => {
+      const eyes = (senses, active) => ({ ...source({ senses, active }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, data: { angle: 180, rotation: -90 }, los: { config: { radius: 5000 }, applyConstraint: () => ground, contains: (x, y) => x > 0 && Math.abs(y) <= x } });
+      const viewer = eyes({ enhancedVision: true });
+      const [lidar, tRay, radar, plain] = [
+        standing("a", 200, 0, 15, { senses: { lidar: true }, active: "lidar" }), standing("b", 300, 0, 15, { senses: { enhancedVision: true, tRay: true }, active: "tRay" }),
+        standing("c", 400, 0, 15, { senses: { radar: true }, active: "radar" }), standing("d", 500, 0, 15)
+      ];
+      const at = body => ({ object: body, tests: [{ point: body.center }] });
+      const given = (from, body) => modes[EMISSIONS].testVisibility(from, listed, at(body));
+      place([lidar, tRay, radar, plain, viewer.object]);
+
+      // Enhanced vision sees who looks with lidar or t-rays, not who looks with radar or with nothing special.
+      expect([lidar, tRay, radar, plain].map(body => given(viewer, body))).toEqual([true, true, false, false]);
+      expect(modes[EMISSIONS].constructor.getDetectionFilter()).toBe(kinMark(null, true));
+      expect(markStrength(lidar)).toBe(1);
+      // Not without the state, not while it only has lidar without looking with it, not blinded, and nothing but a token.
+      expect([given(eyes({}), lidar), given(viewer, standing("q", 200, 0, 15, { senses: { lidar: true } })), given({ ...viewer, isBlinded: true }, lidar)]).toEqual([false, false, false]);
+      expect(modes[EMISSIONS].testVisibility(viewer, listed, { object: { wall: {} }, tests: [{ point: { x: 200, y: 0 } }] })).toBe(false);
+      // Only in its line of sight, and only as far as far sight goes.
+      const using = { senses: { lidar: true }, active: "lidar" };
+      expect([given(viewer, standing("e", -200, 0, 15, using)), given(viewer, standing("f", SIGHT.far * 10 - 5, 0, 15, using)), given(viewer, standing("g", SIGHT.far * 10 + 5, 0, 15, using))]).toEqual([false, true, false]);
+      // A configuration decides what highlights a sight.
+      expect([given(viewer, standing("h", 200, 0, 15, { senses: { lidar: { effect: "lidar", highlightedBy: [] } }, active: "lidar" })), given(viewer, standing("i", 200, 0, 15, { senses: { radar: { effect: "radar", highlightedBy: ["enhancedVision"] } }, active: "radar" }))]).toEqual([false, true]);
+
+      // Seen by plain sight, the token is drawn as it is with the aura around it.
+      expect([modes.lightPerception.testVisibility(viewer, listed, at(lidar)), lidar.detectionFilter]).toEqual(["tested", kinMark()]);
+      expect([modes.lightPerception.testVisibility(viewer, listed, at(plain)), plain.detectionFilter]).toEqual(["tested", undefined]);
+      expect(markStrength(lidar)).toBe(1);
+      // Found by another sight of the viewer, it shows as that sight shows it, with the aura around it.
+      const warm = eyes({ enhancedVision: true, infrared: true }, "infrared");
+      Object.assign(modes.infrared.constructor, { marks: false, blips: false });
+      expect([modes.infrared.testVisibility(warm, listed, at(lidar)), modes.infrared.constructor.getDetectionFilter()]).toEqual(["tested", kinMark()]);
+      expect([modes.infrared.testVisibility(warm, listed, at(plain)), modes.infrared.constructor.getDetectionFilter()]).toEqual(["tested", undefined]);
     });
 
     test("asked whether somebody gives itself away, a mode looks at nothing else but a blinded eye", () => {

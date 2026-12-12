@@ -58,7 +58,7 @@
             <label class="resource-labelDialog" for="visual-bodies">{{localize "ep2e.item.visual.dialog.bodies"}}</label>
             <div class="visual-pills">
                 {{!-- Filled in once the dialog is drawn: the kinds chosen as pills, the others as a list. --}}
-                <div class="multiselect-widget ep-choice-pills visual-bodies" data-path="bodies" data-toggles="true"></div>
+                <div class="multiselect-widget ep-choice-pills visual-bodies" data-path="bodies" data-field="visual-bodies" data-toggles="true"></div>
             </div>
         </div>
         <div class="form-group listBackgroundMain">
@@ -78,24 +78,19 @@
             </select>
         </div>
         <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-needs">{{localize "ep2e.item.visual.dialog.needs"}}</label>
+            <div class="visual-pills">
+                <div class="multiselect-widget ep-choice-pills visual-needs" data-path="needs" data-field="visual-needs" data-toggles="true"></div>
+            </div>
+        </div>
+        <div class="form-group listBackgroundMain">
             <div class="visual-title">
-                <label class="resource-labelDialog" for="visual-kin">{{localize "ep2e.item.visual.dialog.kin"}}</label>
-                <p class="footnote">{{localize "ep2e.item.visual.dialog.kinHint"}}</p>
+                <label class="resource-labelDialog" for="visual-highlighted">{{localize "ep2e.item.visual.dialog.highlightedBy"}}</label>
+                <p class="footnote">{{localize "ep2e.item.visual.dialog.highlightedByHint"}}</p>
             </div>
-            <input type="checkbox" class="sheet" id="visual-kin" name="kin" {{#if details.kin}}checked{{/if}}>
-        </div>
-    </div>
-    <div class="contentBoxMargin">
-        <div class="flexrow subheader">
-            <h3 class="subheader dialog">{{localize "ep2e.item.visual.dialog.needs"}}</h3>
-        </div>
-        <div class="listBackgroundMain visual-needs">
-            {{#each needs as |need|}}
-            <div class="visual-need">
-                <input type="checkbox" class="sheet" id="visual-needs-{{need.value}}" name="needs" value="{{need.value}}" {{#if need.checked}}checked{{/if}}>
-                <label class="resource-label" for="visual-needs-{{need.value}}">{{need.label}}</label>
+            <div class="visual-pills">
+                <div class="multiselect-widget ep-choice-pills visual-highlighted" data-path="highlightedBy" data-field="visual-highlighted" data-toggles="true"></div>
             </div>
-            {{/each}}
         </div>
     </div>
 </div>

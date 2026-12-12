@@ -2,11 +2,15 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.4";
+const LATEST_MIGRATION = "2.9.0.5";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
-// What every world below 2.9 sees, whatever its data: the 2.9 notice and its closing dialog.
-const ONLY_THE_NOTICE = ["notice:2.9", "ep2e.migration.done"];
+// The step before the question about existing characters' sight.
+const SENSES = "2.9.0.4";
+// The one notice a world below 2.9 gets for 2.9 and 3.0.
+const NOTICE = "notice:2.9+3.0";
+// What every world below 2.9 sees, whatever its data: that notice and its closing dialog.
+const ONLY_THE_NOTICE = [NOTICE, "ep2e.migration.done"];
 
 
 // module/eclipsephase.js pulls in the canvas/token classes at import time, which need a little more
@@ -90,9 +94,9 @@ describe("the migration ladder's closing dialog", () => {
     expect(rendered.map(entry => entry.copy)).toEqual(ONLY_THE_NOTICE);
   });
 
-  test("a new world gets no 2.9 notice; one already on 2.9 picks the conditions up without any dialog, and is then done", async () => {
-    expect((await runLadderFrom("newInstall")).map(entry => entry.copy)).not.toContain("notice:2.9");
-    expect(await runLadderFrom("2.9")).toEqual([]);
+  test("a new world gets no notice; one already on 2.9 gets the 3.0 notice alone, and is then done", async () => {
+    expect((await runLadderFrom("newInstall")).map(entry => entry.copy).filter(copy => copy.startsWith("notice:"))).toEqual([]);
+    expect((await runLadderFrom("2.9")).map(entry => entry.copy)).toEqual(["notice:3.0"]);
     expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
     expect(await runLadderFrom(LATEST_MIGRATION)).toEqual([]);
   });
@@ -111,7 +115,7 @@ describe("2.2 and 2.3 arrive as part of 2.5", () => {
   test("a world from the last released version is offered 2.5 and 2.9 and nothing else", async () => {
     const rendered = await runLadderFrom("2.1.5");
 
-    expect(offers(rendered).map(entry => entry.copy)).toEqual(["ep2e.migration.25", "notice:2.9"]);
+    expect(offers(rendered).map(entry => entry.copy)).toEqual(["ep2e.migration.25", NOTICE]);
   });
 
   test("that one migration is not the retired 2.3 notice", async () => {
@@ -341,7 +345,7 @@ describe("the 2.8 armour type per weapon mode", () => {
 
     const rendered = await runLadderFrom("2.7");
 
-    expect(rendered.map(entry => entry.copy)).toContain("notice:2.9");
+    expect(rendered.map(entry => entry.copy)).toContain(NOTICE);
     expect(actor.items.get("frz1")._source.system.mode1.armorused).toBe("none");
     expect(actor.items.get("own1")._source.system.mode1.armorused).toBe("energy");
     expect(actor.items.get("set1")._source.system.mode1.armorused).toBe("kinetic");
@@ -377,7 +381,7 @@ describe("the 2.8.5 ranges, areas and munitions", () => {
 
     const rendered = await runLadderFrom("2.8");
 
-    expect(rendered.map(entry => entry.copy)).toContain("notice:2.9");
+    expect(rendered.map(entry => entry.copy)).toContain(NOTICE);
     const source = id => actor.items.get(id)._source.system;
     expect([source("pul1").mode1.range, source("pul1").mode2.range, source("pul1").mode2.area]).toEqual([100, 100, { kind: "uniform", radius: 1, reduction: null }]);
     expect([source("gre1").area, source("gre1").armorused]).toEqual([{ kind: "centered", radius: null, reduction: 2 }, "energy"]);
@@ -618,6 +622,85 @@ describe("the 3.0 inventory on bodies", () => {
     };
 
     expect([sight("character"), sight("npc"), sight("goon")]).toEqual([true, undefined, undefined]);
+  });
+});
+
+describe("the 3.0 notice and the sight of existing characters", () => {
+  afterEach(() => {
+    game.actors.clear();
+    delete game.scenes.contents;
+  });
+
+  /**
+   * A world from before 3.0: a character, a drone that is out and an NPC, each with a token on a scene.
+   * @returns {{sees: Function, scene: Object}} sees(): which prototype tokens and scene tokens see, in that order
+   */
+  function world() {
+    const actors = [
+      makeActor({ _id: "pc", type: "character" }),
+      makeActor({ _id: "drone", type: "npc", flags: { eclipsephase: { drone: { owner: "Actor.pc" } } } }),
+      makeActor({ _id: "guard", type: "npc" })
+    ];
+    const tokens = actors.map(actor => ({ id: `token-${actor.id}`, actor, sight: { enabled: false } }));
+    const scene = {
+      tokens: { contents: tokens },
+      updateEmbeddedDocuments: async (type, updates) => updates.forEach(update => { tokens.find(token => token.id === update._id).sight.enabled = update["sight.enabled"]; })
+    };
+    game.scenes.contents = [scene];
+    return { scene, sees: () => [actors.map(actor => !!actor.prototypeToken?.sight?.enabled), tokens.map(token => token.sight.enabled)] };
+  }
+
+  test("a world past the senses step is asked once, and closing the notice leaves it unstamped and unchanged", async () => {
+    const { sees } = world();
+
+    expect((await runLadderFrom(SENSES, { cancelled: true })).map(entry => entry.copy)).toEqual(["notice:3.0"]);
+    expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(SENSES);
+    expect(sees()).toEqual([[false, false, false], [false, false, false]]);
+  });
+
+  test("migrating alone stamps the world and leaves every token's sight as it is", async () => {
+    const { sees } = world();
+
+    await runLadderFrom(SENSES);
+
+    expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+    expect(sees()).toEqual([[false, false, false], [false, false, false]]);
+    expect(await runLadderFrom(LATEST_MIGRATION)).toEqual([]);
+  });
+
+  test("migrating with the vision update switches sight on for characters and drones that are out, on their prototype tokens and scene tokens, and for no other NPC", async () => {
+    const { sees } = world();
+
+    await runLadderFrom(SENSES, { start: true, vision: true });
+
+    expect(sees()).toEqual([[true, true, false], [true, true, false]]);
+    expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+  });
+
+  test("a world below 2.9 is asked the same in its one notice", async () => {
+    const { sees } = world();
+
+    await runLadderFrom("2.5", { start: true, vision: true });
+
+    expect(sees()).toEqual([[true, true, false], [true, true, false]]);
+  });
+
+  test("the notice offers the vision update as a second button between migrating and closing, with a hint, and only where asked for", async () => {
+    const { migrationNotice } = await import("../../module/common/migration.js");
+    const seen = [];
+    const realWait = foundry.applications.api.DialogV2.wait;
+    foundry.applications.api.DialogV2.wait = async config => { seen.push(config); return undefined; };
+    try {
+      expect(await migrationNotice("3.0", { vision: true })).toEqual({ cancelled: true });
+      await migrationNotice("2.9");
+
+      expect(seen.map(config => config.buttons.map(button => button.action))).toEqual([["start", "vision", "cancel"], ["start", "cancel"]]);
+      expect(seen[0].buttons.map(button => button.default === true)).toEqual([true, false, false]);
+      expect(seen[0].buttons[1].callback()).toEqual({ start: true, vision: true });
+      expect(seen.map(config => config.content.includes("ep2e.migration.notice.visionHint"))).toEqual([true, false]);
+    } finally {
+      foundry.applications.api.DialogV2.wait = realWait;
+    }
   });
 });
 
