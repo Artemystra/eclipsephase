@@ -69,6 +69,8 @@ export const LAMP_FLAG = "lamp";
  * - blips: whom it recognises is drawn as a blip in place of the token: a mark that something is
  *   there, not what
  * - faintly: the bodies it recognises only faintly, with a dim outline or a weak blip: "living"
+ * - flickers: its blips flicker like static
+ * - fades: a sense shows whom it recognises more weakly towards the end of its reach
  * - colour: the colour of that outline or blip, white where none is named
  * - names: whom it recognises within the range of clear sight shows name and bars
  * - hides: the sense a figure must be hidden from to escape it, where that is not the sense itself
@@ -137,6 +139,17 @@ export const PULSE = Object.freeze({
  */
 export const BLIP = Object.freeze({ spot: 0.45, glow: 1.1, shine: 0.45, faint: 0.5, full: 1.5, size: 128 });
 
+/**
+ * How a blip flickers like static: from one moment to the next its strength jumps, and the grain
+ * of its picture changes.
+ * - every: how long a moment lasts, in seconds
+ * - least: the least that is left of the blip's strength in a moment
+ * - grain: how much of its light the darkest speck of the grain loses
+ * - speck: how many pixels of the blip's picture a speck is wide
+ * - frames: how many pictures of the grain there are
+ */
+export const FLICKER = Object.freeze({ every: 0.11, least: 0.6, grain: 0.35, speck: 2, frames: 4 });
+
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
@@ -145,7 +158,7 @@ export const SENSES = Object.freeze({
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "radiograph", depth: true, outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", depth: true, blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", outline: true, colour: PULSE.lines }),
-  electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, outline: true, targets: "electric" }),
+  electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" }),
   egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, outline: true, targets: "living" })
 });
 
@@ -606,6 +619,30 @@ export function pulsedAgo(share, phase) {
  */
 export function afterglow(ago, { fades, least, most }, lead) {
   return least + (most - least) * Math.max(Math.exp(-ago * fades), smooth((ago - 1 + lead) / lead));
+}
+
+/**
+ * A number that looks drawn by chance, the same one for the same moment and seed.
+ * @param {Number} moment - The moment, counted up
+ * @param {Number} seed - What tells one thing from another
+ * @returns {Number} From 0 to just below 1
+ */
+function chance(moment, seed) {
+  const value = Math.sin(moment * 12.9898 + seed * 78.233) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+/**
+ * How a blip that flickers shows at a time: how strongly, and with which picture of the grain. Both
+ * stay as they are for a moment and jump with the next, differently from place to place.
+ * @param {Number} time - The time, in milliseconds
+ * @param {{x: Number, y: Number}} place - Where the blip's token stands
+ * @returns {{strength: Number, frame: Number}} The part of its strength that is left, and which picture of the grain, counted from 0
+ */
+export function flicker(time, place) {
+  const moment = Math.floor(time / 1000 / FLICKER.every);
+  const seed = place.x * 0.013 + place.y * 0.029;
+  return { strength: FLICKER.least + (1 - FLICKER.least) * chance(moment, seed), frame: Math.floor(chance(moment + 0.5, seed) * FLICKER.frames) };
 }
 
 // The looks that show what they find for a time: how long ago their light passed a place seen from a source, and how the marks of whom they recognise fade.
@@ -1273,11 +1310,13 @@ function outlineFilter(colour) {
 
 /**
  * The picture of a blip: white, a spot in its middle with a glow around it that fades out towards
- * its rim. Every blip is drawn from it, in its own colour and strength.
+ * its rim. Every blip is drawn from it, in its own colour and strength. With a grain it is the
+ * same picture broken up into specks, some of which have lost part of their light: static.
  * @param {Number} size - How many pixels wide and high the picture is
+ * @param {Number} [grain] - Which picture of the grain, counted from 1; left out, the picture without grain
  * @returns {Uint8Array} Red, green, blue and alpha of every pixel, the colours already taken down by the alpha
  */
-export function blipPixels(size) {
+export function blipPixels(size, grain = 0) {
   const bytes = new Uint8Array(size * size * 4);
   const inner = BLIP.spot * 0.6;
   for (let y = 0; y < size; y++) {
@@ -1285,13 +1324,24 @@ export function blipPixels(size) {
       const away = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2) * BLIP.glow;
       const spot = 1 - smooth((away - inner) / (BLIP.spot - inner));
       const glow = (1 - smooth((away - inner) / (BLIP.glow - inner))) * BLIP.shine;
-      bytes.fill(Math.round(Math.max(spot, glow) * 255), (y * size + x) * 4, (y * size + x) * 4 + 4);
+      const speck = grain ? 1 - FLICKER.grain * chance(Math.floor(y / FLICKER.speck) * size + Math.floor(x / FLICKER.speck), grain) : 1;
+      bytes.fill(Math.round(Math.max(spot, glow) * speck * 255), (y * size + x) * 4, (y * size + x) * 4 + 4);
     }
   }
   return bytes;
 }
 
-let blipPicture = null;
+const blipPictures = [];
+
+/**
+ * The texture every blip is drawn from, or one of those with a grain.
+ * @param {Number} [grain] - Which picture of the grain, counted from 1; left out, the picture without grain
+ * @returns {Object} The texture, the same one each time
+ */
+function blipPicture(grain = 0) {
+  blipPictures[grain] ??= PIXI.Texture.fromBuffer(blipPixels(BLIP.size, grain), BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA });
+  return blipPictures[grain];
+}
 const blips = new Map();
 
 /**
@@ -1313,7 +1363,7 @@ const marked = new WeakMap();
  * recognises it shows the place where it does so best, so the mark fades out with the picture, and
  * in full for whom a sense recognises. A blip is weaker for a body recognised only faintly, and
  * the mark of a sight that sweeps or pulses brightens and fades with its wiper or pulse, a faint
- * one less brightly.
+ * one less brightly. A blip that flickers loses part of that strength from moment to moment.
  * @param {Object} token - The token placeable
  * @returns {Number} From 0 to 1
  */
@@ -1321,15 +1371,17 @@ export function markStrength(token) {
   const mark = marked.get(token);
   if (!mark) return 1;
   const timed = TIMED[mark.look];
-  if (!timed) return mark.blip && mark.faint ? mark.shown * BLIP.faint : mark.shown;
-  const ago = timed.ago(mark.source, token.center, canvas.app.ticker.lastTime, mark.reach);
-  return mark.shown * afterglow(ago, (mark.faint && timed.faint) || timed.marks, timed.lead);
+  const time = canvas.app.ticker.lastTime;
+  if (timed) return mark.shown * afterglow(timed.ago(mark.source, token.center, time, mark.reach), (mark.faint && timed.faint) || timed.marks, timed.lead);
+  const steady = mark.blip && mark.faint ? mark.shown * BLIP.faint : mark.shown;
+  return mark.flickers ? steady * flicker(time, token.center).strength : steady;
 }
 
 /**
  * Gets a token's mark ready right before the token is drawn: an outline is told how strongly it
  * shows; a blip is put on the token as a picture of its own, in the blip's colour and strength,
- * larger for a body recognised in full, and the frame around the token is as strong as the blip.
+ * larger for a body recognised in full, with the grain of the moment where it flickers, and the
+ * frame around the token is as strong as the blip.
  * @param {Object} token - The token placeable
  * @returns {Boolean} True when the mark is a filter the token is to be drawn with
  */
@@ -1340,14 +1392,15 @@ export function readyMark(token) {
     return true;
   }
   if (!token.blip || token.blip.destroyed) {
-    blipPicture ??= PIXI.Texture.fromBuffer(blipPixels(BLIP.size), BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA });
-    token.blip = token.addChild(new PIXI.Sprite(blipPicture));
+    token.blip = token.addChild(new PIXI.Sprite(blipPicture()));
     token.blip.anchor.set(0.5);
     token.blip.eventMode = "none";
   }
   const { blip } = token;
+  const found = marked.get(token);
+  blip.texture = blipPicture(found?.flickers ? 1 + flicker(canvas.app.ticker.lastTime, token.center).frame : 0);
   blip.position.set(token.w / 2, token.h / 2);
-  blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (marked.get(token)?.faint ? 1 : BLIP.full);
+  blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (found?.faint ? 1 : BLIP.full);
   blip.tint = mark.tint;
   blip.alpha = token.border.alpha = markStrength(token);
   blip.visible = true;
@@ -1373,14 +1426,41 @@ function shownAtBest(source, id, tests) {
     const away = Math.hypot(to.x, to.y);
     let shown = 0;
     for (const part of parts) {
-      if (part.stopped) {
-        const line = lineEnd(source, Math.atan2(to.y, to.x), way.radius, way.walls, way.options);
-        shown = Math.max(shown, shownAlong(away, { reach: part.reach, fade: part.fade, end: line.reach, stopped: line.stopped }));
-      } else if (part.shape.contains(point.x, point.y)) shown = Math.max(shown, shownAlong(away, part));
+      if (part.stopped) shown = Math.max(shown, shownOnLine(source, to, way, part));
+      else if (part.shape.contains(point.x, point.y)) shown = Math.max(shown, shownAlong(away, part));
     }
     best = Math.max(best, shown * inField(to, field, SIGHT.edge * Math.PI / 180, SIGHT.band * metre));
   }
   return best;
+}
+
+/**
+ * How strongly something that loses reach at walls shows a place, along the line from its source.
+ * @param {Object} source - The token's vision source
+ * @param {{x: Number, y: Number}} to - The place, counted from where the source stands
+ * @param {{radius: Number, walls: Object[], options: Object}} way - Its reach, the walls around, and how it passes them
+ * @param {{reach: Number, fade: Number}} ends - How far it reaches, and over what stretch before an end it fades out
+ * @returns {Number} From 0 to 1
+ */
+function shownOnLine(source, to, way, { reach, fade }) {
+  const line = lineEnd(source, Math.atan2(to.y, to.x), way.radius, way.walls, way.options);
+  return shownAlong(Math.hypot(to.x, to.y), { reach, fade, end: line.reach, stopped: line.stopped });
+}
+
+/**
+ * How strongly a sense that loses reach at walls shows the points somebody is tested at, at its
+ * best: in full, and less and less over the last quarter of its reach, the passage at most, and
+ * before the end the walls leave it along a line.
+ * @param {Object} source - The token's vision source
+ * @param {String} id - The sense
+ * @param {{point: {x: Number, y: Number}}[]} tests - The points
+ * @returns {Number} From 0 to 1
+ */
+function sensedAtBest(source, id, tests) {
+  if (!tests?.length) return 0;
+  const way = throughWalls(source, id);
+  const ends = { reach: way.radius, fade: Math.min(SIGHT.passage * canvas.dimensions.distancePixels, way.radius / 4) };
+  return Math.max(...tests.map(({ point }) => shownOnLine(source, { x: point.x - source.x, y: point.y - source.y }, way, ends)));
 }
 
 let dimmed = null;
@@ -1466,10 +1546,10 @@ function senseModes(DetectionMode) {
       const found = super.testVisibility(visionSource, mode, config);
       if (found && config.object) {
         const sense = SENSES[this.id];
-        const shown = sense.kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : 1;
+        const shown = sense.kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : sense.fades ? sensedAtBest(visionSource, this.id, config.tests) : 1;
         const { blips, faint } = this.constructor;
         const reach = TIMED[sense.look] ? visionSource.object.getLightRadius(senseRange(visionSource.object, this.id)) : 0;
-        marked.set(config.object, { shown, blip: blips, faint, look: sense.look, source: visionSource, reach });
+        marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, look: sense.look, source: visionSource, reach });
       }
       return found;
     }

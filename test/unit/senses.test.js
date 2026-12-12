@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, afterglow, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed } from "../../module/canvas/sight-filter.js";
 
@@ -1508,7 +1508,9 @@ describe("recognising others by a sense", () => {
     }));
     const white = sensedFilter();
 
-    expect(Object.keys(SENSES).filter(id => drawn[id] === white)).toEqual(["xRay", "electricalSense", "egoSense"]);
+    expect(Object.keys(SENSES).filter(id => drawn[id] === white)).toEqual(["xRay", "egoSense"]);
+    expect(drawn.electricalSense).toBe(blipMark(SENSES.electricalSense.colour));
+    expect(SENSES.electricalSense.colour).toEqual([1, 0.75, 0.2]);
     expect(drawn.tRay).toBe(sensedFilter(SENSES.tRay.colour));
     expect(drawn.sonar).toBe(sensedFilter(SENSES.sonar.colour));
     expect(drawn.radar).toBe(blipMark(SENSES.radar.colour));
@@ -1553,7 +1555,7 @@ describe("recognising others by a sense", () => {
     };
     const found = id => Object.fromEntries(Object.entries(bodies).map(([name, inBody]) => {
       const finds = modes[id]._canDetect(source(), token({ body: inBody }));
-      return [name, finds && (modes[id].constructor.getDetectionFilter() === dimmedFilter() ? "dimmed" : "full")];
+      return [name, finds && (modes[id].constructor.faint ? "dimmed" : "full")];
     }));
 
     expect(found("egoSense")).toEqual({ bio: "full", pod: "dimmed", beast: "full", synth: false, shell: false, bot: false, car: false, info: false });
@@ -1616,7 +1618,58 @@ describe("recognising others by a sense", () => {
     // Before a shielded wall the picture does not fade, and neither does the mark.
     const shield = { object: { flags: { eclipsephase: { [SHIELDED_FLAG]: true } } } };
     expect(radar([at(38)], [edge(-200, 40, 200, 40, shield)])).toBe(1);
-    expect(strength(from({ electricalSense: 10 }), "electricalSense", [at(60)])).toBe(1);
+    // Electrical sense reaches 100 here, fades over its last quarter, and the wall at 40 leaves it 70 along that line; its blip flickers.
+    const sensed = tests => strength(from({ electricalSense: 10 }), "electricalSense", tests);
+    const left = flicker(0, { x: 0, y: -60 }).strength;
+    expect(sensed([at(20)])).toBeCloseTo(left, 10);
+    expect(sensed([at(60)])).toBeCloseTo(shownAlong(60, { reach: 100, fade: 25, end: 70 }) * left, 10);
+    expect(sensed([at(60)])).toBeLessThan(sensed([at(20)]));
+    expect(sensed([at(69), at(60), at(30)])).toBeCloseTo(left, 10);
+    expect(sensed([at(-80)])).toBeCloseTo(shownAlong(80, { reach: 100, fade: 25 }) * left, 10);
+    expect(sensed([at(-99)])).toBeLessThan(0.05);
+    // A living body with a cyberbrain is recognised only faintly: its blip is weaker by the fixed part.
+    const pod = { ...token({ body: body("bio", { cyberbrain: true }) }), center: { x: 0, y: -60 } };
+    expect(strength(from({ electricalSense: 10 }), "electricalSense", [at(20)], pod)).toBeCloseTo(BLIP.faint * left, 10);
+    // Ego sense does not fade towards the end of its reach, and does not flicker.
+    const living = { ...token({ body: body("bio") }), center: { x: 0, y: -60 } };
+    expect(strength(from({ egoSense: 10 }), "egoSense", [at(-95)], living)).toBe(1);
+  });
+
+  test("a blip that flickers keeps its strength and its grain for a moment and jumps with the next, never below the least left of it, and differently from place to place", () => {
+    const here = { x: 100, y: 50 };
+    const moment = FLICKER.every * 1000;
+    const moments = Array.from({ length: 40 }, (unused, index) => flicker(index * moment + 1, here));
+
+    expect(flicker(1, here)).toEqual(flicker(moment - 1, here));
+    expect(moments.every(({ strength }) => strength >= FLICKER.least && strength <= 1)).toBe(true);
+    expect(moments.every(({ frame }) => Number.isInteger(frame) && frame >= 0 && frame < FLICKER.frames)).toBe(true);
+    expect(new Set(moments.map(({ strength }) => strength.toFixed(3))).size).toBeGreaterThan(30);
+    expect(new Set(moments.map(({ frame }) => frame)).size).toBe(FLICKER.frames);
+    expect(Math.max(...moments.map(({ strength }) => strength))).toBeGreaterThan(0.9);
+    expect(flicker(1, { x: 300, y: 50 })).not.toEqual(flicker(1, here));
+    // Slow enough to look at: nine jumps a second, and never less than three fifths of the blip left.
+    expect([FLICKER.every, FLICKER.least]).toEqual([0.11, 0.6]);
+  });
+
+  test("the pictures of a blip with a grain are the blip broken up into specks, each picture differently, none brighter than the blip without", () => {
+    const size = 64;
+    const clean = blipPixels(size);
+    const [first, second] = [blipPixels(size, 1), blipPixels(size, 2)];
+    const alphas = bytes => Array.from({ length: size * size }, (unused, index) => bytes[index * 4 + 3]);
+
+    expect(alphas(first).every((alpha, index) => alpha <= alphas(clean)[index])).toBe(true);
+    expect(alphas(first).some((alpha, index) => alpha < alphas(clean)[index] * (1 - FLICKER.grain / 2))).toBe(true);
+    expect(Math.min(...alphas(first).map((alpha, index) => alpha / Math.max(alphas(clean)[index], 1)).filter((part, index) => alphas(clean)[index] > 100))).toBeGreaterThanOrEqual(1 - FLICKER.grain - 0.02);
+    expect(alphas(first)).not.toEqual(alphas(second));
+    // A speck is one shade of the blip: in the bright middle, pixels of one speck have lost the same part of their light.
+    const at = (bytes, x, y) => bytes[(y * size + x) * 4 + 3];
+    const middle = size / 2;
+    expect(at(first, middle, middle) / at(clean, middle, middle)).toBeCloseTo(at(first, middle + FLICKER.speck - 1, middle + FLICKER.speck - 1) / at(clean, middle + FLICKER.speck - 1, middle + FLICKER.speck - 1), 1);
+    // The grain is fine and light: specks two pixels wide that lose a third of their light at most.
+    expect([FLICKER.speck, FLICKER.grain]).toEqual([2, 0.35]);
+    // The colours are taken down with the alpha.
+    const spot = (middle * size + middle) * 4;
+    expect([first[spot], first[spot + 1], first[spot + 2]]).toEqual([first[spot + 3], first[spot + 3], first[spot + 3]]);
   });
 
   test("a blip of radar fades behind the wiper and lights up again when it comes round, and a living body's blip is weaker throughout", () => {
@@ -1718,6 +1771,22 @@ describe("recognising others by a sense", () => {
     modes.radar.testVisibility(viewer, { enabled: true, range: 0 }, { object: living, tests: [{ point: { x: 0, y: -20 } }] });
     readyMark(living);
     expect([living.blip.width, living.blip.alpha, living.border.alpha]).toEqual([40 * BLIP.glow, SWEEP.faint.most, SWEEP.faint.most]);
+
+    // The blip of electrical sense is drawn from the picture with the grain of the moment, as strong as the moment leaves it.
+    const feeler = { ...source({ senses: { electricalSense: 10 } }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level: levelOf([]), los: { config: { radius: 5000 } }, data: { angle: 180, rotation: 0 } };
+    const machine = { ...token({ body: body("synth") }), ...standing(blipMark(SENSES.electricalSense.colour)), center: { x: 0, y: -20 } };
+    modes.electricalSense._canDetect(feeler, machine);
+    modes.electricalSense.testVisibility(feeler, { enabled: true, range: 0 }, { object: machine, tests: [{ point: { x: 0, y: -20 } }] });
+    const textures = new Set();
+    for (let index = 0; index < 40; index++) {
+      canvas.app.ticker.lastTime = index * FLICKER.every * 1000 + 1;
+      readyMark(machine);
+      textures.add(machine.blip.texture);
+      expect(machine.blip.alpha).toBeCloseTo(flicker(canvas.app.ticker.lastTime, machine.center).strength, 10);
+    }
+    expect(textures.size).toBe(FLICKER.frames);
+    expect(textures.has(blipped.blip.texture)).toBe(false);
+    expect([machine.blip.tint, machine.blip.width]).toEqual([0xffbf33, 40 * BLIP.glow * BLIP.full]);
 
     // A blip thrown away with its token's drawing is made anew.
     blipped.blip.destroyed = true;

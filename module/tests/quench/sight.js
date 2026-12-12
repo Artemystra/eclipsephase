@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, blipMark, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, blipMark, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -542,13 +542,26 @@ export function registerSightBatch(quench) {
             const [electrical] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Electrical Sense", "electricalSense", 45)], quiet);
             await waitUntil(() => seen(standing(-30)) && !seen(standing(-20)), 5000);
             assert.deepEqual(behind(), [false, true], "electrical sense finds the machine, not the living body");
-            assert.strictEqual(drawnAs(-30), sensedFilter(), "as a full outline");
+            const spark = blipMark(SENSES.electricalSense.colour);
+            await waitUntil(() => drawnAs(-30) === spark && standing(-30).mesh.alpha === 0 && standing(-30).blip?.visible, 5000, () => [drawnAs(-30) === spark, standing(-30).mesh.alpha, standing(-30).blip?.visible]);
+            assert.strictEqual(standing(-30).blip.tint, spark.tint, "as a blip in the sense's colour, in place of the token");
+            // The blip flickers like static: its strength jumps from moment to moment, never below the least left of it.
+            const strengths = new Set();
+            for (let index = 0; index < 12; index++) {
+              strengths.add(markStrength(standing(-30)).toFixed(3));
+              await new Promise(resolve => setTimeout(resolve, FLICKER.every * 1000));
+            }
+            assert.isAbove(strengths.size, 3, "the blip flickers");
+            assert.isAtLeast(Math.min(...strengths), FLICKER.least - 0.001, "never below the least a moment leaves");
 
             const brain = { name: "Cyberbrain", type: "base", disabled: false, system: { changes: [{ key: CYBERBRAIN_MARKER, value: true, priority: null, type: "override" }] } };
             await living.createEmbeddedDocuments("Item", [{ name: "Quench Cyberbrain", type: "ware", system: { boundTo: "activeMorph" }, effects: [brain] }]);
             await waitUntil(() => targetKinds(living).includes("cyberbrain") && seen(standing(-20)), 5000);
             assert.deepEqual(behind(), [true, true], "a living body that runs a cyberbrain is found as well");
-            assert.deepEqual([drawnAs(-20), drawnAs(-30)], [dimmedFilter(), sensedFilter()], "as a dim outline beside the machine's full one");
+            assert.deepEqual([drawnAs(-20), drawnAs(-30)], [spark, spark], "as a blip like the machine's");
+            await waitUntil(() => standing(-20).blip?.visible && standing(-20).blip.width > 0, 5000);
+            assert.isAtMost(markStrength(standing(-20)), BLIP.faint, "a weaker one");
+            assert.closeTo(standing(-30).blip.width / standing(-20).blip.width, BLIP.full, 0.01, "and a smaller one than the machine's");
 
             await electrical.delete(quiet);
             await waitUntil(() => !seen(standing(-30)), 5000);
