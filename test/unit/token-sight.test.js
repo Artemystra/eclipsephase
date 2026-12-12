@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS, LAMP, heardFilter } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, heardFilter, blipMark } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -16,7 +16,8 @@ foundry.canvas = {
       _getLightSourceData() { return { rotation: this.document.rotation, angle: 360, dim: this.document.light?.dim ?? 0, bright: this.document.light?.bright ?? 0 }; }
       _getVisionSourceData() { return { rotation: this.document.rotation, angle: 360, radius: 605, lightRadius: Infinity, visionMode: "basic" }; }
       _refreshVisibility() { this.visible = this.inSight; }
-      _refreshState() { this.nameplate.visible = this.bars.visible = true; if (this.mesh) this.mesh.alpha = 1; }
+      _refreshState() { this.border.tint = this._getBorderColor(); this.nameplate.visible = this.bars.visible = true; if (this.mesh) this.mesh.alpha = 1; }
+      _getBorderColor() { return 0x33bc4e; }
       _refreshMesh() { if (this.mesh) this.mesh.alpha = 1; }
     }
   }
@@ -39,7 +40,7 @@ function place(changes = {}) {
   const token = new EPtoken();
   Object.assign(token, {
     document: { sight: { enabled: true }, hidden: false, rotation: 90 }, controlled: true, inSight: true, at: { x: 0, y: 0 },
-    nameplate: { visible: false }, bars: { visible: false }, renderFlags: { set: jest.fn() }, layer: canvas.tokens, ...changes
+    nameplate: { visible: false }, bars: { visible: false }, border: { alpha: 1, tint: 0 }, renderFlags: { set: jest.fn() }, layer: canvas.tokens, ...changes
   });
   canvas.tokens.placeables.push(token);
   return token;
@@ -57,7 +58,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  global.PIXI = { Filter: class Filter {} };
+  global.PIXI = { Filter: class Filter { constructor(vertex, fragment, uniforms) { this.uniforms = { ...uniforms }; } } };
   global.canvas = {
     visibility: { tokenVision: true }, effects: { visionSources: [], testInsideLight: point => point.x < 100 }, tokens: { placeables: [] }, dimensions: { distancePixels: 10 },
     environment: { globalLightSource: { active: false, data: { darkness: { min: 0, max: 1 } } }, darknessLevel: 0 }
@@ -214,6 +215,40 @@ describe("a token that is noticed close by", () => {
     outlined._refreshState();
 
     expect(outlined.mesh.alpha).toBe(1);
+  });
+
+  test("a blip stands in place of its token on any ground, and the token's frame takes the blip's colour instead of telling whose it is", () => {
+    foundry.utils.Color = { fromRGB: ([red, green, blue]) => (Math.round(red * 255) << 16) + (Math.round(green * 255) << 8) + Math.round(blue * 255) };
+    global.PIXI.Circle = class Circle { constructor(x, y, radius) { Object.assign(this, { x, y, radius }); } toPolygon() { return { contains: () => false }; } };
+    const gifted = makeActor({ type: "character", name: "Sweeping", system: { additionalSystems: { senses: { radar: true } } } });
+    const watcher = place({ actor: gifted, externalRadius: 10, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "infrared" } } } });
+    // Somebody sees the ground everywhere ahead.
+    canvas.effects.visionSources.push({ active: true, x: 0, y: 0, updateId: 1, isBlinded: false, object: watcher, light: { contains: () => false }, los: { config: { radius: 100 }, contains: x => x >= 0 } });
+    const blip = blipMark(SENSES.radar.colour);
+    const blipped = place({ controlled: false, at: { x: 200, y: 0 }, detectionFilter: blip, mesh: { alpha: 1 }, blip: { visible: true } });
+
+    // Its picture is hidden and its frame coloured as soon as it is noticed, before Foundry refreshes its state.
+    blipped._refreshVisibility();
+    expect([blipped.mesh.alpha, blipped.border.tint]).toEqual([0, 0xff8073]);
+    blipped._refreshState();
+    blipped._refreshMesh();
+
+    expect(blipped.mesh.alpha).toBe(0);
+    expect(blipped.border.tint).toBe(0xff8073);
+    expect(blipped.renderFlags.set).toHaveBeenCalledWith({ refreshState: true });
+
+    // Its frame fades with the blip; drawn as itself again, the token has its own frame back in full.
+    blipped.border.alpha = 0.3;
+    blipped._refreshState();
+    expect([blipped.border.alpha, blipped.blip.visible]).toEqual([0.3, true]);
+    blipped.detectionFilter = null;
+    blipped.renderFlags.set.mockClear();
+    blipped._refreshVisibility();
+    // Its own picture and frame are back in the same step, and the blip is gone.
+    expect([blipped.mesh.alpha, blipped.border.alpha, blipped.border.tint, blipped.blip.visible]).toEqual([1, 1, 0x33bc4e, false]);
+    blipped._refreshState();
+    expect(blipped.renderFlags.set).toHaveBeenCalledWith({ refreshState: true });
+    expect([blipped.mesh.alpha, blipped.border.alpha, blipped.border.tint, blipped.blip.visible]).toEqual([1, 1, 0x33bc4e, false]);
   });
 
   test("a token detected another way, or not seen at all, is left as Foundry has it", () => {

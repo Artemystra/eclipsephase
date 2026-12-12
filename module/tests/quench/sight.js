@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, wallLines, sightPictures, sightScan, outlineStrength } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, SWEEP, BLIP, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, dimmedFilter, blipMark, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -386,7 +386,7 @@ export function registerSightBatch(quench) {
             await lookWith("radar");
             await waitUntil(() => seen(standing(-40)), 5000);
             assert.deepEqual(all(), [true, false, true], "radar reaches all round, as far as its effect says");
-            assert.deepEqual([drawnAs(40), drawnAs(-40)], [sensedFilter(), sensedFilter()], "drawn as outlines, infrared no longer looks");
+            assert.deepEqual([drawnAs(40), drawnAs(-40)], [blipMark(SENSES.radar.colour), blipMark(SENSES.radar.colour)], "drawn as blips, infrared no longer looks");
 
             const [absorbing] = await other.createEmbeddedDocuments("ActiveEffect", [effect("Radar Absorbent", `${HIDDEN_KEY}radar`)], quiet);
             await waitUntil(() => !seen(standing(-40)), 5000);
@@ -446,12 +446,43 @@ export function registerSightBatch(quench) {
 
             const [radar] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Radar", "radar")], quiet);
             await lookWith("radar");
+            // The map, the sight and the tokens change in one frame: the first frame after the choice shows nobody as the sight before saw them.
+            await new Promise(resolve => canvas.app.ticker.addOnce(resolve, null, PIXI.UPDATE_PRIORITY.LOW));
+            const atOnce = () => ({ sweep: sightFilter().uniforms.uSweeps, blip: !!standing(40).detectionFilter?.alone, picture: standing(40).mesh.alpha });
+            assert.deepEqual(atOnce(), { sweep: 1, blip: true, picture: 0 }, "in the first frame after radar is chosen the map is a sweep and the token ahead a blip without its picture");
             await waitUntil(() => seen(standing(70)), 5000);
             assert.deepEqual(ahead(), [true, true], "radar reaches 40 m and 70 m over open ground");
 
             [wall] = await scene.createEmbeddedDocuments("Wall", [{ c: [from.x - 20 * METRE, across, from.x + 21 * METRE, across] }]);
             await waitUntil(() => canvas.walls.get(wall.id) && !seen(standing(70)), 5000);
             assert.deepEqual(ahead(), [true, false], "behind a wall 20 m off radar reaches 60 m");
+            // Its picture is a sweep, darker behind the wall: red, green, blue and alpha of the mask of such pictures.
+            await canvas.pan({ x: eye.center.x, y: eye.center.y + 20 * METRE, scale: 1 });
+            const sweptAt = metresAhead => storedAt(sightFilter().uniforms.uDepth, eye.center.x, eye.center.y + metresAhead * METRE);
+            const swept = () => ({ before: sweptAt(10), behind: sweptAt(30) });
+            await waitUntil(() => sightFilter().uniforms.uSweeps === 1 && swept().behind.join() === "0,0,1,0.62", 5000, swept);
+            assert.deepEqual(swept(), { before: [0, 0, 1, 1], behind: [0, 0, 1, 0.62] }, "the sweep shows the ground whole before the wall and darker behind it");
+            assert.deepEqual(["uHasDepth", "uSweepOnly", "uMatterOnly", "uFilmOnly"].map(name => sightFilter().uniforms[name]), [1, 1, 0, 0], "and nothing is drawn as a sketch, a scan or a radiograph beside it");
+            assert.deepEqual(Array.from(sightFilter().uniforms.uSweepAt.slice(0, 3)), [eye.vision.x, eye.vision.y, eye.getLightRadius(100)], "it turns where the watcher stands and reaches as far as radar does");
+            // Whom it recognises is a blip in place of the token: a machine's as strong as the wiper leaves it, a living body's weaker.
+            const blip = blipMark(SENSES.radar.colour);
+            await waitUntil(() => drawnAs(40) === blip && standing(40).mesh.alpha === 0 && standing(-30).mesh.alpha === 0, 5000);
+            assert.deepEqual([drawnAs(40), drawnAs(-20), drawnAs(-30)], [blip, blip, blip], "whom radar recognises is drawn as a blip");
+            assert.deepEqual([standing(40), standing(-30)].map(token => token.mesh.alpha), [0, 0], "and not as the token's own picture");
+            assert.isAtLeast(markStrength(standing(-30)), SWEEP.blips.least, "a machine's blip never fades below the least a sweep leaves");
+            assert.isAtMost(markStrength(standing(-20)), SWEEP.faint.most, "a living body's blip is weaker");
+            // The frame shown on hovering has the blip's colour and strength, whoever the token belongs to.
+            standing(-30).renderFlags.set({ refreshState: true });
+            await waitUntil(() => standing(-30).border.tint === blip.tint, 5000, () => standing(-30).border.tint);
+            await waitUntil(() => standing(-30).border.alpha < 1, 5000, () => standing(-30).border.alpha);
+            assert.isAtLeast(standing(-30).border.alpha, SWEEP.blips.least, "and fades with the blip, never below the least a sweep leaves");
+            const wiper = sightFilter().uniforms.uSweep;
+            const strong = markStrength(standing(-30));
+            await new Promise(resolve => setTimeout(resolve, SWEEP.turn * 250));
+            assert.notStrictEqual(sightFilter().uniforms.uSweep, wiper, "the wiper turns");
+            assert.notStrictEqual(markStrength(standing(-30)), strong, "and the blips brighten and fade with it");
+            assert.deepEqual([standing(-30).blip.visible, standing(-30).blip.tint, standing(-30).blip.alpha], [true, blip.tint, standing(-30).border.alpha], "the blip is a picture on the token, in its colour and as strong as its frame");
+            assert.closeTo(standing(-30).blip.width / standing(-20).blip.width, BLIP.full, 0.01, "and a machine's blip is larger than a living body's");
 
             await wall.update({ flags: { eclipsephase: { [SHIELDED_FLAG]: true } } });
             await waitUntil(() => !seen(standing(40)), 5000);
@@ -824,7 +855,7 @@ export function registerSightBatch(quench) {
             const outline = sensedFilter(SENSES.tRay.colour);
             assert.strictEqual(front.detectionFilter, outline, "as an outline in the colour of their picture");
             assert.isTrue(outline.program.fragmentSrc.includes("* strength"), "which Foundry's outline shader draws at a strength");
-            assert.strictEqual(outlineStrength(front), 1, "in full, well inside the picture");
+            assert.strictEqual(markStrength(front), 1, "in full, well inside the picture");
             await canvas.pan({ x: eye.center.x, y: eye.center.y + 12 * METRE, scale: 1 });
             const scanned = (metresAhead, metresAside = 0) => storedAt(uniforms().uDepth, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE)[0];
             const picture = () => [scanned(5), scanned(20), scanned(20, -10)];
@@ -835,8 +866,8 @@ export function registerSightBatch(quench) {
             await front.document.update({ x: from.x - 20 * METRE }, { animate: false });
             await waitUntil(() => seen(behind) && scanned(20) === 1, 5000, () => ({ ...found(), picture: picture() }));
             assert.strictEqual(behind.detectionFilter, outline, "the body that was hidden is outlined");
-            assert.isTrue(outlineStrength(behind) > 0 && outlineStrength(behind) < 1, `its outline fades out with the picture: ${outlineStrength(behind)}`);
-            assert.strictEqual(outlineStrength(front), 1, "the one that stepped aside keeps its full outline");
+            assert.isTrue(markStrength(behind) > 0 && markStrength(behind) < 1, `its outline fades out with the picture: ${markStrength(behind)}`);
+            assert.strictEqual(markStrength(front), 1, "the one that stepped aside keeps its full outline");
 
             await eye.document.setFlag("eclipsephase", SIGHT_FLAG, NORMAL);
             await waitUntil(() => uniforms().uHasSense === 0 && all().every(Boolean), 5000, all);

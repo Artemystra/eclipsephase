@@ -1,6 +1,6 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, outlineStrength, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesOnlyNow, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, sweepGlow, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads } from "../../module/canvas/sight-filter.js";
+import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packSweeps } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -402,7 +402,7 @@ describe("what far sight shows of the map", () => {
 
       expect(looks).toEqual({
         lowLight: ["lowLight", "lowLight", true, 1000], infrared: ["infrared", "infrared", false, 1000], lidar: ["lidar", "points", false, 1000],
-        tRay: ["tRay", "material", false, 200], xRay: ["xRay", "radiograph", false, 200], radar: ["radar", "sketch", false, 1000], sonar: ["sonar", "sketch", false, 200]
+        tRay: ["tRay", "material", false, 200], xRay: ["xRay", "radiograph", false, 200], radar: ["radar", "sweep", false, 1000], sonar: ["sonar", "sketch", false, 200]
       });
     });
 
@@ -433,7 +433,7 @@ describe("what far sight shows of the map", () => {
 
       expect([reach(0), reach(90), reach(180), reach(270), reach(45)]).toEqual([75, 100, 50, 100, 100]);
       expect(reach(135)).toBeCloseTo((Math.hypot(35, 35) + 100) / 2, 5);
-      expect(picture).toMatchObject({ id: "radar", look: "sketch", plain: false, reach: 100, fade: 40 });
+      expect(picture).toMatchObject({ id: "radar", look: "sweep", plain: false, reach: 100, fade: 40 });
       expect(picture.stopped).toHaveLength(picture.shape.points.length / 2);
       expect([0, 90, 180].map(degrees => stoppedAt(picture.shape.points, picture.stopped, degrees))).toEqual([false, false, true]);
       expect(level.asked).toHaveLength(1);
@@ -1347,16 +1347,18 @@ describe("whom a sense finds by the body", () => {
     expect(bodies.map(kinds => senseShows("electricalSense", kinds))).toEqual([null, "dimmed", null, "full", "full", "full", "full", null]);
   });
 
-  test("t-rays and x-rays tell what lies behind walls from what lies before them, and bodies stop lidar and t-rays", () => {
-    expect(Object.keys(SENSES).filter(id => SENSES[id].depth)).toEqual(["tRay", "xRay"]);
+  test("t-rays, x-rays and radar tell what lies behind walls from what lies before them, and bodies stop lidar and t-rays", () => {
+    expect(Object.keys(SENSES).filter(id => SENSES[id].depth)).toEqual(["tRay", "xRay", "radar"]);
     expect(Object.keys(SENSES).filter(id => SENSES[id].shadows)).toEqual(["lidar", "tRay"]);
   });
 
-  test("every other sight and sense finds any body", () => {
+  test("every other sight and sense finds any body, radar a living one only faintly", () => {
     const others = Object.keys(SENSES).filter(id => !SENSES[id].targets);
 
     expect(others).toEqual(["lowLight", "infrared", "lidar", "tRay", "xRay", "radar", "sonar"]);
-    expect(others.flatMap(id => bodies.map(kinds => senseShows(id, kinds))).every(shows => shows === "full")).toBe(true);
+    expect(others.filter(id => id !== "radar").flatMap(id => bodies.map(kinds => senseShows(id, kinds))).every(shows => shows === "full")).toBe(true);
+    expect(Object.keys(SENSES).filter(id => SENSES[id].faintly)).toEqual(["radar"]);
+    expect(bodies.map(kinds => senseShows("radar", kinds))).toEqual(["dimmed", "dimmed", "dimmed", "full", "full", "full", "full", "full"]);
   });
 });
 
@@ -1373,7 +1375,7 @@ describe("recognising others by a sense", () => {
       static _createFragmentShader() { return "uniform bool wave;\n void main() { gl_FragColor = texColor + oColor; }"; }
       static create = jest.fn(function (options) { return { outline: options, uniforms: { ...this.defaultUniforms, ...options }, shader: this._createFragmentShader() }; });
     };
-    global.PIXI = { ...global.PIXI, ...SHAPES };
+    global.PIXI = { ...global.PIXI, ...SHAPES, Filter: class Filter { constructor(vertex, fragment, uniforms) { Object.assign(this, { fragment, uniforms: { ...uniforms } }); } } };
     foundry.canvas = {
       rendering: { filters: { OutlineOverlayFilter: outline } },
       placeables: { Token: class Token {} },
@@ -1396,6 +1398,7 @@ describe("recognising others by a sense", () => {
     const Core = foundry.canvas.perception.DetectionMode;
     global.CONFIG.Canvas = { visionModes: { basic: {} }, detectionModes: { basicSight: new Core({ id: "basicSight", walls: true }), lightPerception: new Core({ id: "lightPerception", walls: true }) } };
     global.CONFIG.specialStatusEffects = { INVISIBLE: "invisible", BLIND: "blind" };
+    foundry.utils.Color = { fromRGB: ([red, green, blue]) => (Math.round(red * 255) << 16) + (Math.round(green * 255) << 8) + Math.round(blue * 255) };
     registerRuleSight();
     modes = CONFIG.Canvas.detectionModes;
   });
@@ -1502,15 +1505,49 @@ describe("recognising others by a sense", () => {
     expect(collides).toHaveBeenCalledTimes(2);
   });
 
-  test("whom a sketching sight or a sense recognises is drawn as one outline, whom sight without light, infrared or a scan with points of light recognises as that picture shows them", () => {
-    const filter = modes.radar.constructor.getDetectionFilter();
+  test("whom a sketching sight or a sense recognises is drawn as one outline, whom radar recognises as a blip, and whom sight without light, infrared or a scan with points of light recognises as that picture shows them", () => {
+    const machine = token({ body: body("synth") });
+    const drawn = Object.fromEntries(Object.keys(SENSES).map(id => {
+      modes[id]._canDetect(source(), machine);
+      return [id, modes[id].constructor.getDetectionFilter()];
+    }));
+    const white = sensedFilter();
 
-    expect(Object.keys(SENSES).filter(id => modes[id].constructor.getDetectionFilter() === filter)).toEqual(["tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"]);
-    expect(["lowLight", "infrared", "lidar"].map(id => modes[id].constructor.getDetectionFilter())).toEqual([undefined, undefined, undefined]);
-    expect(filter).toBe(sensedFilter());
-    expect(outline.create).toHaveBeenCalledTimes(1);
+    expect(Object.keys(SENSES).filter(id => drawn[id] === white)).toEqual(["xRay", "sonar", "electricalSense", "egoSense"]);
+    expect(drawn.tRay).toBe(sensedFilter(SENSES.tRay.colour));
+    expect(drawn.radar).toBe(blipMark(SENSES.radar.colour));
+    expect([drawn.lowLight, drawn.infrared, drawn.lidar]).toEqual([undefined, undefined, undefined]);
     expect(outline.create.mock.calls[0][0]).toMatchObject({ knockout: true });
     expect(modes.radar).toBeInstanceOf(modes.infrared.constructor);
+  });
+
+  test("a blip is one mark per colour that stands in place of its token, and no filter", () => {
+    const blip = blipMark(SENSES.radar.colour);
+
+    expect(blipMark([...SENSES.radar.colour])).toBe(blip);
+    expect(blipMark()).not.toBe(blip);
+    expect(blip).toEqual({ alone: true, colour: [...SENSES.radar.colour], tint: 0xff8073 });
+    expect(blipMark().tint).toBe(0xffffff);
+    expect(blip.uniforms).toBeUndefined();
+    expect(sensedFilter().alone).toBeUndefined();
+  });
+
+  test("the picture of a blip is a full spot in its middle and a glow that fades out to nothing at its rim", () => {
+    const size = 64;
+    const bytes = blipPixels(size);
+    // Along the row through the middle, counted in the token's radius from the middle outwards.
+    const at = away => bytes[(size / 2 * size + Math.round(size / 2 + away / BLIP.glow * size / 2)) * 4 + 3];
+
+    expect(bytes).toHaveLength(size * size * 4);
+    expect(at(0)).toBe(255);
+    expect(at(BLIP.spot * 0.5)).toBe(255);
+    expect(at(BLIP.spot * 1.1)).toBeLessThan(Math.round(BLIP.shine * 255));
+    expect(at(BLIP.spot * 1.1)).toBeGreaterThan(at(BLIP.glow * 0.8));
+    expect(at(BLIP.glow * 0.8)).toBeGreaterThan(0);
+    expect([bytes[3], bytes[(size - 1) * 4 + 3], bytes[bytes.length - 1]]).toEqual([0, 0, 0]);
+    // Its colours are taken down by its alpha already.
+    const middle = (size / 2 * size + 40) * 4;
+    expect([bytes[middle], bytes[middle + 1], bytes[middle + 2]]).toEqual([bytes[middle + 3], bytes[middle + 3], bytes[middle + 3]]);
   });
 
   test("ego sense recognises living bodies and electrical sense machines, a living body with a cyberbrain as a dim outline, and what hides a body still hides it", () => {
@@ -1525,15 +1562,14 @@ describe("recognising others by a sense", () => {
 
     expect(found("egoSense")).toEqual({ bio: "full", pod: "dimmed", beast: "full", synth: false, shell: false, bot: false, car: false, info: false });
     expect(found("electricalSense")).toEqual({ bio: false, pod: "dimmed", beast: false, synth: "full", shell: "full", bot: "full", car: "full", info: false });
-    expect(Object.values(found("radar")).every(shows => shows === "full")).toBe(true);
 
     expect(modes.egoSense._canDetect(source(), token({ body: bodies.pod, hidden: { egoSense: true } }))).toBe(false);
     expect(dimmedFilter()).not.toBe(sensedFilter());
     expect(outline.create).toHaveBeenLastCalledWith(expect.objectContaining({ knockout: true, outlineColor: [0.4, 0.4, 0.4, 1] }));
 
     modes.egoSense._canDetect(source(), token({ body: bodies.pod }));
-    modes.radar._canDetect(source(), token({ body: bodies.pod }));
-    expect(modes.radar.constructor.getDetectionFilter()).toBe(sensedFilter());
+    modes.xRay._canDetect(source(), token({ body: bodies.pod }));
+    expect(modes.xRay.constructor.getDetectionFilter()).toBe(sensedFilter());
   });
 
   test("whom t-rays recognise is outlined in the colour of their picture, and the next sense outlines in white again", () => {
@@ -1545,8 +1581,8 @@ describe("recognising others by a sense", () => {
     expect(tinted.outline).toMatchObject({ knockout: true, outlineColor: [...SENSES.tRay.colour, 1] });
     expect(sensedFilter([...SENSES.tRay.colour])).toBe(tinted);
 
-    modes.radar._canDetect(source(), token({ body: body("bio") }));
-    expect(modes.radar.constructor.getDetectionFilter()).toBe(sensedFilter());
+    modes.xRay._canDetect(source(), token({ body: body("bio") }));
+    expect(modes.xRay.constructor.getDetectionFilter()).toBe(sensedFilter());
   });
 
   test("an outline is drawn with Foundry's own filter, which takes a strength for the whole outline", () => {
@@ -1558,30 +1594,143 @@ describe("recognising others by a sense", () => {
     expect(dimmedFilter().uniforms).toMatchObject({ strength: 1, outlineColor: [0.4, 0.4, 0.4, 1] });
   });
 
-  test("the outline of whom a sight recognises is as strong as its picture where it shows them best, that of whom a sense recognises is full", () => {
-    global.canvas = { dimensions: { distancePixels: 10 }, environment: DAY };
+  test("the mark of whom a sight recognises is as strong as its picture where it shows them best, that of whom a sense recognises is full", () => {
+    global.canvas = { dimensions: { distancePixels: 10 }, environment: DAY, app: { ticker: { lastTime: 0 } } };
     const at = y => ({ point: { x: 0, y } });
     const listed = { enabled: true, range: 0 };
     const from = (senses, active, edges = [edge(-200, 40, 200, 40)]) => ({
       ...source({ senses, active }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level: levelOf(edges), los: { config: { radius: 5000 } }, data: { angle: 180, rotation: 0 }
     });
-    const target = {};
-    const strength = (viewer, id, tests) => {
+    // Foundry asks a mode whether it can detect somebody before it tests where.
+    const strength = (viewer, id, tests, target = { ...token({ body: body("synth") }), center: { x: 0, y: -60 } }) => {
+      modes[id]._canDetect(viewer, target);
       modes[id].testVisibility(viewer, listed, { object: target, tests });
-      return outlineStrength(target);
+      return markStrength(target);
     };
+    const radar = (tests, edges) => strength(from({ radar: 10 }, "radar", edges), "radar", tests);
 
-    expect(outlineStrength(target)).toBe(1);
+    expect(markStrength({})).toBe(1);
     // Radar reaches 100, the wall at 40 leaves it 70 along that line, and it fades over the last 40.
-    expect(strength(from({ radar: 10 }, "radar"), "radar", [at(20)])).toBe(1);
-    expect(strength(from({ radar: 10 }, "radar"), "radar", [at(60)])).toBe(0.15625);
-    expect(strength(from({ radar: 10 }, "radar"), "radar", [at(75), at(60), at(50)])).toBe(0.5);
-    expect(strength(from({ radar: 10 }, "radar"), "radar", [at(75)])).toBe(0);
-    expect(strength(from({ radar: 10 }, "radar"), "radar", [at(-80)])).toBe(0.5);
-    // Before a shielded wall the picture does not fade, and neither does the outline.
+    // Its wiper points straight up at the start, where the token stands: nothing has faded yet.
+    expect(radar([at(20)])).toBe(1);
+    expect(radar([at(60)])).toBe(0.15625);
+    expect(radar([at(75), at(60), at(50)])).toBe(0.5);
+    expect(radar([at(75)])).toBe(0);
+    expect(radar([at(-80)])).toBe(0.5);
+    // Before a shielded wall the picture does not fade, and neither does the mark.
     const shield = { object: { flags: { eclipsephase: { [SHIELDED_FLAG]: true } } } };
-    expect(strength(from({ radar: 10 }, "radar", [edge(-200, 40, 200, 40, shield)]), "radar", [at(38)])).toBe(1);
+    expect(radar([at(38)], [edge(-200, 40, 200, 40, shield)])).toBe(1);
     expect(strength(from({ electricalSense: 10 }), "electricalSense", [at(60)])).toBe(1);
+  });
+
+  test("a blip of radar fades behind the wiper and lights up again when it comes round, and a living body's blip is weaker throughout", () => {
+    global.canvas = { dimensions: { distancePixels: 10 }, environment: DAY, app: { ticker: { lastTime: 0 } } };
+    const viewer = { ...source({ senses: { radar: 10 }, active: "radar" }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level: levelOf([]), los: { config: { radius: 5000 } }, data: { angle: 180, rotation: 0 } };
+    // Straight up from the viewer, where the wiper starts.
+    const standing = inBody => ({ ...token({ body: body(inBody) }), center: { x: 0, y: -20 } });
+    const [machine, living] = [standing("synth"), standing("bio")];
+    for (const target of [machine, living]) {
+      modes.radar._canDetect(viewer, target);
+      modes.radar.testVisibility(viewer, { enabled: true, range: 0 }, { object: target, tests: [{ point: { x: 0, y: -20 } }] });
+    }
+    const after = part => {
+      canvas.app.ticker.lastTime = part * SWEEP.turn * 1000;
+      return [markStrength(machine), markStrength(living)];
+    };
+    const behind = part => sweptAgo(-Math.PI / 2, sweepTurn(part * SWEEP.turn * 1000));
+
+    expect(after(0)).toEqual([SWEEP.blips.most, SWEEP.faint.most]);
+    expect(after(0.5)[0]).toBeCloseTo(sweepGlow(behind(0.5), SWEEP.blips), 10);
+    expect(after(0.5)[1]).toBeCloseTo(sweepGlow(behind(0.5), SWEEP.faint), 10);
+    expect(after(0.5)[0]).toBeLessThan(after(0.25)[0]);
+    expect(after(0.9)[0]).toBeGreaterThanOrEqual(SWEEP.blips.least);
+    expect(after(0.9)[1]).toBeLessThan(after(0.9)[0]);
+    expect(after(1)[0]).toBeCloseTo(SWEEP.blips.most, 6);
+  });
+
+  test("a blip no wiper passes over is weaker for a body recognised only faintly, by a fixed part", () => {
+    expect(BLIP.faint).toBeGreaterThan(0);
+    expect(BLIP.faint).toBeLessThan(1);
+  });
+
+  test("an outline is told how strongly it shows and drawn as a filter; a blip is put on the token as a picture in its colour and strength, and the token's frame fades with it", () => {
+    global.canvas = { app: { ticker: { lastTime: 0 } } };
+    const sprites = [];
+    global.PIXI = {
+      ...global.PIXI, SCALE_MODES: { LINEAR: 1 }, ALPHA_MODES: { PMA: 2 },
+      Texture: { fromBuffer: jest.fn((bytes, width, height, options) => ({ bytes, width, height, options })) },
+      Sprite: class Sprite { constructor(texture) { Object.assign(this, { texture, anchor: { set: jest.fn() }, position: { set: jest.fn() } }); sprites.push(this); } }
+    };
+    const standing = filter => ({ detectionFilter: filter, w: 40, h: 40, externalRadius: 20, center: { x: 100, y: 50 }, border: { alpha: 1 }, addChild: jest.fn(child => child) });
+    const [blipped, second, outlined] = [standing(blipMark(SENSES.radar.colour)), standing(blipMark()), standing(sensedFilter())];
+    const heard = { detectionFilter: { uniforms: {} } };
+
+    expect([readyMark(blipped), readyMark(second), readyMark(outlined), readyMark(heard)]).toEqual([false, false, true, true]);
+    readyMark(blipped);
+
+    expect(sprites).toHaveLength(2);
+    expect(blipped.addChild).toHaveBeenCalledTimes(1);
+    // Nothing says these bodies are recognised only faintly, so their blips are the large ones.
+    expect(blipped.blip).toMatchObject({ width: 40 * BLIP.glow * BLIP.full, height: 40 * BLIP.glow * BLIP.full, tint: 0xff8073, alpha: 1, visible: true, eventMode: "none" });
+    expect(BLIP.full).toBe(1.5);
+    expect(blipped.blip.position.set).toHaveBeenLastCalledWith(20, 20);
+    expect(blipped.blip.anchor.set).toHaveBeenCalledWith(0.5);
+    expect(second.blip.tint).toBe(0xffffff);
+    // Every blip is drawn from the one picture.
+    expect(PIXI.Texture.fromBuffer).toHaveBeenCalledTimes(1);
+    expect(PIXI.Texture.fromBuffer.mock.calls[0].slice(1)).toEqual([BLIP.size, BLIP.size, { scaleMode: 1, alphaMode: 2 }]);
+    expect(second.blip.texture).toBe(blipped.blip.texture);
+    expect(outlined.detectionFilter.uniforms.strength).toBe(1);
+    expect([outlined.blip, outlined.border.alpha]).toEqual([undefined, 1]);
+    expect(heard.detectionFilter.uniforms).toEqual({});
+
+    // The blip of a living body, which radar recognises only faintly, is the small one.
+    global.canvas = { dimensions: { distancePixels: 10 }, environment: DAY, app: { ticker: { lastTime: 0 } } };
+    const viewer = { ...source({ senses: { radar: 10 }, active: "radar" }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level: levelOf([]), los: { config: { radius: 5000 } }, data: { angle: 180, rotation: 0 } };
+    const living = { ...token({ body: body("bio") }), ...standing(blipMark(SENSES.radar.colour)), center: { x: 0, y: -20 } };
+    modes.radar._canDetect(viewer, living);
+    modes.radar.testVisibility(viewer, { enabled: true, range: 0 }, { object: living, tests: [{ point: { x: 0, y: -20 } }] });
+    readyMark(living);
+    expect([living.blip.width, living.blip.alpha, living.border.alpha]).toEqual([40 * BLIP.glow, SWEEP.faint.most, SWEEP.faint.most]);
+
+    // A blip thrown away with its token's drawing is made anew.
+    blipped.blip.destroyed = true;
+    readyMark(blipped);
+    expect(blipped.addChild).toHaveBeenCalledTimes(2);
+  });
+
+  test("the wiper of a sweep turns once in its time, clockwise from straight up, at an even pace", () => {
+    const at = part => sweepTurn(part * SWEEP.turn * 1000);
+
+    expect(at(0)).toBe(SWEEP.from);
+    expect(SWEEP.from).toBe(-Math.PI / 2);
+    expect(at(0.25)).toBeCloseTo(0, 10);
+    expect(at(0.5)).toBeCloseTo(Math.PI / 2, 10);
+    expect(at(1)).toBeCloseTo(SWEEP.from, 10);
+    expect(at(0.1) - at(0)).toBeCloseTo(at(0.6) - at(0.5), 10);
+    expect(SWEEP.turn).toBe(4);
+  });
+
+  test("what lies behind the wiper fades from the most it shows to the least left of it, and lights up again as the wiper comes up", () => {
+    expect(sweptAgo(0, 0)).toBe(0);
+    expect(sweptAgo(0, Math.PI / 2)).toBeCloseTo(0.25, 10);
+    expect(sweptAgo(Math.PI / 2, 0)).toBeCloseTo(0.75, 10);
+    expect(sweptAgo(-Math.PI, Math.PI / 2)).toBeCloseTo(0.75, 10);
+
+    for (const kind of [SWEEP.ground, SWEEP.walls, SWEEP.blips, SWEEP.faint]) {
+      expect(sweepGlow(0, kind)).toBe(kind.most);
+      expect(sweepGlow(1, kind)).toBe(kind.most);
+      expect(sweepGlow(0.25, kind)).toBeCloseTo(kind.least + (kind.most - kind.least) * Math.exp(-0.25 * kind.fades), 10);
+      expect(sweepGlow(0.6, kind)).toBeLessThan(sweepGlow(0.3, kind));
+      expect(sweepGlow(1 - SWEEP.lead, kind)).toBeCloseTo(kind.least + (kind.most - kind.least) * Math.exp(-(1 - SWEEP.lead) * kind.fades), 10);
+    }
+    // Walls show from a tenth up to all of their light and the map from a twentieth to four fifths; a machine's blip never falls below three tenths, a living body's never rises above six.
+    const range = kind => [kind.least, kind.most];
+    expect([range(SWEEP.walls), range(SWEEP.ground), range(SWEEP.blips), range(SWEEP.faint)]).toEqual([[0.1, 1], [0.05, 0.8], [0.3, 1], [0.05, 0.6]]);
+    expect(sweepGlow(0.5, SWEEP.walls)).toBeGreaterThan(sweepGlow(0.5, SWEEP.ground));
+    expect(SWEEP.walls.fades).toBeLessThan(SWEEP.ground.fades);
+    // The wiper's own light is gone long before the ground has faded.
+    expect(SWEEP.beam.fades).toBeGreaterThan(SWEEP.ground.fades * 2);
   });
 
   describe("and by a scan with points of light", () => {
@@ -1828,8 +1977,9 @@ describe("recognising others by a sense", () => {
 
   test("every token's sight is set up anew when a sense or a hiding comes or goes, or a token chooses another sight", () => {
     const update = jest.fn();
+    const applied = jest.fn(() => update.mock.calls.length);
     const placed = [{ initializeVisionSource: jest.fn() }, { initializeVisionSource: jest.fn() }];
-    global.canvas = { ready: true, perception: { update }, tokens: { placeables: placed } };
+    global.canvas = { ready: true, perception: { update, applyRenderFlags: applied }, tokens: { placeables: placed } };
     const fire = (hook, ...args) => global.__ep.hookHandlers.get(hook).at(-1)(...args);
     const giving = { changes: [{ key: `${SENSE_KEY}radar`, value: true }] };
     const hiding = { system: { changes: [{ key: `${HIDDEN_KEY}sight`, value: true }] } };
@@ -1840,6 +1990,8 @@ describe("recognising others by a sense", () => {
     expect(update).toHaveBeenCalledTimes(4);
     expect(update).toHaveBeenLastCalledWith({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
     expect(placed.map(token => token.initializeVisionSource.mock.calls.length)).toEqual([4, 4]);
+    // What is seen changes right there, each time after it was asked for, and not with the next frame.
+    expect(applied.mock.results.map(result => result.value)).toEqual([1, 2, 3, 4]);
 
     fire("createActiveEffect", other);
     fire("updateItem", { effects: [other] });
@@ -1857,6 +2009,23 @@ describe("recognising others by a sense", () => {
     expect(update).toHaveBeenCalledTimes(9);
     expect(placed.map(token => token.initializeVisionSource.mock.calls.length)).toEqual([9, 9]);
   });
+
+  test("a newly chosen sight takes over without waiting, whatever else is gathered up first", () => {
+    const debounce = foundry.utils.debounce;
+    const waiting = [];
+    foundry.utils.debounce = fn => () => { waiting.push(fn); };
+    try { registerRuleSight(); } finally { foundry.utils.debounce = debounce; }
+    const update = jest.fn();
+    global.canvas = { ready: true, perception: { update, applyRenderFlags: jest.fn() }, tokens: { placeables: [] } };
+    const fire = (hook, ...args) => global.__ep.hookHandlers.get(hook).at(-1)(...args);
+
+    fire("createActiveEffect", { changes: [{ key: `${SENSE_KEY}radar`, value: true }] });
+    expect([update.mock.calls.length, waiting.length]).toEqual([0, 1]);
+
+    fire("updateToken", {}, { flags: { eclipsephase: { sight: "radar" } } });
+    expect([update.mock.calls.length, canvas.perception.applyRenderFlags.mock.calls.length, waiting.length]).toEqual([1, 1, 1]);
+    registerRuleSight();
+  });
 });
 
 describe("what sets sight up anew beyond senses and sights", () => {
@@ -1869,7 +2038,7 @@ describe("what sets sight up anew beyond senses and sights", () => {
   beforeEach(() => {
     update = jest.fn();
     placed = [{ initializeVisionSource: jest.fn() }];
-    global.canvas = { ready: true, perception: { update }, tokens: { placeables: placed } };
+    global.canvas = { ready: true, perception: { update, applyRenderFlags: jest.fn() }, tokens: { placeables: placed } };
   });
 
   test("a wall that becomes shielded or stops being so, and no other change of a wall", () => {
@@ -2312,6 +2481,26 @@ describe("the rays of a scan with points of light", () => {
 
     expect(Array.from(bytes.slice(0, 16))).toEqual(new Array(16).fill(0));
     expect(Array.from(bytes.slice(16))).toEqual([0, 0, 0, 255, 128, 0, 128, 255, 255, 255, 0, 255, 64, 0, 255, 255]);
+  });
+});
+
+describe("where the sweeps turn, as the map picture reads it", () => {
+  const picture = (look, x, y, reach) => ({ look, source: { x, y }, reach });
+
+  test("every picture that sweeps gives where its source stands and how far it reaches, the others nothing", () => {
+    const { count, places } = packSweeps([picture("sketch", 1, 2, 3), picture("sweep", 100, 200, 1000), picture("material", 4, 5, 6), picture("sweep", -50, 60, 400)]);
+
+    expect(count).toBe(2);
+    expect(Array.from(places.slice(0, 6))).toEqual([100, 200, 1000, -50, 60, 400]);
+    expect(Array.from(places.slice(6)).every(value => value === 0)).toBe(true);
+  });
+
+  test("without a sweep there is none, and more than the map picture takes are left out", () => {
+    expect(packSweeps([picture("sketch", 1, 2, 3)]).count).toBe(0);
+    const many = packSweeps(Array.from({ length: 12 }, (unused, index) => picture("sweep", index, 0, 10)));
+
+    expect(many.count).toBe(8);
+    expect(many.places).toHaveLength(24);
   });
 });
 

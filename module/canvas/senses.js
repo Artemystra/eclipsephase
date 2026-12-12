@@ -58,7 +58,8 @@ export const LAMP_FLAG = "lamp";
  * - findsInvisible: it recognises who is invisible
  * - needs: something the figure must have to use it
  * - look: how a sight draws the map as far as it reaches; "points" is a scan with points of light,
- *   "material" a scan of what things are made of, "radiograph" a picture of hard edges alone
+ *   "material" a scan of what things are made of, "radiograph" a picture of hard edges alone,
+ *   "sweep" a vague picture a turning wiper lights up
  * - depth: its picture tells what lies behind walls from what lies before them: darker with every
  *   wall between
  * - shadows: bodies stop it: it recognises only whom it reaches past the bodies that stand before
@@ -66,17 +67,56 @@ export const LAMP_FLAG = "lamp";
  * - plain: the sight is plain sight that needs no light: clear and far as plain sight is, and what
  *   it sees clearly stays known on the map
  * - outline: whom it recognises is drawn as an outline over the map
- * - colour: the colour of that outline, white where none is named
+ * - blips: whom it recognises is drawn as a blip in place of the token: a mark that something is
+ *   there, not what
+ * - faintly: the bodies it recognises only faintly, with a dim outline or a weak blip: "living"
+ * - colour: the colour of that outline or blip, white where none is named
  * - names: whom it recognises within the range of clear sight shows name and bars
  * - hides: the sense a figure must be hidden from to escape it, where that is not the sense itself
  */
+/**
+ * How a sight that sweeps shows what it finds: a wiper turns round the figure at an even pace,
+ * clockwise from straight up. What it has just passed shows at its brightest and fades from then
+ * on, never to nothing, until the wiper comes round again.
+ * - turn: how long the wiper takes all round, in seconds
+ * - from: the direction it starts from, in radians
+ * - lead: the part of a turn over which a place lights up before the wiper reaches it
+ * - beam: the light of the wiper itself, a bright wedge right behind it whatever the map shows
+ *   there: how fast it fades, and how strong it is at the wiper
+ * - ground: how the map fades behind the wiper: how fast, the least that is left of it and the
+ *   most it shows
+ * - walls: the same for walls
+ * - blips: the same for whom the sight recognises
+ * - faint: the same for whom it recognises only faintly
+ */
+export const SWEEP = Object.freeze({
+  turn: 4, from: -Math.PI / 2, lead: 0.012,
+  beam: Object.freeze({ fades: 18, most: 0.5 }),
+  ground: Object.freeze({ fades: 6, least: 0.05, most: 0.8 }),
+  walls: Object.freeze({ fades: 3.5, least: 0.1, most: 1 }),
+  blips: Object.freeze({ fades: 3.5, least: 0.3, most: 1 }),
+  faint: Object.freeze({ fades: 3.5, least: 0.05, most: 0.6 })
+});
+
+/**
+ * How a blip looks, the mark of a token a sight or sense recognises without telling what it is: a
+ * bright spot in the token's middle with a glow around it, measured in the radius of the token.
+ * - spot: the radius of the spot
+ * - glow: how far the glow around it reaches
+ * - shine: how strong the glow is at the spot
+ * - faint: how strong the blip of a body is that is recognised only faintly, where no wiper says so
+ * - full: how many times larger the blip of a body is that is recognised in full
+ * - size: how many pixels wide the picture of a blip is
+ */
+export const BLIP = Object.freeze({ spot: 0.45, glow: 1.1, shine: 0.45, faint: 0.5, full: 1.5, size: 128 });
+
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
   lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true }),
   tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: "enhancedVision", look: "material", depth: true, shadows: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "radiograph", depth: true, outline: true }),
-  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sketch", outline: true }),
+  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", depth: true, blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, alone: true, forward: false, findsInvisible: true, look: "sketch", outline: true }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, outline: true, targets: "electric" }),
   egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, outline: true, targets: "living" })
@@ -96,12 +136,12 @@ export const SCAN = Object.freeze({ rays: 314, dot: 0.15 });
 
 /**
  * Whether a look feels out what is there, as a sketch, as a scan with points of light, as a scan
- * of what things are made of or as a radiograph: such a sight shows walls as lines, and the map
- * keeps the ground it touches only vaguely.
+ * of what things are made of, as a radiograph or as a sweep: such a sight shows walls as lines,
+ * and the map keeps the ground it touches only vaguely.
  * @param {String} look - The look
  * @returns {Boolean} True when it does
  */
-const sketches = look => look === "sketch" || look === "points" || look === "material" || look === "radiograph";
+const sketches = look => look === "sketch" || look === "points" || look === "material" || look === "radiograph" || look === "sweep";
 
 // What brings sights along: who has the first has the others as well.
 const CARRIED = Object.freeze({ enhancedVision: Object.freeze(["lowLight", "infrared"]) });
@@ -290,8 +330,8 @@ export function senseFinds(id, viewer, target) {
  * @returns {String|null} "full", "dimmed", or null when the sense does not find such a body
  */
 export function senseShows(id, kinds) {
-  const targets = SENSES[id]?.targets;
-  if (!targets) return "full";
+  const { targets, faintly } = SENSES[id] ?? {};
+  if (!targets) return faintly === "living" && LIVING.includes(kinds[0]) ? "dimmed" : "full";
   if (LIVING.includes(kinds[0])) {
     if (kinds.includes("cyberbrain")) return "dimmed";
     return targets === "living" ? "full" : null;
@@ -494,6 +534,38 @@ export function inField(to, { facing, half, own }, edge, band) {
   if (inside <= 0) return 0;
   if (inside >= Math.PI / 2) return 1;
   return smooth(away * Math.sin(inside) / Math.max(away * Math.sin(edge), band));
+}
+
+/**
+ * Which way the wiper of a sweep points at a time.
+ * @param {Number} time - The time, in milliseconds
+ * @returns {Number} The direction in radians, growing clockwise as the map lies
+ */
+export function sweepTurn(time) {
+  return SWEEP.from + (time / 1000 / SWEEP.turn % 1) * Math.PI * 2;
+}
+
+/**
+ * How far behind the wiper of a sweep a direction lies.
+ * @param {Number} turn - The direction, in radians
+ * @param {Number} wiper - Which way the wiper points
+ * @returns {Number} The part of a turn between them, from 0 to 1
+ */
+export function sweptAgo(turn, wiper) {
+  const part = (wiper - turn) / (Math.PI * 2);
+  return part - Math.floor(part);
+}
+
+/**
+ * How brightly something shows that lies behind the wiper of a sweep, as the map draws it: at its
+ * brightest right behind the wiper, then fading, and at its brightest again as the wiper comes up
+ * to it.
+ * @param {Number} ago - The part of a turn it lies behind the wiper
+ * @param {{fades: Number, least: Number, most: Number}} kind - How fast it fades, the least that is left of it and the most it shows
+ * @returns {Number} From the least to the most
+ */
+export function sweepGlow(ago, { fades, least, most }) {
+  return least + (most - least) * Math.max(Math.exp(-ago * fades), smooth((ago - 1 + SWEEP.lead) / SWEEP.lead));
 }
 
 const walled = new WeakMap();
@@ -1153,17 +1225,86 @@ function outlineFilter(colour) {
   return Outline.create({ outlineColor: [...colour, 1], knockout: true, wave: false });
 }
 
-const outlined = new WeakMap();
+/**
+ * The picture of a blip: white, a spot in its middle with a glow around it that fades out towards
+ * its rim. Every blip is drawn from it, in its own colour and strength.
+ * @param {Number} size - How many pixels wide and high the picture is
+ * @returns {Uint8Array} Red, green, blue and alpha of every pixel, the colours already taken down by the alpha
+ */
+export function blipPixels(size) {
+  const bytes = new Uint8Array(size * size * 4);
+  const inner = BLIP.spot * 0.6;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const away = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2) * BLIP.glow;
+      const spot = 1 - smooth((away - inner) / (BLIP.spot - inner));
+      const glow = (1 - smooth((away - inner) / (BLIP.glow - inner))) * BLIP.shine;
+      bytes.fill(Math.round(Math.max(spot, glow) * 255), (y * size + x) * 4, (y * size + x) * 4 + 4);
+    }
+  }
+  return bytes;
+}
+
+let blipPicture = null;
+const blips = new Map();
 
 /**
- * How strongly a token's outline shows: as strongly as the picture of the sight that recognises it
- * shows the place where it does so best, so the outline fades out with the picture. In full for
- * whom a sense recognises.
+ * What a token is marked with that a sight or sense shows as a blip. It stands in place of the
+ * token: neither the token's own picture nor a filter is drawn for it, only the blip.
+ * @param {Number[]} [colour] - The blip's red, green and blue
+ * @returns {{alone: Boolean, colour: Number[], tint: Number}} The mark, the same one for the same colour
+ */
+export function blipMark(colour = [1, 1, 1]) {
+  const key = colour.join();
+  if (!blips.has(key)) blips.set(key, Object.freeze({ alone: true, colour: Object.freeze([...colour]), tint: Number(foundry.utils.Color.fromRGB(colour)) }));
+  return blips.get(key);
+}
+
+const marked = new WeakMap();
+
+/**
+ * How strongly the outline or blip of a token shows: as strongly as the picture of the sight that
+ * recognises it shows the place where it does so best, so the mark fades out with the picture, and
+ * in full for whom a sense recognises. A blip is weaker for a body recognised only faintly, and
+ * the mark of a sight that sweeps brightens and fades with its wiper, a faint one less brightly.
  * @param {Object} token - The token placeable
  * @returns {Number} From 0 to 1
  */
-export function outlineStrength(token) {
-  return outlined.get(token) ?? 1;
+export function markStrength(token) {
+  const mark = marked.get(token);
+  if (!mark) return 1;
+  if (!mark.sweeps) return mark.blip && mark.faint ? mark.shown * BLIP.faint : mark.shown;
+  const { x, y } = token.center;
+  const ago = sweptAgo(Math.atan2(y - mark.sweeps.y, x - mark.sweeps.x), sweepTurn(canvas.app.ticker.lastTime));
+  return mark.shown * sweepGlow(ago, mark.faint ? SWEEP.faint : SWEEP.blips);
+}
+
+/**
+ * Gets a token's mark ready right before the token is drawn: an outline is told how strongly it
+ * shows; a blip is put on the token as a picture of its own, in the blip's colour and strength,
+ * larger for a body recognised in full, and the frame around the token is as strong as the blip.
+ * @param {Object} token - The token placeable
+ * @returns {Boolean} True when the mark is a filter the token is to be drawn with
+ */
+export function readyMark(token) {
+  const mark = token.detectionFilter;
+  if (!mark.alone) {
+    if ("strength" in mark.uniforms) mark.uniforms.strength = markStrength(token);
+    return true;
+  }
+  if (!token.blip || token.blip.destroyed) {
+    blipPicture ??= PIXI.Texture.fromBuffer(blipPixels(BLIP.size), BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA });
+    token.blip = token.addChild(new PIXI.Sprite(blipPicture));
+    token.blip.anchor.set(0.5);
+    token.blip.eventMode = "none";
+  }
+  const { blip } = token;
+  blip.position.set(token.w / 2, token.h / 2);
+  blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (marked.get(token)?.faint ? 1 : BLIP.full);
+  blip.tint = mark.tint;
+  blip.alpha = token.border.alpha = markStrength(token);
+  blip.visible = true;
+  return false;
 }
 
 /**
@@ -1215,7 +1356,7 @@ export function dimmedFilter() {
  */
 function shownTo(id, visionSource, target) {
   // Only a sense that tells bodies apart needs to know the body.
-  const shows = SENSES[id].targets ? senseShows(id, targetKinds(target?.actor)) : "full";
+  const shows = SENSES[id].targets || SENSES[id].faintly ? senseShows(id, targetKinds(target?.actor)) : "full";
   if (!shows) return null;
   const blind = !!visionSource.object?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND);
   const invisible = !!target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE);
@@ -1226,9 +1367,9 @@ function shownTo(id, visionSource, target) {
  * The detection modes of the sights and senses beyond plain sight: each recognises others as far as
  * the figure's own reaches right now, by what it finds, through walls where it passes them. Whom a
  * sight recognises that draws the map in colours or scans it with points of light is drawn as that
- * picture shows them; the others show as an outline, in the sense's own colour where it has one,
- * and a dim one where the sense finds them only faintly. The outline of whom a sight recognises
- * is as strong as that sight's picture is where they stand.
+ * picture shows them; the others show as an outline or as a blip, in the sense's own colour where
+ * it has one, and a dim or weak one where the sense finds them only faintly. The mark of whom a
+ * sight recognises is as strong as that sight's picture is where they stand.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The modes by sight or sense
  */
@@ -1247,6 +1388,7 @@ function senseModes(DetectionMode) {
       // Foundry asks the class for the look right after a test, so the class keeps how the last one came out.
       this.constructor.faint = shows === "dimmed";
       this.constructor.colour = SENSES[this.id].colour;
+      this.constructor.blips = !!SENSES[this.id].blips;
       return !!shows;
     }
 
@@ -1266,21 +1408,27 @@ function senseModes(DetectionMode) {
       return super._testLOS(visionSource, mode, target, test);
     }
   }
-  // Foundry asks a mode's class for the look, so the outline has a class of its own.
-  class OutlineDetectionMode extends SenseDetectionMode {
+  // Foundry asks a mode's class for the look, so outlines and blips have a class of their own.
+  class MarkDetectionMode extends SenseDetectionMode {
     static getDetectionFilter() {
+      if (this.blips) return blipMark(this.colour);
       return this.faint ? dimmedFilter() : sensedFilter(this.colour);
     }
 
     testVisibility(visionSource, mode, config) {
       const found = super.testVisibility(visionSource, mode, config);
-      if (found && config.object) outlined.set(config.object, SENSES[this.id].kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : 1);
+      if (found && config.object) {
+        const sense = SENSES[this.id];
+        const shown = sense.kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : 1;
+        const { blips, faint } = this.constructor;
+        marked.set(config.object, { shown, blip: blips, faint, sweeps: sense.look === "sweep" ? visionSource : null });
+      }
       return found;
     }
   }
   const type = DetectionMode.DETECTION_TYPES?.OTHER;
   return Object.fromEntries(Object.entries(SENSES).map(([id, sense]) => {
-    const Mode = sense.outline ? OutlineDetectionMode : SenseDetectionMode;
+    const Mode = sense.outline || sense.blips ? MarkDetectionMode : SenseDetectionMode;
     return [id, new Mode({ id, label: `ep2e.senses.${id}`, tokenConfig: false, walls: sense.walls !== "ignore", angle: sense.forward, type })];
   }));
 }
@@ -1329,12 +1477,15 @@ const touchesSenses = effect => Array.from(effect?.changes ?? effect?.system?.ch
 
 /**
  * Sets up every token's sight anew, so that it follows what the tokens can see and who is hidden.
+ * What is seen changes right here and not with the next frame: the map is drawn by a newly chosen
+ * sight at once, and the tokens would show for some frames as the sight before recognised them.
  * @returns {void}
  */
 export function seeAnew() {
   if (!canvas?.ready) return;
   for (const token of canvas.tokens.placeables) token.initializeVisionSource();
   canvas.perception.update({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
+  canvas.perception.applyRenderFlags();
 }
 
 /**
@@ -1634,7 +1785,8 @@ export function registerRuleSight() {
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, item => { if (Array.from(item.effects ?? []).some(touchesSenses)) refresh(); });
   Hooks.on("updateToken", (token, changes) => {
     const flags = changes.flags?.eclipsephase ?? {};
-    if (SIGHT_FLAG in flags) refresh();
+    // A chosen sight takes over without delay: the map is drawn by it from the next frame on.
+    if (SIGHT_FLAG in flags) seeAnew();
     if (LAMP_FLAG in flags) token.object?.initializeLightSource();
   });
   Hooks.on("updateWall", (wall, changes) => { if (SHIELDED_FLAG in (changes.flags?.eclipsephase ?? {})) refresh(); });
