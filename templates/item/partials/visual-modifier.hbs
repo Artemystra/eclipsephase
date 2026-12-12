@@ -1,0 +1,43 @@
+{{!-- What the item's bearer perceives with and is hidden from: the rows of the effect the editor keeps. --}}
+<div class="effect-section visual-modifier">
+    <div class="flexrow subheader">
+        <h3 class="subheader dialog">{{localize "ep2e.item.visual.headline"}}</h3>
+    </div>
+    <div class="effect-add">
+        <a class="visual-add"><i class="fas fa-plus awesomeIcon item-standard-margin-medium"></i>{{localize "ep2e.item.visual.add"}}</a>
+    </div>
+    {{#each visual.rows as |row|}}
+    <div class="visual-row ep-sheet-grid ep-sheet-grid-{{@root.effectTab.columns}}" data-index="{{row.index}}">
+        <label class="ep-field">
+            <span class="resource-label">{{localize "ep2e.item.visual.type"}}</span>
+            <select class="visual-type">
+                {{#each row.types as |type|}}
+                <option value="{{type.value}}" {{#if type.selected}}selected{{/if}} {{#if type.disabled}}disabled{{/if}}>{{type.label}}</option>
+                {{/each}}
+            </select>
+        </label>
+        <label class="ep-field {{#if @root.effectTab.wide}}ep-span-2{{/if}}">
+            <span class="resource-label">{{row.listLabel}}</span>
+            <select class="visual-choice">
+                {{#each row.groups as |group|}}
+                {{#if group.label}}<optgroup label="{{group.label}}">{{/if}}
+                {{#each group.options as |option|}}
+                <option value="{{option.value}}" {{#if option.selected}}selected{{/if}} {{#if option.disabled}}disabled{{/if}}>{{option.label}}</option>
+                {{/each}}
+                {{#if group.label}}</optgroup>{{/if}}
+                {{/each}}
+                {{#if row.custom}}<option value="{{row.custom.value}}" {{#if row.custom.selected}}selected{{/if}}>{{row.custom.label}}</option>{{/if}}
+            </select>
+        </label>
+        <div class="ep-field visual-controls">
+            <span class="resource-label">&nbsp;</span>
+            <div class="visual-controls-row">
+                {{#if row.details}}<button type="button" class="visual-details">{{localize "ep2e.item.visual.details"}}</button>{{/if}}
+                <a class="visual-delete" data-tooltip="{{localize 'ep2e.item.visual.remove'}}"><i class="far fa-times-circle awesomeIcon"></i></a>
+            </div>
+        </div>
+        {{!-- Always there, so the row keeps its height when the footnote comes and goes. --}}
+        <p class="footnote visual-footnote {{#unless row.diverges}}visual-footnote-off{{/unless}}">{{localize "ep2e.item.visual.diverges"}}</p>
+    </div>
+    {{/each}}
+</div>

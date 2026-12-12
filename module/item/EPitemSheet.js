@@ -1,3 +1,4 @@
+import { tabLayout, customEffects, visualContext, registerVisualModifier } from "./effect-editor.js";
 import { listLandingRules } from "../api/registry.js";
 import { inducedChanges, multiSelectPills, registerEffectHandlers, registerCommonHandlers, itemToggle, moreInfo, addWindowControls, addDragSupport, addMinimizeSupport, escapeText, followingTooltips } from "../common/general-sheet-functions.js";
 import { sleightDamageMode, SLEIGHT_CONDITIONS } from "../rolls/psi.js";
@@ -170,6 +171,9 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
 
       context.tabGroups = this.tabGroups;
       item.showEffectsTab = game.user.isGM;
+      context.visual = game.user.isGM ? visualContext(item) : null;
+      context.effectTab = tabLayout(item.type);
+      context.customEffects = customEffects(item);
     }
 
     if (item.type === "ccWeapon" || item.type === "rangedWeapon") {
@@ -451,6 +455,7 @@ async _onRender(context, options) {
   }
 
   registerEffectHandlers(html, item);
+  registerVisualModifier(html, item);
   registerCommonHandlers(html, item);
   multiSelectPills(html, item);
 

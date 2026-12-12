@@ -173,7 +173,8 @@ export const WAVES = Object.freeze({
 });
 
 // Enhanced vision is a state of its own: it gives no sight, and some sights need it.
-const ENHANCED = Object.freeze(["enhancedVision"]);
+export const ENHANCED_VISION = "enhancedVision";
+const ENHANCED = Object.freeze([ENHANCED_VISION]);
 
 // A body is shown by the first of these that recognises it: ego sense comes before electrical sense.
 export const SENSES = Object.freeze({

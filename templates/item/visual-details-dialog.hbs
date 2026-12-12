@@ -1,0 +1,83 @@
+{{!-- A dialog wraps its content in a form of its own, so this is no form. --}}
+<div class="eclipsephase visual-details-form">
+    <div class="contentBoxMargin">
+        <div class="flexrow subheader">
+            <h3 class="subheader dialog">{{title}}</h3>
+        </div>
+        {{#if own}}
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-label">{{localize "ep2e.item.visual.dialog.name"}}</label>
+            <input type="text" id="visual-label" name="label" value="{{label}}" onfocus="this.select()">
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-effect">{{localize "ep2e.item.visual.dialog.effect"}}</label>
+            <select id="visual-effect" name="effect">
+                {{#each effects as |option|}}<option value="{{option.value}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>{{/each}}
+            </select>
+        </div>
+        {{/if}}
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-kind">{{localize "ep2e.item.visual.dialog.kind"}}</label>
+            <select id="visual-kind" name="kind">
+                <option value="sight" {{#if (eq details.kind "sight")}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.kindSight"}}</option>
+                <option value="sense" {{#if (eq details.kind "sense")}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.kindSense"}}</option>
+            </select>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-range">{{localize "ep2e.item.visual.dialog.range"}}</label>
+            <input type="number" id="visual-range" name="range" min="1" step="1" value="{{details.range}}" onfocus="this.select()">
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-field">{{localize "ep2e.item.visual.dialog.field"}}</label>
+            <select id="visual-field" name="field">
+                <option value="forward" {{#if details.forward}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.fieldForward"}}</option>
+                <option value="allRound" {{#unless details.forward}}selected{{/unless}}>{{localize "ep2e.item.visual.dialog.fieldAllRound"}}</option>
+            </select>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-through">{{localize "ep2e.item.visual.dialog.through"}}</label>
+            <input type="checkbox" class="sheet" id="visual-through" name="through" {{#if details.through}}checked{{/if}}>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-weakens">{{localize "ep2e.item.visual.dialog.weakens"}}</label>
+            <div class="visual-weakens">
+                <input type="number" id="visual-weakens" name="weakens" min="0" max="999" step="1" value="{{weakens}}" onfocus="this.select()">
+                <span>{{localize "ep2e.item.visual.dialog.weakensUnit"}}</span>
+                <p class="footnote">{{localize "ep2e.item.visual.dialog.weakensHint"}}</p>
+            </div>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-shadows">{{localize "ep2e.item.visual.dialog.shadows"}}</label>
+            <input type="checkbox" class="sheet" id="visual-shadows" name="shadows" {{#if details.shadows}}checked{{/if}}>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-echoes">{{localize "ep2e.item.visual.dialog.echoes"}}</label>
+            <input type="checkbox" class="sheet" id="visual-echoes" name="echoes" {{#if details.echoes}}checked{{/if}}>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-findsInvisible">{{localize "ep2e.item.visual.dialog.findsInvisible"}}</label>
+            <input type="checkbox" class="sheet" id="visual-findsInvisible" name="findsInvisible" {{#if details.findsInvisible}}checked{{/if}}>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-targets">{{localize "ep2e.item.visual.dialog.targets"}}</label>
+            <select id="visual-targets" name="targets">
+                <option value="" {{#unless details.targets}}selected{{/unless}}>{{localize "ep2e.item.visual.dialog.targetsAll"}}</option>
+                <option value="living" {{#if (eq details.targets "living")}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.targetsLiving"}}</option>
+                <option value="electric" {{#if (eq details.targets "electric")}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.targetsElectric"}}</option>
+            </select>
+        </div>
+    </div>
+    <div class="contentBoxMargin">
+        <div class="flexrow subheader">
+            <h3 class="subheader dialog">{{localize "ep2e.item.visual.dialog.needs"}}</h3>
+        </div>
+        <div class="listBackgroundMain visual-needs">
+            {{#each needs as |need|}}
+            <div class="visual-need">
+                <input type="checkbox" class="sheet" id="visual-needs-{{need.value}}" name="needs" value="{{need.value}}" {{#if need.checked}}checked{{/if}}>
+                <label class="resource-label" for="visual-needs-{{need.value}}">{{need.label}}</label>
+            </div>
+            {{/each}}
+        </div>
+    </div>
+</div>

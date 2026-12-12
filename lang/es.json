@@ -1562,6 +1562,46 @@
           }
         }
       },
+      "visual": {
+        "headline": "Modificador visual",
+        "effectName": "Modificador visual",
+        "add": "Añadir modificador visual",
+        "type": "Tipo",
+        "typeSense": "Sentido",
+        "typeHidden": "Oculto de",
+        "customEffects": "Efectos personalizados",
+        "details": "Detalles",
+        "remove": "Quitar",
+        "groupSenses": "Sentidos",
+        "groupStates": "Mejoras",
+        "custom": "Personalizado",
+        "diverges": "*Este sentido difiere del estándar del sistema. No se guardará si cambias a otro sentido estándar del sistema.",
+        "dialog": {
+          "title": "Detalles del sentido",
+          "name": "Nombre",
+          "effect": "Efecto",
+          "kind": "Funciona como",
+          "kindSight": "Visión (una a la vez, elegida en la ficha)",
+          "kindSense": "Sentido (siempre activo, junto a la visión)",
+          "range": "Alcance (m)",
+          "field": "Campo de visión",
+          "fieldForward": "Hacia delante",
+          "fieldAllRound": "Alrededor",
+          "through": "Atraviesa paredes",
+          "weakens": "Se debilita tras",
+          "weakensUnit": "paredes",
+          "weakensHint": "Si se deja vacío, atraviesa cualquier número de paredes sin pérdida.",
+          "shadows": "Bloqueado por cuerpos",
+          "echoes": "Reflejado por paredes",
+          "findsInvisible": "Encuentra lo invisible",
+          "targets": "Reconoce",
+          "targetsAll": "A todos",
+          "targetsLiving": "Cuerpos vivos",
+          "targetsElectric": "Máquinas",
+          "needs": "Necesita",
+          "save": "Guardar"
+        }
+      },
       "ware": {
         "table": {
           "type": {
@@ -2671,6 +2711,8 @@
       "normal": "Vista normal",
       "lowLight": "Visión con poca luz",
       "custom": "Personalizada",
+      "enhancedVision": "Visión mejorada",
+      "vision360": "Visión de 360°",
       "shielded": {
         "label": "Blindado",
         "hint": "Detiene los sentidos que de otro modo atraviesan las paredes y solo pierden alcance: T-Ray, X-Ray, Radar y Electrical Sense. El Sonar no encuentra nada tras una esquina de esta pared."

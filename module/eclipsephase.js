@@ -318,6 +318,7 @@ Hooks.once('init', async function() {
     "systems/eclipsephase/templates/item/partials/sheet-tabs.hbs",
     "systems/eclipsephase/templates/item/partials/sheet-description.hbs",
     "systems/eclipsephase/templates/item/partials/sheet-effects.hbs",
+    "systems/eclipsephase/templates/item/partials/visual-modifier.hbs",
     "systems/eclipsephase/templates/item/partials/field-dice.hbs",
     "systems/eclipsephase/templates/item/partials/field-cost.hbs",
     "systems/eclipsephase/templates/item/partials/induced-changes.hbs",

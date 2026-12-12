@@ -1589,6 +1589,46 @@
           }
         }
       },
+      "visual": {
+        "headline": "Visual Modifier",
+        "effectName": "Visual Modifier",
+        "add": "Visual Modifier hinzufügen",
+        "type": "Typ",
+        "typeSense": "Sinn",
+        "typeHidden": "Verborgen vor",
+        "customEffects": "Custom Effects",
+        "details": "Details",
+        "remove": "Entfernen",
+        "groupSenses": "Sinne",
+        "groupStates": "Erweiterungen",
+        "custom": "Custom",
+        "diverges": "*Dieser Sinn weicht vom Systemstandard ab. Er wird nicht gespeichert, wenn du zu einem anderen Systemstandard-Sinn wechselst.",
+        "dialog": {
+          "title": "Details des Sinns",
+          "name": "Name",
+          "effect": "Effekt",
+          "kind": "Wirkt als",
+          "kindSight": "Sicht (eine zur Zeit, am Token gewählt)",
+          "kindSense": "Sinn (immer an, neben der Sicht)",
+          "range": "Reichweite (m)",
+          "field": "Blickfeld",
+          "fieldForward": "Nach vorn",
+          "fieldAllRound": "Rundum",
+          "through": "Geht durch Wände",
+          "weakens": "Abschwächung nach",
+          "weakensUnit": "Wänden",
+          "weakensHint": "Bleibt das Feld leer, geht er ohne Verlust durch beliebig viele Wände.",
+          "shadows": "Von Körpern blockiert",
+          "echoes": "Von Wänden reflektiert",
+          "findsInvisible": "Findet Unsichtbare",
+          "targets": "Erkennt",
+          "targetsAll": "Alle",
+          "targetsLiving": "Lebende Körper",
+          "targetsElectric": "Maschinen",
+          "needs": "Braucht",
+          "save": "Speichern"
+        }
+      },
       "ware": {
         "table": {
           "type": {
@@ -2705,6 +2745,8 @@
       "normal": "Normale Sicht",
       "lowLight": "Restlicht",
       "custom": "Eigene Sicht",
+      "enhancedVision": "Enhanced Vision",
+      "vision360": "360°-Sicht",
       "shielded": {
         "label": "Abgeschirmt",
         "hint": "Hält die Sinne auf, die sonst durch Wände gehen und nur Reichweite verlieren: T-Ray, X-Ray, Radar und Electrical Sense. Sonar findet um eine Ecke dieser Wand herum nichts."

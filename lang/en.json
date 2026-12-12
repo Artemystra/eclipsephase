@@ -1606,6 +1606,46 @@
           }
         }
       },
+      "visual": {
+        "headline": "Visual Modifier",
+        "effectName": "Visual Modifier",
+        "add": "Add Visual Modifier",
+        "type": "Type",
+        "typeSense": "Sense",
+        "typeHidden": "Hidden From",
+        "customEffects": "Custom Effects",
+        "details": "Details",
+        "remove": "Remove",
+        "groupSenses": "Senses",
+        "groupStates": "Enhancements",
+        "custom": "Custom",
+        "diverges": "*This sense diverges from the system standard. It will not be saved if you change to another system-standard sense.",
+        "dialog": {
+          "title": "Sense Details",
+          "name": "Name",
+          "effect": "Effect",
+          "kind": "Works as",
+          "kindSight": "Sight (one at a time, chosen on the token)",
+          "kindSense": "Sense (always on, beside the sight)",
+          "range": "Range (m)",
+          "field": "Field of view",
+          "fieldForward": "Forward",
+          "fieldAllRound": "All round",
+          "through": "Passes walls",
+          "weakens": "Weakens after",
+          "weakensUnit": "walls",
+          "weakensHint": "Left empty, it passes any number of walls without loss.",
+          "shadows": "Blocked by bodies",
+          "echoes": "Reflected by walls",
+          "findsInvisible": "Finds the invisible",
+          "targets": "Recognises",
+          "targetsAll": "Everybody",
+          "targetsLiving": "Living bodies",
+          "targetsElectric": "Machines",
+          "needs": "Needs",
+          "save": "Save"
+        }
+      },
       "ware": {
         "table": {
           "type": {
@@ -2753,6 +2793,8 @@
       "normal": "Normal Sight",
       "lowLight": "Low-Light Vision",
       "custom": "Custom",
+      "enhancedVision": "Enhanced Vision",
+      "vision360": "360° Vision",
       "shielded": {
         "label": "Shielded",
         "hint": "Stops the senses that otherwise pass through walls and only lose reach: T-Ray, X-Ray, Radar and Electrical Sense. Sonar finds nothing round a corner of this wall."

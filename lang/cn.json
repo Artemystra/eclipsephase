@@ -1569,6 +1569,46 @@
           }
         }
       },
+      "visual": {
+        "headline": "视觉修正",
+        "effectName": "视觉修正",
+        "add": "添加视觉修正",
+        "type": "类型",
+        "typeSense": "感官",
+        "typeHidden": "隐匿于",
+        "customEffects": "自定义效果",
+        "details": "详情",
+        "remove": "移除",
+        "groupSenses": "感官",
+        "groupStates": "增强",
+        "custom": "自定义",
+        "diverges": "*此感官与系统标准不同。若切换到其他系统标准感官，它将不会被保存。",
+        "dialog": {
+          "title": "感官详情",
+          "name": "名称",
+          "effect": "效果",
+          "kind": "作用方式",
+          "kindSight": "视觉（一次一种，在指示物上选择）",
+          "kindSense": "感官（始终开启，与视觉并用）",
+          "range": "范围（米）",
+          "field": "视野",
+          "fieldForward": "向前",
+          "fieldAllRound": "全方位",
+          "through": "穿透墙壁",
+          "weakens": "减弱于",
+          "weakensUnit": "面墙之后",
+          "weakensHint": "留空则可无损穿透任意数量的墙壁。",
+          "shadows": "被身体阻挡",
+          "echoes": "被墙壁反射",
+          "findsInvisible": "发现隐形者",
+          "targets": "识别",
+          "targetsAll": "所有人",
+          "targetsLiving": "活体",
+          "targetsElectric": "机器",
+          "needs": "需要",
+          "save": "保存"
+        }
+      },
       "ware": {
         "table": {
           "type": {
@@ -2678,6 +2718,8 @@
       "normal": "普通视觉",
       "lowLight": "微光视觉",
       "custom": "自定义",
+      "enhancedVision": "增强视觉",
+      "vision360": "360°视觉",
       "shielded": {
         "label": "屏蔽",
         "hint": "阻挡原本可以穿过墙壁、只会损失距离的感知：T-Ray、X-Ray、Radar 和 Electrical Sense。Sonar 无法探知此墙拐角后的区域。"

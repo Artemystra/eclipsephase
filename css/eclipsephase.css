@@ -4489,6 +4489,104 @@ li:has(.ep-system-notice) .message-header {
   text-align: right;
 }
 
+/* An item's Effects tab: sections of rows, each row laid out in the columns of the item's sheet. */
+.eclipsephase .effect-section {
+  margin-bottom: 10px;
+}
+
+.eclipsephase .effect-add {
+  width: fit-content;
+  margin-bottom: 4px;
+  padding: 10px;
+  background-color: var(--pitchBorder);
+}
+
+.eclipsephase .effect-row,
+.eclipsephase .visual-row {
+  align-items: center;
+  margin-bottom: 4px;
+  padding: 8px 10px;
+}
+
+.eclipsephase .effect-row-name {
+  grid-column: 1 / -2;
+  text-align: left;
+}
+
+.eclipsephase .effect-row-controls,
+.eclipsephase .visual-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.eclipsephase .visual-controls {
+  grid-column: -2 / -1;
+}
+
+.eclipsephase .visual-controls-row .visual-details {
+  flex: 1;
+}
+
+/* The footnote of a row spans the row and keeps its place while it is not shown. */
+.eclipsephase .visual-footnote {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: left;
+}
+
+.eclipsephase .visual-footnote-off {
+  visibility: hidden;
+}
+
+/* The details of a sight or sense: one column of titles of the same width, the fields beside it. */
+.visual-details-form .form-group > label {
+  flex: 0 0 190px;
+}
+
+.visual-details-form .form-group > input[type="checkbox"] {
+  flex: 0 0 auto;
+}
+
+.visual-details-form .visual-weakens {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.visual-details-form .visual-weakens input {
+  flex: 0 0 60px;
+  width: 60px;
+  border: none;
+  background: var(--highlightBackground);
+}
+
+.visual-details-form .visual-weakens input:disabled,
+.visual-details-form .visual-weakens input:disabled + span {
+  opacity: 0.35;
+}
+
+.visual-details-form .visual-weakens .footnote {
+  flex: 0 0 100%;
+  margin: 0;
+}
+
+.visual-details-form .visual-needs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+.visual-details-form .visual-need {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* The special skills a ware's bonus is set to, and the button to change them. */
 .eclipsephase .ware-skill-picks {
   margin-top: 10px;
