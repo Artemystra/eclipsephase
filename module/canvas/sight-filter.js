@@ -1,59 +1,35 @@
 import { PULSE, SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, pulsePhase, runsCool, seesPlainly, sightPictures, sightScan, sweepTurn, wallLines } from "./senses.js";
 
-// How the map is drawn for a figure that sees by the rules: sharp within clear sight and on ground
-// already explored, blurred and almost colourless where it is only seen from afar. Tokens seen from
-// afar are never sharp, whatever ground they stand on, and neither is one a sense outlines there. What is seen through a tacnet only, and seen
-// right now, looks like a camera feed. A figure that looks with another sight than plain sight sees the
-// map in that sight's look as far as it reaches: in shades of green without light, flooded where light
-// falls, as a heat picture, or as a sketch of outlines. Except for the first, nothing of plain sight
-// shows there: where such a picture fades out before its end, it fades into what the map keeps of the
-// ground, or into nothing. A heat picture shows living bodies warm and machines cool, and the warmth
-// of a light close around it. A sketch of outlines is lit up by a pulse that runs outward from the
-// figure again and again: what it passes shows in every detail, in the pulse's colour, then fades
-// and blurs until the next one, the walls as nearly white lines that fade most slowly. A scan of what things are made of shows the map in closed areas of a few
-// colours, from deep blue for the darkest to pale cyan for the brightest, darker behind every wall
-// it passes, and the walls as bright lines. A sweep shows the map vague and green under a wiper that
-// turns round the figure: ground and walls light up as it passes and fade until it comes round
-// again, the walls brighter and more slowly than the ground. A scan with points of light shows nothing but its points, red on black:
-// on the ground on rings round the figure, close together near it and further and further apart,
-// each as bright as the map is there, and brighter ones where a ray ends at a wall or at a body,
-// behind which no points lie. Ground the map keeps only weakly - touched by a sketching sight, never
-// seen - is known vaguely and stays blurred. A picture that goes on past its sight's range shows the map there with
-// fewer details and weaker, whatever its look. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
-// of view fades out towards either side, what it hears around itself towards its rim, and every sight
-// before the end of its reach, behind walls it passes as well. Ground nobody looks at right now is pale, almost
-// colourless, however well it is known: behind a figure, around it where it only hears, and wherever
-// the map shows what is remembered.
+// The map filter for sight by the rules. It draws the map sharp where it is seen clearly or
+// already explored, blurred and pale where it is seen from afar or not looked at, and in the look
+// of the chosen sight where another sight than plain sight looks.
 
 // How many sources' fields of view are taken into account; with more, none is.
 const FIELDS = 8;
 
-// How many rays a scan with points of light is worked out along: two per point of a ring, as every
-// other ring lies half a step aside.
+// Rays per scan with points of light: two per point of a ring, as every other ring is offset.
 const SCAN_RAYS = SCAN.rays * 2;
 
-// How bright a picture that tells walls apart shows what lies behind no wall, behind one, behind
-// two, and behind more.
+// Brightness of a picture that tells walls apart: behind no wall, one, two, and more.
 const FRONTS = Object.freeze([1, 0.62, 0.38, 0.24]);
 
-// How hard an edge must be for a radiograph to show it at all, and from where on it shows in full.
+// How hard an edge must be for a radiograph to show it, and from where on it shows in full.
 const FILM = Object.freeze({ faint: "0.7", hard: "1.5" });
 
 // A number as the shaders read it.
 const decimal = number => number.toFixed(4);
 
-// The colour of the lines in such a scan: that of the outline of whom it recognises.
+// The colour of the wall lines in a material scan: that of its outlines.
 const LINE = SENSES.tRay.colour.map(part => part.toFixed(3)).join(", ");
 
-// The brightest light that sight without light shows. The walls a sweep lights up are as bright.
+// The brightest light of low-light sight; a sweep's walls are as bright.
 const BRIGHT = "0.82, 0.95, 0.85";
 
-// How something fades behind the wiper of a sweep or the pulse of a sight, as the shader's glow takes it.
+// The arguments of the shader's glow() for something that fades behind a wiper or pulse.
 const fading = ({ fades, least, most }, { lead }) => [lead, fades, least, most].map(decimal).join(", ");
 
-// How much of a place lies in a field of view, by the line from the source to it: all of it, less over
-// the last stretch towards either side, which is at least a band wide. The source's own space lies in
-// it whole, and so does everything where it looks all round.
+// GLSL: how much of a place lies in a field of view, fading towards either side. The source's
+// own space lies in it whole.
 const CONE = `
   float inCone(vec2 to, vec2 ahead, float wide, float own, float edge, float band) {
     float away = length(to);
@@ -64,32 +40,24 @@ const CONE = `
     return smoothstep(0.0, max(away * sin(edge), band), away * sin(inside));
   }`;
 
-// The map picture, judged pixel by pixel. uMask holds the user's own clear sight in red, clear sight
-// shared through a tacnet in green, the walls a sketch shows in blue and the tokens in alpha: in full
-// those drawn as they are, by half those drawn with a filter of their own. uVision is Foundry's own
-// mask of what the user sees right now, in red. uSense holds what the sights draw: the sketch in red,
-// sight without light in green, the heat picture in blue, and in alpha where plain sight is off.
-// uLight holds where light falls, in red, the warmth around a light that stands by itself in green,
-// the warmth of a light a token carries in blue, and the bodies that run cool in alpha; uDay says that daylight lies on all of the map. uFringe is how far, in pixels of
-// the view, what is seen right now may lie past the rim of what the sights draw. uScan holds what
-// the rays of the scans with points of light find, a row per scan and a place per ray: in red and
-// green how far the ray gets, as a part of the scan's reach, in blue what stops it: nothing, by
-// half a wall, in full a body. uScanAt says per scan where it starts, the radius of the scanning
-// token's own space and how far it reaches; uDot is the radius of a point in pixels of the map,
-// uFine how many pixels of the screen a pixel of the view is, and uScanOnly says that every sketch
-// in the picture is such a scan. uDepth holds the pictures that tell what lies behind walls from
-// what lies before them: in alpha how bright each shows a place, less with every wall between, and
-// in blue how much of the place such a picture covers at all: read between two pixels at the rim
-// of a picture, the brightness is its alpha by its blue. In red it holds how much a scan of what
-// things are made of shows of the place, in green how much a radiograph does. uMatterOnly says
-// that every sketch in the picture is such a scan, uFilmOnly that every one is a radiograph. What
-// such a picture covers without either is a sweep, where there are sweeps at all: uSweeps is how
-// many, uSweepAt says per sweep where it turns and how far it reaches, uSweep which way the wipers
-// point, and uSweepOnly that every sketch in the picture is a sweep. What is left is a sketch under
-// a pulse: uPulses is how many sights pulse, uPulseAt says per sight where its pulses start and how
-// far they reach, and uPulse how long ago the last one left. Where a picture goes on past its
-// sight's range, uSharps is how many sights draw pictures and uSharpAt says per sight where it
-// stands and how far its picture is sharp.
+// The map picture, judged pixel by pixel.
+// - uMask: r own clear sight, g clear sight shared through a tacnet, b wall lines, a tokens
+//   (1 drawn as they are, 0.5 drawn with a filter)
+// - uVision: Foundry's mask of what the user sees right now, in r
+// - uSense: what the sights draw: r sketches, g low light, b infrared, a where plain sight is off
+// - uLight: r where light falls, g warmth of a standing light, b warmth of a carried light,
+//   a bodies that run cool; uDay: daylight lies on the whole map
+// - uFringe: view pixels by which what is seen may lie past the rim of what the sights draw
+// - uScan: a row per scan, a place per ray: rg how far the ray gets as a part of the reach,
+//   b what stops it (0 nothing, 0.5 a wall, 1 a body)
+// - uScanAt: per scan its origin, the token's own radius and its reach; uDot: point radius in
+//   map pixels; uFine: screen pixels per view pixel
+// - uDepth: pictures that tell walls apart: a brightness, less per wall; b coverage (brightness
+//   is a / b at a rim); r material scan, g radiograph
+// - uSweeps, uSweepAt, uSweep: number of sweeps, per sweep its origin and reach, the wiper's direction
+// - uPulses, uPulseAt, uPulse: number of pulsing sights, per sight its origin and reach, the pulse's phase
+// - uSharps, uSharpAt: number of sights with a picture, per sight its origin and sharp range
+// - uScanOnly, uMatterOnly, uFilmOnly, uSweepOnly: every sketch in the picture has that one look
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -139,8 +107,7 @@ const FILTER_FRAGMENT = `
 
   float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-  // How much somebody looks at a place right now: it is seen, and lies in a field of view. Where the
-  // fields of view are not known, all that is seen counts.
+  // How much somebody looks at a place right now: it is seen and lies in a field of view.
   float lookedAt(vec2 pos, float seen) {
     if (uCount < 0.5 || seen < 0.001) return seen;
     vec2 at = (pos - uStage.xy) / uStage.z;
@@ -155,8 +122,7 @@ const FILTER_FRAGMENT = `
   // How much of the place lies past where the sights' pictures are sharp; set once per place.
   float gBeyond;
 
-  // The map so many pixels beside the place. Past where a picture is sharp it is read further
-  // apart, and the place itself from around it: the picture loses its details there.
+  // The map so many pixels beside the place; read further apart past where a picture is sharp.
   vec3 tap(float x, float y) {
     vec2 at = vTextureCoord + vec2(x, y) * (1.0 + gBeyond) * inputSize.zw;
     if (gBeyond < 0.001 || abs(x) + abs(y) > 0.001) return texture2D(uSampler, at).rgb;
@@ -164,9 +130,7 @@ const FILTER_FRAGMENT = `
     return (texture2D(uSampler, at + by).rgb + texture2D(uSampler, at - by).rgb + texture2D(uSampler, at + vec2(by.x, -by.y)).rgb + texture2D(uSampler, at + vec2(-by.x, by.y)).rgb) * 0.25;
   }
 
-  // How much of a place lies past where the pictures are sharp: of the sights that draw one, the
-  // one that shows the place sharpest counts. The passage from sharp to not lies around the end
-  // of a sight's range.
+  // How much of a place lies past where the pictures are sharp; the sharpest sight counts.
   float beyond(vec2 pos) {
     vec2 at = (pos - uStage.xy) / uStage.z;
     float soft = 0.5 * uSoft / uStage.z;
@@ -184,12 +148,10 @@ const FILTER_FRAGMENT = `
     return texture2D(uFog, uv).r;
   }
 
-  // Ground kept at full strength was seen; kept at half strength or less it is known only vaguely.
+  // Kept at full strength, ground was seen; at half or less it is known only vaguely.
   float knownAt(vec2 uv) { return smoothstep(0.6, 0.9, keptAt(uv)); }
 
-  // What the sights draw at a place. It is drawn apart from what is seen right now, and the rims of
-  // the two do not meet to the pixel: where a place is seen, what is drawn right next to it counts
-  // for it as well.
+  // What the sights draw at a place. Where the place is seen, what is drawn right next to it counts too.
   vec4 senseAt(vec2 uv, float seen) {
     vec4 sense = texture2D(uSense, uv);
     if (seen < 0.001 || max(max(sense.r, sense.g), max(sense.b, sense.a)) > 0.999) return sense;
@@ -203,7 +165,7 @@ const FILTER_FRAGMENT = `
     return (tap(-s, -s) + tap(0.0, -s) + tap(s, -s) + tap(-s, 0.0) + tap(0.0, 0.0) + tap(s, 0.0) + tap(-s, s) + tap(0.0, s) + tap(s, s)) / 9.0;
   }
 
-  // The picture as a camera feed shows it: colours shifted apart, and scanlines.
+  // Camera-feed look: colours shifted apart, and scanlines.
   vec3 feed(vec3 color) {
     vec2 shift = vec2(3.0 * inputSize.z, 0.0);
     color.r = texture2D(uSampler, vTextureCoord + shift).r;
@@ -211,8 +173,7 @@ const FILTER_FRAGMENT = `
     return color * (1.0 - 0.25 * (0.5 + 0.5 * sin(gl_FragCoord.y * 1.0472)));
   }
 
-  // The picture as sight without light shows it, the little light there is made more: shades of green,
-  // the brightest of them almost white. Where light falls it floods the picture, and hardly a detail is left.
+  // Low-light look: shades of green up to almost white; light floods the picture.
   vec3 lowLight(vec3 color, float lit) {
     float l = min(lum(color) * 1.25, 1.0);
     l = mix(l, 0.95 + 0.05 * l, lit);
@@ -220,12 +181,8 @@ const FILTER_FRAGMENT = `
     return mix(green, vec3(${BRIGHT}), smoothstep(0.7, 1.0, l));
   }
 
-  // The picture as warmth shows it. The brighter a thing, the warmer it counts: the ground from black
-  // through dark blue to yellow, a living figure from purple through red and orange to yellow and
-  // white, a machine from dark blue through light blue and green to yellow, never as dark as the
-  // ground. Around a light its warmth lies on the ground: orange at the light, then yellow, then
-  // blue, then nothing. Before a token that carries a light it is a short beam: red at the token,
-  // then orange, then yellow, then nothing.
+  // Infrared look: brighter is warmer. Ground from black through blue to yellow, living figures
+  // from purple to white, machines from blue to yellow; warmth around lights lies on the ground.
   vec3 heat(float figure, float cool, float glow, float beam) {
     float l = lum(blurred());
     vec3 cold = vec3(0.0, 0.08, 0.4);
@@ -273,19 +230,16 @@ const FILTER_FRAGMENT = `
   }
 
 
-  // The picture as a radiograph: only the hard edges of things, cold and bright on a ground that is
-  // almost black; faint edges stay out of it. A figure glows faintly in it.
+  // Radiograph look: only hard edges, cold and bright on almost black; figures glow faintly.
   vec3 radiograph(float figure) {
     float l = lum(tap(0.0, 0.0));
-    // An edge counts by how it stands out where it lies, so a dark map shows its edges as a bright one does.
     float edge = smoothstep(${FILM.faint}, ${FILM.hard}, edges(1.5) / (0.3 + 1.6 * l));
     vec3 ground = vec3(0.03, 0.05, 0.09) + l * vec3(0.04, 0.07, 0.12);
     vec3 film = mix(ground, vec3(0.74, 0.87, 1.0), edge);
     return film + vec3(0.07, 0.13, 0.22) * figure;
   }
 
-  // How hard an edge the map has at the place, read from the four places beside it so many pixels
-  // apart: rougher than edges, at half the reads.
+  // A rougher edges() from four reads.
   float edgesRough(float e) {
     float gx = lum(tap(e, 0.0)) - lum(tap(-e, 0.0));
     float gy = lum(tap(0.0, e)) - lum(tap(0.0, -e));
@@ -302,8 +256,7 @@ const FILTER_FRAGMENT = `
     return blurred() * 0.5 + around() / 16.0;
   }
 
-  // The picture as a scan of what things are made of: the map blurred into areas, its brightness
-  // told in four steps and each step in a colour of its own.
+  // Material look: the map blurred into areas, its brightness in four steps of colour.
   vec3 material() {
     float l = lum(vague());
     float soft = 0.012;
@@ -312,8 +265,7 @@ const FILTER_FRAGMENT = `
     return mix(colour, vec3(0.38, 0.84, 0.86), smoothstep(0.42 - soft, 0.42 + soft, l));
   }
 
-  // What part of a turn a place lies behind the wiper of a sweep: of the sweeps that reach it, the
-  // one whose wiper is nearest.
+  // What part of a turn a place lies behind a sweep's wiper; the nearest wiper counts.
   float swept(vec2 pos) {
     vec2 at = (pos - uStage.xy) / uStage.z;
     float ago = 1.0;
@@ -328,8 +280,7 @@ const FILTER_FRAGMENT = `
     return mix(0.5, ago, reached);
   }
 
-  // How long ago the pulse of a sight passed a place, as a part of the time between two pulses: of
-  // the sights that reach it, the one whose pulse passed last.
+  // How long ago a pulse passed a place, as a part of the time between pulses; the latest counts.
   float pulsed(vec2 pos) {
     vec2 at = (pos - uStage.xy) / uStage.z;
     float ago = 1.0;
@@ -344,37 +295,28 @@ const FILTER_FRAGMENT = `
     return mix(0.5, ago, reached);
   }
 
-  // How brightly something shows that a wiper or a pulse passed that long ago: at its brightest
-  // right behind it, then fading down to the least that is left, and at its brightest again over
-  // the lead before the next one comes up to it.
+  // How brightly something shows that a wiper or pulse passed that long ago; as afterglow() in senses.js.
   float glow(float ago, float lead, float fades, float least, float most) {
     return mix(least, most, max(exp(-ago * fades), smoothstep(1.0 - lead, 1.0, ago)));
   }
 
-  // The picture as a sketch under a pulse, in the pulse's colour: the outlines of things, pulled
-  // out of a dim ground, lit up in every detail as the pulse passes, then fading and losing their
-  // details: read further and further apart, the outlines grow wide and weak. The walls are lines
-  // that are nearly white and fade most slowly. Right behind the pulse lies a ring of its own light.
+  // Pulse look: outlines pulled out of a dim ground in the pulse's colour, sharp behind the
+  // pulse, then fading and blurring; walls as nearly white lines; a ring of light at the pulse.
   vec3 pulse(vec2 pos, float lines) {
     float ago = pulsed(pos);
     float apart = mix(${decimal(PULSE.blur.sharp)}, ${decimal(PULSE.blur.vague)}, smoothstep(0.0, ${decimal(PULSE.blur.over)}, ago));
     float outline = clamp(edges(apart) * sqrt(${decimal(PULSE.blur.sharp)} / apart), 0.0, 1.0);
     vec3 colour = vec3(${PULSE.colour.map(decimal).join(", ")});
-    // The outlines are a little paler than the ground, so they stay bright in a dark colour.
     vec3 ground = mix(colour * (lum(tap(0.0, 0.0)) * 0.3 + 0.06), mix(colour, vec3(1.0), 0.25) * 0.9, outline) * glow(ago, ${fading(PULSE.ground, PULSE)});
     ground += colour * ${decimal(PULSE.ring.most)} * exp(-ago * ${decimal(PULSE.ring.fades)});
     return mix(ground, vec3(${PULSE.lines.map(decimal).join(", ")}) * glow(ago, ${fading(PULSE.walls, PULSE)}), lines);
   }
 
-  // The picture as a sweep: the map green, darker behind every wall, and the walls as lines, all
-  // of it lit up by the wiper and fading behind it, the walls to the brightest light of sight
-  // without light. Right behind the wiper the map shows in every detail, its outlines bright;
-  // from there it loses them and turns vague. Right behind the wiper lies a wedge of its own
-  // light as well. A token drawn as itself keeps its light.
+  // Sweep look: the map green, darker behind every wall, walls as lines; sharp with bright
+  // outlines right behind the wiper, then vague and fading; a wedge of light at the wiper.
   vec3 sweep(vec2 pos, float front, float lines, float own) {
     float ago = swept(pos);
     float lit = mix(glow(ago, ${fading(SWEEP.ground, SWEEP)}), ${decimal(SWEEP.ground.most)}, own);
-    // Where hardly anything is left of the map's light, the map is not read at all: the ground is one even shade there.
     float shown = smoothstep(${decimal(SWEEP.ground.least * 2)}, ${decimal(SWEEP.ground.least * 3)}, lit);
     float clear = glow(ago, ${fading({ fades: SWEEP.clear.fades, least: 0, most: 1 }, SWEEP)}) * (1.0 - own);
     float l = 0.35;
@@ -382,7 +324,6 @@ const FILTER_FRAGMENT = `
     if (shown > 0.001) {
       vec3 here = tap(0.0, 0.0);
       float seen = min(lum((here + around()) / 9.0) * 1.8, 1.0);
-      // The details are read only where enough of them is left to show.
       if (clear > 0.04) {
         seen = mix(seen, min(lum(here) * 1.8, 1.0), clear);
         outline = clamp(edgesRough(1.5) * 1.6, 0.0, 1.0) * clear * ${decimal(SWEEP.clear.lines)};
@@ -390,7 +331,6 @@ const FILTER_FRAGMENT = `
       l = mix(l, seen, shown);
     }
     vec3 ground = mix(mix(vec3(0.05, 0.24, 0.11), vec3(0.24, 0.85, 0.36), l), vec3(0.62, 0.96, 0.68), outline) * lit;
-    // The wiper's own light lies on everything right behind it.
     ground += vec3(0.1, 1.0, 0.2) * ${decimal(SWEEP.beam.most)} * exp(-ago * ${decimal(SWEEP.beam.fades)}) * (1.0 - own);
     ground *= front;
     return mix(ground, vec3(${BRIGHT}) * glow(ago, ${fading(SWEEP.walls, SWEEP)}), lines);
@@ -413,12 +353,9 @@ const FILTER_FRAGMENT = `
   // How bright a point of a scan is on ground of a colour: never dark, so the points stay legible.
   float glint(vec3 ground) { return 0.25 + 0.75 * lum(ground); }
 
-  // The picture as scans with points of light show it at a place: how bright the points on the
-  // ground are there, how much a point covers it that lies where a ray ends at a wall or a body,
-  // and whether a scan covers the place at all. The points on the ground lie on rings whose
-  // distance from the scan grows by the same part from ring to ring, so that they lie as far apart
-  // along a ray as along a ring. Where they would lie closer than the screen can tell apart, they
-  // run together. The scanning token's own space shows the token itself.
+  // Points look at a place: brightness of the ground points, coverage by a point where a ray
+  // ends at a wall or body, and whether a scan covers the place. Ground points lie on rings that
+  // grow by the same part each, and run together where the screen cannot tell them apart.
   vec3 scanned(vec2 pos, vec3 here) {
     vec2 at = (pos - uStage.xy) / uStage.z;
     float pixel = 1.0 / (uStage.z * uFine);
@@ -445,7 +382,6 @@ const FILTER_FRAGMENT = `
       float lower = floor(turn / beside);
       vec2 low = rayEnd(lower, row, reach);
       vec2 high = rayEnd(lower + 1.0, row, reach);
-      // Past where the rays on either side end lies a body's shadow, or ground the scan does not cover.
       if (away > max(low.x, high.x) * 1.03 + uDot) {
         if (max(low.y, high.y) > 0.75) covered = 1.0;
         continue;
@@ -485,14 +421,12 @@ const FILTER_FRAGMENT = `
     float seen = uHasVision > 0.5 ? texture2D(uVision, pos / uScreen).r : 1.0;
     vec4 sense = uHasSense > 0.5 ? senseAt(pos / uScreen, seen) : vec4(0.0);
     float clear = max(mask.r, mask.g);
-    // A token on ground seen right now is a figure looked at or not, whatever is known of the ground.
     float shape = min(mask.a * 2.0, 1.0);
     float figure = shape * seen;
     float body = max(mask.a * 2.0 - 1.0, 0.0);
     float fed = uFeed * mask.g * (1.0 - mask.r) * seen;
 
     float sharp = clear;
-    // Whether the map keeps the place at all, seen or only touched.
     float kept = clear;
     if (clear <= 0.999) {
       float known = 0.0;
@@ -502,19 +436,14 @@ const FILTER_FRAGMENT = `
         for (int i = -1; i <= 1; i++) {
           for (int j = -1; j <= 1; j++) known += knownAt(uv + vec2(float(i), float(j)) * reach);
         }
-        // Known ground is sharp up to its edge; the passage lies outside it.
         known = max(knownAt(uv), known / 9.0);
         if (sense.a > 0.001) kept = max(clear, smoothstep(0.0, 0.4, keptAt(uv)));
       }
       sharp = max(clear, smoothstep(0.0, 1.0, known) * (1.0 - figure));
     }
 
-    // Ground nobody looks at is pale, sharp as it may be, and nobody looks at the map itself where a
-    // sight draws in place of plain sight.
     float looked = max(clear, lookedAt(pos, seen)) * (1.0 - sense.a);
     vec3 color = mix(mix(vec3(lum(base.rgb)), base.rgb, 0.2), base.rgb, looked);
-    // How much such a sight's picture shows of the place, and how much something else shows of it
-    // right now, hearing for one.
     float drawn = max(sense.r, sense.b);
     float plain = clamp((seen - drawn) / max(1.0 - drawn, 0.001), 0.0, 1.0);
     if (sharp <= 0.999 && drawn <= 0.999) {
@@ -523,11 +452,8 @@ const FILTER_FRAGMENT = `
       color = mix(far, color, sharp);
     }
     if (fed > 0.001) color = mix(color, feed(color), fed);
-    // Where the picture fades out, the map shows under it what something else shows of the place,
-    // or else what it keeps of the ground, and no figure.
     if (sense.a > 0.001) color *= 1.0 - sense.a * (1.0 - max(kept * (1.0 - shape), plain));
     if (sense.g > 0.001) color = mix(color, lowLight(color, max(uDay, texture2D(uLight, pos / uScreen).r)), sense.g);
-    // Past where a picture is sharp it loses details, and a part of its light.
     if (uSharps > 0.5 && drawn > 0.001) gBeyond = beyond(pos);
     float weaker = 1.0 - 0.3 * gBeyond;
     if (sense.b > 0.001) {
@@ -540,7 +466,6 @@ const FILTER_FRAGMENT = `
       if (scan.z > 0.5) drawing = mix(vec3(1.0, 0.12, 0.08) * scan.x * (1.0 - mask.b), vec3(1.0, 0.45, 0.35), scan.y);
       else {
         vec4 depth = uHasDepth > 0.5 ? texture2D(uDepth, pos / uScreen) : vec4(0.0);
-        // Where the rim of what is seen lies a pixel past such a picture, nothing lies between.
         float front = depth.b > 0.01 ? min(depth.a / depth.b, 1.0) : 1.0;
         float scans = uMatterOnly > 0.5 ? 1.0 : clamp(depth.r / sense.r, 0.0, 1.0);
         float films = uFilmOnly > 0.5 ? 1.0 : clamp(depth.g / sense.r, 0.0, 1.0 - scans);
@@ -557,8 +482,7 @@ const FILTER_FRAGMENT = `
     gl_FragColor = vec4(color, base.a);
   }`;
 
-// One source's clear sight: full inside its range, fading out over the passage. Sight shared through
-// a tacnet goes into green, the user's own into red.
+// GLSL: one source's clear sight, fading out over the passage; shared sight in g, own in r.
 const SIGHT_VERTEX = `
   precision highp float;
   attribute vec2 aVertexPosition;
@@ -571,7 +495,7 @@ const SIGHT_VERTEX = `
     gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
   }`;
 
-// How much of a place lies in the field of view of the source a mesh is drawn for.
+// GLSL: how much of a place lies in the field of view of the source a mesh is drawn for.
 const FIELD = `
   uniform vec2 uCenter;
   uniform vec2 uAhead;
@@ -598,9 +522,8 @@ const SIGHT_FRAGMENT = `
     gl_FragColor = vec4(clear * (1.0 - uShared), clear * uShared, 0.0, 0.0);
   }`;
 
-// One light: where it shines in red, full in its bright light and less and less through its dim
-// light, and its warmth, gone long before the light ends: in green for a light that stands by
-// itself, in blue for one a token carries, there full up to the token's rim.
+// GLSL: one light. r where it shines, full in bright light and less through dim light; its
+// warmth in g for a standing light and in b for a carried one.
 const LIGHT_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
@@ -617,8 +540,8 @@ const LIGHT_FRAGMENT = `
     gl_FragColor = vec4(1.0 - smoothstep(uNear, uNear + uSoft, away), glow * (1.0 - uCarried), glow * uCarried, 0.0);
   }`;
 
-// One part of what a sight draws. Its corner points say how far along the line from the source to the
-// outline each lies, and how much of that end is the end of the sight's reach, not a wall that stops it.
+// GLSL: one part of a sight's picture. Each corner says how far along its line from the source
+// it lies, and how much of that end is the end of the reach and not a wall.
 const PICTURE_VERTEX = `
   precision highp float;
   attribute vec2 aVertexPosition;
@@ -634,9 +557,8 @@ const PICTURE_VERTEX = `
     gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
   }`;
 
-// The look's channel, full inside the sight's reach and fading out over the passage before its end,
-// also where walls have shortened it, and towards the sides of the field of view. Alpha marks where
-// plain sight is off: all of the part. uWhole puts all of the part into blue as well.
+// GLSL: the look's channel, fading out before the end of the reach and towards the sides of the
+// field of view. Alpha marks where plain sight is off; uWhole writes the part into b as well.
 const PICTURE_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
@@ -659,13 +581,10 @@ const PICTURE_FRAGMENT = `
     gl_FragColor = vec4(shown.rg, max(shown.b, uWhole), uChannel.a);
   }`;
 
-// What the user sees right now, by Foundry's own mask, taken back where a field of view ends towards
-// its sides, where far sight ends and where hearing ends at its rim: per place the most that any source
-// shows of it. uPlace holds per source where it stands, its own space and how far it hears; uField the
-// way it looks, half the width of its field and how far its far sight goes. A source whose sight draws
-// a picture in place of plain sight names no far sight but less than none, and shows the map as much
-// as its picture shows: uSense holds what the sights draw, as the map picture takes it, uScreen and
-// uStage say where the map lies in it.
+// GLSL: what the user sees right now, softened where a field of view, far sight or hearing ends.
+// - uPlace: per source its position, own radius and hearing radius
+// - uField: per source its facing, half its field and its far sight (negative: its picture counts)
+// - uSense, uScreen, uStage: what the sights draw, and where the map lies in it
 const SOFT_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
@@ -702,8 +621,7 @@ const SOFT_FRAGMENT = `
     gl_FragColor = vec4(shown);
   }`;
 
-// The walls a sketch shows, as lines in the blue of the mask: full along the middle, fading out
-// towards either side.
+// GLSL: the walls a sketch shows, as lines in b of the mask, fading towards either side.
 const WALL_VERTEX = `
   precision highp float;
   attribute vec2 aVertexPosition;
@@ -731,8 +649,7 @@ const WALL_LINE = Object.freeze({ metres: 0.6, pixels: 5 });
 // Where each look goes in the mask of what the sights draw.
 const CHANNELS = Object.freeze({ pulse: [1, 0, 0], points: [1, 0, 0], material: [1, 0, 0], radiograph: [1, 0, 0], sweep: [1, 0, 0], lowLight: [0, 1, 0], infrared: [0, 0, 1] });
 
-// Where a picture that tells walls apart says which look it has, in the mask of such pictures: red
-// and green. A sweep is what such a picture covers without either.
+// Where a picture that tells walls apart names its look in the depth mask: r and g. A sweep is neither.
 const DEPTH_LOOKS = Object.freeze({ material: [1, 0], radiograph: [0, 1], sweep: [0, 0] });
 
 // The looks a picture can be drawn in alone, and what tells the map picture so.
@@ -746,9 +663,8 @@ const ALONE = Object.freeze({ material: "uMatterOnly", radiograph: "uFilmOnly", 
  */
 const drawnOnlyAs = (pictures, look) => pictures.every(picture => !CHANNELS[picture.look][0] || picture.look === look);
 
-// What the sights draw once more, laid over the finished map: where it is dark, lighting has darkened
-// the map, and none of these is a picture of light. What the map keeps under a picture that fades out
-// stays as lighting left it. Drawn over the whole view, whatever the map's own place in it.
+// GLSL: what the sights draw once more over the finished map, since lighting has darkened the
+// map underneath. Covers the whole view.
 const OVERLAY_VERTEX = `
   precision highp float;
   attribute vec2 aVertexPosition;
@@ -805,8 +721,8 @@ function sightSources() {
 }
 
 /**
- * The tokens the user notices right now, as far as they have a picture: those drawn as they are, and
- * those drawn with a filter of their own, as an outline for one. A token a blip stands for has none.
+ * The tokens the user notices that have a picture: drawn as they are or with a filter. A token
+ * shown as a blip has none.
  * @returns {Object[]} The tokens
  */
 function seenTokens() {
@@ -814,8 +730,7 @@ function seenTokens() {
 }
 
 /**
- * Everything the mask of clear sight depends on, as one text: the view, the sources and the tokens.
- * The mask is drawn again only when this changes.
+ * A stamp of everything the mask of clear sight depends on; the mask is redrawn when it changes.
  * @param {{width: Number, height: Number}} screen - The size of the view
  * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
  * @param {Object[]} sources - The sight sources
@@ -831,7 +746,7 @@ export function maskStamp(screen, stage, sources, tokens, soft) {
 }
 
 /**
- * Everything the shape a token is drawn with depends on, as one text.
+ * A stamp of everything the shape of a token depends on.
  * @param {Object} token - The token
  * @returns {String} The stamp
  */
@@ -841,11 +756,10 @@ function shapeStamp(token) {
 }
 
 /**
- * Everything the mask of what the sights draw depends on, as one text: the view and the parts of
- * their pictures.
+ * A stamp of everything the mask of what the sights draw depends on.
  * @param {{width: Number, height: Number}} screen - The size of the view
  * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
- * @param {{source: Object, id: String, reach: Number, bodies: String}[]} pictures - The parts, each with its sight source, and where bodies shape a part, what tells their places apart
+ * @param {{source: Object, id: String, reach: Number, bodies: String}[]} pictures - The parts of the sights' pictures
  * @param {Number} soft - The width of the passage in map pixels
  * @returns {String} The stamp
  */
@@ -856,12 +770,11 @@ export function pictureStamp(screen, stage, pictures, soft) {
 }
 
 /**
- * Everything the mask of where light falls depends on, as one text: the view, the lights and the
- * tokens whose bodies run cool.
+ * A stamp of everything the mask of where light falls depends on.
  * @param {{width: Number, height: Number}} screen - The size of the view
  * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
  * @param {Object[]} lights - The light sources
- * @param {Object[]} [cool] - The tokens
+ * @param {Object[]} [cool] - The tokens whose bodies run cool
  * @returns {String} The stamp
  */
 export function lightStamp(screen, stage, lights, cool = []) {
@@ -872,12 +785,12 @@ export function lightStamp(screen, stage, lights, cool = []) {
 }
 
 /**
- * The triangles a source's clear sight is drawn with: its line of sight, and the rim of raised
- * surfaces it sees from below.
+ * The triangles of a source's clear sight: its line of sight, and the rim of raised surfaces it
+ * sees from below.
  * @param {Number[]} points - The outline of the line of sight, x and y in turn
  * @param {Function} earcut - Cuts an outline into triangles
  * @param {{vertices: Float32Array, indices: Uint16Array|Uint32Array}} [rim] - The rim, already cut into triangles
- * @returns {{vertices: Float32Array, indices: Number[]}} The corner points, and three of them per triangle
+ * @returns {{vertices: Float32Array, indices: Number[]}} The corner points, and three per triangle
  */
 export function sightTriangles(points, earcut, rim) {
   const indices = points.length >= 6 ? Array.from(earcut(points, null, 2)) : [];
@@ -892,10 +805,10 @@ export function sightTriangles(points, earcut, rim) {
 }
 
 /**
- * The corner points and triangles walls are drawn with as lines of one width.
+ * The corner points and triangles that draw walls as lines of one width.
  * @param {{ax: Number, ay: Number, bx: Number, by: Number}[]} walls - The walls
- * @param {Number} width - How wide a line is, in map pixels
- * @returns {{vertices: Float32Array, sides: Float32Array, indices: Number[]}} Four corner points per wall, on which side of the wall each lies, and two triangles of them
+ * @param {Number} width - Line width in map pixels
+ * @returns {{vertices: Float32Array, sides: Float32Array, indices: Number[]}} Four corner points per wall, the side each lies on, and two triangles
  */
 export function wallQuads(walls, width) {
   const vertices = new Float32Array(walls.length * 8);
@@ -914,15 +827,12 @@ export function wallQuads(walls, width) {
 }
 
 /**
- * The triangles a part of a sight's picture is drawn with where it passes walls: from the source to
- * every stretch of its outline. Each corner point says how far along its line from the source it lies,
- * none at the source and all the way on the outline, and whether the sight's reach ends there. The
- * triangles may stop short of the outline, each line after a share of its own.
+ * The triangles of a picture part that passes walls: a fan from the source to its outline.
  * @param {Number[]} points - The outline, x and y in turn
  * @param {{x: Number, y: Number}} centre - Where the source stands
- * @param {Boolean[]} [stopped] - Per point of the outline whether a wall stops the sight there
- * @param {Number[]} [shares] - Per point of the outline how much of the line to it the triangles cover, all of it where none is named
- * @returns {{vertices: Float32Array, rims: Float32Array, indices: Number[]}} The corner points, the two values of each, and three corner points per triangle
+ * @param {Boolean[]} [stopped] - Per point whether a wall stops the sight there
+ * @param {Number[]} [shares] - Per point how much of its line the fan covers; all of it by default
+ * @returns {{vertices: Float32Array, rims: Float32Array, indices: Number[]}} The corner points; per corner how far along its line it lies and whether the reach ends there; three corners per triangle
  */
 export function fanTriangles(points, centre, stopped = [], shares = []) {
   const count = points.length / 2;
@@ -941,13 +851,12 @@ export function fanTriangles(points, centre, stopped = [], shares = []) {
 }
 
 /**
- * How much of every line from a source to its picture's outline lies before one of the walls the
- * line passes.
+ * How much of every line from a source to its outline lies before the wall that counts.
  * @param {Number[]} points - The outline, x and y in turn
  * @param {{x: Number, y: Number}} centre - Where the source stands
- * @param {Number[][]} passed - Per point of the outline how far from the source each wall stands that the line to it passes
+ * @param {Number[][]} passed - Per point where the walls stand that its line passes
  * @param {Number} walls - How many walls may lie before the one that counts
- * @returns {Number[]} Per point the share of its line, all of it where the line passes no such wall
+ * @returns {Number[]} Per point the share of its line; 1 where it passes no such wall
  */
 export function sharesBefore(points, centre, passed, walls) {
   return passed.map((ways, index) => {
@@ -958,22 +867,21 @@ export function sharesBefore(points, centre, passed, walls) {
 }
 
 /**
- * How far from a light its warmth shows: over a part of how far it shines for a light that stands by
- * itself, a short stretch past the token's rim for a light a token carries.
- * @param {Number} dim - How far the light shines, in pixels from its middle
- * @param {Number|null} own - The radius of the carrying token's own space in pixels, null for a light that stands by itself
- * @param {Number} metre - How many pixels a metre is
- * @returns {Number} The distance from the light's middle, in pixels
+ * How far from a light its warmth shows: a part of its reach for a standing light, a short
+ * stretch past the token's rim for a carried one.
+ * @param {Number} dim - The light's reach in pixels
+ * @param {Number|null} own - The carrying token's radius in pixels, null for a standing light
+ * @param {Number} metre - Pixels per metre
+ * @returns {Number} Distance from the light's middle in pixels
  */
 export function glowReach(dim, own, metre) {
   return own === null ? dim * SIGHT.glow : own + SIGHT.beam * metre;
 }
 
 /**
- * The fields of view of sight sources as the shaders take them. A source whose sight draws a picture
- * in place of plain sight gets less than no far sight.
- * @param {{x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number, far: Number, drawn: Boolean}[]} fields - Per source where it stands and its field of view
- * @returns {{count: Number, place: Float32Array, field: Float32Array}} How many there are, and four values each for where and for how
+ * The fields of view of sight sources as the shaders take them.
+ * @param {{x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number, far: Number, drawn: Boolean}[]} fields - Per source its position and field of view
+ * @returns {{count: Number, place: Float32Array, field: Float32Array}} Their number, and four values each for place and field; far is negative for a source whose sight draws a picture
  */
 export function packFields(fields) {
   const place = new Float32Array(FIELDS * 4);
@@ -986,12 +894,11 @@ export function packFields(fields) {
 }
 
 /**
- * Where the sights stand that draw in a look that works in time, a sweep or a pulse, as the map
- * picture reads it: per sight where its source stands and how far it reaches. A sight whose
- * picture has several parts counts once.
+ * Where the sights stand that draw an animated look, as the shader reads it. A sight with
+ * several picture parts counts once.
  * @param {{look: String, source: {x: Number, y: Number}, reach: Number}[]} pictures - The parts of the sights' pictures
- * @param {String} look - The look
- * @returns {{count: Number, places: Float32Array}} How many such sights there are, and three values for each
+ * @param {String} look - "sweep" or "pulse"
+ * @returns {{count: Number, places: Float32Array}} Their number, and x, y and reach each
  */
 export function packTimed(pictures, look) {
   const sights = pictures.filter((picture, index) => picture.look === look && pictures.findIndex(other => other.look === look && other.source === picture.source) === index).slice(0, FIELDS);
@@ -1001,12 +908,10 @@ export function packTimed(pictures, look) {
 }
 
 /**
- * Where the sights stand whose pictures go by a range, as the map picture reads it to tell where a
- * picture is past its sight's range: per sight where its source stands and how far its picture is
- * sharp. None at all unless one of them goes on past its range. Plain sight without light tells
- * clear from far by itself and is left out.
+ * Where the sights stand whose pictures have a sharp range, as the shader reads it. Empty
+ * unless one goes on past its range; low light is left out.
  * @param {{plain: Boolean, part: Number, source: {x: Number, y: Number}, reach: Number, sharp: Number}[]} pictures - The parts of the sights' pictures
- * @returns {{count: Number, places: Float32Array}} How many such sights there are, and three values for each
+ * @returns {{count: Number, places: Float32Array}} Their number, and x, y and sharp range each
  */
 export function packSharp(pictures) {
   const sights = pictures.filter(picture => !picture.plain && picture.part === 0).slice(0, FIELDS);
@@ -1017,12 +922,11 @@ export function packSharp(pictures) {
 }
 
 /**
- * Writes what the rays of a scan with points of light find into the bytes the map picture reads
- * them from: four per ray, two for how far it gets as a part of the scan's reach, one for what
- * stops it, and one that is always full.
+ * Writes what a scan's rays find into the bytes the shader reads: per ray two bytes for how far
+ * it gets, one for what stops it, one full.
  * @param {Uint8Array} bytes - The bytes of all scans, a row per scan
  * @param {Number} row - Which scan
- * @param {{reach: Number, ends: Float32Array, hits: Uint8Array}} scan - The scan's reach in pixels, and per ray how far it gets and what stops it: 0 for nothing, 1 for a wall, 2 for a body
+ * @param {{reach: Number, ends: Float32Array, hits: Uint8Array}} scan - As sightScan gives it
  * @returns {void}
  */
 export function packScan(bytes, row, { reach, ends, hits }) {
@@ -1037,11 +941,10 @@ export function packScan(bytes, row, { reach, ends, hits }) {
 }
 
 /**
- * Gives the mesh of wall lines its shape: the walls every source shows that looks with a sketching
- * sight.
+ * Shapes the mesh of wall lines: the walls of every source that looks with a sketching sight.
  * @param {Object} mesh - The mesh
  * @param {Object[]} sources - The sight sources
- * @param {Number} zoom - How much larger than the map the view draws
+ * @param {Number} zoom - The view's zoom
  * @returns {void}
  */
 function shapeWalls(mesh, sources, zoom) {
@@ -1063,8 +966,7 @@ function shapeWalls(mesh, sources, zoom) {
 }
 
 /**
- * Gives a source's clear sight its shape: its line of sight as far as clear sight and the passage
- * go, with the rim of raised surfaces inside that range.
+ * Shapes a source's clear sight: its line of sight up to clear sight and the passage.
  * @param {Object} mesh - The mesh drawn for the source
  * @param {Object} source - The vision source
  * @param {Number} soft - The width of the passage in map pixels
@@ -1082,17 +984,15 @@ function shapeSight(mesh, source, soft) {
 }
 
 /**
- * Gives one part of what a sight draws its shape and its look: as far as the sight reaches, fading
- * out before its end. Drawn for what lies behind a number of walls at most, the part ends at the next
- * wall and tells how bright the picture is up to there.
+ * Shapes one part of a sight's picture and sets its look. With a layer, the part ends at the
+ * next wall and carries that layer's brightness.
  * @param {Object} mesh - The mesh drawn for the part
- * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[], passed: Number[][]}} picture - The part with its sight source and its place in that source's picture
- * @param {{walls: Number, front: Number}} [layer] - How many walls may lie between, and how bright the picture is behind them
+ * @param {{source: Object, part: Number, id: String, look: String, plain: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[], passed: Number[][]}} picture - The part, as sightPictures gives it
+ * @param {{walls: Number, front: Number}} [layer] - How many walls may lie between, and the brightness behind them
  * @returns {void}
  */
 function shapePicture(mesh, picture, layer = null) {
   const { source, part, id, look, plain, shape, reach, fade, stopped, passed, bodies } = picture;
-  // Behind the last number of walls told apart lies all the rest of the part.
   const whole = !layer || layer.walls === FRONTS.length - 1;
   shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${id}:${part}:${reach}:${layer?.walls ?? ""}:${bodies ?? ""}`, () => {
     if (stopped) return fanTriangles(shape.points, source, stopped, whole ? [] : sharesBefore(shape.points, source, passed, layer.walls));
@@ -1107,17 +1007,17 @@ function shapePicture(mesh, picture, layer = null) {
 /**
  * Cuts a shape into triangles: its outline, and the rim of raised surfaces it shows from below.
  * @param {Object} shape - The shape
- * @returns {{vertices: Float32Array, indices: Number[]}} The corner points, and three of them per triangle
+ * @returns {{vertices: Float32Array, indices: Number[]}} The corner points, and three per triangle
  */
 function cutShape(shape) {
   return sightTriangles(shape.points ?? [], PIXI.utils.earcut, shape.surfaceExposure?.triangulation);
 }
 
 /**
- * Gives a mesh its triangles anew when what it is drawn from has changed.
+ * Gives a mesh new triangles when its stamp has changed.
  * @param {Object} mesh - The mesh
  * @param {String} stamp - What the shape depends on
- * @param {Function} cut - Returns the corner points, three of them per triangle and, for a part of a sight's picture, two values per corner point
+ * @param {Function} cut - Returns vertices, indices and, for a picture part, rims
  * @returns {void}
  */
 function shapeMesh(mesh, stamp, cut) {
@@ -1138,12 +1038,12 @@ function shapeMesh(mesh, stamp, cut) {
 }
 
 /**
- * Sets where a mesh is full and where it fades out, measured from its source: beyond a distance, and
- * towards the sides of the source's field of view.
+ * Sets where a mesh is full and where it fades: beyond a distance from its source, and towards
+ * the sides of the source's field of view.
  * @param {Object} mesh - The mesh
  * @param {Object} source - The vision source at its centre
  * @param {Number} near - How far it is full, in map pixels
- * @param {Number} soft - Over what width it fades out beyond that, in map pixels
+ * @param {Number} soft - Width of the fade beyond that, in map pixels
  * @returns {void}
  */
 function fadeMesh(mesh, source, near, soft) {
@@ -1160,7 +1060,7 @@ function fadeMesh(mesh, source, near, soft) {
 }
 
 /**
- * The mesh the walls a sketch shows are drawn with. Where two lines overlap, the fuller one counts.
+ * The mesh for the wall lines of a sketch. Where two lines overlap, the fuller one counts.
  * @returns {Object} The mesh
  */
 function wallMesh() {
@@ -1175,8 +1075,8 @@ function wallMesh() {
 const SHADERS = Object.freeze({ sight: [SIGHT_VERTEX, SIGHT_FRAGMENT], picture: [PICTURE_VERTEX, PICTURE_FRAGMENT], light: [SIGHT_VERTEX, LIGHT_FRAGMENT] });
 
 /**
- * A mesh for one source's clear sight, for one part of what a sight draws, or for one light. Where
- * two overlap, the fuller one counts.
+ * A mesh for one source's clear sight, one picture part or one light. Where two overlap, the
+ * fuller one counts.
  * @param {String} [kind] - "sight", "picture" or "light"
  * @returns {Object} The mesh
  */
@@ -1192,8 +1092,7 @@ function sightMesh(kind = "sight") {
 }
 
 /**
- * Fills a container with the shapes of tokens: one black picture per token, lying as the token's own
- * picture lies.
+ * Fills a container with one black sprite per token, placed like the token's own picture.
  * @param {Object} container - The container
  * @param {Object[]} tokens - The tokens
  * @param {Function} [strength] - Returns how strongly a token's shape is drawn
@@ -1218,8 +1117,8 @@ function tokenShapes(container, tokens, strength = () => 1) {
 }
 
 /**
- * Draws the mask again: the tokens noticed as their own shapes, then the clear sight of every source
- * that looks with plain sight, then the walls a sketch shows.
+ * Redraws the mask: the noticed tokens, the clear sight of every source that looks with plain
+ * sight, and the wall lines.
  * @param {Object[]} sources - The sight sources
  * @param {Object[]} tokens - The seen tokens
  * @param {Number} soft - The width of the passage in map pixels
@@ -1243,10 +1142,9 @@ function drawMask(sources, tokens, soft, stage) {
 }
 
 /**
- * Draws the mask of what the sights draw again, and with it the mask of the pictures that tell what
- * lies behind walls: each part of such a picture once per number of walls it tells apart, as far as
- * no more than that many lie between, the nearer one counting where two overlap.
- * @param {Object[]} pictures - The parts of their pictures, each with its sight source
+ * Redraws the mask of what the sights draw, and the depth mask: a part that tells walls apart
+ * is drawn once per layer of FRONTS.
+ * @param {Object[]} pictures - The parts of the sights' pictures
  * @param {Object} stage - The transform from the map to the view
  * @returns {void}
  */
@@ -1288,11 +1186,9 @@ function shiningLights() {
 }
 
 /**
- * Draws the mask of where light falls again: the tokens whose bodies run cool as their own shapes,
- * then every light as far as it shines, full in its bright light and less and less through its dim
- * light, with its warmth over the first stretch of that.
+ * Redraws the mask of where light falls: the cool bodies, then every light with its warmth.
  * @param {Object[]} lights - The light sources
- * @param {Object[]} cool - The tokens
+ * @param {Object[]} cool - The tokens whose bodies run cool
  * @param {Object} stage - The transform from the map to the view
  * @returns {void}
  */
@@ -1355,7 +1251,6 @@ function update() {
   uniforms.uField = looking.field;
   uniforms.uEdge = SIGHT.edge * Math.PI / 180;
   uniforms.uBand = SIGHT.band * canvas.dimensions.distancePixels;
-  // Foundry blurs the rim of what is seen, which carries it past the rim of what the sights draw.
   uniforms.uFringe = 1.5 + (canvas.blur?.enabled ? canvas.blur.strength * stage.a : 0);
 
   const sprite = canvas.fog?.sprite;
@@ -1383,8 +1278,6 @@ function update() {
   const map = canvas.primary.renderTexture;
   view.overlay.shader.uniforms.uScreen = [screen.width, screen.height];
   view.overlay.shader.uniforms.uMap = map?.valid ? map : PIXI.Texture.EMPTY;
-  // Sight without light is flooded where light falls, and a heat picture shows the warmth of lights
-  // and which bodies run cool.
   const floods = pictures.some(picture => picture.look === "lowLight");
   const warm = pictures.some(picture => picture.look === "infrared");
   uniforms.uDay = floods && daylight() ? 1 : 0;
@@ -1425,8 +1318,7 @@ function update() {
 }
 
 /**
- * Hands the map picture what the scans with points of light find: where each starts and how far it
- * reaches, and what its rays find, written anew only when a scan has changed.
+ * Hands the shader what the scans with points of light find; written only when a scan changed.
  * @param {Object[]} sources - The sight sources
  * @param {{look: String}[]} pictures - The parts of the sights' pictures
  * @returns {void}
@@ -1455,10 +1347,9 @@ function readScans(sources, pictures) {
 }
 
 /**
- * Tells the softening of what is seen whether the sights' pictures are there to go by, and where the
- * map lies in them. Foundry's mask is drawn again when they have changed.
+ * Tells the softening whether the sights' pictures are there, and where the map lies in them.
  * @param {Boolean} on - Whether the pictures are drawn
- * @param {Boolean} [anew] - Whether they were drawn again just now
+ * @param {Boolean} [anew] - Whether they were just redrawn
  * @returns {void}
  */
 function softenByPictures(on, anew = false) {
@@ -1492,10 +1383,8 @@ function senseOverlay(sense) {
 let softener = null;
 
 /**
- * The fields of view of everything that shows the user the map right now, or nothing where the
- * softening does not apply: nobody looks, more look than it takes, or something shows ground that no
- * field of view accounts for.
- * @returns {Object[]|null} Per source where it stands and its field of view
+ * The fields of view of everything that shows the user the map right now.
+ * @returns {Object[]|null} Per source its position and field of view; null where the softening does not apply
  */
 function shownFields() {
   for (const light of canvas.effects.lightSources) if (light.hasActiveLayer && light.data.vision) return null;
@@ -1509,10 +1398,8 @@ function shownFields() {
 }
 
 /**
- * Takes Foundry's own mask of what the user sees back towards the sides of every field of view,
- * towards the end of far sight and of every sight's picture, and towards the rim of what is heard.
- * Laid over the mask as its last part, it leaves of every place as much as the fields of view and the
- * pictures show of it.
+ * Softens Foundry's mask of what the user sees: towards the sides of every field of view, the
+ * end of far sight and of every picture, and the rim of hearing.
  * @returns {void}
  */
 function softenSeen() {
@@ -1608,7 +1495,6 @@ function attach() {
   const lights = lit.addChild(new PIXI.Container());
   const fronts = new PIXI.Container();
   view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", scan, scanStamp: "", depth, fronts, overlay: senseOverlay(sense) };
-  // Above the lighting and below the fog.
   canvas.environment.addChild(view.overlay);
   group.filters ??= [];
   group.filterArea ??= screen;

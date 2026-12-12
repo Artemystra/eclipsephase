@@ -77,17 +77,16 @@ function hudControl(icon, title) {
 }
 
 /**
- * The choice of sight as one button in the controls' left column that shows the sight chosen. It opens
- * a row of buttons to its left, one for every other sight.
+ * The sight choice on a token's controls: one button showing the chosen sight, which opens a row
+ * of buttons for the others to its left.
  * @param {Object} hud - The token's controls
  * @param {HTMLElement} column - The left column
- * @param {{id: String, label: String, active: Boolean, effect: String}[]} choices - The sights offered, one under a name of its own with its effect
+ * @param {{id: String, label: String, active: Boolean, effect: String}[]} choices - The sights offered, as sightChoices gives them
  * @param {Function} choose - Called with the sight picked
  * @returns {void}
  */
 function sightFlyout(hud, column, choices, choose) {
   const chosen = choices.find(choice => choice.active);
-  // The button and its row share a holder, so the row keeps to the button wherever the column puts it.
   const holder = column.appendChild(document.createElement("div"));
   Object.assign(holder.style, { position: "relative", display: "flex", flex: "none" });
   const open = holder.appendChild(hudControl(SIGHT_ICONS[chosen.effect ?? chosen.id], chosen.label));
@@ -110,8 +109,7 @@ function sightFlyout(hud, column, choices, choose) {
 }
 
 /**
- * Puts on the controls of a token that sees the switch of its lamp and, where its actor can look with
- * more than plain sight, the choice of the sight it looks with.
+ * Puts the lamp switch and the sight choice on the controls of a token that sees.
  * @returns {void}
  */
 export function registerSightSwitch() {
@@ -133,8 +131,8 @@ export function registerSightSwitch() {
 
 export default class EPtoken extends Token {
   /**
-   * Whether this token is only a source of sight through a tacnet, not one of the user's own.
-   * @returns {Boolean} True for a tacnet's shared sight
+   * Whether this token only shares its sight with the user through a tacnet.
+   * @returns {Boolean} True for shared sight
    */
   get #sharedSight() {
     if (!canvas.visibility.tokenVision || !this.hasSight || this.document.hidden || super._isVisionSource()) return false;
@@ -145,10 +143,11 @@ export default class EPtoken extends Token {
     return super._isVisionSource() || this.#sharedSight;
   }
 
-  // Whether this token's sight reaches the user only through a tacnet, as of the last time its sight was set up. The map filter draws such sight with its own look.
+  // Whether this token's sight is shared through a tacnet, as of the last time its sight was set
+  // up. The map filter draws such sight with its own look.
   sightIsShared = false;
 
-  // Every token sees by the rules, shared sight too: all round where its actor does, and with plain sight only while no other sight has taken its place.
+  // Every token sees by the rules, shared sight too.
   _getVisionSourceData() {
     this.sightIsShared = this.#sharedSight;
     return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres), { allRound: seesAllRound(this.actor), plain: seesPlainly(this), clear: clearSight(this) });
@@ -156,7 +155,7 @@ export default class EPtoken extends Token {
 
   /**
    * Whether this token lights its way with a lamp right now.
-   * @returns {Boolean} True for a seeing token without a light of its own, where there is no daylight, unless its lamp is switched off
+   * @returns {Boolean} True as carriesLamp says
    */
   get #lamp() {
     return carriesLamp({ sight: this.hasSight, hidden: this.document.hidden, light: this.document.light, daylight: daylight(), off: lampOff(this) });
@@ -171,30 +170,29 @@ export default class EPtoken extends Token {
     return this.#lamp ? lampLight(data, metres => this.getLightRadius(metres)) : data;
   }
 
-  // An outline or blip is drawn as strongly as the sight that recognises the token shows its place. A blip is a picture of its own, no filter.
+  // Draws the token's mark as readyMark sets it up. A blip is a sprite of its own, no filter.
   _renderDetectionFilter(renderer) {
     const mark = this.detectionFilter;
     const filter = readyMark(this);
     if (!filter) return;
-    // Foundry draws with the token's detection filter: for the moment that is the mark's own.
     this.detectionFilter = filter;
     super._renderDetectionFilter(renderer);
     this.detectionFilter = mark;
   }
 
-  // Sight by the rules has a limited angle whatever the token is configured with, so turning the token turns its sight.
+  // Sight by the rules always has a limited angle, so turning the token turns its sight.
   get hasLimitedSourceAngle() {
     return this.hasSight || super.hasLimitedSourceAngle;
   }
 
-  // Whom the user sees only from afar or only hears shows neither name nor bars, whatever they are set to show.
+  // The token shows neither name nor bars: seen only from afar, or only heard.
   #nameless = false;
-  // A token drawn as an outline shows nothing but that where nobody sees the ground it stands on, and a blip always stands in place of its token.
+  // Only the token's mark is drawn, not its picture: a blip, or an outline on ground nobody sees.
   #filterOnly = false;
 
-  // A token that shows as a blip: its frame has the blip's colour and strength, whoever the token belongs to.
+  // The token shows as a blip; its frame takes the blip's colour and strength.
   #blipped = false;
-  // A token that shows an aura around it.
+  // The token shows an aura.
   #aura = false;
 
   _refreshVisibility() {
@@ -208,7 +206,6 @@ export default class EPtoken extends Token {
     this.#filterOnly = filterOnly;
     this.#blipped = blipped;
     this.#aura = aura;
-    // Foundry refreshes the state before the visibility, so the change shows right here; the flag follows for what depends on the state.
     this._refreshState();
     this.renderFlags.set({ refreshState: true });
   }

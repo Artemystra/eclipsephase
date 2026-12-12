@@ -1,32 +1,28 @@
 import { CYBERBRAIN_MARKER, targetKinds } from "../common/morp-functions.js";
 
-// What a figure sees and hears on the map: how far, how wide, what of it stays known, and the lamp
-// it carries in the dark.
+// Sight and hearing on the map: reach, field of view, what the map keeps, and the carried lamp.
 
 /**
- * How far and how wide a figure sees, in metres and degrees. Game values for maps, not the book's
- * table of kilometres.
- * - angle: the field of view, forward
- * - clear: seen sharp and kept on the map, where there is light
- * - far: seen blurred beyond that, and not kept
- * - awareness: how far a figure hears all round, walls stop it
- * - passage: how wide the passage from sharp to blurred is
- * - edge: over how many degrees the field of view fades out at either side
- * - band: how wide that fading is at least, close to the figure where the degrees span next to nothing
- * - rim: over how many metres awareness fades out before its end
- * - glow: over what part of a light's reach its warmth shows to a sight that sees warmth
- * - beam: how far past the token that carries it the warmth of such a light shows
+ * Plain sight and hearing, in metres and degrees.
+ * - angle: field of view, forward
+ * - clear: sharp sight, kept on the map; needs light
+ * - far: blurred sight beyond that, not kept
+ * - awareness: hearing all round; walls stop it
+ * - passage: width of the passage from sharp to blurred
+ * - edge: degrees over which the field of view fades at either side
+ * - band: least width of that fade, close to the figure
+ * - rim: metres over which hearing fades before its end
+ * - glow: part of a light's reach that shows warm to infrared
+ * - beam: how far past its token a carried light shows warm
  */
 export const SIGHT = Object.freeze({ angle: 180, clear: 30, far: 100, awareness: 10, passage: 4, edge: 8, band: 1, rim: 2, glow: 1 / 6, beam: 1 });
 
 export const AWARENESS = "awareness";
 
-// The detection mode for who gives itself away to a state of the figure and to nothing else.
+// The detection mode for tokens that give themselves away to a state of the viewer.
 export const EMISSIONS = "emissions";
 
-/**
- * The lamp a figure carries where there is no daylight: a cone forward, in degrees and metres.
- */
+// The lamp a figure carries without daylight: a cone forward, in degrees and metres.
 export const LAMP = Object.freeze({ angle: 60, bright: 15, dim: 30 });
 
 const GLOBAL_LIGHT = "environment.globalLight.enabled";
@@ -44,68 +40,16 @@ export const SIGHT_FLAG = "sight";
 export const LAMP_FLAG = "lamp";
 
 /**
- * What a figure can perceive others and the map with beyond plain sight.
- * - kind: of the "sight"s a token looks with one at a time, in place of plain sight; a "sense" works
- *   all the time beside whatever sight is chosen, and only recognises others
- * - range: how far it reaches, in metres
- * - extra: how much further a sight's picture goes on past that, in metres: there it shows the map
- *   blurred and keeps nothing of it, and it still recognises others
- * - walls: "block" stops at walls, "halve" loses half of what is left of its reach at every wall it
- *   crosses, "ignore" passes them; the picture of a sight that halves tells what lies behind walls
- *   from what lies before them: darker with every wall between
- * - free: how many walls a sense that halves crosses before the first one halves it
- * - echoes: it works by sound: what stops sound stops it, glass as well, and it follows the ground
- *   round corners as far as that is open to where the figure stands
- * - targets: whom a sense recognises at all: "living" finds living bodies and "electric" finds
- *   machines; a living body that runs a cyberbrain is dimmed for both
- * - forward: it works through the eyes, so it follows the field of view and fails when blinded
- * - findsInvisible: it recognises who is invisible
- * - needs: what the figure must have as well to use it, each a sight, a sense or a state such as
- *   enhanced vision
- * - look: how a sight draws the map as far as it reaches; "points" is a scan with points of light,
- *   "material" a scan of what things are made of, "radiograph" a picture of hard edges alone,
- *   "sweep" a vague picture a turning wiper lights up, "pulse" a sketch of outlines that a pulse
- *   running outward from the figure lights up
- * - shadows: bodies stop it: it recognises only whom it reaches past the bodies that stand before
- *   them, and shows nothing of what lies behind a body
- * - bodies: the kinds of body that stop it where bodies do; every body where none is named
- * - highlightedBy: who uses it gives itself away to everybody who uses one of the sights or senses
- *   named, or has one of the states named: they see an aura around it
- * - plain: the sight is plain sight that needs no light: clear as far as its range and far as far
- *   as its extra range, and what it sees clearly stays known on the map
- * - outline: whom it recognises is drawn as an outline over the map
- * - blips: whom it recognises is drawn as a blip in place of the token: a mark that something is
- *   there, not what
- * - faintly: the bodies it recognises only faintly, with a weak blip: "living"
- * - flickers: its blips flicker like static
- * - waves: its blips are waves that run outward from their middle, in the colours named
- * - fades: a sense shows whom it recognises more weakly towards the end of its reach
- * - colour: the colour of that outline or blip, white where none is named
- * - names: whom it recognises within the range of clear sight shows name and bars
- * - hides: the sense a figure must be hidden from to escape it, where that is not the sense itself
- *
- * These are the system's. An effect on a figure can configure one of them differently, or describe
- * a sight or sense under a name of its own, see configured.
- */
-/**
- * How a sight that sweeps shows what it finds: a wiper turns round the figure at an even pace,
- * clockwise from straight up. What it has just passed shows at its brightest and clearest and
- * fades from then on, never to nothing, until the wiper comes round again.
- * - turn: how long the wiper takes all round, in seconds
- * - from: the direction it starts from, in radians
- * - lead: the part of a turn over which a place lights up before the wiper reaches it
- * - beam: the light of the wiper itself, a bright wedge right behind it whatever the map shows
- *   there: how fast it fades, and how strong it is at the wiper
- * - ground: how the map fades behind the wiper: how fast, the least that is left of it and the
- *   most it shows
- * - clear: how the map shows its details right behind the wiper: how fast it loses them, and how
- *   strongly its outlines show at the wiper
- * - walls: the same as ground for walls
- * - blips: the same for whom the sight recognises
- * - faint: the same for whom it recognises only faintly
- * - flash: how a blip looks right behind the wiper, before it settles into its usual look: its
- *   colour, the radius of its spot and the strength of its glow as BLIP has them, and in how many
- *   steps it settles
+ * Radar's sweep: a wiper turns clockwise round the figure. What it just passed is brightest and
+ * fades until it comes round again.
+ * - turn: seconds per turn
+ * - from: start direction in radians
+ * - lead: part of a turn over which a place lights up ahead of the wiper
+ * - beam: the wiper's own light: fade speed and strength
+ * - ground: the map behind the wiper: fade speed, least and most
+ * - clear: map details behind the wiper: fade speed and outline strength
+ * - walls, blips, faint: as ground, for walls, found tokens and faintly found tokens
+ * - flash: a blip right behind the wiper: colour, spot and shine as in BLIP, steps to settle
  */
 export const SWEEP = Object.freeze({
   turn: 4, from: -Math.PI / 2, lead: 0.012,
@@ -119,23 +63,18 @@ export const SWEEP = Object.freeze({
 });
 
 /**
- * How a sight that pulses shows what it finds: again and again a pulse runs outward from the figure
- * to the end of the sight's reach. What it has just passed shows at its brightest and in every
- * detail; from then on it fades, never to nothing, and loses its details until the next pulse.
- * - every: how long it takes from one pulse to the next, in seconds
- * - travel: the part of that time a pulse takes to the end of the reach
- * - lead: the part of that time over which a place lights up before the pulse reaches it
- * - colour: the colour of the map in its picture and of the pulse's own light: red, green and blue
- * - lines: the colour of the walls and of the outline of whom the sight recognises, nearly white
- * - ring: the light of the pulse itself, a bright ring right behind it whatever the map shows
- *   there: how fast it fades, and how strong it is at the pulse
- * - ground: how the map fades behind the pulse: how fast, the least that is left of it and the
- *   most it shows
- * - blur: how the map loses its details behind the pulse: how far apart it is read for its
- *   outlines right behind the pulse and at the last, in pixels of the view, and over what part of
- *   the time between two pulses it gets there
+ * Sonar's pulse: a ring runs outward from the figure. What it just passed is brightest and
+ * sharpest, then fades and blurs until the next pulse.
+ * - every: seconds between pulses
+ * - travel: part of that time a pulse takes to the end of the reach
+ * - lead: part of that time over which a place lights up ahead of the pulse
+ * - colour: colour of the map and of the pulse's light, RGB
+ * - lines: colour of walls and outlines
+ * - ring: the pulse's own light: fade speed and strength
+ * - ground: the map behind the pulse: fade speed, least and most
+ * - blur: outline sampling distance in view pixels, sharp and vague, and the part of the time it takes
  * - walls: how walls fade
- * - marks: how the outline of whom the sight recognises fades
+ * - marks: how the outlines of found tokens fade
  */
 export const PULSE = Object.freeze({
   every: 3, travel: 0.2, lead: 0.012, colour: Object.freeze([0.5, 0.9, 1]), lines: Object.freeze([0.85, 0.97, 1]),
@@ -147,40 +86,35 @@ export const PULSE = Object.freeze({
 });
 
 /**
- * How a blip looks, the mark of a token a sight or sense recognises without telling what it is: a
- * bright spot in the token's middle with a glow around it, measured in the radius of the token.
- * - spot: the radius of the spot
- * - glow: how far the glow around it reaches
- * - shine: how strong the glow is at the spot
- * - faint: how strong the blip of a body is that is recognised only faintly, where no wiper says so
- * - full: how many times larger the blip of a body is that is recognised in full
- * - size: how many pixels wide the picture of a blip is
+ * A blip: a bright spot with a glow in place of a token, measured in token radii.
+ * - spot: radius of the spot
+ * - glow: reach of the glow
+ * - shine: strength of the glow at the spot
+ * - faint: strength of a faintly found body's blip
+ * - full: size factor for a body found in full
+ * - size: width of the blip picture in pixels
  */
 export const BLIP = Object.freeze({ spot: 0.45, glow: 1.1, shine: 0.45, faint: 0.5, full: 1.5, size: 128 });
 
 /**
- * How a blip flickers like static: from one moment to the next its strength jumps, and the grain
- * of its picture changes.
- * - every: how long a moment lasts, in seconds
- * - least: the least that is left of the blip's strength in a moment
- * - grain: how much of its light the darkest speck of the grain loses
- * - speck: how many pixels of the blip's picture a speck is wide
- * - frames: how many pictures of the grain there are
+ * How a blip flickers like static.
+ * - every: seconds per jump
+ * - least: least strength left
+ * - grain: light the darkest speck loses
+ * - speck: width of a speck in picture pixels
+ * - frames: number of grain pictures
  */
 export const FLICKER = Object.freeze({ every: 0.11, least: 0.6, grain: 0.35, speck: 2, frames: 4 });
 
 /**
- * How a blip looks that is made of waves: rings that start in its middle and run outward at an
- * even pace, bright in the one colour at first, then the other, fading out altogether by its rim.
- * - rings: how many waves show at a time
- * - every: how long it takes from one wave to the next, in seconds
+ * A blip made of rings that run outward from its middle and fade by its rim.
+ * - rings: waves shown at a time
+ * - every: seconds between waves
  * - sharp: how narrow a wave is; 1 is a plain swell
- * - frames: how many pictures the way from one wave to the next is drawn in
- * - colours: by name, the colour of a wave where it starts and its colour further out, each red,
- *   green and blue: "ego" for whom ego sense recognises, "heard" for whom a figure only hears,
- *   "kin" for who uses the same kind of sight or sense as the one that recognises them. Waves
- *   with a `from` start that part of the way out from the middle and leave the middle empty: an
- *   aura around a figure, whose rim lies where they start; `rings` is how many of them show.
+ * - frames: pictures per wave
+ * - colours: inner and outer colour, RGB, by name: "ego" for ego sense, "heard" for hearing,
+ *   "kin" for the aura of a highlighted token. `from` starts the waves that far out and leaves
+ *   the middle empty; `rings` sets their own count.
  */
 export const WAVES = Object.freeze({
   rings: 3.5, every: 1.6, sharp: 2, frames: 32,
@@ -195,7 +129,34 @@ export const WAVES = Object.freeze({
 export const ENHANCED_VISION = "enhancedVision";
 const ENHANCED = Object.freeze([ENHANCED_VISION]);
 
-// A body is shown by the first of these that recognises it: ego sense comes before electrical sense.
+/**
+ * The system's sights and senses. A body is shown by the first that finds it. An effect can
+ * configure one differently or describe one under its own name, see configured().
+ * - kind: "sight" (one at a time, in place of plain sight) or "sense" (always on, only finds others)
+ * - range: reach in metres
+ * - extra: sights only: metres past the range, drawn blurred and not kept
+ * - walls: "block", "halve" (half the reach left per wall) or "ignore"
+ * - free: walls crossed before the first one halves
+ * - echoes: works by sound: follows the room round corners; glass stops it
+ * - targets: the bodies a sense finds, "living" or "electric"; cyberbrain carriers are dimmed
+ * - forward: follows the field of view and fails when blinded
+ * - findsInvisible: finds invisible tokens
+ * - needs: sights, senses or states the figure must have as well
+ * - look: how the map is drawn: lowLight, infrared, points, material, radiograph, sweep or pulse
+ * - shadows: bodies stop it
+ * - bodies: kinds of body that stop it; all where none is named
+ * - highlightedBy: users of these sights, senses or states see an aura around its user
+ * - plain: plain sight that needs no light
+ * - outline: found tokens get an outline
+ * - blips: found tokens show as a blip in place of the token
+ * - faintly: bodies found with a weak blip only: "living"
+ * - flickers: blips flicker like static
+ * - waves: blips are waves, in the WAVES colours named
+ * - fades: marks weaken towards the end of the reach
+ * - colour: colour of outline or blip, white by default
+ * - names: found tokens within clear sight show name and bars
+ * - hides: the sense to be hidden from to escape it, where not itself
+ */
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 30, extra: 70, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
@@ -212,20 +173,16 @@ export const SENSES = Object.freeze({
 export const ALL_ROUND = "vision360";
 
 /**
- * How a sight that scans with points of light lays them out: on rings round the figure, along rays
- * that lie evenly apart, every other ring half a step aside. The further out, the further apart
- * the points of a ring lie, and the rings as well.
- * - rays: how many rays a ring has all round; 314 put its points 2 m apart at 100 m
- * - dot: the radius of a point, in metres
+ * Lidar's points: on rings round the figure, along evenly spaced rays, every other ring offset.
+ * - rays: rays per ring; 314 put the points 2 m apart at 100 m
+ * - dot: radius of a point in metres
  */
 export const SCAN = Object.freeze({ rays: 314, dot: 0.15 });
 
 /**
- * Whether a look feels out what is there, as a sketch, as a scan with points of light, as a scan
- * of what things are made of, as a radiograph or as a sweep: such a sight shows walls as lines,
- * and the map keeps the ground it touches only vaguely.
+ * Whether a look is a sketch: it shows walls as lines, and the map keeps its ground only vaguely.
  * @param {String} look - The look
- * @returns {Boolean} True when it does
+ * @returns {Boolean} True for pulse, points, material, radiograph and sweep
  */
 const sketches = look => look === "pulse" || look === "points" || look === "material" || look === "radiograph" || look === "sweep";
 
@@ -248,14 +205,12 @@ const FAN_STEP = 3;
 // How many straight stretches stand for the far side of a body that stops a sight.
 const BODY_STEPS = 8;
 
-// How far past a corner, in metres, an echo is taken to turn round it, how wide the way past the
-// corner must be for it, and how many corners one sight follows at most.
+// Echoes round a corner: step past it in metres, least width of the way, most corners followed.
 const ECHO_STEP = 0.5;
 const ECHO_WAY = 0.25;
 const ECHO_LIMIT = 12;
 
-// How strongly the map keeps ground that a sketching sight touched: less than ground seen, so it
-// stays known only vaguely.
+// How strongly the map keeps ground a sketching sight touched: weaker than ground seen.
 const SENSED_FILL = 0x7F0000;
 
 // Where an effect gives an actor a sense, and where it hides the actor from one.
@@ -276,8 +231,7 @@ const smooth = part => {
 const given = value => !(value === undefined || value === null || value === false || value === "" || value === "false" || Number(value) === 0);
 
 /**
- * How far something reaches that an effect switched on: as far as the effect says where it names a
- * range, the usual range otherwise.
+ * The range an effect's value names, or the usual one.
  * @param {*} value - The value as the effect wrote it
  * @param {Number} usual - The usual range in metres
  * @returns {Number} Metres
@@ -296,8 +250,7 @@ export function seesAllRound(actor) {
   return given(actor?.system?.additionalSystems?.senses?.[ALL_ROUND]);
 }
 
-// What a configuration says of a sight or sense beside its effect. Whether it is a sight or a sense
-// is not among it: that follows from the effect.
+// The fields a configuration may set beside effect, label, range, extra, needs, highlightedBy and bodies.
 const CONFIGURED = Object.freeze(["forward", "walls", "free", "shadows", "echoes", "findsInvisible", "targets"]);
 
 /**
@@ -313,12 +266,9 @@ export const OWN = "ownSenses";
 const described = new WeakMap();
 
 /**
- * The sight or sense a configuration describes, as an effect on a figure wrote it. Its effect is
- * that of one of the system's: it draws the map and shows whom it recognises as that one does, and
- * who is hidden from that one escapes it. How far it reaches, what stops it, whom it finds and what
- * it needs are as the configuration says, and as the system's has it where it says nothing.
- * Only a sight has an extra range.
- * @param {*} data - The value as the effect wrote it: effect (one of the system's sights and senses), label, range, extra, needs, highlightedBy, bodies, and any of forward, walls, free, shadows, echoes, findsInvisible, targets
+ * The sight or sense a configuration describes. It draws, marks and is hidden from like the
+ * system's one named in `effect`; fields left out are as that one has them.
+ * @param {Object} data - effect, label, range, extra, needs, highlightedBy, bodies and the CONFIGURED fields
  * @returns {Object|null} The sight or sense, null for a value that describes none
  */
 export function configured(data) {
@@ -337,8 +287,7 @@ export function configured(data) {
 }
 
 /**
- * What a sight or sense of an actor is like: as its configuration on the actor describes it, one of
- * the system's otherwise.
+ * A sight or sense of an actor: as configured on the actor, the system's otherwise.
  * @param {Actor} actor - The actor
  * @param {String} id - The sight or sense
  * @returns {Object|null} The sight or sense, null where there is none by that name
@@ -348,12 +297,10 @@ export function senseOf(actor, id) {
 }
 
 /**
- * The sights and senses an actor has, with how far each reaches at most, any extra range included:
- * the system's first, then those under a name of their own. A configuration says how far; without
- * one a sight or sense reaches as far as the effect that switched it on names, as far as usual
- * otherwise. One that needs something else is left out without it.
+ * The sights and senses an actor has: the system's first, then its own. One whose needs are
+ * missing is left out.
  * @param {Actor} actor - The actor
- * @returns {Object} Metres by sight or sense
+ * @returns {Object} Reach in metres by id, extra range included
  */
 export function actorSenses(actor) {
   const granted = actor?.system?.additionalSystems?.senses ?? {};
@@ -381,8 +328,7 @@ export function actorSights(actor) {
 }
 
 /**
- * The sight a token looks with right now: the one chosen on it while its actor has that sight, plain
- * sight otherwise.
+ * The sight a token looks with: the one chosen on it, plain sight otherwise.
  * @param {Object} token - The token placeable
  * @returns {String} The sight
  */
@@ -401,7 +347,7 @@ function lookingWith(token) {
 }
 
 /**
- * Whether a token looks with plain sight, be it the usual one or one that needs no light.
+ * Whether a token looks with plain sight, low light included.
  * @param {Object} token - The token placeable
  * @returns {Boolean} True unless another sight has taken its place
  */
@@ -411,29 +357,27 @@ export function seesPlainly(token) {
 }
 
 /**
- * Whether a token notices what is around it without looking at it: it hears it. A sight that works
- * by echoes takes up the hearing.
+ * Whether a token hears what is around it. Sonar takes up the hearing.
  * @param {Object} token - The token
- * @returns {Boolean} True when it hears what is around it
+ * @returns {Boolean} True when it hears
  */
 export function hearsAround(token) {
   return !lookingWith(token)?.echoes;
 }
 
 /**
- * What a token perceives with right now beyond plain sight: the sight it looks with, and the senses
- * that work beside it.
- * @param {Object} senses - Metres by sight or sense, as the actor has them
+ * The sight a token looks with and the senses that work beside it.
+ * @param {Object} senses - Reach in metres by id, as the actor has them
  * @param {String} [sight] - The sight the token looks with
- * @param {Actor} [actor] - The actor, where it has sights or senses of its own
- * @returns {Object} Metres by sight or sense in use
+ * @param {Actor} [actor] - The actor, for sights and senses of its own
+ * @returns {Object} Reach in metres by id in use
  */
 export function sensesInUse(senses, sight, actor) {
   return Object.fromEntries(Object.entries(senses).filter(([id]) => senseOf(actor, id).kind === "sense" || id === sight));
 }
 
 /**
- * How far a token recognises others with a sight or sense right now.
+ * How far a token finds others with a sight or sense right now.
  * @param {Object} token - The token placeable
  * @param {String} id - The sight or sense
  * @returns {Number} Metres, 0 while it does not use it
@@ -443,8 +387,7 @@ export function senseRange(token, id) {
 }
 
 /**
- * How far a token's sight shows the map sharp right now: as far as it reaches, and where it has an
- * extra range, as far as its range.
+ * How far a token's sight shows the map sharp: its range, without the extra range.
  * @param {Object} token - The token placeable
  * @param {String} id - The sight
  * @returns {Number} Metres, 0 while it does not use it
@@ -456,7 +399,7 @@ export function sharpRange(token, id) {
 }
 
 /**
- * How far a token sees clearly by plain sight, be it the usual one or one that needs no light.
+ * How far a token sees clearly by plain sight, low light included.
  * @param {Object} token - The token placeable
  * @returns {Number} Metres
  */
@@ -466,9 +409,9 @@ export function clearSight(token) {
 }
 
 /**
- * Whether a token gives itself away: it uses a sight or sense right now that one of these highlights.
+ * Whether a token uses a sight or sense that one of these highlights.
  * @param {Object} token - The token placeable
- * @param {String[]} by - Sights and senses of the system, and states
+ * @param {String[]} by - Sights, senses and states
  * @returns {Boolean} True when it does
  */
 export function givesAway(token, by) {
@@ -477,17 +420,17 @@ export function givesAway(token, by) {
 }
 
 /**
- * The states a figure has that can highlight who uses a sight or sense.
+ * The states of an actor that can highlight others.
  * @param {Actor} actor - The actor
  * @returns {String[]} The states
  */
 const statesOf = actor => [ENHANCED_VISION, ALL_ROUND].filter(id => given(actor?.system?.additionalSystems?.senses?.[id]));
 
 /**
- * Whether a figure sees a token give itself away to one of the figure's states. It sees that with
- * its eyes: in its line of sight as far as far sight goes, in the dark as well.
+ * Whether a figure's eyes see a token that one of the figure's states highlights: in its line of
+ * sight, as far as far sight goes, in the dark too.
  * @param {Object} visionSource - The figure's vision source
- * @param {{object: Object, tests: {point: {x: Number, y: Number}}[]}} config - The token tested, and at which points
+ * @param {{object: Object, tests: {point: {x: Number, y: Number}}[]}} config - The token and its test points
  * @returns {Boolean} True when it does
  */
 function seesEmitting(visionSource, config) {
@@ -539,7 +482,7 @@ export function senseShows(sense, kinds) {
 }
 
 /**
- * Whether a token's body is a machine. A machine gives off less warmth than a living body.
+ * Whether a token's body is a machine: it gives off less warmth than a living body.
  * @param {Object} token - The token
  * @returns {Boolean} True for a machine
  */
@@ -574,12 +517,12 @@ export function wallsCrossed(from, to, walls) {
 }
 
 /**
- * How a sense gets along a line that crosses walls: every wall takes half of what is left of its
- * reach, a shielded wall stops it. Walls no further apart than a wall is deep count as one.
- * @param {Number} range - How far it reaches without walls
+ * How a sense gets along a line that crosses walls: every wall halves what is left of its reach,
+ * a shielded wall stops it. Walls no further apart than `depth` count as one.
+ * @param {Number} range - Reach without walls
  * @param {{at: Number, shielded: Boolean}[]} crossed - The walls on the line, in order
- * @param {{free: Number, depth: Number}} [options] - How many walls it crosses before one halves it, and how deep a wall is
- * @returns {{reach: Number, passed: Number[]}} How far it gets, and how far along the line each wall stands that it passes on the way
+ * @param {{free: Number, depth: Number}} [options] - Walls crossed before one halves, and a wall's depth
+ * @returns {{reach: Number, passed: Number[]}} How far it gets, and where the walls it passes stand
  */
 export function wayThroughWalls(range, crossed, { free = 0, depth = 0 } = {}) {
   let reach = range;
@@ -598,9 +541,9 @@ export function wayThroughWalls(range, crossed, { free = 0, depth = 0 } = {}) {
 
 /**
  * How far a sense gets along a line that crosses walls.
- * @param {Number} range - How far it reaches without walls
+ * @param {Number} range - Reach without walls
  * @param {{at: Number, shielded: Boolean}[]} crossed - The walls on the line, in order
- * @param {{free: Number, depth: Number}} [options] - As for the way along the line
+ * @param {{free: Number, depth: Number}} [options] - As for wayThroughWalls
  * @returns {Number} How far it gets
  */
 export function reachThroughWalls(range, crossed, options) {
@@ -608,13 +551,12 @@ export function reachThroughWalls(range, crossed, options) {
 }
 
 /**
- * The ground a sense covers that loses reach at walls: from a point, along every line of its field as
- * far as it gets. Besides lines at even steps, one passes on either side of every wall's end, where
- * the reach jumps.
+ * The ground a sense covers that loses reach at walls: lines at even steps, plus one on either
+ * side of every wall's end.
  * @param {{x: Number, y: Number}} origin - Where the sense sits
- * @param {{radius: Number, angle: Number, rotation: Number}} field - Its reach without walls, how wide it is in degrees and which way a token faces that looks along it
+ * @param {{radius: Number, angle: Number, rotation: Number}} field - Reach without walls, width in degrees, the token's facing
  * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls
- * @param {{free: Number, depth: Number}} [options] - As for a single line
+ * @param {{free: Number, depth: Number}} [options] - As for wayThroughWalls
  * @returns {Number[]} The outline, x and y in turn
  */
 export function reachOutline(origin, field, walls, options) {
@@ -622,13 +564,12 @@ export function reachOutline(origin, field, walls, options) {
 }
 
 /**
- * The same ground, with how each line gets to its end: where its reach runs out, or at a shielded
- * wall, and which walls it passes on the way.
+ * The same ground, with how each line ends.
  * @param {{x: Number, y: Number}} origin - Where the sense sits
- * @param {{radius: Number, angle: Number, rotation: Number}} field - As for the outline
+ * @param {{radius: Number, angle: Number, rotation: Number}} field - As for reachOutline
  * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls
- * @param {{free: Number, depth: Number}} [options] - As for a single line
- * @returns {{points: Number[], stopped: Boolean[], passed: Number[][]}} The outline, x and y in turn; per point whether a shielded wall stops the sense there, and how far from the origin each wall stands that the line to it passes
+ * @param {{free: Number, depth: Number}} [options] - As for wayThroughWalls
+ * @returns {{points: Number[], stopped: Boolean[], passed: Number[][]}} The outline; per point whether a shielded wall stops the sense there, and where the walls passed stand
  */
 export function reachEnds(origin, { radius, angle = 360, rotation = 0 }, walls, options) {
   const whole = angle >= 360;
@@ -662,11 +603,11 @@ export function reachEnds(origin, { radius, angle = 360, rotation = 0 }, walls, 
 /**
  * How a sense that loses reach at walls gets along one line.
  * @param {{x: Number, y: Number}} origin - Where the sense sits
- * @param {Number} turn - The direction of the line, in radians
- * @param {Number} radius - How far the sense reaches without walls
+ * @param {Number} turn - Direction of the line in radians
+ * @param {Number} radius - Reach without walls
  * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls
- * @param {{free: Number, depth: Number}} [options] - As for the way along a line
- * @returns {{x: Number, y: Number, reach: Number, stopped: Boolean, passed: Number[]}} Where the line ends and how far from the origin, whether a shielded wall stops the sense there, and how far along the line each wall stands that it passes
+ * @param {{free: Number, depth: Number}} [options] - As for wayThroughWalls
+ * @returns {{x: Number, y: Number, reach: Number, stopped: Boolean, passed: Number[]}} Where the line ends, how far out, whether a shielded wall stops it, and where the walls passed stand
  */
 function lineEnd(origin, turn, radius, walls, options) {
   const x = Math.cos(turn);
@@ -677,17 +618,16 @@ function lineEnd(origin, turn, radius, walls, options) {
 }
 
 /**
- * The far side of a body's round space, seen from a point outside it, as stretches that stop a sense
- * the way shielded walls do: the body itself lies before them, what lies behind it does not.
+ * The far side of a body's round space seen from a point, as stretches that stop a sense like
+ * shielded walls: the body itself is reached, what lies behind it is not.
  * @param {{x: Number, y: Number}} origin - Where the sense sits
- * @param {{x: Number, y: Number, radius: Number}} body - The body's middle and the radius of its space
- * @returns {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} The stretches, none for a body the point lies in
+ * @param {{x: Number, y: Number, radius: Number}} body - The body's middle and radius
+ * @returns {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} The stretches, none when the point lies in the body
  */
 export function behindBody(origin, body) {
   const away = Math.hypot(body.x - origin.x, body.y - origin.y);
   if (!(away > body.radius)) return [];
   const turn = Math.atan2(body.y - origin.y, body.x - origin.x);
-  // Seen from the body's middle: how far to either side of the way on from the point the lines lie that just touch the body.
   const side = Math.PI / 2 + Math.asin(body.radius / away);
   const corner = step => {
     const at = turn - side + side * 2 * step / BODY_STEPS;
@@ -702,12 +642,11 @@ export function behindBody(origin, body) {
 }
 
 /**
- * How strongly a sight's picture shows a place on a line from its source: in full, and less and less
- * over the stretch before the end of its reach and before the end of the line, where the line ends
- * short of that reach and nothing stops the sight there.
- * @param {Number} away - How far the place lies from the source
- * @param {{reach: Number, fade: Number, end: Number, stopped: Boolean}} line - How far the sight reaches, over what stretch before an end it fades out, how far it gets along this line, and whether something stops it there
- * @returns {Number} From 0, not shown, to 1
+ * How strongly a sight's picture shows a place on a line from its source: in full, fading out
+ * before the end of its reach, and before the end of a line that nothing stops.
+ * @param {Number} away - Distance of the place from the source
+ * @param {{reach: Number, fade: Number, end: Number, stopped: Boolean}} line - Reach, length of the fade, where this line ends, and whether something stops it there
+ * @returns {Number} From 0 to 1
  */
 export function shownAlong(away, { reach, fade, end = reach, stopped = false }) {
   if (away > end) return 0;
@@ -717,12 +656,12 @@ export function shownAlong(away, { reach, fade, end = reach, stopped = false }) 
 }
 
 /**
- * How much of a place lies in a field of view: all of it inside, none outside, and less and less
- * over the last stretch towards either side, as the map draws it.
- * @param {{x: Number, y: Number}} to - The place, counted from where the source stands
- * @param {{facing: Number, half: Number, own: Number}} field - The way the source looks and half the width of its field in radians, and the radius of its own space
- * @param {Number} edge - The angle that last stretch takes up, in radians
- * @param {Number} band - How wide it is at least
+ * How much of a place lies in a field of view: 1 inside, 0 outside, fading at either side as
+ * the map draws it.
+ * @param {{x: Number, y: Number}} to - The place, relative to the source
+ * @param {{facing: Number, half: Number, own: Number}} field - Facing and half the width in radians, and the radius of the source's own space
+ * @param {Number} edge - Angle of the fade in radians
+ * @param {Number} band - Least width of the fade
  * @returns {Number} From 0 to 1
  */
 export function inField(to, { facing, half, own }, edge, band) {
@@ -736,19 +675,19 @@ export function inField(to, { facing, half, own }, edge, band) {
 }
 
 /**
- * Which way the wiper of a sweep points at a time.
- * @param {Number} time - The time, in milliseconds
- * @returns {Number} The direction in radians, growing clockwise as the map lies
+ * Which way a sweep's wiper points at a time.
+ * @param {Number} time - Milliseconds
+ * @returns {Number} Direction in radians, clockwise
  */
 export function sweepTurn(time) {
   return SWEEP.from + (time / 1000 / SWEEP.turn % 1) * Math.PI * 2;
 }
 
 /**
- * How far behind the wiper of a sweep a direction lies.
- * @param {Number} turn - The direction, in radians
- * @param {Number} wiper - Which way the wiper points
- * @returns {Number} The part of a turn between them, from 0 to 1
+ * How far behind a sweep's wiper a direction lies.
+ * @param {Number} turn - The direction in radians
+ * @param {Number} wiper - The wiper's direction
+ * @returns {Number} Part of a turn, from 0 to 1
  */
 export function sweptAgo(turn, wiper) {
   const part = (wiper - turn) / (Math.PI * 2);
@@ -756,9 +695,9 @@ export function sweptAgo(turn, wiper) {
 }
 
 /**
- * How long ago the pulse of a sight that pulses left the figure.
- * @param {Number} time - The time, in milliseconds
- * @returns {Number} The part of the time between two pulses, from 0 to 1
+ * How long ago the last pulse left the figure.
+ * @param {Number} time - Milliseconds
+ * @returns {Number} Part of the time between two pulses, from 0 to 1
  */
 export function pulsePhase(time) {
   return time / 1000 / PULSE.every % 1;
@@ -766,9 +705,9 @@ export function pulsePhase(time) {
 
 /**
  * How long ago a pulse passed a place.
- * @param {Number} share - How far the place lies from the figure, as a part of the sight's reach
+ * @param {Number} share - Distance of the place as a part of the sight's reach
  * @param {Number} phase - How long ago the pulse left the figure
- * @returns {Number} The part of the time between two pulses, from 0 to 1
+ * @returns {Number} Part of the time between two pulses, from 0 to 1
  */
 export function pulsedAgo(share, phase) {
   const part = phase - Math.min(share, 1) * PULSE.travel;
@@ -776,22 +715,21 @@ export function pulsedAgo(share, phase) {
 }
 
 /**
- * How brightly something shows that the wiper of a sweep or the pulse of a sight has passed, as the
- * map draws it: at its brightest right behind it, then fading, and at its brightest again as the
- * next one comes up to it.
- * @param {Number} ago - How long ago it was passed, as a part of a turn or of the time between two pulses
- * @param {{fades: Number, least: Number, most: Number}} kind - How fast it fades, the least that is left of it and the most it shows
- * @param {Number} lead - The part over which it lights up before it is passed again
- * @returns {Number} From the least to the most
+ * How brightly something shows that a wiper or a pulse has passed: brightest right behind it,
+ * then fading, and brightening again just before the next pass.
+ * @param {Number} ago - How long ago it was passed, as a part of a turn or pulse
+ * @param {{fades: Number, least: Number, most: Number}} kind - Fade speed, least and most
+ * @param {Number} lead - Part over which it lights up before the next pass
+ * @returns {Number} From least to most
  */
 export function afterglow(ago, { fades, least, most }, lead) {
   return least + (most - least) * Math.max(Math.exp(-ago * fades), smooth((ago - 1 + lead) / lead));
 }
 
 /**
- * A number that looks drawn by chance, the same one for the same moment and seed.
+ * A pseudo-random number, the same for the same moment and seed.
  * @param {Number} moment - The moment, counted up
- * @param {Number} seed - What tells one thing from another
+ * @param {Number} seed - Tells one thing from another
  * @returns {Number} From 0 to just below 1
  */
 function chance(moment, seed) {
@@ -800,11 +738,11 @@ function chance(moment, seed) {
 }
 
 /**
- * How a blip that flickers shows at a time: how strongly, and with which picture of the grain. Both
- * stay as they are for a moment and jump with the next, differently from place to place.
- * @param {Number} time - The time, in milliseconds
+ * How a flickering blip shows at a time. Strength and grain jump from moment to moment,
+ * differently from place to place.
+ * @param {Number} time - Milliseconds
  * @param {{x: Number, y: Number}} place - Where the blip's token stands
- * @returns {{strength: Number, frame: Number}} The part of its strength that is left, and which picture of the grain, counted from 0
+ * @returns {{strength: Number, frame: Number}} Part of its strength left, and the grain picture
  */
 export function flicker(time, place) {
   const moment = Math.floor(time / 1000 / FLICKER.every);
@@ -812,7 +750,7 @@ export function flicker(time, place) {
   return { strength: FLICKER.least + (1 - FLICKER.least) * chance(moment, seed), frame: Math.floor(chance(moment + 0.5, seed) * FLICKER.frames) };
 }
 
-// The looks that show what they find for a time: how long ago their light passed a place seen from a source, and how the marks of whom they recognise fade.
+// The looks that are animated: how long ago their light passed a place, and how marks fade.
 const TIMED = Object.freeze({
   sweep: Object.freeze({ ago: (source, at, time) => sweptAgo(Math.atan2(at.y - source.y, at.x - source.x), sweepTurn(time)), lead: SWEEP.lead, marks: SWEEP.blips, faint: SWEEP.faint, flash: SWEEP.flash }),
   pulse: Object.freeze({ ago: (source, at, time, reach) => pulsedAgo(Math.hypot(at.x - source.x, at.y - source.y) / reach, pulsePhase(time)), lead: PULSE.lead, marks: PULSE.marks })
@@ -821,13 +759,12 @@ const TIMED = Object.freeze({
 const walled = new WeakMap();
 
 /**
- * The walls around a sight source that stand in the way of sight or of sound, as far as a sense could
- * reach: no open doors, nothing that lets it pass at all, and no wall that lets it pass from the
- * source's side. Kept until the source changes.
+ * The walls around a source that stop sight or sound within a radius, open doors left out.
+ * Cached until the source changes.
  * @param {Object} source - The token's vision source
- * @param {Number} radius - How far the sense reaches, in pixels
- * @param {String} [stops] - What the walls stand in the way of: "sight" or "sound"
- * @param {Boolean} [sided] - False to take every such wall, whichever side the source stands on
+ * @param {Number} radius - Reach in pixels
+ * @param {String} [stops] - "sight" or "sound"
+ * @param {Boolean} [sided] - False to take one-way walls from either side
  * @returns {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} The walls
  */
 function wallsAround(source, radius, stops = "sight", sided = true) {
@@ -849,10 +786,10 @@ function wallsAround(source, radius, stops = "sight", sided = true) {
 const lined = new WeakMap();
 
 /**
- * The walls a sketching sight shows as lines: every wall around the source that stops sight or
- * movement, so no open door. Any other sight shows none. Kept until the source changes.
+ * The walls a sketching sight shows as lines: those around the source that stop sight or
+ * movement. Cached until the source changes.
  * @param {Object} source - The token's vision source
- * @returns {{ax: Number, ay: Number, bx: Number, by: Number}[]} The walls
+ * @returns {{ax: Number, ay: Number, bx: Number, by: Number}[]} The walls, none for other sights
  */
 export function wallLines(source) {
   const token = source.object;
@@ -889,18 +826,13 @@ function outlineHolds(points, x, y) {
 }
 
 /**
- * Where an echo turns round corners: a line of sight ends along a line straight away from its origin
- * wherever the end of a wall hides the ground behind it, and from a little way along that line the
- * hidden ground is open to view. A wall seen edge-on lies along that line and hides nothing: the corner
- * is where the walls along the line end, and the echo is taken from the open stretch behind them. A
- * corner of a shielded wall throws nothing back, and neither does a crack between two walls: the line
- * of sight must be wide enough beside the line it ends along. A line of sight is taken from a whole
- * pixel, so the echo is one, and no wall may part it from the ground seen beside it.
+ * Where an echo turns round corners: the points a little past each wall end that hides ground
+ * from a line of sight. Shielded corners and cracks narrower than `way` give none.
  * @param {{x: Number, y: Number}} origin - Where the line of sight was taken from
  * @param {Number[]} points - Its outline, x and y in turn
  * @param {{ax: Number, ay: Number, bx: Number, by: Number, shielded: Boolean}[]} walls - The walls around
- * @param {{step: Number, way: Number, slack: Number}} measures - In pixels: how far past the corner the echo is taken from, how wide the line of sight must be there, and how far off points may lie and still count as on a line or as the same point
- * @returns {{x: Number, y: Number, corner: String, hidden: Number}[]} Where to look from next, the corner each belongs to and how long the open line behind it is, the longest first
+ * @param {{step: Number, way: Number, slack: Number}} measures - In pixels: distance past the corner, least width of the way, tolerance for points on a line
+ * @returns {{x: Number, y: Number, corner: String, hidden: Number}[]} Where to look from next, its corner, and the length of the open line behind it; longest first
  */
 export function echoPoints(origin, points, walls, { step, way = 0, slack = 1.5 }) {
   const found = [];
@@ -942,11 +874,10 @@ export function echoPoints(origin, points, walls, { step, way = 0, slack = 1.5 }
 }
 
 /**
- * The ground a sight covers that works by sound: what lies open to the source all round, and what
- * lies open from behind every corner an echo turns round, none of it further from the source than the
- * sight reaches. Walls count by what they do to sound, however near the source stands to them.
+ * The ground a sight covers that works by sound: what lies open to the source, and what lies
+ * open from behind every corner an echo turns round, within its reach.
  * @param {Object} source - The token's vision source
- * @param {Number} reach - How far the sight reaches, in pixels
+ * @param {Number} reach - Reach in pixels
  * @returns {Object[]} The shapes
  */
 function roomShapes(source, reach) {
@@ -975,11 +906,10 @@ function roomShapes(source, reach) {
 }
 
 /**
- * An outline round a source, pulled in towards it along every line from the source: by a stretch
- * where the outline is the end of a sight's reach, not at all where a wall stops the sight.
+ * An outline pulled in towards its source, except where a wall stops the sight.
  * @param {Number[]} points - The outline, x and y in turn
  * @param {{x: Number, y: Number}} centre - Where the source stands
- * @param {Number} by - How far the outline is pulled in, in pixels
+ * @param {Number} by - Pixels to pull in
  * @param {Boolean[]} [stopped] - Per point whether a wall stops the sight there
  * @returns {Number[]} The outline pulled in
  */
@@ -996,11 +926,10 @@ export function pulledIn(points, centre, by, stopped = []) {
 }
 
 /**
- * An outline round a source, held within a distance from it: whatever lies further out is taken in
- * to that distance along the line from the source.
+ * An outline held within a distance from its source.
  * @param {Number[]} points - The outline, x and y in turn
  * @param {{x: Number, y: Number}} centre - Where the source stands
- * @param {Number} radius - The distance, in pixels
+ * @param {Number} radius - The distance in pixels
  * @returns {Number[]} The outline held within it
  */
 export function heldWithin(points, centre, radius) {
@@ -1016,8 +945,7 @@ export function heldWithin(points, centre, radius) {
 }
 
 /**
- * A part of a sight's picture as far as the map keeps it: where it shows at full strength, short
- * of where it fades out, and no further than it shows the map sharp.
+ * The part of a sight's picture the map keeps: where it shows sharp and at full strength.
  * @param {Object} source - The token's vision source
  * @param {{shape: Object, reach: Number, sharp: Number, fade: Number, stopped: Boolean[]}} part - The part
  * @returns {Object} The shape
@@ -1029,11 +957,11 @@ function fullShape(source, part) {
 }
 
 /**
- * How far rays get from a point inside an outline, each to where it leaves the outline.
+ * How far rays get from a point inside an outline.
  * @param {Number[]} points - The outline, x and y in turn
  * @param {{x: Number, y: Number}} origin - Where the rays start
- * @param {Number} count - How many rays there are all round, evenly apart, the first along the x axis
- * @returns {Float32Array} Per ray the distance, 0 where the outline lies nowhere along it
+ * @param {Number} count - Rays all round, evenly apart, the first along the x axis
+ * @returns {Float32Array} Distance per ray, 0 where the outline lies nowhere along it
  */
 export function rayEnds(points, origin, count) {
   const ends = new Float32Array(count);
@@ -1042,7 +970,6 @@ export function rayEnds(points, origin, count) {
   for (let index = 0; index < total; index++) {
     const next = (index + 1) % total;
     const [ax, ay, bx, by] = [points[index * 2] - origin.x, points[index * 2 + 1] - origin.y, points[next * 2] - origin.x, points[next * 2 + 1] - origin.y];
-    // A stretch that leads straight away from the origin lies along a ray and ends none.
     if (Math.abs(ax * by - ay * bx) < 1e-6) continue;
     const from = Math.atan2(ay, ax);
     let sweep = Math.atan2(by, bx) - from;
@@ -1062,12 +989,10 @@ export function rayEnds(points, origin, count) {
 }
 
 /**
- * Which bodies the rays of a scan reach. A body takes up a stretch of the directions round the
- * source, and a nearer body that is reached hides what lies behind it. A body is reached where a
- * stretch of it stays open that is at least as wide as two rays lie apart: a narrower one falls
- * between the rays. A body that does not stop the scan hides nothing.
- * @param {{away: Number, turn: Number, radius: Number, stops: Boolean}[]} bodies - Per body how far its middle lies from the source, in which direction in radians, the radius of its space, and false where it does not stop the scan
- * @param {Number} step - The angle between two rays, in radians
+ * Which bodies the rays of a scan reach. A nearer body hides what lies behind it; a body is
+ * reached where an open stretch of it is at least two rays wide.
+ * @param {{away: Number, turn: Number, radius: Number, stops: Boolean}[]} bodies - Per body: distance, direction in radians, radius, and false where it does not stop the scan
+ * @param {Number} step - Angle between two rays in radians
  * @returns {Boolean[]} Per body whether it is reached
  */
 export function reachedByRays(bodies, step) {
@@ -1094,27 +1019,23 @@ export function reachedByRays(bodies, step) {
     }
     if (Math.max(widest, half - open) < step) continue;
     reached[index] = true;
-    // A body that stands on the source itself hides nothing.
     if (away > radius && bodies[index].stops !== false) hiding.push({ turn, half });
   }
   return reached;
 }
 
 /**
- * What the rays of a scan find from a point inside an outline: how far each gets, and what stops
- * it: the outline short of the scan's reach, which is a wall, or the round space of a body before
- * that. An outline that ends at the rim of the map ends at no wall, and neither does one that ends
- * within the scanning figure's own space: a sight that looks forward covers that space behind the
- * figure as well, and no further.
+ * What the rays of a scan find from a point inside an outline: how far each gets and what stops
+ * it. The rim of the map and the scanning figure's own space count as nothing.
  * @param {Number[]} points - The outline the scan covers, x and y in turn
  * @param {{x: Number, y: Number}} origin - Where the rays start
- * @param {Object} scan - What the scan is like
- * @param {Number} scan.count - How many rays there are all round, the first along the x axis
- * @param {Number} scan.reach - How far the scan reaches, in pixels
- * @param {Number} [scan.own] - The radius of the scanning figure's own space, in pixels
+ * @param {Object} scan - The scan
+ * @param {Number} scan.count - Rays all round, the first along the x axis
+ * @param {Number} scan.reach - Reach in pixels
+ * @param {Number} [scan.own] - Radius of the scanning figure's own space in pixels
  * @param {{x: Number, y: Number, radius: Number}[]} [scan.bodies] - The bodies its rays reach
  * @param {{x: Number, y: Number, width: Number, height: Number}[]} [scan.rims] - The rims of the map
- * @returns {{ends: Float32Array, hits: Uint8Array}} Per ray how far it gets, 0 where the outline lies nowhere along it, and what stops it: 0 for nothing, 1 for a wall, 2 for a body
+ * @returns {{ends: Float32Array, hits: Uint8Array}} Per ray the distance, and what stops it: 0 nothing, 1 a wall, 2 a body
  */
 export function scanRays(points, origin, { count, reach, own = 0, bodies = [], rims = [] }) {
   const ends = rayEnds(points, origin, count);
@@ -1149,10 +1070,10 @@ export function scanRays(points, origin, { count, reach, own = 0, bodies = [], r
 }
 
 /**
- * What a sense that loses reach at walls needs to know of them, for a sight source.
+ * What a sense that loses reach at walls needs to know of them.
  * @param {Object} source - The token's vision source
  * @param {String} id - The sight or sense
- * @returns {{radius: Number, walls: Object[], options: {free: Number, depth: Number}}} Its reach in pixels, the walls around, and how it passes them
+ * @returns {{radius: Number, walls: Object[], options: {free: Number, depth: Number}}} Reach in pixels, the walls around, and how it passes them
  */
 function throughWalls(source, id) {
   const token = source.object;
@@ -1161,12 +1082,11 @@ function throughWalls(source, id) {
 }
 
 /**
- * The same, with the bodies that stand in the way of a sight they stop: the far side of each stops
- * the sight as a shielded wall does.
+ * The same, with the far sides of the bodies that stop the sight added as shielded walls.
  * @param {Object} source - The token's vision source
  * @param {String} id - The sight or sense
- * @param {{x: Number, y: Number, radius: Number}[]} [bodies] - The bodies; left out, the ones the source reaches
- * @returns {{radius: Number, walls: Object[], options: {free: Number, depth: Number}}} As without bodies
+ * @param {{x: Number, y: Number, radius: Number}[]} [bodies] - The bodies; by default those the source reaches
+ * @returns {{radius: Number, walls: Object[], options: {free: Number, depth: Number}}} As throughWalls
  */
 function inTheWay(source, id, bodies = sightBodies(source, id)?.bodies ?? []) {
   const way = throughWalls(source, id);
@@ -1176,12 +1096,11 @@ function inTheWay(source, id, bodies = sightBodies(source, id)?.bodies ?? []) {
 const grounds = new WeakMap();
 
 /**
- * The ground a sight source covers with a sight that loses reach at walls, and how each line gets to
- * its end. Without bodies it is kept until the source or the sight changes.
+ * The ground a source covers with a sight that loses reach at walls. Cached without bodies.
  * @param {Object} source - The token's vision source
  * @param {String} id - The sight
  * @param {{x: Number, y: Number, radius: Number}[]} [bodies] - The bodies that stop the sight
- * @returns {{points: Number[], stopped: Boolean[], passed: Number[][]}} As reachEnds tells it
+ * @returns {{points: Number[], stopped: Boolean[], passed: Number[][]}} As reachEnds
  */
 function groundThrough(source, id, bodies = []) {
   const { radius, walls, options } = inTheWay(source, id, bodies);
@@ -1196,7 +1115,7 @@ function groundThrough(source, id, bodies = []) {
 }
 
 /**
- * Whether a sense that loses reach at walls gets from a sight source to a point.
+ * Whether a sense that loses reach at walls gets from a source to a point.
  * @param {Object} source - The token's vision source
  * @param {String} id - The sight or sense
  * @param {{x: Number, y: Number}} point - The point on the map
@@ -1209,13 +1128,9 @@ function reachesThrough(source, id, point) {
 }
 
 /**
- * How a sight source's field of view lies on the map: which way it looks and how wide, the token's
- * own space, how far what it hears all round shows of the map, and how far plain sight shows the
- * map, be it the usual one or one that needs no light. A sight that does not work through the eyes
- * looks all round. A sight that draws a picture in place of plain sight shows the map as far as that
- * picture goes. What is only heard shows nothing of the map without daylight.
+ * How a source's field of view lies on the map.
  * @param {Object} source - The token's vision source
- * @returns {{facing: Number, half: Number, own: Number, heard: Number, far: Number, drawn: Boolean}} The way it looks and half the width of its field in radians, half a turn when it looks all round; the radius of its own space, of its hearing and of far sight in pixels, none where it does not hear or does not look with plain sight; whether its sight draws a picture in place of plain sight
+ * @returns {{facing: Number, half: Number, own: Number, heard: Number, far: Number, drawn: Boolean}} Facing and half the width in radians (half a turn all round); radius in pixels of its own space, its hearing and far sight (0 where it has none); whether its sight draws a picture in place of plain sight
  */
 export function fieldOfView(source) {
   const token = source.object;
@@ -1233,13 +1148,11 @@ export function fieldOfView(source) {
 }
 
 /**
- * A token's sight by the rules: half a circle forward, clear as far as clear sight goes where there
- * is light, or as far as its plain sight without light says, nothing in the dark. Whatever range and angle the token was configured with give way.
- * All-round sight opens the half circle to a whole one. While another sight has taken the place of
- * plain sight, plain sight shows no more than the token's own place.
+ * A token's plain sight by the rules: half a circle forward, a whole one with all-round sight,
+ * clear range where there is light. Shrinks to the token's own place while another sight looks.
  * @param {Object} data - The sight Foundry worked out for the token
  * @param {Function} toPixels - Turns metres into the token's pixel radius
- * @param {{allRound: Boolean, plain: Boolean, clear: Number}} [sight] - Whether the actor sees all round, whether the token looks with plain sight, and how far that sees clearly in metres
+ * @param {{allRound: Boolean, plain: Boolean, clear: Number}} [sight] - All-round sight, whether the token looks with plain sight, and its clear range in metres
  * @returns {Object} The sight to use
  */
 export function ruleSight(data, toPixels, sight = {}) {
@@ -1269,8 +1182,8 @@ export function daylight() {
 }
 
 /**
- * Whether a token lights its way with a lamp: one that sees, is not hidden and has no light of its
- * own, where there is no daylight, unless the lamp is switched off.
+ * Whether a token lights its way with a lamp: it sees, is not hidden, has no light of its own,
+ * there is no daylight and the lamp is not switched off.
  * @param {Object} token - What is known of the token
  * @param {Boolean} token.sight - Whether it has sight
  * @param {Boolean} token.hidden - Whether it is hidden
@@ -1293,11 +1206,9 @@ export function lampOff(token) {
 }
 
 /**
- * What a token offers to choose from on its controls: the sights its actor can look with, and which
- * of them it looks with right now. A sight goes by the label its configuration gives it, by its
- * name otherwise; one under a name of its own names its effect.
+ * The sights a token offers on its controls, and which one it looks with.
  * @param {Object} token - The token placeable
- * @returns {{id: String, label: String, active: Boolean, effect: String}[]} The sights, plain sight first
+ * @returns {{id: String, label: String, active: Boolean, effect: String}[]} The sights, plain sight first; a sight of its own names its effect
  */
 export function sightChoices(token) {
   const chosen = tokenSight(token);
@@ -1308,7 +1219,7 @@ export function sightChoices(token) {
 }
 
 /**
- * The light of a lamp, in place of the light Foundry worked out for a token without one.
+ * The light of a carried lamp.
  * @param {Object} data - The light Foundry worked out for the token
  * @param {Function} toPixels - Turns metres into the token's pixel radius
  * @returns {Object} The light to use
@@ -1318,16 +1229,14 @@ export function lampLight(data, toPixels) {
 }
 
 /**
- * Limits how far a token recognises others: in light as far as far sight goes, in the dark not at
- * all, by its sights and senses as far as each reaches when it is used, and all round as far as its
- * awareness goes.
+ * Sets how far a token finds others: far sight in light, nothing in the dark, each sight and
+ * sense as far as it reaches while used, hearing all round.
  * @param {Object} modes - The token's prepared detection modes by id, changed in place
  * @returns {Object} The same modes
  */
 export function ruleDetection(modes) {
   if (modes.lightPerception) modes.lightPerception.range = Math.min(modes.lightPerception.range ?? Infinity, SIGHT.far);
   if (modes.basicSight) modes.basicSight.range = 0;
-  // Every sight and sense is listed; how far it reaches is worked out when it is used.
   for (const id of Object.keys(SENSES)) modes[id] ??= { enabled: true, range: 0 };
   modes[OWN] ??= { enabled: true, range: 0 };
   modes[AWARENESS] ??= { enabled: true, range: SIGHT.awareness };
@@ -1336,8 +1245,8 @@ export function ruleDetection(modes) {
 }
 
 /**
- * Whether a source sees a point clearly: within its clear sight, or on the rim of a raised surface
- * its clear sight reaches from below.
+ * Whether a source sees a point clearly: within its clear sight, or on the rim of a raised
+ * surface its clear sight reaches from below.
  * @param {Object} source - The sight source
  * @param {{x: Number, y: Number}} point - The point on the map
  * @returns {Boolean} True when it does
@@ -1348,20 +1257,18 @@ function seesClearly(source, point) {
 }
 
 /**
- * Whether a point is seen by nobody's clear sight, only from afar or out of the corner of an eye.
- * Without anyone looking, nothing is far.
+ * Whether no source sees a point clearly.
  * @param {{x: Number, y: Number}} point - The point on the map
  * @param {Object[]} sources - The active sight sources
- * @returns {Boolean} True when no source sees it clearly
+ * @returns {Boolean} True when none does; false without sources
  */
 export function seenOnlyFromAfar(point, sources) {
   return sources.length > 0 && !sources.some(source => seesClearly(source, point));
 }
 
 /**
- * Whether a source makes out who stands at a point by the sight it looks with in place of plain
- * sight: the sight tells figures apart, and the point lies in its picture within the range of clear
- * sight.
+ * Whether a source's sight shows name and bars of who stands at a point: the sight has `names`
+ * and the point lies in its picture within clear range.
  * @param {Object} source - The sight source
  * @param {{x: Number, y: Number}} point - The point on the map
  * @returns {Boolean} True when it does
@@ -1376,7 +1283,7 @@ function namesAt(source, point) {
 /**
  * Whether the user sees a token only from afar right now.
  * @param {Object} token - The token placeable
- * @returns {Boolean} True when it lies outside everyone's clear sight, and no sight that tells figures apart makes it out
+ * @returns {Boolean} True when nobody sees it clearly and no sight shows its name
  */
 export function tokenSeenFromAfar(token) {
   if (token.vision?.active) return false;
@@ -1386,12 +1293,9 @@ export function tokenSeenFromAfar(token) {
 }
 
 /**
- * The detection mode for what a figure notices around itself without looking at it: others close
- * by, also behind it and also in the dark, where it hears them. Whatever stops sight or sound stops
- * it, a window for one, and so does being invisible; being blinded does not. A figure that looks
- * with a sight working by echoes notices nothing this way. Whom it only hears shows as a small
- * blip of waves in place of the token, weaker towards the end of how far it hears, without name
- * or bars.
+ * The detection mode for hearing: others close by, all round and in the dark. Walls that stop
+ * sight or sound stop it, and so does invisibility; being blinded does not. Sonar replaces it.
+ * Who is only heard shows as a small nameless blip of waves.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The mode
  */
@@ -1422,12 +1326,12 @@ function awarenessMode(DetectionMode) {
 }
 
 /**
- * Whether no wall stands between a figure and a point, whichever way the figure looks. Foundry's own
- * test reuses the bounds of the cone the figure looks through and so finds no walls behind it.
+ * Whether no wall stands between a figure and a point, whichever way the figure looks.
+ * Foundry's own test finds no walls behind the figure.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @param {Object} visionSource - The figure's vision source
  * @param {Object} test - The point tested
- * @param {String} [stops] - What the walls stand in the way of: "sight" or "sound"
+ * @param {String} [stops] - "sight" or "sound"
  * @returns {Boolean} True when the way is clear
  */
 function clearAllRound(DetectionMode, visionSource, test, stops = "sight") {
@@ -1437,10 +1341,9 @@ function clearAllRound(DetectionMode, visionSource, test, stops = "sight") {
 const sensed = new Map();
 
 /**
- * The filter a token is drawn with that only a sense recognises: its outline, over whatever the map
- * shows or hides there.
- * @param {Number[]} [colour] - The outline's red, green and blue
- * @returns {Object} The filter, the same one for the same colour
+ * The outline filter for a token a sight or sense finds.
+ * @param {Number[]} [colour] - RGB
+ * @returns {Object} The filter, one per colour
  */
 export function sensedFilter(colour = [1, 1, 1]) {
   const key = colour.join();
@@ -1451,9 +1354,8 @@ export function sensedFilter(colour = [1, 1, 1]) {
 let Outline = null;
 
 /**
- * Makes a filter that draws a token as its outline: Foundry's own, with a strength the whole outline
- * is drawn at, which the token sets each time it is drawn.
- * @param {Number[]} colour - The outline's red, green and blue
+ * Makes an outline filter: Foundry's own, with a strength the token sets each time it is drawn.
+ * @param {Number[]} colour - RGB
  * @returns {Object} The filter
  */
 function outlineFilter(colour) {
@@ -1472,13 +1374,12 @@ function outlineFilter(colour) {
 }
 
 /**
- * The picture of a blip: white, a spot in its middle with a glow around it that fades out towards
- * its rim. Every blip is drawn from it, in its own colour and strength. With a grain it is the
- * same picture broken up into specks, some of which have lost part of their light: static.
- * @param {Number} size - How many pixels wide and high the picture is
- * @param {Number} [grain] - Which picture of the grain, counted from 1; left out, the picture without grain
- * @param {{spot: Number, shine: Number}} [look] - The radius of its spot and the strength of its glow, where they are not the usual ones
- * @returns {Uint8Array} Red, green, blue and alpha of every pixel, the colours already taken down by the alpha
+ * The picture of a blip: a white spot with a glow that fades towards the rim. With a grain,
+ * some specks have lost part of their light.
+ * @param {Number} size - Width and height in pixels
+ * @param {Number} [grain] - Which grain picture, from 1; 0 for none
+ * @param {{spot: Number, shine: Number}} [look] - Spot radius and glow strength, where not BLIP's
+ * @returns {Uint8Array} RGBA per pixel, premultiplied
  */
 export function blipPixels(size, grain = 0, { spot: reach = BLIP.spot, shine = BLIP.shine } = {}) {
   const bytes = new Uint8Array(size * size * 4);
@@ -1496,13 +1397,11 @@ export function blipPixels(size, grain = 0, { spot: reach = BLIP.spot, shine = B
 }
 
 /**
- * A picture of a blip made of waves: rings around its middle in their own colours, each as far out
- * as the waves have run since the last one started. Waves that start away from the middle leave
- * it empty.
- * @param {Number} size - How many pixels wide and high the picture is
- * @param {Number} phase - How far the waves have run, as a part of the way from one wave to the next
- * @param {{inner: Number[], outer: Number[], from: Number, rings: Number}} colours - The colour of a wave where it starts and its colour further out; where the waves start, as a part of the way out, and how many show, when they differ from a blip's
- * @returns {Uint8Array} Red, green, blue and alpha of every pixel, the colours already taken down by the alpha
+ * A picture of a blip made of waves: rings around its middle, as far out as they have run.
+ * @param {Number} size - Width and height in pixels
+ * @param {Number} phase - How far the waves have run, as a part of the way between two waves
+ * @param {{inner: Number[], outer: Number[], from: Number, rings: Number}} colours - As in WAVES.colours
+ * @returns {Uint8Array} RGBA per pixel, premultiplied
  */
 export function wavePixels(size, phase, { inner, outer, from = 0, rings = WAVES.rings }) {
   const bytes = new Uint8Array(size * size * 4);
@@ -1523,11 +1422,10 @@ export function wavePixels(size, phase, { inner, outer, from = 0, rings = WAVES.
 }
 
 /**
- * Which picture of its waves a blip shows at a time. The waves of blips in different places are
- * not in step.
- * @param {Number} time - The time, in milliseconds
+ * Which wave picture a blip shows at a time. Blips in different places are out of step.
+ * @param {Number} time - Milliseconds
  * @param {{x: Number, y: Number}} place - Where the blip's token stands
- * @returns {Number} The picture, counted from 0
+ * @returns {Number} The picture, from 0
  */
 export function waveFrame(time, place) {
   const run = time / 1000 / WAVES.every + place.x * 0.0013 + place.y * 0.0029;
@@ -1537,11 +1435,9 @@ export function waveFrame(time, place) {
 const blipPictures = new Map();
 
 /**
- * The texture a blip is drawn from, made once: the one every plain blip shares, one of those with
- * a grain, one of the steps of a blip that a wiper has just passed, or one of the pictures of
- * waves in the colours of a name.
- * @param {String} [kind] - "grain", "flash", or the name of the colours of waves; left out, the plain picture
- * @param {Number} [which] - Which picture of the grain, counted from 1, which step of the flash, counted from 1 up to the brightest, or which picture of the waves, counted from 0
+ * The texture a blip is drawn from, made once.
+ * @param {String} [kind] - "plain", "grain", "flash", or a WAVES colour name
+ * @param {Number} [which] - Grain picture from 1, flash step from 1 up to the brightest, or wave picture from 0
  * @returns {Object} The texture
  */
 function blipPicture(kind = "plain", which = 0) {
@@ -1559,13 +1455,11 @@ function blipPicture(kind = "plain", which = 0) {
 const blips = new Map();
 
 /**
- * What a token is marked with that a sight or sense shows as a blip. It stands in place of the
- * token: neither the token's own picture nor a filter is drawn for it, only the blip. A nameless
- * blip tells nothing about whom it stands for: the token shows neither name nor bars.
- * @param {Number[]} [colour] - The blip's red, green and blue
- * @param {Boolean} [nameless] - Whether the token shows neither name nor bars under it
+ * The mark of a token shown as a blip in place of the token.
+ * @param {Number[]} [colour] - RGB
+ * @param {Boolean} [nameless] - Whether the token shows neither name nor bars
  * @param {Boolean} [aura] - Whether waves run outward around it
- * @returns {{alone: Boolean, colour: Number[], tint: Number, nameless: Boolean, aura: Boolean}} The mark, the same one for the same colour and kind
+ * @returns {{alone: Boolean, colour: Number[], tint: Number, nameless: Boolean, aura: Boolean}} The mark, one per colour and kind
  */
 export function blipMark(colour = [1, 1, 1], nameless = false, aura = false) {
   const key = `${colour.join()}|${nameless}|${aura}`;
@@ -1576,13 +1470,11 @@ export function blipMark(colour = [1, 1, 1], nameless = false, aura = false) {
 const auras = new Map();
 
 /**
- * What a token is marked with that uses a sight or sense of the same effect as the one that
- * recognises it, and that the sight shows as an outline or as it is: an aura of white waves that
- * run outward from its rim, around what the sight shows of it. Where the sight does not find it
- * the aura stands alone, in place of the token.
- * @param {Object|null} [filter] - The outline the sight draws it with, null where it draws the token as it is
+ * The mark of a highlighted token: an aura of white waves from its rim, around what the sight
+ * shows of it, or alone in place of the token.
+ * @param {Object|null} [filter] - The outline the sight draws it with, null for the token as it is
  * @param {Boolean} [alone] - Whether nothing but the aura shows
- * @returns {{aura: Boolean, alone: Boolean, hollow: Boolean, tint: Number, filter: Object|null}} The mark, the same one for the same outline and kind
+ * @returns {{aura: Boolean, alone: Boolean, hollow: Boolean, tint: Number, filter: Object|null}} The mark, one per outline and kind
  */
 export function kinMark(filter = null, alone = false) {
   const key = alone ? "alone" : filter;
@@ -1591,7 +1483,7 @@ export function kinMark(filter = null, alone = false) {
 }
 
 /**
- * Whether a mark draws its token through a filter or in place of it, and not as the token is.
+ * Whether a mark replaces or filters its token.
  * @param {Object|null|undefined} mark - The token's mark
  * @returns {Boolean} False for no mark and for an aura around a token drawn as it is
  */
@@ -1600,7 +1492,7 @@ export function filtersToken(mark) {
 }
 
 /**
- * The picture a mark puts on its token under a name, made when it is first needed.
+ * The sprite a mark puts on its token, made when first needed.
  * @param {Object} token - The token placeable
  * @param {String} name - "blip" or "aura"
  * @param {Object} texture - The texture it starts with
@@ -1620,11 +1512,8 @@ function markSprite(token, name, texture) {
 const marked = new WeakMap();
 
 /**
- * How strongly the outline or blip of a token shows: as strongly as the picture of the sight that
- * recognises it shows the place where it does so best, so the mark fades out with the picture, and
- * in full for whom a sense recognises. A blip is weaker for a body recognised only faintly, and
- * the mark of a sight that sweeps or pulses brightens and fades with its wiper or pulse, a faint
- * one less brightly. A blip that flickers loses part of that strength from moment to moment.
+ * How strongly a token's outline or blip shows: it fades with the sight's picture, with a
+ * wiper or pulse, for a faintly found body and with a flicker.
  * @param {Object} token - The token placeable
  * @returns {Number} From 0 to 1
  */
@@ -1639,8 +1528,7 @@ export function markStrength(token) {
 }
 
 /**
- * How fresh the mark of a token is that a wiper or a pulse lights up: 1 right behind it, falling
- * towards 0 as the mark fades, and 1 again as the next one comes up to it.
+ * How fresh a mark is that a wiper or pulse lights up: 1 right behind it, falling as it fades.
  * @param {Object} token - The token placeable
  * @returns {Number} From 0 to 1; 0 for a mark that nothing lights up
  */
@@ -1653,16 +1541,10 @@ export function markFreshness(token) {
 }
 
 /**
- * Gets a token's mark ready right before the token is drawn: an outline is told how strongly it
- * shows; a blip is put on the token as a picture of its own, in the blip's colour and strength,
- * larger for a body recognised in full and small for one only heard, with the grain of the moment
- * where it flickers or as its waves stand right now, and the frame around the token is as strong
- * as the blip; a blip that a wiper has just passed flashes, larger, brighter and in a stronger
- * colour, and settles into its usual look as it fades, and so does the frame's colour; an aura is
- * put on the token as a picture of its own as well, its waves starting at the token's rim, as
- * strong as the rest of the mark.
+ * Gets a token's mark ready right before the token is drawn: sets the outline's strength, and
+ * places, sizes and tints the blip and aura sprites. The token's frame takes the blip's colour.
  * @param {Object} token - The token placeable
- * @returns {Object|null} The filter the token is to be drawn with, null when there is none
+ * @returns {Object|null} The filter to draw the token with, null when there is none
  */
 export function readyMark(token) {
   const mark = token.detectionFilter;
@@ -1690,11 +1572,9 @@ export function readyMark(token) {
   else if (flash) blip.texture = blipPicture("flash", Math.round(fresh * flash.steps));
   else blip.texture = found?.flickers ? blipPicture("grain", 1 + flicker(time, token.center).frame) : blipPicture();
   blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (found?.faint || found?.small ? 1 : BLIP.full);
-  // Waves have their own colours.
   blip.tint = found?.waves ? 0xffffff : mark.tint;
   if (flash) {
     const colour = mark.colour.map((part, index) => part + (flash.colour[index] - part) * fresh);
-    // The frame takes the colour of the moment as well.
     blip.tint = token.border.tint = Number(foundry.utils.Color.fromRGB(colour));
   }
   blip.alpha = strength;
@@ -1702,7 +1582,7 @@ export function readyMark(token) {
 }
 
 /**
- * How strongly a sight source's picture shows the points somebody is tested at, at its best.
+ * How strongly a source's picture shows somebody's test points, at its best.
  * @param {Object} source - The token's vision source
  * @param {String} id - The sight
  * @param {{point: {x: Number, y: Number}}[]} tests - The points
@@ -1729,11 +1609,11 @@ function shownAtBest(source, id, tests) {
 }
 
 /**
- * How strongly something that loses reach at walls shows a place, along the line from its source.
+ * How strongly something that loses reach at walls shows a place.
  * @param {Object} source - The token's vision source
- * @param {{x: Number, y: Number}} to - The place, counted from where the source stands
- * @param {{radius: Number, walls: Object[], options: Object}} way - Its reach, the walls around, and how it passes them
- * @param {{reach: Number, fade: Number}} ends - How far it reaches, and over what stretch before an end it fades out
+ * @param {{x: Number, y: Number}} to - The place, relative to the source
+ * @param {{radius: Number, walls: Object[], options: Object}} way - As throughWalls
+ * @param {{reach: Number, fade: Number}} ends - Reach, and the length of the fade before an end
  * @returns {Number} From 0 to 1
  */
 function shownOnLine(source, to, way, { reach, fade }) {
@@ -1741,15 +1621,14 @@ function shownOnLine(source, to, way, { reach, fade }) {
   return shownAlong(Math.hypot(to.x, to.y), { reach, fade, end: line.reach, stopped: line.stopped });
 }
 
-// The way of something that reaches so far, in pixels, and loses nothing at walls.
+// The way of something that reaches that far in pixels and passes walls freely.
 const openWay = radius => ({ radius, walls: [], options: {} });
 
 /**
- * How strongly a sense, or what a figure hears, shows the points somebody is tested at, at its
- * best: in full, and less and less over the last quarter of its reach, the passage at most, and
- * where it loses reach at walls, before the end they leave it along a line.
+ * How strongly a sense or hearing shows somebody's test points, at its best: in full, fading
+ * over the last quarter of its reach.
  * @param {Object} source - The token's vision source
- * @param {{radius: Number, walls: Object[], options: Object}} way - Its reach, the walls it loses reach at, and how it passes them
+ * @param {{radius: Number, walls: Object[], options: Object}} way - As throughWalls
  * @param {{point: {x: Number, y: Number}}[]} tests - The points
  * @returns {Number} From 0 to 1
  */
@@ -1760,15 +1639,14 @@ function sensedAtBest(source, way, tests) {
 }
 
 /**
- * How a sight or sense shows somebody to who uses it, wherever the two stand.
+ * How a sight or sense shows a token to its user.
  * @param {String} id - The sight or sense
- * @param {Object} visionSource - The vision source of who uses it
- * @param {Object} target - The token it is used on
+ * @param {Object} visionSource - The user's vision source
+ * @param {Object} target - The token
  * @returns {String|null} "full", "dimmed", or null when it does not find the token
  */
 function shownTo(id, visionSource, target) {
   const sense = senseOf(visionSource.object?.actor, id);
-  // Only a sense that tells bodies apart needs to know the body.
   const shows = sense.targets || sense.faintly ? senseShows(sense, targetKinds(target?.actor)) : "full";
   if (!shows) return null;
   const blind = !!visionSource.object?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND);
@@ -1777,26 +1655,21 @@ function shownTo(id, visionSource, target) {
 }
 
 /**
- * The detection modes of the sights and senses beyond plain sight: each recognises others as far as
- * the figure's own reaches right now, by what it finds, through walls where it passes them. Whom a
- * sight recognises that draws the map in colours or scans it with points of light is drawn as that
- * picture shows them; the others show as an outline or as a blip, in the sense's own colour where
- * it has one, and a dim or weak one where the sense finds them only faintly. The mark of whom a
- * sight recognises is as strong as that sight's picture is where they stand. One more mode stands
- * for the sights and senses a figure has under names of their own, whichever recognises somebody
- * first.
+ * The detection modes of the sights and senses: one each, and one (OWN) for those a figure has
+ * under names of its own. Foundry asks the class for the detection filter right after a test, so
+ * the class keeps how the last test came out.
  * @param {Function} DetectionMode - Foundry's detection mode class
- * @returns {Object} The modes by sight or sense
+ * @returns {Object} The modes by id
  */
 function senseModes(DetectionMode) {
   class SenseDetectionMode extends DetectionMode {
-    // The sight or sense a test runs with, and what it is like.
+    // The sight or sense the running test uses.
     using = null;
 
-    // Whether a test asks only if somebody gives itself away to the sight or sense in use.
+    // Whether the running test only asks if a token gives itself away.
     kin = false;
 
-    // Whether who was recognised last uses a sight or sense of the same effect: "found" by the sight as well, or only "given" away.
+    // Whether the token found last is highlighted: "found" by the sight as well, or only "given" away.
     static sameKind = false;
 
     /**
@@ -1811,9 +1684,9 @@ function senseModes(DetectionMode) {
     }
 
     /**
-     * The sight or sense a test runs with: the one its test of somebody set, this mode's own otherwise.
+     * The sight or sense a test runs with.
      * @param {Object} visionSource - The figure's vision source
-     * @returns {{id: String, sense: Object}} The sight or sense, and what it is like
+     * @returns {{id: String, sense: Object}} The one the running test set, this mode's own otherwise
      */
     inUse(visionSource) {
       return this.using ?? { id: this.id, sense: senseOf(visionSource.object?.actor, this.id) };
@@ -1826,15 +1699,12 @@ function senseModes(DetectionMode) {
           if (!(range > 0)) continue;
           const sense = senseOf(visionSource.object.actor, id);
           this.using = { id, sense };
-          // Walls and the field of view count as the sense in use says.
           this.walls = sense.walls !== "ignore";
           this.angle = !!sense.forward;
           const token = config.object instanceof foundry.canvas.placeables.Token ? config.object : null;
-          // A sight that bodies stop recognises only whom it reaches past them.
           const scan = sense.shadows && token ? sightBodies(visionSource, id) : null;
           const reached = !(sense.shadows && token) || !!scan?.tokens.has(token);
           if (!reached && !scan?.given.has(token)) continue;
-          // Who uses a sight or sense that this one highlights gives itself away.
           const kin = !!token && givesAway(token, [sense.effect ?? id]);
           this.constructor.sameKind = false;
           const found = reached && super.testVisibility(visionSource, { ...mode, range }, config);
@@ -1844,13 +1714,11 @@ function senseModes(DetectionMode) {
             if (config.object && (highlighted || sense.outline || sense.blips)) this.mark(visionSource, config);
             return found;
           }
-          // It does so hidden from the sight or sense as well.
           if (!kin) continue;
           this.kin = true;
           const given = super.testVisibility(visionSource, { ...mode, range }, config);
           this.kin = false;
           if (!given) continue;
-          // Nothing else shows of who only gives itself away.
           Object.assign(this.constructor, { sameKind: "given", marks: true, blips: true, faint: false });
           this.mark(visionSource, config, true);
           return given;
@@ -1863,11 +1731,10 @@ function senseModes(DetectionMode) {
     }
 
     /**
-     * Notes how the mark of somebody just recognised is to be drawn. The mark of who only gave
-     * itself away fades towards the end of the reach, whatever the picture shows there.
+     * Notes how the mark of the token just found is to be drawn.
      * @param {Object} visionSource - The figure's vision source
-     * @param {{object: Object, tests: Object[]}} config - Who was recognised, and at which points
-     * @param {Boolean} [given] - Whether they only gave themselves away
+     * @param {{object: Object, tests: Object[]}} config - The token and its test points
+     * @param {Boolean} [given] - Whether it only gave itself away
      * @returns {void}
      */
     mark(visionSource, config, given = false) {
@@ -1882,10 +1749,8 @@ function senseModes(DetectionMode) {
 
     _canDetect(visionSource, target) {
       const { id, sense } = this.inUse(visionSource);
-      // Whoever gives itself away is found whatever it is; a sight through the eyes fails when blinded.
       if (this.kin) return !(sense.forward && visionSource.object?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND));
       const shows = shownTo(id, visionSource, target);
-      // Foundry asks the class for the look right after a test, so the class keeps how the last one came out.
       this.constructor.marks = !!(sense.outline || sense.blips);
       this.constructor.faint = shows === "dimmed";
       this.constructor.colour = sense.colour;
@@ -1910,7 +1775,6 @@ function senseModes(DetectionMode) {
     }
 
     static getDetectionFilter() {
-      // Who uses the same kind shows an aura around what the sight shows of it, and nothing but the aura where the sight does not find it.
       if (this.sameKind === "given") return kinMark(null, true);
       if (this.sameKind) return this.blips ? blipMark(this.colour, false, true) : kinMark(this.marks ? sensedFilter(this.colour) : null);
       if (!this.marks) return undefined;
@@ -1926,9 +1790,9 @@ function senseModes(DetectionMode) {
 }
 
 /**
- * The detection mode of plain sight: it recognises nobody while another sight has taken its place,
- * and passes over who is hidden from sight.
- * @param {Object} mode - Foundry's mode of sight in light
+ * The detection mode of plain sight: off while another sight looks, and blind to who is hidden
+ * from sight.
+ * @param {Object} mode - Foundry's light perception mode
  * @returns {Object} The mode in its place
  */
 function plainSightMode(mode) {
@@ -1951,8 +1815,8 @@ function plainSightMode(mode) {
 }
 
 /**
- * The detection mode for who gives itself away to a state of the figure, enhanced vision for one,
- * and whom nothing else recognises: an aura in place of the token.
+ * The detection mode for tokens a state of the viewer highlights and nothing else finds: an
+ * aura in place of the token.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The mode
  */
@@ -1972,10 +1836,10 @@ function emissionsMode(DetectionMode) {
 }
 
 /**
- * Whether what is tested is no token and lies on ground a source shows by the sight it looks with in
- * place of plain sight, or by what it notices around itself where it does: a door's control, for one.
+ * Whether something that is no token, a door control for one, lies on ground the source's
+ * sight or hearing shows.
  * @param {Object} source - The token's vision source
- * @param {{object: Object, tests: {point: {x: Number, y: Number}}[]}} config - What is tested, and at which points
+ * @param {{object: Object, tests: {point: {x: Number, y: Number}}[]}} config - What is tested, and its test points
  * @returns {Boolean} True when one of the points lies on such ground
  */
 function shownBySight(source, config) {
@@ -1994,9 +1858,7 @@ function shownBySight(source, config) {
 const touchesSenses = effect => Array.from(effect?.changes ?? effect?.system?.changes ?? []).some(change => change.key?.startsWith(SENSE_KEY) || change.key?.startsWith(HIDDEN_KEY) || change.key === CYBERBRAIN_MARKER);
 
 /**
- * Sets up every token's sight anew, so that it follows what the tokens can see and who is hidden.
- * What is seen changes right here and not with the next frame: the map is drawn by a newly chosen
- * sight at once, and the tokens would show for some frames as the sight before recognised them.
+ * Sets up every token's sight anew, at once and not with the next frame.
  * @returns {void}
  */
 export function seeAnew() {
@@ -2007,8 +1869,8 @@ export function seeAnew() {
 }
 
 /**
- * What a newly made scene gets so that sight works in it: daylight that goes out by itself once the
- * scene is set darker than dusk. Whatever its data already decides is left alone.
+ * What a new scene gets so that sight works in it: daylight that goes out once the scene is set
+ * darker than dusk. What its data already decides stays.
  * @param {Object} data - The data the scene is created from
  * @returns {Object|null} The changes to make, null when the data decides both
  */
@@ -2023,9 +1885,8 @@ export function sceneSightDefaults(data) {
 const shapes = new WeakMap();
 
 /**
- * What a sight source sees beyond clear sight: its line of sight as far as far sight goes, and its
- * surroundings as far as its awareness goes, which ends at whatever stops sight or sound. Kept until
- * the source changes.
+ * What a source sees beyond clear sight: its line of sight up to far sight, and its hearing all
+ * round. Cached until the source changes.
  * @param {Object} source - The token's vision source
  * @returns {{far: Object, around: Object}} The two shapes
  */
@@ -2047,9 +1908,7 @@ function farShapes(source) {
 const pictures = new WeakMap();
 
 /**
- * Whether anyone looking sees the ground at a point right now: in light as far as plain sight shows
- * the map, by daylight around a figure that hears, or in the picture of a sight chosen in place of
- * plain sight.
+ * Whether anyone looking sees the ground at a point right now.
  * @param {{x: Number, y: Number, elevation: Number}} point - The point on the map
  * @returns {Boolean} True when the map shows that ground as seen
  */
@@ -2067,14 +1926,10 @@ export function groundSeen(point) {
 }
 
 /**
- * What a sight source shows of the map by the sight it looks with in place of plain sight: its line
- * of sight as far as the sight reaches, all round where the sight does not work through the eyes, on
- * through walls where it passes them, and round corners where it follows them. Where bodies stop a
- * sight that passes walls, it ends behind each body it reaches. A
- * sight that looks forward shows the token's own space as well, so the token is whole in its look.
- * Plain sight has no picture. Kept until the source, the sight or those bodies change.
+ * What a source shows of the map by the sight it looks with in place of plain sight. Plain
+ * sight has no picture. Cached until the source, the sight or the bodies in its way change.
  * @param {Object} source - The token's vision source
- * @returns {{id: String, look: String, plain: Boolean, depth: Boolean, shape: Object, reach: Number, sharp: Number, fade: Number, stopped: Boolean[], passed: Number[][], bodies: String}[]} The parts of the picture, each with how far it reaches, how far it shows the map sharp and over what stretch before its end it fades out, in pixels; a part that passes walls names per point of its outline whether a shielded wall or a body stops it there, and how far from the source each wall stands that the line to it passes, and where bodies shape it, what tells their places apart
+ * @returns {{id: String, look: String, plain: Boolean, depth: Boolean, shape: Object, reach: Number, sharp: Number, fade: Number, stopped: Boolean[], passed: Number[][], bodies: String}[]} The parts of the picture. reach, sharp and fade in pixels; stopped and passed per outline point as reachEnds; bodies tells the places of the bodies that shape it
  */
 export function sightPictures(source) {
   const token = source.object;
@@ -2083,14 +1938,12 @@ export function sightPictures(source) {
   if (id === NORMAL) return [];
   const metres = senseRange(token, id);
   const sense = lookingWith(token);
-  // Where walls do not end the sight, the bodies it reaches shape its picture.
   const reached = sense.walls === "halve" ? sightBodies(source, id) : null;
   const clear = sharpRange(token, id);
   const stamp = `${source.updateId}|${id}:${metres}:${clear}${reached ? `|${reached.stamp}` : ""}`;
   const cached = pictures.get(source);
   if (cached?.stamp === stamp) return cached.parts;
   const passage = SIGHT.passage * canvas.dimensions.distancePixels;
-  // Plain sight without light tells clear from far by itself.
   const sharp = sense.plain ? Infinity : token.getLightRadius(clear);
   const part = (shape, reach, hard = false) => ({ id, look: sense.look, plain: !!sense.plain, depth: sense.walls === "halve", shape, reach, sharp: Math.min(sharp, reach), fade: hard ? 0 : Math.min(passage, reach / 2) });
   const allRound = radius => CONFIG.Canvas.polygonBackends.sight.create(source.origin, { ...source._getPolygonConfiguration(), angle: 360, radius });
@@ -2114,17 +1967,12 @@ export function sightPictures(source) {
 const reaching = new WeakMap();
 
 /**
- * The bodies a sight source reaches with a sight or sense that bodies stop: the one place where
- * bodies are found that stand in the way, for every sight and sense the registry marks so. A token
- * counts while the sense could recognise it and its middle lies on the ground the sense covers; one
- * hidden from the players stops nothing. A nearer body hides whoever stands behind it, and a body
- * too narrow at its distance is not reached. Kept for the frame being drawn, and beyond it until
- * the source, the sense or one of those tokens changes: then what the user sees is worked out anew.
- * Where the sense names the kinds of body that stop it, a body of another kind is reached like any
- * other, hides nobody and is not among the bodies.
+ * The bodies a source reaches with a sight or sense that bodies stop. A nearer body hides who
+ * stands behind it; a token hidden from the players stops nothing. Cached until the source, the
+ * sense or one of the tokens changes.
  * @param {Object} source - The token's vision source
- * @param {String} [id] - The sight or sense; left out, the sight the token looks with
- * @returns {{stamp: String, frame: Number, update: Number, tokens: Set<Object>, bodies: {token: Object, x: Number, y: Number, radius: Number, away: Number, turn: Number}[]}|null} The tokens reached, and each as a body: its middle, the radius of its space, and how far and in which direction it lies from the source; null where no body stops the sense
+ * @param {String} [id] - The sight or sense; by default the sight the token looks with
+ * @returns {{stamp: String, frame: Number, update: Number, tokens: Set<Object>, given: Set<Object>, bodies: {token: Object, x: Number, y: Number, radius: Number, away: Number, turn: Number}[]}|null} The tokens reached, those that only give themselves away, and each body with its place; null where no body stops the sense
  */
 export function sightBodies(source, id = tokenSight(source.object)) {
   const token = source.object;
@@ -2134,14 +1982,12 @@ export function sightBodies(source, id = tokenSight(source.object)) {
   if (!reaching.has(source)) reaching.set(source, new Map());
   const cached = reaching.get(source).get(id);
   if (cached?.frame === frame) return cached;
-  // Walls end the ground of a sight they stop; that of a sense that passes them is worked out here.
   const outline = sense.walls === "halve" ? groundThrough(source, id).points : null;
   const shape = outline ? null : sightPictures(source)[0].shape;
   const standing = [];
   const stops = other => !sense.bodies?.length || sense.bodies.includes(targetKinds(other.actor)[0]);
   for (const other of canvas.tokens.placeables) {
     if (other === token || other.document.hidden) continue;
-    // Who the sight does not find stops no ray; who uses its kind gives itself away where a ray would reach it.
     const given = !shownTo(id, source, other);
     if (given && !givesAway(other, [sense.effect ?? id])) continue;
     const { x, y } = other.center;
@@ -2158,7 +2004,6 @@ export function sightBodies(source, id = tokenSight(source.object)) {
   const reachedAs = given => new Set(within.filter(body => body.given === given).map(body => body.token));
   const found = { stamp, frame, update: source.updateId, tokens: reachedAs(false), given: reachedAs(true), bodies: within.filter(body => body.stops) };
   reaching.get(source).set(id, found);
-  // Whoever stood behind a body that moved may show now, and the other way round. A source that changed has what the user sees worked out anew by itself.
   if (cached?.update === source.updateId) canvas.perception.update({ refreshVision: true });
   return found;
 }
@@ -2166,11 +2011,10 @@ export function sightBodies(source, id = tokenSight(source.object)) {
 const scans = new WeakMap();
 
 /**
- * What a sight source finds that scans with points of light: the tokens its rays reach, and per ray
- * how far it gets and what stops it. Kept until the source, the sight or one of the tokens on its
- * ground changes.
+ * What a source finds that scans with points of light. Cached until the source, the sight or a
+ * token on its ground changes.
  * @param {Object} source - The token's vision source
- * @returns {{stamp: String, reach: Number, tokens: Set<Object>, ends: Float32Array, hits: Uint8Array}|null} The tokens reached, the scan's reach in pixels, and per ray, twice as many as a ring has points, how far it gets and what stops it; null for a source that does not scan
+ * @returns {{stamp: String, reach: Number, tokens: Set<Object>, ends: Float32Array, hits: Uint8Array}|null} The tokens reached, the reach in pixels, and per ray (two per point of a ring) how far it gets and what stops it; null for a source that does not scan
  */
 export function sightScan(source) {
   const token = source.object;
@@ -2188,13 +2032,9 @@ export function sightScan(source) {
 }
 
 /**
- * Shows what lies beyond clear sight. Plain sight shows far sight and awareness the way Foundry shows
- * a preview: seen where there is light, and left out of what the map keeps. Another sight shows its
- * picture with or without light. Of that the map keeps nothing as seen: where the sight is plain sight
- * without light, its clear sight is seen without light as well and stays known, and what a sketching
- * sight touched stays known vaguely. Awareness stays as it is under every sight that leaves the hearing
- * free, and shows the map by daylight only: without it the light of a lamp shows nothing of what is
- * only heard. The rim of a raised surface seen from below is shown as far as all of this reaches.
+ * Draws what lies beyond clear sight into the visibility masks: far sight and hearing for plain
+ * sight, the picture for another sight. None of it is kept as seen, except the clear range of
+ * low light.
  * @param {Object} visibility - The canvas visibility group, its fills open
  * @returns {void}
  */
@@ -2227,21 +2067,17 @@ const kept = new WeakMap();
 let touched = null;
 
 /**
- * Writes the ground a sketching sight touches into what the map keeps, weaker than ground seen and
- * never over it: the figure knows what is there without having seen it. Where the sight fades out
- * before its end it keeps nothing. Foundry saves it with the rest of what the map keeps right after
- * this.
+ * Writes the ground a sketching sight touches into what the map keeps: weaker than ground seen
+ * and never over it.
  * @param {Object} source - The token's vision source
  * @returns {void}
  */
 function keepSensed(source) {
   if (source.isPreview) return;
   const parts = sightPictures(source).filter(part => sketches(part.look));
-  // The picture changes with the source, and with the bodies that shape it.
   const stamp = `${source.updateId}|${parts.map(part => part.bodies ?? "").join()}`;
   const fog = canvas.fog;
   if (kept.get(source) === stamp || !parts.length || !fog?.fogExploration || !fog.tokenVision) return;
-  // The first time after loading, what the map keeps is a picture still; Foundry makes it writable with its own first write.
   const texture = fog.sprite?.texture;
   if (!(texture instanceof PIXI.RenderTexture) || !texture.valid) return;
   kept.set(source, stamp);
@@ -2264,7 +2100,6 @@ function keepSensed(source) {
  */
 function shieldSwitch(app, html) {
   const name = `flags.eclipsephase.${SHIELDED_FLAG}`;
-  // The form is drawn again in parts, and what was put into it survives that.
   if (html.querySelector(`input[name="${name}"]`)) return;
   const group = document.createElement("div");
   group.className = "form-group";
@@ -2295,9 +2130,8 @@ function followDaylight() {
 }
 
 /**
- * Sets up sight by the rules: awareness of others close by, the sights and senses beyond plain sight,
- * what each sight shows of the map on every refresh, lamps that follow daylight and their switch,
- * the switch for shielded walls, daylight in new scenes.
+ * Registers sight by the rules: the detection modes, the drawing of far sight and pictures,
+ * lamps that follow daylight, the switch for shielded walls, daylight in new scenes.
  * @returns {void}
  */
 export function registerRuleSight() {
@@ -2314,7 +2148,6 @@ export function registerRuleSight() {
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, item => { if (Array.from(item.effects ?? []).some(touchesSenses)) refresh(); });
   Hooks.on("updateToken", (token, changes) => {
     const flags = changes.flags?.eclipsephase ?? {};
-    // A chosen sight takes over without delay: the map is drawn by it from the next frame on.
     if (SIGHT_FLAG in flags) seeAnew();
     if (LAMP_FLAG in flags) token.object?.initializeLightSource();
   });

@@ -1,8 +1,7 @@
 import { SENSES, SENSE_KEY, HIDDEN_KEY, SIGHT_SENSE, ALL_ROUND, ENHANCED_VISION, BODY_KINDS, configured } from "../canvas/senses.js";
 
-// What an item's Effects tab lets a GM put together without typing keys: for now what its bearer
-// perceives with and what it is hidden from. Its rows are the changes of one effect that the editor
-// keeps on the item.
+// The section Visual Modifier of an item's Effects tab: rows that give the item's bearer a sight
+// or sense, or hide the bearer from one. The rows are the changes of one effect kept on the item.
 
 // The flag that marks the effect the editor keeps.
 export const VISUAL_FLAG = "visualModifier";
@@ -30,11 +29,10 @@ export function tabLayout(type) {
 }
 
 /**
- * The kinds of row. A kind fixes what its rows leave no choice about: a row always writes one value
- * onto its bearer, in place of whatever was there.
- * - prefix: where its change writes to; what follows is the row's id
+ * The kinds of row. A row writes one value onto its bearer.
+ * - prefix: the change key up to the row's id
  * - target: whom it works on
- * - operator: how its change is applied
+ * - operator: how the change is applied
  */
 export const ROW_KINDS = Object.freeze({
   sense: Object.freeze({ prefix: SENSE_KEY, target: "self", operator: "override" }),
@@ -42,19 +40,18 @@ export const ROW_KINDS = Object.freeze({
 });
 
 /**
- * What a row of a kind can be set to without details of its own.
+ * What a row of a kind can be set to.
  * @param {String} kind - "sense" or "hidden"
- * @returns {String[]} The system's sights and senses, then the states for a sense; plain sight first for hiding
+ * @returns {String[]} For a sense the system's sights and senses, then the states; for hiding plain sight first
  */
 export function rowChoices(kind) {
   return kind === "hidden" ? [SIGHT_SENSE, ...Object.keys(SENSES)] : [...Object.keys(SENSES), ...STATES];
 }
 
 /**
- * A sight or sense in the terms its details are edited in. Whether it is a sight or a sense is not
- * among them: that follows from its effect.
- * @param {Object} sense - What the sight or sense is like
- * @returns {{range: Number, extra: Number, forward: Boolean, through: Boolean, weakens: Number|null, shadows: Boolean, bodies: String[], echoes: Boolean, findsInvisible: Boolean, targets: String, needs: String[], highlightedBy: String[]}} Its details: weakens is the number of walls it passes before it loses reach, null when it never does; bodies are the kinds of body that stop it, none for every body
+ * A sight or sense in the terms its details are edited in.
+ * @param {Object} sense - The sight or sense
+ * @returns {{range: Number, extra: Number, forward: Boolean, through: Boolean, weakens: Number|null, shadows: Boolean, bodies: String[], echoes: Boolean, findsInvisible: Boolean, targets: String, needs: String[], highlightedBy: String[]}} Its details. weakens: walls passed before it loses reach, null when it never does; bodies: empty for every body
  */
 export function senseDetails(sense) {
   return {
@@ -74,8 +71,7 @@ export function senseDetails(sense) {
 }
 
 /**
- * Whether an effect makes a sight or a sense: one that draws the map is a sight a token looks with,
- * one that only recognises others is a sense that works beside any sight.
+ * Whether an effect makes a sight (draws the map) or a sense (only finds others).
  * @param {String} effect - The system's sight or sense whose effect it is
  * @returns {String} "sight" or "sense"
  */
@@ -117,10 +113,9 @@ export function diverges(id, details) {
 const isHiding = change => !!change.key?.startsWith(ROW_KINDS.hidden.prefix);
 
 /**
- * The rows an effect's changes stand for. Everything the bearer is hidden from is one row, where
- * the first such change stands.
+ * The rows an effect's changes stand for. Everything the bearer is hidden from is one row.
  * @param {Object[]} changes - The effect's changes
- * @returns {{index: Number, kind: String, id: String, ids: String[], choice: String, sense: Object, label: String, diverges: Boolean}[]} Per row which change it is and its kind. A sense row: what it writes to and what its choice shows; a sight or sense also what it is like, its own name, and whether it differs from the system's of that name. The hiding row: everything it hides from
+ * @returns {{index: Number, kind: String, id: String, ids: String[], choice: String, sense: Object, label: String, diverges: Boolean}[]} Per row its change index and kind. A sense row: id, choice, the sight or sense, its own name, and whether it differs from the system's. The hiding row: ids
  */
 export function visualRows(changes) {
   const rows = [];
@@ -156,11 +151,11 @@ export function visualRows(changes) {
 const rowChange = (kind, id, value = true) => ({ key: `${ROW_KINDS[kind].prefix}${id}`, type: ROW_KINDS[kind].operator, value });
 
 /**
- * Adds a row. A sense row takes the first choice no row has yet, and is one under a name of its own
- * where every sight and sense is taken. The hiding row starts with plain sight; there is only one.
+ * Adds a row. A sense row takes the first free choice, or a name of its own when all are taken.
+ * The hiding row starts with plain sight; there is only one.
  * @param {Object[]} changes - The effect's changes
  * @param {String} kind - "sense" or "hidden"
- * @param {String} newId - The name for a sight or sense of its own
+ * @param {String} newId - The id for a sight or sense of its own
  * @returns {Object[]} The changes with the row
  */
 export function addRow(changes, kind, newId) {
@@ -173,8 +168,7 @@ export function addRow(changes, kind, newId) {
 }
 
 /**
- * Hides the bearer from a sight or sense as well, or no longer. The last one stays: the hiding row
- * goes as a whole.
+ * Adds a sight or sense to the hiding row, or takes it off. The last one stays.
  * @param {Object[]} changes - The effect's changes
  * @param {String} id - The sight or sense
  * @param {Boolean} on - Whether to hide from it
@@ -190,12 +184,12 @@ export function hideFrom(changes, id, on) {
 }
 
 /**
- * Sets a row to another choice. One of the system's loads that one and drops whatever the row said
- * before; a name of its own goes on with what the row says.
+ * Sets a row to another choice. One of the system's replaces what the row said; a name of its
+ * own keeps it.
  * @param {Object[]} changes - The effect's changes
- * @param {Number} index - Which change the row is
+ * @param {Number} index - The row's change index
  * @param {String} choice - The choice
- * @param {{newId: String, label: String}} [own] - For a name of its own: the name to write to, and the name shown
+ * @param {{newId: String, label: String}} [own] - For a name of its own: the id to write to, and the name shown
  * @returns {Object[]} The changes with the row set
  */
 export function chooseRow(changes, index, choice, { newId, label = "" } = {}) {
@@ -210,10 +204,10 @@ export function chooseRow(changes, index, choice, { newId, label = "" } = {}) {
 }
 
 /**
- * Writes the details of a row's sight or sense. One of the system's that says nothing different
- * stays that one.
+ * Writes the details of a row's sight or sense. One of the system's with unchanged details
+ * stays a plain `true`.
  * @param {Object[]} changes - The effect's changes
- * @param {Number} index - Which change the row is
+ * @param {Number} index - The row's change index
  * @param {Object} details - As senseDetails gives them
  * @param {{effect: String, label: String}} [own] - For a name of its own: its effect and the name shown
  * @returns {Object[]} The changes with the details
@@ -226,13 +220,12 @@ export function setDetails(changes, index, details, { effect, label } = {}) {
 }
 
 /**
- * Turns a row into one of the other kind, in its place: a sense row into the hiding row, which
- * starts with plain sight, and the hiding row into a sense row with the first choice no row has
- * yet. A sense row stays as it is where there is a hiding row already.
+ * Turns a row into the other kind, in its place. A sense row stays as it is where there is a
+ * hiding row already.
  * @param {Object[]} changes - The effect's changes
- * @param {Number} index - Which change the row is
+ * @param {Number} index - The row's change index
  * @param {String} kind - "sense" or "hidden"
- * @param {String} newId - The name for a sight or sense of its own
+ * @param {String} newId - The id for a sight or sense of its own
  * @returns {Object[]} The changes with the row turned
  */
 export function retypeRow(changes, index, kind, newId) {
@@ -245,9 +238,9 @@ export function retypeRow(changes, index, kind, newId) {
 }
 
 /**
- * Takes a row away; the hiding row with everything it hides from.
+ * Removes a row; the hiding row with everything it hides from.
  * @param {Object[]} changes - The effect's changes
- * @param {Number} index - Which change the row is
+ * @param {Number} index - The row's change index
  * @returns {Object[]} The changes without it
  */
 export function removeRow(changes, index) {
@@ -265,8 +258,7 @@ function visualEffect(item) {
 }
 
 /**
- * The effects an item lists as its own: every one but the effect the editor keeps, whose rows show
- * in their own section.
+ * The effects an item lists under Custom Effects: all but the one the editor keeps.
  * @param {Item} item - The item
  * @returns {ActiveEffect[]} The effects to list
  */
@@ -284,9 +276,9 @@ function visualChanges(item) {
 }
 
 /**
- * What the rows on an item's Effects tab show.
+ * The template data of the rows on an item's Effects tab.
  * @param {Item} item - The item
- * @returns {{rows: Object[]}|null} The rows with the choices of their kind and of what they are set to: a sense row its list, the hiding row what it hides from as pills and what is left to choose; null for an item that has no such rows
+ * @returns {{rows: Object[]}|null} The rows with their choices; null for an item type without the section
  */
 export function visualContext(item) {
   if (!VISUAL_TYPES.includes(item.type)) return null;
@@ -305,7 +297,6 @@ export function visualContext(item) {
         const known = rowChoices("hidden");
         return {
           index: row.index, kind: row.kind, hidden, types, listLabel: text("typeHidden"), details: false, diverges: false,
-          // In the order of the list, whatever the order they were chosen in.
           pills: [...known.filter(id => row.ids.includes(id)), ...row.ids.filter(id => !known.includes(id))].map(entry),
           removable: row.ids.length > 1,
           options: known.filter(id => !row.ids.includes(id)).map(entry)
@@ -326,8 +317,7 @@ export function visualContext(item) {
 }
 
 /**
- * Writes the rows onto the item: into the effect the editor keeps, which is made with the first row
- * and removed with the last.
+ * Writes the rows into the effect the editor keeps: made with the first row, removed with the last.
  * @param {Item} item - The item
  * @param {Object[]} changes - The changes the rows stand for
  * @returns {Promise<*>} Done when written
@@ -343,12 +333,11 @@ async function writeRows(item, changes) {
 }
 
 /**
- * Draws a choice of several as a combobox with pills, and keeps it up to date: one chosen from the
- * list becomes a pill, a pill taken away goes back into the list.
+ * Draws a multiple choice as a combobox with pills and keeps it up to date.
  * @param {HTMLElement} widget - The combobox
  * @param {Set<String>} chosen - What is chosen, changed in place
- * @param {Function} pills - What makes a combobox with pills work, given its element and what its choices are switched on
- * @param {{choices: String[], label: Function, empty: String, add: String, locked: Function}} options - What can be chosen, the name shown for each, the text of the field while nothing is chosen and while something is, and whether nothing can be chosen right now
+ * @param {Function} pills - multiSelectPills
+ * @param {{choices: String[], label: Function, empty: String, add: String, locked: Function}} options - The choices, their labels, the placeholder without and with pills, and whether the choice is locked right now
  * @returns {Function} Draws it anew
  */
 function choicePills(widget, chosen, pills, { choices, label, empty, add, locked = () => false }) {
@@ -378,7 +367,7 @@ function choicePills(widget, chosen, pills, { choices, label, empty, add, locked
 /**
  * Asks for the details of a row's sight or sense.
  * @param {Object} row - The row, as visualRows gives it
- * @param {Function} pills - What makes a combobox with pills work
+ * @param {Function} pills - multiSelectPills
  * @returns {Promise<{details: Object, effect: String, label: String}|null>} What was entered, null when cancelled
  */
 async function askDetails(row, pills) {
@@ -440,7 +429,6 @@ async function askDetails(row, pills) {
       choicePills(find(".visual-highlighted"), highlightedBy, pills, { choices: others, label: name, empty: text("highlightedByNone"), add: text("choiceAdd") });
       const sync = () => {
         weakens.disabled = !through.checked;
-        // Only a sight draws a picture that can go on past its range.
         extra.disabled = kindOf(effect?.value ?? row.sense.effect ?? row.id) !== "sight";
         find(".visual-bodies").classList.toggle("visual-locked", !shadows.checked);
         draw();
@@ -453,11 +441,12 @@ async function askDetails(row, pills) {
 }
 
 /**
- * Makes the rows on an item's Effects tab work: adding and removing a row, setting its kind and
- * its choice, what the hiding row hides from, and the details of a sight or sense.
+ * Wires the rows on an item's Effects tab. Their inputs stop the change event, so the sheet's
+ * form does not take what belongs to the effect; for the same reason the hiding row's combobox
+ * names its data-path only while it is wired.
  * @param {HTMLElement} html - The sheet's element
  * @param {Item} item - The item
- * @param {Function} pills - What makes a combobox with pills work, given its element and what its choices are switched on
+ * @param {Function} pills - multiSelectPills
  * @returns {void}
  */
 export function registerVisualModifier(html, item, pills) {
@@ -467,7 +456,6 @@ export function registerVisualModifier(html, item, pills) {
     writeRows(item, addRow(visualChanges(item), "sense", `own${foundry.utils.randomID(8)}`));
   }));
   html.querySelectorAll(".visual-type").forEach(select => select.addEventListener("change", event => {
-    // The sheet's form does not take the choice: it belongs to the effect, not to the item.
     event.stopPropagation();
     writeRows(item, retypeRow(visualChanges(item), indexOf(select), select.value, `own${foundry.utils.randomID(8)}`));
   }));
@@ -476,7 +464,6 @@ export function registerVisualModifier(html, item, pills) {
     writeRows(item, removeRow(visualChanges(item), indexOf(button)));
   }));
   html.querySelectorAll(".visual-choice").forEach(select => select.addEventListener("change", event => {
-    // The sheet's form does not take the choice: it belongs to the effect, not to the item.
     event.stopPropagation();
     const changes = visualChanges(item);
     const row = visualRows(changes).find(entry => entry.index === indexOf(select));
@@ -484,18 +471,14 @@ export function registerVisualModifier(html, item, pills) {
     writeRows(item, chooseRow(changes, row.index, select.value, { newId: `own${foundry.utils.randomID(8)}`, label }));
   }));
   html.querySelectorAll(".visual-hidden-pills").forEach(widget => {
-    // The combobox switches a choice at <path>.<key>.value.
     const store = {
       update: async switched => {
         for (const [path, on] of Object.entries(switched)) await writeRows(item, hideFrom(visualChanges(item), path.split(".")[1], on));
       }
     };
-    // Named only while it is wired: the sheet wires every combobox that names a path to the item,
-    // and this one writes to the effect.
     widget.dataset.path = "hidden";
     pills(widget.parentElement, store);
     delete widget.dataset.path;
-    // The sheet's form does not take what is typed: it belongs to the effect, not to the item.
     widget.querySelector(".multiselect-input")?.addEventListener("change", event => event.stopPropagation());
   });
   html.querySelectorAll(".visual-details").forEach(button => button.addEventListener("click", async event => {
