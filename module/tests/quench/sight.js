@@ -402,7 +402,7 @@ export function registerSightBatch(quench) {
             assert.deepEqual(all(), [true, false, true], "a sense works beside plain sight, all round");
             await lookWith("infrared");
             await waitUntil(() => drawnAs(40) === null, 5000);
-            assert.deepEqual([drawnAs(40), drawnAs(-40)], [null, sensedFilter()], "and beside another sight: ahead infrared finds first, behind only the sense");
+            assert.deepEqual([drawnAs(40), drawnAs(-40)], [null, blipMark(SENSES.egoSense.colour)], "and beside another sight: ahead infrared finds first, behind only the sense");
 
             await lookWith(NORMAL);
             for (const given of [infrared, radar, ego]) await given.delete(quiet);
@@ -535,7 +535,13 @@ export function registerSightBatch(quench) {
             const [ego] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Ego Sense", "egoSense", 45)], quiet);
             await waitUntil(() => seen(standing(-20)), 5000);
             assert.deepEqual(behind(), [true, false], "ego sense finds the living body, not the machine");
-            assert.strictEqual(drawnAs(-20), sensedFilter(), "as a full outline");
+            const waves = blipMark(SENSES.egoSense.colour);
+            await waitUntil(() => drawnAs(-20) === waves && standing(-20).mesh.alpha === 0 && standing(-20).blip?.visible, 5000, () => [drawnAs(-20) === waves, standing(-20).mesh.alpha, standing(-20).blip?.visible]);
+            // The blip is waves in their own colours, and the frame around it has the colour they start in.
+            assert.deepEqual([standing(-20).blip.tint, standing(-20).border.tint], [0xffffff, waves.tint], "as a blip of waves in place of the token");
+            const wave = standing(-20).blip.texture;
+            await waitUntil(() => standing(-20).blip.texture !== wave, 5000);
+            assert.strictEqual(markStrength(standing(-20)), 1, "the waves run, and the blip does not flicker");
             assert.isTrue(seen(standing(40)), "and passes the wall");
             await ego.delete(quiet);
 

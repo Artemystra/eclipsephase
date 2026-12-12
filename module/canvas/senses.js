@@ -68,8 +68,9 @@ export const LAMP_FLAG = "lamp";
  * - outline: whom it recognises is drawn as an outline over the map
  * - blips: whom it recognises is drawn as a blip in place of the token: a mark that something is
  *   there, not what
- * - faintly: the bodies it recognises only faintly, with a dim outline or a weak blip: "living"
+ * - faintly: the bodies it recognises only faintly, with a weak blip: "living"
  * - flickers: its blips flicker like static
+ * - waves: its blips are waves that run outward from their middle, in colours of their own
  * - fades: a sense shows whom it recognises more weakly towards the end of its reach
  * - colour: the colour of that outline or blip, white where none is named
  * - names: whom it recognises within the range of clear sight shows name and bars
@@ -150,6 +151,19 @@ export const BLIP = Object.freeze({ spot: 0.45, glow: 1.1, shine: 0.45, faint: 0
  */
 export const FLICKER = Object.freeze({ every: 0.11, least: 0.6, grain: 0.35, speck: 2, frames: 4 });
 
+/**
+ * How a blip looks that is made of waves: rings that start in its middle and run outward at an
+ * even pace, bright in the one colour at first, then the other, fading out altogether by its rim.
+ * - rings: how many waves show at a time
+ * - every: how long it takes from one wave to the next, in seconds
+ * - sharp: how narrow a wave is; 1 is a plain swell
+ * - frames: how many pictures the way from one wave to the next is drawn in
+ * - inner: the colour of a wave where it starts: red, green and blue
+ * - outer: its colour further out
+ */
+export const WAVES = Object.freeze({ rings: 3.5, every: 1.6, sharp: 2, frames: 32, inner: Object.freeze([1, 0.3, 0.85]), outer: Object.freeze([0.45, 0.2, 0.95]) });
+
+// A body is shown by the first of these that recognises it: ego sense comes before electrical sense.
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
@@ -158,8 +172,8 @@ export const SENSES = Object.freeze({
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "radiograph", depth: true, outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", depth: true, blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", outline: true, colour: PULSE.lines }),
-  electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" }),
-  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, outline: true, targets: "living" })
+  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: true, fades: true, colour: WAVES.inner, targets: "living" }),
+  electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
 });
 
 // All-round sight sees behind the figure as well, whatever sight it looks with.
@@ -1331,16 +1345,58 @@ export function blipPixels(size, grain = 0) {
   return bytes;
 }
 
-const blipPictures = [];
+/**
+ * A picture of a blip made of waves: rings around its middle in their own colours, each as far out
+ * as the waves have run since the last one started.
+ * @param {Number} size - How many pixels wide and high the picture is
+ * @param {Number} phase - How far the waves have run, as a part of the way from one wave to the next
+ * @returns {Uint8Array} Red, green, blue and alpha of every pixel, the colours already taken down by the alpha
+ */
+export function wavePixels(size, phase) {
+  const bytes = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const away = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
+      if (away >= 1) continue;
+      const wave = (0.5 + 0.5 * Math.cos((away * WAVES.rings - phase) * Math.PI * 2)) ** WAVES.sharp;
+      const alpha = wave * (1 - away * away);
+      const out = smooth(away * 1.5);
+      const at = (y * size + x) * 4;
+      for (let part = 0; part < 3; part++) bytes[at + part] = Math.round((WAVES.inner[part] + (WAVES.outer[part] - WAVES.inner[part]) * out) * alpha * 255);
+      bytes[at + 3] = Math.round(alpha * 255);
+    }
+  }
+  return bytes;
+}
 
 /**
- * The texture every blip is drawn from, or one of those with a grain.
- * @param {Number} [grain] - Which picture of the grain, counted from 1; left out, the picture without grain
- * @returns {Object} The texture, the same one each time
+ * Which picture of its waves a blip shows at a time. The waves of blips in different places are
+ * not in step.
+ * @param {Number} time - The time, in milliseconds
+ * @param {{x: Number, y: Number}} place - Where the blip's token stands
+ * @returns {Number} The picture, counted from 0
  */
-function blipPicture(grain = 0) {
-  blipPictures[grain] ??= PIXI.Texture.fromBuffer(blipPixels(BLIP.size, grain), BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA });
-  return blipPictures[grain];
+export function waveFrame(time, place) {
+  const run = time / 1000 / WAVES.every + place.x * 0.0013 + place.y * 0.0029;
+  return Math.floor((run - Math.floor(run)) * WAVES.frames);
+}
+
+const blipPictures = new Map();
+
+/**
+ * The texture a blip is drawn from, made once: the one every plain blip shares, one of those with
+ * a grain, or one of the pictures of waves.
+ * @param {String} [kind] - "grain" or "wave"; left out, the plain picture
+ * @param {Number} [which] - Which picture of the grain, counted from 1, or of the waves, counted from 0
+ * @returns {Object} The texture
+ */
+function blipPicture(kind = "plain", which = 0) {
+  const key = `${kind}:${which}`;
+  if (!blipPictures.has(key)) {
+    const bytes = kind === "wave" ? wavePixels(BLIP.size, which / WAVES.frames) : blipPixels(BLIP.size, which);
+    blipPictures.set(key, PIXI.Texture.fromBuffer(bytes, BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA }));
+  }
+  return blipPictures.get(key);
 }
 const blips = new Map();
 
@@ -1380,8 +1436,8 @@ export function markStrength(token) {
 /**
  * Gets a token's mark ready right before the token is drawn: an outline is told how strongly it
  * shows; a blip is put on the token as a picture of its own, in the blip's colour and strength,
- * larger for a body recognised in full, with the grain of the moment where it flickers, and the
- * frame around the token is as strong as the blip.
+ * larger for a body recognised in full, with the grain of the moment where it flickers or as its
+ * waves stand right now, and the frame around the token is as strong as the blip.
  * @param {Object} token - The token placeable
  * @returns {Boolean} True when the mark is a filter the token is to be drawn with
  */
@@ -1398,10 +1454,13 @@ export function readyMark(token) {
   }
   const { blip } = token;
   const found = marked.get(token);
-  blip.texture = blipPicture(found?.flickers ? 1 + flicker(canvas.app.ticker.lastTime, token.center).frame : 0);
+  const time = canvas.app.ticker.lastTime;
+  if (found?.waves) blip.texture = blipPicture("wave", waveFrame(time, token.center));
+  else blip.texture = found?.flickers ? blipPicture("grain", 1 + flicker(time, token.center).frame) : blipPicture();
   blip.position.set(token.w / 2, token.h / 2);
   blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (found?.faint ? 1 : BLIP.full);
-  blip.tint = mark.tint;
+  // Waves have their own colours.
+  blip.tint = found?.waves ? 0xffffff : mark.tint;
   blip.alpha = token.border.alpha = markStrength(token);
   blip.visible = true;
   return false;
@@ -1448,9 +1507,9 @@ function shownOnLine(source, to, way, { reach, fade }) {
 }
 
 /**
- * How strongly a sense that loses reach at walls shows the points somebody is tested at, at its
- * best: in full, and less and less over the last quarter of its reach, the passage at most, and
- * before the end the walls leave it along a line.
+ * How strongly a sense shows the points somebody is tested at, at its best: in full, and less and
+ * less over the last quarter of its reach, the passage at most, and where it loses reach at walls,
+ * before the end they leave it along a line.
  * @param {Object} source - The token's vision source
  * @param {String} id - The sense
  * @param {{point: {x: Number, y: Number}}[]} tests - The points
@@ -1458,20 +1517,9 @@ function shownOnLine(source, to, way, { reach, fade }) {
  */
 function sensedAtBest(source, id, tests) {
   if (!tests?.length) return 0;
-  const way = throughWalls(source, id);
+  const way = SENSES[id].walls === "halve" ? throughWalls(source, id) : { radius: source.object.getLightRadius(senseRange(source.object, id)), walls: [], options: {} };
   const ends = { reach: way.radius, fade: Math.min(SIGHT.passage * canvas.dimensions.distancePixels, way.radius / 4) };
   return Math.max(...tests.map(({ point }) => shownOnLine(source, { x: point.x - source.x, y: point.y - source.y }, way, ends)));
-}
-
-let dimmed = null;
-
-/**
- * The filter a token is drawn with that a sense recognises only faintly: a dim outline.
- * @returns {Object} The filter
- */
-export function dimmedFilter() {
-  dimmed ??= outlineFilter([0.4, 0.4, 0.4]);
-  return dimmed;
 }
 
 /**
@@ -1539,7 +1587,7 @@ function senseModes(DetectionMode) {
   class MarkDetectionMode extends SenseDetectionMode {
     static getDetectionFilter() {
       if (this.blips) return blipMark(this.colour);
-      return this.faint ? dimmedFilter() : sensedFilter(this.colour);
+      return sensedFilter(this.colour);
     }
 
     testVisibility(visionSource, mode, config) {
@@ -1549,7 +1597,7 @@ function senseModes(DetectionMode) {
         const shown = sense.kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : sense.fades ? sensedAtBest(visionSource, this.id, config.tests) : 1;
         const { blips, faint } = this.constructor;
         const reach = TIMED[sense.look] ? visionSource.object.getLightRadius(senseRange(visionSource.object, this.id)) : 0;
-        marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, look: sense.look, source: visionSource, reach });
+        marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: !!sense.waves, look: sense.look, source: visionSource, reach });
       }
       return found;
     }

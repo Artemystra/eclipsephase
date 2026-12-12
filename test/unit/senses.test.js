@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, dimmedFilter, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed } from "../../module/canvas/sight-filter.js";
 
@@ -1508,7 +1508,9 @@ describe("recognising others by a sense", () => {
     }));
     const white = sensedFilter();
 
-    expect(Object.keys(SENSES).filter(id => drawn[id] === white)).toEqual(["xRay", "egoSense"]);
+    expect(Object.keys(SENSES).filter(id => drawn[id] === white)).toEqual(["xRay"]);
+    expect(drawn.egoSense).toBe(blipMark(SENSES.egoSense.colour));
+    expect(SENSES.egoSense.colour).toBe(WAVES.inner);
     expect(drawn.electricalSense).toBe(blipMark(SENSES.electricalSense.colour));
     expect(SENSES.electricalSense.colour).toEqual([1, 0.75, 0.2]);
     expect(drawn.tRay).toBe(sensedFilter(SENSES.tRay.colour));
@@ -1548,7 +1550,7 @@ describe("recognising others by a sense", () => {
     expect([bytes[middle], bytes[middle + 1], bytes[middle + 2]]).toEqual([bytes[middle + 3], bytes[middle + 3], bytes[middle + 3]]);
   });
 
-  test("ego sense recognises living bodies and electrical sense machines, a living body with a cyberbrain as a dim outline, and what hides a body still hides it", () => {
+  test("ego sense recognises living bodies and electrical sense machines, a living body with a cyberbrain only faintly, and what hides a body still hides it", () => {
     const bodies = {
       bio: body("bio"), pod: body("bio", { cyberbrain: true }), beast: body("bio", { chassis: "animal" }),
       synth: body("synth"), shell: body("synth", { cyberbrain: true }), bot: body("synth", { chassis: "robot" }), car: body("synth", { chassis: "vehicle" }), info: body("info")
@@ -1562,8 +1564,10 @@ describe("recognising others by a sense", () => {
     expect(found("electricalSense")).toEqual({ bio: false, pod: "dimmed", beast: false, synth: "full", shell: "full", bot: "full", car: "full", info: false });
 
     expect(modes.egoSense._canDetect(source(), token({ body: bodies.pod, hidden: { egoSense: true } }))).toBe(false);
-    expect(dimmedFilter()).not.toBe(sensedFilter());
-    expect(outline.create).toHaveBeenLastCalledWith(expect.objectContaining({ knockout: true, outlineColor: [0.4, 0.4, 0.4, 1] }));
+    // Both find a living body with a cyberbrain; the token is asked ego sense first, so its waves show.
+    const order = Object.keys(ruleDetection({}));
+    expect(order.indexOf("egoSense")).toBeLessThan(order.indexOf("electricalSense"));
+    expect(order.indexOf("egoSense")).toBeGreaterThan(order.indexOf("sonar"));
 
     modes.egoSense._canDetect(source(), token({ body: bodies.pod }));
     modes.xRay._canDetect(source(), token({ body: bodies.pod }));
@@ -1589,7 +1593,6 @@ describe("recognising others by a sense", () => {
     expect(filter.uniforms).toMatchObject({ strength: 1, knockout: true, wave: false, outlineColor: [1, 1, 1, 1] });
     expect(filter.shader).toContain("uniform float strength;");
     expect(filter.shader).toContain("gl_FragColor = (texColor + oColor) * strength;");
-    expect(dimmedFilter().uniforms).toMatchObject({ strength: 1, outlineColor: [0.4, 0.4, 0.4, 1] });
   });
 
   test("the mark of whom a sight recognises is as strong as its picture where it shows them best, that of whom a sense recognises is full", () => {
@@ -1630,9 +1633,51 @@ describe("recognising others by a sense", () => {
     // A living body with a cyberbrain is recognised only faintly: its blip is weaker by the fixed part.
     const pod = { ...token({ body: body("bio", { cyberbrain: true }) }), center: { x: 0, y: -60 } };
     expect(strength(from({ electricalSense: 10 }), "electricalSense", [at(20)], pod)).toBeCloseTo(BLIP.faint * left, 10);
-    // Ego sense does not fade towards the end of its reach, and does not flicker.
+    // Ego sense reaches 100 here whatever walls stand in its way, fades over its last quarter and does not flicker.
     const living = { ...token({ body: body("bio") }), center: { x: 0, y: -60 } };
-    expect(strength(from({ egoSense: 10 }), "egoSense", [at(-95)], living)).toBe(1);
+    const felt = (tests, target = living) => strength(from({ egoSense: 10 }), "egoSense", tests, target);
+    expect([felt([at(20)]), felt([at(70)]), felt([at(-70)])]).toEqual([1, 1, 1]);
+    expect(felt([at(90)])).toBeCloseTo(shownAlong(90, { reach: 100, fade: 25 }), 10);
+    expect(felt([at(99)])).toBeLessThan(0.05);
+    expect(felt([at(20)], pod)).toBe(BLIP.faint);
+  });
+
+  test("a blip of waves is rings in its own colours that run outward and fade out by the rim, the same picture again when the next wave starts", () => {
+    const size = 64;
+    const middle = size / 2;
+    const at = (bytes, away) => { const spot = (middle * size + middle + Math.round(away * middle)) * 4; return Array.from(bytes.slice(spot, spot + 4)); };
+    const start = wavePixels(size, 0);
+
+    // A wave stands in the middle when it starts; half a wave's way out lies the trough before the last one.
+    expect(at(start, 0)[3]).toBeGreaterThan(200);
+    expect(at(start, 0.5 / WAVES.rings)[3]).toBeLessThan(10);
+    expect(at(start, 1 / WAVES.rings)[3]).toBeGreaterThan(at(start, 2 / WAVES.rings)[3]);
+    expect(at(start, 2 / WAVES.rings)[3]).toBeGreaterThan(at(start, 3 / WAVES.rings)[3]);
+    expect(at(start, 3 / WAVES.rings)[3]).toBeGreaterThan(0);
+    // By the rim and in the corners nothing is left.
+    expect([at(start, 0.98)[3], start[3], start[start.length - 1]]).toEqual([0, 0, 0]);
+    // Half the way on, the waves stand where the troughs were.
+    const half = wavePixels(size, 0.5);
+    expect(at(half, 0)[3]).toBeLessThan(10);
+    expect(at(half, 0.5 / WAVES.rings)[3]).toBeGreaterThan(150);
+    // Inside a wave is magenta, further out violet: red falls off against blue.
+    const [inner, outer] = [at(start, 0), at(start, 2 / WAVES.rings)];
+    expect(inner[0] / inner[3]).toBeGreaterThan(0.9);
+    expect(inner[0]).toBeGreaterThan(inner[2]);
+    expect(outer[2]).toBeGreaterThan(outer[0] * 1.5);
+    expect(inner[1]).toBeLessThan(inner[0] * 0.5);
+    // Three or four waves show at a time, a new one every second and a half or so.
+    expect([WAVES.rings, WAVES.every, WAVES.frames]).toEqual([3.5, 1.6, 32]);
+  });
+
+  test("the waves of a blip run through all their pictures from one wave to the next, at an even pace, and not in step from place to place", () => {
+    const here = { x: 0, y: 0 };
+    const step = WAVES.every * 1000 / WAVES.frames;
+    const run = Array.from({ length: WAVES.frames * 2 }, (unused, index) => waveFrame(index * step + step / 2, here));
+
+    expect(run.slice(0, WAVES.frames)).toEqual(Array.from({ length: WAVES.frames }, (unused, index) => index));
+    expect(run.slice(WAVES.frames)).toEqual(run.slice(0, WAVES.frames));
+    expect(waveFrame(step / 2, { x: 300, y: 120 })).not.toBe(waveFrame(step / 2, here));
   });
 
   test("a blip that flickers keeps its strength and its grain for a moment and jumps with the next, never below the least left of it, and differently from place to place", () => {
@@ -1787,6 +1832,23 @@ describe("recognising others by a sense", () => {
     expect(textures.size).toBe(FLICKER.frames);
     expect(textures.has(blipped.blip.texture)).toBe(false);
     expect([machine.blip.tint, machine.blip.width]).toEqual([0xffbf33, 40 * BLIP.glow * BLIP.full]);
+
+    // The blip of ego sense is drawn from the pictures of its waves, in their own colours, and does not flicker.
+    const feeling = { ...source({ senses: { egoSense: 10 } }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level: levelOf([]), los: { config: { radius: 5000 } }, data: { angle: 180, rotation: 0 } };
+    const alive = { ...token({ body: body("bio") }), ...standing(blipMark(SENSES.egoSense.colour)), center: { x: 0, y: -20 } };
+    modes.egoSense._canDetect(feeling, alive);
+    modes.egoSense.testVisibility(feeling, { enabled: true, range: 0 }, { object: alive, tests: [{ point: { x: 0, y: -20 } }] });
+    const waves = new Set();
+    for (let index = 0; index < WAVES.frames; index++) {
+      canvas.app.ticker.lastTime = (index + 0.5) * WAVES.every * 1000 / WAVES.frames;
+      readyMark(alive);
+      waves.add(alive.blip.texture);
+      expect([alive.blip.alpha, alive.blip.tint]).toEqual([1, 0xffffff]);
+    }
+    expect(waves.size).toBe(WAVES.frames);
+    expect([...textures, blipped.blip.texture].some(texture => waves.has(texture))).toBe(false);
+    expect(alive.blip.width).toBe(40 * BLIP.glow * BLIP.full);
+    expect(blipMark(SENSES.egoSense.colour).tint).toBe(0xff4dd9);
 
     // A blip thrown away with its token's drawing is made anew.
     blipped.blip.destroyed = true;
