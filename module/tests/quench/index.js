@@ -347,10 +347,15 @@ Hooks.on("quenchReady", quench => {
             const form = document.querySelector(".visual-details-form").closest("form");
             assert.strictEqual(form.elements.range.value, "100", "the details open with the system's values");
             assert.isFalse(form.elements.weakens.disabled, "radar passes walls, so the walls it loses reach after can be set");
+            assert.isFalse(form.elements.extra.disabled, "a sight can go on past its range");
+            assert.isTrue(form.elements.kin.checked, "radar shows who else looks with radar");
+            assert.isTrue(form.querySelector(".visual-bodies").classList.contains("visual-locked"), "bodies do not stop radar, so no kinds of body can be chosen");
             form.elements.range.value = "10";
+            form.elements.extra.value = "5";
             form.closest(".application").querySelector('button[data-action="save"]').click();
             await waitUntil(() => changes()[0]?.[1]?.range === 10 && footnote() && !footnote().classList.contains("visual-footnote-off"), 5000, state);
             assert.strictEqual(changes()[0][1].effect, "radar", "a differing radar is kept as radar's effect with its own values");
+            assert.deepEqual([changes()[0][1].extra, changes()[0][1].kin], [5, true], "with how far it goes on past its range, and that its kind shows to it");
             assert.match(rows()[0].querySelector(".visual-choice").selectedOptions[0].textContent, /\*$/, "and its choice is starred");
 
             item.sheet.element.querySelector(".visual-add").click();

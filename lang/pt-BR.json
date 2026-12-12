@@ -1594,9 +1594,6 @@
           "title": "Detalhes do sentido",
           "name": "Nome",
           "effect": "Efeito",
-          "kind": "Funciona como",
-          "kindSight": "Visão (uma por vez, escolhida no token)",
-          "kindSense": "Sentido (sempre ativo, ao lado da visão)",
           "range": "Alcance (m)",
           "field": "Campo de visão",
           "fieldForward": "Para a frente",
@@ -1612,6 +1609,20 @@
           "targetsAll": "Todos",
           "targetsLiving": "Corpos vivos",
           "targetsElectric": "Máquinas",
+          "extra": "Alcance extra (m)",
+          "extraHint": "Além do alcance o mapa aparece desfocado e não é lembrado; outros ainda são reconhecidos ali. Vazio, não há nenhum.",
+          "bodies": "Tipos de corpo",
+          "bodiesAdd": "Adicionar tipo de corpo",
+          "bodiesAll": "Todo corpo",
+          "body": {
+            "biomorph": "Biomorfo",
+            "animal": "Animal inteligente",
+            "synthmorph": "Sintemorfo",
+            "bot": "Bot",
+            "vehicle": "Veículo"
+          },
+          "kin": "Visto pelos seus",
+          "kinHint": "Quem o usa mostra ondas que saem de sua figura para todos que usam o mesmo efeito naquele momento.",
           "needs": "Precisa de",
           "save": "Salvar"
         }

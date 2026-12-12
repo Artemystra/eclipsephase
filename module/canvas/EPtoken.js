@@ -1,5 +1,5 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
-import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, daylight, groundSeen, lampLight, lampOff, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesPlainly, sightChoices, tokenSeenFromAfar } from "./senses.js";
+import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, lampLight, lampOff, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesPlainly, sightChoices, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
 
@@ -151,7 +151,7 @@ export default class EPtoken extends Token {
   // Every token sees by the rules, shared sight too: all round where its actor does, and with plain sight only while no other sight has taken its place.
   _getVisionSourceData() {
     this.sightIsShared = this.#sharedSight;
-    return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres), { allRound: seesAllRound(this.actor), plain: seesPlainly(this) });
+    return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres), { allRound: seesAllRound(this.actor), plain: seesPlainly(this), clear: clearSight(this) });
   }
 
   /**
@@ -173,7 +173,13 @@ export default class EPtoken extends Token {
 
   // An outline or blip is drawn as strongly as the sight that recognises the token shows its place. A blip is a picture of its own, no filter.
   _renderDetectionFilter(renderer) {
-    if (readyMark(this)) super._renderDetectionFilter(renderer);
+    const mark = this.detectionFilter;
+    const filter = readyMark(this);
+    if (!filter) return;
+    // Foundry draws with the token's detection filter: for the moment that is the mark's own.
+    this.detectionFilter = filter;
+    super._renderDetectionFilter(renderer);
+    this.detectionFilter = mark;
   }
 
   // Sight by the rules has a limited angle whatever the token is configured with, so turning the token turns its sight.
@@ -188,16 +194,20 @@ export default class EPtoken extends Token {
 
   // A token that shows as a blip: its frame has the blip's colour and strength, whoever the token belongs to.
   #blipped = false;
+  // A token that shows an aura around it.
+  #aura = false;
 
   _refreshVisibility() {
     super._refreshVisibility();
     const nameless = this.visible && (!!this.detectionFilter?.nameless || tokenSeenFromAfar(this));
     const blipped = this.visible && !!this.detectionFilter?.alone;
-    const filterOnly = this.visible && !!this.detectionFilter && (blipped || !groundSeen({ ...this.center, elevation: this.document.elevation ?? 0 }));
-    if (nameless === this.#nameless && filterOnly === this.#filterOnly && blipped === this.#blipped) return;
+    const aura = this.visible && !!this.detectionFilter?.aura;
+    const filterOnly = this.visible && filtersToken(this.detectionFilter) && (blipped || !groundSeen({ ...this.center, elevation: this.document.elevation ?? 0 }));
+    if (nameless === this.#nameless && filterOnly === this.#filterOnly && blipped === this.#blipped && aura === this.#aura) return;
     this.#nameless = nameless;
     this.#filterOnly = filterOnly;
     this.#blipped = blipped;
+    this.#aura = aura;
     // Foundry refreshes the state before the visibility, so the change shows right here; the flag follows for what depends on the state.
     this._refreshState();
     this.renderFlags.set({ refreshState: true });
@@ -211,6 +221,7 @@ export default class EPtoken extends Token {
       this.border.alpha = 1;
       if (this.blip && !this.blip.destroyed) this.blip.visible = false;
     }
+    if (!this.#aura && this.aura && !this.aura.destroyed) this.aura.visible = false;
   }
 
   _getBorderColor() {

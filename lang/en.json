@@ -1624,9 +1624,6 @@
           "title": "Sense Details",
           "name": "Name",
           "effect": "Effect",
-          "kind": "Works as",
-          "kindSight": "Sight (one at a time, chosen on the token)",
-          "kindSense": "Sense (always on, beside the sight)",
           "range": "Range (m)",
           "field": "Field of view",
           "fieldForward": "Forward",
@@ -1642,6 +1639,20 @@
           "targetsAll": "Everybody",
           "targetsLiving": "Living bodies",
           "targetsElectric": "Machines",
+          "extra": "Extra range (m)",
+          "extraHint": "Past its range the map shows blurred and is not remembered; others are still recognised there. Left empty, there is none.",
+          "bodies": "Body types",
+          "bodiesAdd": "Add body type",
+          "bodiesAll": "Every body",
+          "body": {
+            "biomorph": "Biomorph",
+            "animal": "Smart Animal",
+            "synthmorph": "Synthmorph",
+            "bot": "Bot",
+            "vehicle": "Vehicle"
+          },
+          "kin": "Seen by its kind",
+          "kinHint": "Whoever uses it shows waves running out around itself to everybody who uses the same effect right now.",
           "needs": "Needs",
           "save": "Save"
         }

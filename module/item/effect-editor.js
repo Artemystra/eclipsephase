@@ -1,4 +1,4 @@
-import { SENSES, SENSE_KEY, HIDDEN_KEY, SIGHT_SENSE, ALL_ROUND, ENHANCED_VISION, configured } from "../canvas/senses.js";
+import { SENSES, SENSE_KEY, HIDDEN_KEY, SIGHT_SENSE, ALL_ROUND, ENHANCED_VISION, BODY_KINDS, configured } from "../canvas/senses.js";
 
 // What an item's Effects tab lets a GM put together without typing keys: for now what its bearer
 // perceives with and what it is hidden from. Its rows are the changes of one effect that the editor
@@ -51,23 +51,36 @@ export function rowChoices(kind) {
 }
 
 /**
- * A sight or sense in the terms its details are edited in.
+ * A sight or sense in the terms its details are edited in. Whether it is a sight or a sense is not
+ * among them: that follows from its effect.
  * @param {Object} sense - What the sight or sense is like
- * @returns {{kind: String, range: Number, forward: Boolean, through: Boolean, weakens: Number|null, shadows: Boolean, echoes: Boolean, findsInvisible: Boolean, targets: String, needs: String[]}} Its details: weakens is the number of walls it passes before it loses reach, null when it never does
+ * @returns {{range: Number, extra: Number, forward: Boolean, through: Boolean, weakens: Number|null, shadows: Boolean, bodies: String[], echoes: Boolean, findsInvisible: Boolean, targets: String, kin: Boolean, needs: String[]}} Its details: weakens is the number of walls it passes before it loses reach, null when it never does; bodies are the kinds of body that stop it, none for every body
  */
 export function senseDetails(sense) {
   return {
-    kind: sense.kind,
     range: sense.range,
+    extra: sense.extra ?? 0,
     forward: !!sense.forward,
     through: sense.walls !== "block",
     weakens: sense.walls === "halve" ? sense.free ?? 0 : null,
     shadows: !!sense.shadows,
+    bodies: sense.shadows ? BODY_KINDS.filter(kind => sense.bodies?.includes(kind)) : [],
     echoes: !!sense.echoes,
     findsInvisible: !!sense.findsInvisible,
     targets: sense.targets ?? "",
+    kin: !!sense.kin,
     needs: [...(sense.needs ?? [])].sort()
   };
+}
+
+/**
+ * Whether an effect makes a sight or a sense: one that draws the map is a sight a token looks with,
+ * one that only recognises others is a sense that works beside any sight.
+ * @param {String} effect - The system's sight or sense whose effect it is
+ * @returns {String} "sight" or "sense"
+ */
+export function kindOf(effect) {
+  return SENSES[effect]?.kind ?? "sight";
 }
 
 /**
@@ -80,8 +93,9 @@ export function senseDetails(sense) {
 export function detailsValue(details, effect, label = "") {
   const walls = !details.through ? "block" : details.weakens === null ? "ignore" : "halve";
   return {
-    effect, label, kind: details.kind, range: details.range, forward: details.forward, walls, free: walls === "halve" ? details.weakens : 0,
-    shadows: details.shadows, echoes: details.echoes, findsInvisible: details.findsInvisible, targets: details.targets, needs: [...details.needs]
+    effect, label, range: details.range, extra: kindOf(effect) === "sight" ? details.extra : 0, forward: details.forward, walls, free: walls === "halve" ? details.weakens : 0,
+    shadows: details.shadows, bodies: details.shadows ? [...details.bodies] : [], echoes: details.echoes, findsInvisible: details.findsInvisible, targets: details.targets,
+    kin: details.kin, needs: [...details.needs]
   };
 }
 
@@ -278,17 +292,55 @@ async function writeRows(item, changes) {
 }
 
 /**
+ * Draws the kinds of body that stop a sight as a combobox with pills, and keeps it up to date: a
+ * kind chosen from the list becomes a pill, a pill taken away goes back into the list.
+ * @param {HTMLElement} widget - The combobox
+ * @param {Set<String>} chosen - The kinds chosen, changed in place
+ * @param {Function} pills - What makes a combobox with pills work, given its element and what its choices are switched on
+ * @param {Function} locked - Whether nothing can be chosen right now
+ * @returns {Function} Draws it anew
+ */
+function bodyPills(widget, chosen, pills, locked) {
+  const text = key => game.i18n.localize(`ep2e.item.visual.dialog.${key}`);
+  const make = (tag, className, content = "") => Object.assign(document.createElement(tag), { className, textContent: content });
+  // The combobox switches a choice at <path>.<key>.value.
+  const store = {
+    update: async changes => {
+      for (const [path, on] of Object.entries(changes)) chosen[on ? "add" : "delete"](path.split(".")[1]);
+      draw();
+    }
+  };
+  const draw = () => {
+    widget.replaceChildren();
+    for (const kind of BODY_KINDS.filter(each => chosen.has(each))) {
+      const pill = widget.appendChild(make("span", "multiselect-pill", text(`body.${kind}`)));
+      if (!locked()) pill.appendChild(make("a", "multiselect-pill-remove", "\u00d7")).dataset.key = kind;
+    }
+    const input = widget.appendChild(Object.assign(make("input", "multiselect-input"), { type: "text", placeholder: text(chosen.size ? "bodiesAdd" : "bodiesAll"), disabled: locked() }));
+    input.id = "visual-bodies";
+    const list = widget.appendChild(make("div", "multiselect-dropdown noShow"));
+    for (const kind of BODY_KINDS.filter(each => !chosen.has(each))) Object.assign(list.appendChild(make("a", "multiselect-option", text(`body.${kind}`))).dataset, { key: kind, value: text(`body.${kind}`) });
+    pills(widget.parentElement, store);
+  };
+  draw();
+  return draw;
+}
+
+/**
  * Asks for the details of a row's sight or sense.
  * @param {Object} row - The row, as visualRows gives it
+ * @param {Function} pills - What makes a combobox with pills work
  * @returns {Promise<{details: Object, effect: String, label: String}|null>} What was entered, null when cancelled
  */
-async function askDetails(row) {
+async function askDetails(row, pills) {
   const own = row.choice === CUSTOM;
   const details = senseDetails(row.sense);
   const name = id => game.i18n.localize(`ep2e.senses.${id}`);
+  const bodies = new Set(details.bodies);
   const content = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/item/visual-details-dialog.hbs", {
     own, details, label: row.label,
     title: own ? row.label || game.i18n.localize("ep2e.item.visual.custom") : name(row.id),
+    extra: details.extra || "",
     weakens: details.weakens ?? "",
     effects: Object.keys(SENSES).map(id => ({ value: id, label: name(id), selected: id === (row.sense.effect ?? row.id) })),
     needs: [ENHANCED_VISION, ...Object.keys(SENSES)].filter(id => id !== row.id).map(id => ({ value: id, label: name(id), checked: details.needs.includes(id) }))
@@ -310,15 +362,17 @@ async function askDetails(row) {
             label: field.label?.value.trim() ?? "",
             effect: field.effect?.value,
             details: {
-              kind: field.kind.value,
               range: Math.max(1, Number(field.range.value) || 0),
+              extra: field.extra.disabled ? 0 : Math.max(0, Number(field.extra.value) || 0),
               forward: field.field.value === "forward",
               through,
               weakens: through && field.weakens.value !== "" ? Math.max(0, Math.floor(Number(field.weakens.value) || 0)) : null,
               shadows: field.shadows.checked,
+              bodies: field.shadows.checked ? BODY_KINDS.filter(kind => bodies.has(kind)) : [],
               echoes: field.echoes.checked,
               findsInvisible: field.findsInvisible.checked,
               targets: field.targets.value,
+              kin: field.kin.checked,
               needs: Array.from(form.querySelectorAll('input[name="needs"]:checked'), box => box.value).sort()
             }
           };
@@ -330,10 +384,17 @@ async function askDetails(row) {
     modal: true,
     rejectClose: false,
     render: (event, dialog) => {
-      const through = dialog.element.querySelector('input[name="through"]');
-      const weakens = dialog.element.querySelector('input[name="weakens"]');
-      const sync = () => { weakens.disabled = !through.checked; };
-      through.addEventListener("change", sync);
+      const find = selector => dialog.element.querySelector(selector);
+      const [through, weakens, shadows, extra, effect] = ['input[name="through"]', 'input[name="weakens"]', 'input[name="shadows"]', 'input[name="extra"]', 'select[name="effect"]'].map(find);
+      const draw = bodyPills(find(".visual-bodies"), bodies, pills, () => !shadows.checked);
+      const sync = () => {
+        weakens.disabled = !through.checked;
+        // Only a sight draws a picture that can go on past its range.
+        extra.disabled = kindOf(effect?.value ?? row.sense.effect ?? row.id) !== "sight";
+        find(".visual-bodies").classList.toggle("visual-locked", !shadows.checked);
+        draw();
+      };
+      for (const input of [through, shadows, effect]) input?.addEventListener("change", sync);
       sync();
     }
   });
@@ -345,9 +406,10 @@ async function askDetails(row) {
  * its choice, and the details of its sight or sense.
  * @param {HTMLElement} html - The sheet's element
  * @param {Item} item - The item
+ * @param {Function} pills - What makes a combobox with pills work, given its element and what its choices are switched on
  * @returns {void}
  */
-export function registerVisualModifier(html, item) {
+export function registerVisualModifier(html, item, pills) {
   const indexOf = element => Number(element.closest(".visual-row").dataset.index);
   html.querySelectorAll(".visual-add").forEach(button => button.addEventListener("click", event => {
     event.preventDefault();
@@ -374,7 +436,7 @@ export function registerVisualModifier(html, item) {
     event.preventDefault();
     const index = indexOf(button);
     const row = visualRows(visualChanges(item)).find(entry => entry.index === index);
-    const entered = await askDetails(row);
+    const entered = await askDetails(row, pills);
     if (entered) await writeRows(item, setDetails(visualChanges(item), index, entered.details, entered));
   }));
 }

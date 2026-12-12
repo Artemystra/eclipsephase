@@ -1587,9 +1587,6 @@
           "title": "感官详情",
           "name": "名称",
           "effect": "效果",
-          "kind": "作用方式",
-          "kindSight": "视觉（一次一种，在指示物上选择）",
-          "kindSense": "感官（始终开启，与视觉并用）",
           "range": "范围（米）",
           "field": "视野",
           "fieldForward": "向前",
@@ -1605,6 +1602,20 @@
           "targetsAll": "所有人",
           "targetsLiving": "活体",
           "targetsElectric": "机器",
+          "extra": "额外范围（米）",
+          "extraHint": "超出范围的地图显示模糊且不会被记住；那里仍能识别他人。留空则没有。",
+          "bodies": "身体类型",
+          "bodiesAdd": "添加身体类型",
+          "bodiesAll": "任何身体",
+          "body": {
+            "biomorph": "生物义体",
+            "animal": "智能动物",
+            "synthmorph": "合成义体",
+            "bot": "机器人",
+            "vehicle": "载具"
+          },
+          "kin": "被同类察觉",
+          "kinHint": "使用者会向所有此刻使用相同效果的人显示从自身向外扩散的波纹。",
           "needs": "需要",
           "save": "保存"
         }

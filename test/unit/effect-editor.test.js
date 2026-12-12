@@ -1,4 +1,4 @@
-import { CUSTOM, ROW_KINDS, VISUAL_FLAG, rowChoices, senseDetails, detailsValue, diverges, visualRows, addRow, chooseRow, setDetails, retypeRow, removeRow, tabLayout, customEffects, visualContext } from "../../module/item/effect-editor.js";
+import { CUSTOM, ROW_KINDS, VISUAL_FLAG, rowChoices, senseDetails, kindOf, detailsValue, diverges, visualRows, addRow, chooseRow, setDetails, retypeRow, removeRow, tabLayout, customEffects, visualContext } from "../../module/item/effect-editor.js";
 import { SENSES, SENSE_KEY, HIDDEN_KEY, actorSenses, configured } from "../../module/canvas/senses.js";
 
 const sense = (id, value = true) => ({ key: `${SENSE_KEY}${id}`, type: "override", value });
@@ -12,11 +12,22 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
   });
 
   test("details name a sense in the editor's terms: walls it passes, and after how many it loses reach", () => {
-    expect(senseDetails(SENSES.lidar)).toEqual({ kind: "sight", range: 100, forward: true, through: false, weakens: null, shadows: true, echoes: false, findsInvisible: false, targets: "", needs: [] });
+    expect(senseDetails(SENSES.lidar)).toEqual({ range: 100, extra: 0, forward: true, through: false, weakens: null, shadows: true, bodies: [], echoes: false, findsInvisible: false, targets: "", kin: true, needs: [] });
     expect(senseDetails(SENSES.xRay)).toMatchObject({ through: true, weakens: 1, needs: ["enhancedVision"] });
     expect(senseDetails(SENSES.radar)).toMatchObject({ forward: false, through: true, weakens: 0 });
-    expect(senseDetails(SENSES.egoSense)).toMatchObject({ kind: "sense", through: true, weakens: null, targets: "living" });
+    expect(senseDetails(SENSES.egoSense)).toMatchObject({ through: true, weakens: null, targets: "living", kin: false });
     expect(senseDetails(SENSES.sonar)).toMatchObject({ echoes: true, through: false });
+    expect(senseDetails(SENSES.lowLight)).toMatchObject({ range: 30, extra: 70 });
+  });
+
+  test("an effect makes a sight or a sense, and only a sight's details keep an extra range and only a sight bodies stop keeps their kinds", () => {
+    const lidar = senseDetails(SENSES.lidar);
+
+    expect(Object.keys(SENSES).map(kindOf)).toEqual([...Array(7).fill("sight"), "sense", "sense"]);
+    expect([detailsValue({ ...lidar, extra: 40 }, "lidar").extra, detailsValue({ ...lidar, extra: 40 }, "egoSense").extra]).toEqual([40, 0]);
+    expect([detailsValue({ ...lidar, bodies: ["bot"] }, "lidar").bodies, detailsValue({ ...lidar, shadows: false, bodies: ["bot"] }, "lidar").bodies]).toEqual([["bot"], []]);
+    expect(senseDetails(configured(detailsValue({ ...lidar, bodies: ["vehicle", "biomorph"] }, "lidar"))).bodies).toEqual(["biomorph", "vehicle"]);
+    expect(detailsValue(lidar, "lidar")).not.toHaveProperty("kind");
   });
 
   test("the details of each of the system's senses give that sense back, and any other detail differs from it", () => {
@@ -24,7 +35,8 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
     const radar = senseDetails(SENSES.radar);
 
     expect(back).toEqual(Object.keys(SENSES).map(() => false));
-    expect([{ range: 10 }, { forward: true }, { through: false }, { weakens: null }, { weakens: 2 }, { shadows: true }, { echoes: true }, { findsInvisible: false }, { targets: "living" }, { needs: ["infrared"] }, { kind: "sense" }].map(change => diverges("radar", { ...radar, ...change }))).toEqual(Array(11).fill(true));
+    expect([{ range: 10 }, { extra: 20 }, { forward: true }, { through: false }, { weakens: null }, { weakens: 2 }, { shadows: true }, { echoes: true }, { findsInvisible: false }, { targets: "living" }, { needs: ["infrared"] }, { kin: false }].map(change => diverges("radar", { ...radar, ...change }))).toEqual(Array(12).fill(true));
+    expect([diverges("lidar", { ...senseDetails(SENSES.lidar), bodies: ["bot"] }), diverges("radar", { ...radar, bodies: ["bot"] })]).toEqual([true, false]);
     expect(detailsValue({ ...radar, through: false }, "radar", "Short")).toMatchObject({ effect: "radar", label: "Short", walls: "block", free: 0 });
     expect([detailsValue({ ...radar, weakens: null }, "radar").walls, detailsValue({ ...radar, weakens: 2 }, "radar")]).toEqual(["ignore", expect.objectContaining({ walls: "halve", free: 2 })]);
   });
@@ -104,7 +116,7 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
 
   test("what the rows write gives a figure the sense as the row says", () => {
     const radar = senseDetails(SENSES.radar);
-    const changes = setDetails(chooseRow(addRow(setDetails([sense("radar")], 0, { ...radar, range: 10 }), "sense"), 1, CUSTOM, { newId: "ownNew", label: "Night Eyes" }), 1, { ...senseDetails(SENSES.lowLight), range: 55 }, { effect: "lowLight", label: "Night Eyes" });
+    const changes = setDetails(chooseRow(addRow(setDetails([sense("radar")], 0, { ...radar, range: 10 }), "sense"), 1, CUSTOM, { newId: "ownNew", label: "Night Eyes" }), 1, { ...senseDetails(SENSES.lowLight), range: 55, extra: 0 }, { effect: "lowLight", label: "Night Eyes" });
     const senses = Object.fromEntries(changes.map(change => [change.key.slice(SENSE_KEY.length), change.value]));
 
     expect(actorSenses({ system: { additionalSystems: { senses } } })).toEqual({ radar: 10, ownNew: 55 });

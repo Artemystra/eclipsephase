@@ -18,7 +18,8 @@ import { PULSE, SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, pulsePhase, r
 // on the ground on rings round the figure, close together near it and further and further apart,
 // each as bright as the map is there, and brighter ones where a ray ends at a wall or at a body,
 // behind which no points lie. Ground the map keeps only weakly - touched by a sketching sight, never
-// seen - is known vaguely and stays blurred. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
+// seen - is known vaguely and stays blurred. A picture that goes on past its sight's range shows the map there with
+// fewer details and weaker, whatever its look. Nothing a figure perceives ends at a hard line unless a wall ends it: a field
 // of view fades out towards either side, what it hears around itself towards its rim, and every sight
 // before the end of its reach, behind walls it passes as well. Ground nobody looks at right now is pale, almost
 // colourless, however well it is known: behind a figure, around it where it only hears, and wherever
@@ -86,7 +87,9 @@ const CONE = `
 // many, uSweepAt says per sweep where it turns and how far it reaches, uSweep which way the wipers
 // point, and uSweepOnly that every sketch in the picture is a sweep. What is left is a sketch under
 // a pulse: uPulses is how many sights pulse, uPulseAt says per sight where its pulses start and how
-// far they reach, and uPulse how long ago the last one left.
+// far they reach, and uPulse how long ago the last one left. Where a picture goes on past its
+// sight's range, uSharps is how many sights draw pictures and uSharpAt says per sight where it
+// stands and how far its picture is sharp.
 const FILTER_FRAGMENT = `
   precision highp float;
   varying vec2 vTextureCoord;
@@ -113,6 +116,8 @@ const FILTER_FRAGMENT = `
   uniform float uPulses;
   uniform float uPulse;
   uniform vec3 uPulseAt[${FIELDS}];
+  uniform float uSharps;
+  uniform vec3 uSharpAt[${FIELDS}];
   uniform float uDay;
   uniform float uFringe;
   uniform highp vec4 inputSize;
@@ -146,7 +151,32 @@ const FILTER_FRAGMENT = `
     }
     return looked * seen;
   }
-  vec3 tap(float x, float y) { return texture2D(uSampler, vTextureCoord + vec2(x, y) * inputSize.zw).rgb; }
+
+  // How much of the place lies past where the sights' pictures are sharp; set once per place.
+  float gBeyond;
+
+  // The map so many pixels beside the place. Past where a picture is sharp it is read further
+  // apart, and the place itself from around it: the picture loses its details there.
+  vec3 tap(float x, float y) {
+    vec2 at = vTextureCoord + vec2(x, y) * (1.0 + gBeyond) * inputSize.zw;
+    if (gBeyond < 0.001 || abs(x) + abs(y) > 0.001) return texture2D(uSampler, at).rgb;
+    vec2 by = 3.0 * gBeyond * inputSize.zw;
+    return (texture2D(uSampler, at + by).rgb + texture2D(uSampler, at - by).rgb + texture2D(uSampler, at + vec2(by.x, -by.y)).rgb + texture2D(uSampler, at + vec2(-by.x, by.y)).rgb) * 0.25;
+  }
+
+  // How much of a place lies past where the pictures are sharp: of the sights that draw one, the
+  // one that shows the place sharpest counts. The passage from sharp to not lies around the end
+  // of a sight's range.
+  float beyond(vec2 pos) {
+    vec2 at = (pos - uStage.xy) / uStage.z;
+    float soft = 0.5 * uSoft / uStage.z;
+    float far = 1.0;
+    for (int i = 0; i < ${FIELDS}; i++) {
+      if (float(i) >= uSharps) break;
+      far = min(far, smoothstep(uSharpAt[i].z - soft, uSharpAt[i].z + soft, length(at - uSharpAt[i].xy)));
+    }
+    return far;
+  }
 
   // How strongly the map keeps a place.
   float keptAt(vec2 uv) {
@@ -428,6 +458,7 @@ const FILTER_FRAGMENT = `
   }
 
   void main() {
+    gBeyond = 0.0;
     vec4 base = texture2D(uSampler, vTextureCoord);
     vec2 pos = vTextureCoord * inputSize.xy + outputFrame.xy;
     vec4 mask = texture2D(uMask, pos / uScreen);
@@ -476,9 +507,12 @@ const FILTER_FRAGMENT = `
     // or else what it keeps of the ground, and no figure.
     if (sense.a > 0.001) color *= 1.0 - sense.a * (1.0 - max(kept * (1.0 - shape), plain));
     if (sense.g > 0.001) color = mix(color, lowLight(color, max(uDay, texture2D(uLight, pos / uScreen).r)), sense.g);
+    // Past where a picture is sharp it loses details, and a part of its light.
+    if (uSharps > 0.5 && drawn > 0.001) gBeyond = beyond(pos);
+    float weaker = 1.0 - 0.3 * gBeyond;
     if (sense.b > 0.001) {
       vec4 warmth = texture2D(uLight, pos / uScreen);
-      color = mix(color, heat(body, warmth.a, warmth.g, warmth.b) * base.a, sense.b);
+      color = mix(color, heat(body, warmth.a, warmth.g, warmth.b) * weaker * base.a, sense.b);
     }
     if (sense.r > 0.001) {
       vec3 scan = uScans > 0.5 ? scanned(pos, base.rgb) : vec3(0.0);
@@ -498,7 +532,7 @@ const FILTER_FRAGMENT = `
         if (scans > 0.001) drawing += mix(material() * front, vec3(${LINE}), mask.b) * scans;
         if (sweeps > 0.001) drawing += sweep(pos, front, mask.b, body) * sweeps;
       }
-      color = mix(color, drawing * base.a, sense.r);
+      color = mix(color, drawing * weaker * base.a, sense.r);
     }
     gl_FragColor = vec4(color, base.a);
   }`;
@@ -947,6 +981,22 @@ export function packTimed(pictures, look) {
 }
 
 /**
+ * Where the sights stand whose pictures go by a range, as the map picture reads it to tell where a
+ * picture is past its sight's range: per sight where its source stands and how far its picture is
+ * sharp. None at all unless one of them goes on past its range. Plain sight without light tells
+ * clear from far by itself and is left out.
+ * @param {{plain: Boolean, part: Number, source: {x: Number, y: Number}, reach: Number, sharp: Number}[]} pictures - The parts of the sights' pictures
+ * @returns {{count: Number, places: Float32Array}} How many such sights there are, and three values for each
+ */
+export function packSharp(pictures) {
+  const sights = pictures.filter(picture => !picture.plain && picture.part === 0).slice(0, FIELDS);
+  const places = new Float32Array(FIELDS * 3);
+  if (!sights.some(picture => picture.sharp < picture.reach)) return { count: 0, places };
+  sights.forEach(({ source, sharp }, index) => places.set([source.x, source.y, sharp], index * 3));
+  return { count: sights.length, places };
+}
+
+/**
  * Writes what the rays of a scan with points of light find into the bytes the map picture reads
  * them from: four per ray, two for how far it gets as a part of the scan's reach, one for what
  * stops it, and one that is always full.
@@ -1342,6 +1392,9 @@ function update() {
     uniforms.uPulseAt = pulses.places;
     uniforms.uPulse = pulsePhase(canvas.app.ticker.lastTime);
   }
+  const sharps = packSharp(pictures);
+  uniforms.uSharps = sharps.count;
+  if (sharps.count) uniforms.uSharpAt = sharps.places;
   const senseStamp = pictureStamp(screen, stage, pictures, soft);
   const anew = senseStamp !== view.senseStamp;
   if (anew) {
@@ -1522,7 +1575,7 @@ function attach() {
     uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
     uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4),
     uScan: scan, uScans: 0, uScanOnly: 0, uDot: 1, uFine: 1, uScanAt: new Float32Array(FIELDS * 4),
-    uDepth: depth, uHasDepth: 0, uMatterOnly: 0, uFilmOnly: 0, uSweepOnly: 0, uSweeps: 0, uSweep: 0, uSweepAt: new Float32Array(FIELDS * 3), uPulses: 0, uPulse: 0, uPulseAt: new Float32Array(FIELDS * 3)
+    uDepth: depth, uHasDepth: 0, uMatterOnly: 0, uFilmOnly: 0, uSweepOnly: 0, uSweeps: 0, uSweep: 0, uSweepAt: new Float32Array(FIELDS * 3), uPulses: 0, uPulse: 0, uPulseAt: new Float32Array(FIELDS * 3), uSharps: 0, uSharpAt: new Float32Array(FIELDS * 3)
   });
   filter.enabled = false;
   const layer = new PIXI.Container();

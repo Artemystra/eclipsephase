@@ -45,6 +45,8 @@ export const LAMP_FLAG = "lamp";
  * - kind: of the "sight"s a token looks with one at a time, in place of plain sight; a "sense" works
  *   all the time beside whatever sight is chosen, and only recognises others
  * - range: how far it reaches, in metres
+ * - extra: how much further a sight's picture goes on past that, in metres: there it shows the map
+ *   blurred and keeps nothing of it, and it still recognises others
  * - walls: "block" stops at walls, "halve" loses half of what is left of its reach at every wall it
  *   crosses, "ignore" passes them; the picture of a sight that halves tells what lies behind walls
  *   from what lies before them: darker with every wall between
@@ -63,8 +65,12 @@ export const LAMP_FLAG = "lamp";
  *   running outward from the figure lights up
  * - shadows: bodies stop it: it recognises only whom it reaches past the bodies that stand before
  *   them, and shows nothing of what lies behind a body
- * - plain: the sight is plain sight that needs no light: clear and far as plain sight is, and what
- *   it sees clearly stays known on the map
+ * - bodies: the kinds of body that stop it where bodies do; every body where none is named
+ * - kin: who uses it gives itself away to everybody who uses a sight or sense of the same effect
+ *   right now: within that one's own reach, with walls as that one's passes them, and whatever
+ *   hides the user otherwise
+ * - plain: the sight is plain sight that needs no light: clear as far as its range and far as far
+ *   as its extra range, and what it sees clearly stays known on the map
  * - outline: whom it recognises is drawn as an outline over the map
  * - blips: whom it recognises is drawn as a blip in place of the token: a mark that something is
  *   there, not what
@@ -162,13 +168,17 @@ export const FLICKER = Object.freeze({ every: 0.11, least: 0.6, grain: 0.35, spe
  * - sharp: how narrow a wave is; 1 is a plain swell
  * - frames: how many pictures the way from one wave to the next is drawn in
  * - colours: by name, the colour of a wave where it starts and its colour further out, each red,
- *   green and blue: "ego" for whom ego sense recognises, "heard" for whom a figure only hears
+ *   green and blue: "ego" for whom ego sense recognises, "heard" for whom a figure only hears,
+ *   "kin" for who uses the same kind of sight or sense as the one that recognises them. Waves
+ *   with a `from` start that part of the way out from the middle and leave the middle empty: an
+ *   aura around a figure, whose rim lies where they start; `rings` is how many of them show.
  */
 export const WAVES = Object.freeze({
   rings: 3.5, every: 1.6, sharp: 2, frames: 32,
   colours: Object.freeze({
     ego: Object.freeze({ inner: Object.freeze([1, 0.3, 0.85]), outer: Object.freeze([0.45, 0.2, 0.95]) }),
-    heard: Object.freeze({ inner: Object.freeze([1, 1, 1]), outer: Object.freeze([0.5, 0.5, 0.5]) })
+    heard: Object.freeze({ inner: Object.freeze([1, 1, 1]), outer: Object.freeze([0.5, 0.5, 0.5]) }),
+    kin: Object.freeze({ inner: Object.freeze([1, 1, 1]), outer: Object.freeze([1, 1, 1]), from: 0.6, rings: 2 })
   })
 });
 
@@ -178,13 +188,13 @@ const ENHANCED = Object.freeze([ENHANCED_VISION]);
 
 // A body is shown by the first of these that recognises it: ego sense comes before electrical sense.
 export const SENSES = Object.freeze({
-  lowLight: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
+  lowLight: Object.freeze({ kind: "sight", range: 30, extra: 70, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
-  lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true }),
-  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: ENHANCED, look: "material", shadows: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
-  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", outline: true }),
-  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
-  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", outline: true, colour: PULSE.lines }),
+  lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true, kin: true }),
+  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: ENHANCED, look: "material", shadows: true, kin: true, outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
+  xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", kin: true, outline: true }),
+  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", kin: true, blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
+  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", kin: true, outline: true, colour: PULSE.lines }),
   egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: "ego", fades: true, colour: WAVES.colours.ego.inner, targets: "living" }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
 });
@@ -213,6 +223,9 @@ const sketches = look => look === "pulse" || look === "points" || look === "mate
 // The kinds of body that live, and those that are machines.
 const LIVING = Object.freeze(["biomorph", "animal"]);
 const MACHINES = Object.freeze(["synthmorph", "bot", "vehicle"]);
+
+// The kinds of body that can stand in the way of a sight.
+export const BODY_KINDS = Object.freeze([...LIVING, ...MACHINES]);
 
 // The wall flag that stops every sense that otherwise loses only half its reach at a wall.
 export const SHIELDED_FLAG = "shielded";
@@ -274,8 +287,16 @@ export function seesAllRound(actor) {
   return given(actor?.system?.additionalSystems?.senses?.[ALL_ROUND]);
 }
 
-// What a configuration says of a sight or sense beside its effect.
-const CONFIGURED = Object.freeze(["kind", "forward", "walls", "free", "shadows", "echoes", "findsInvisible", "targets"]);
+// What a configuration says of a sight or sense beside its effect. Whether it is a sight or a sense
+// is not among it: that follows from the effect.
+const CONFIGURED = Object.freeze(["forward", "walls", "free", "shadows", "echoes", "findsInvisible", "targets", "kin"]);
+
+/**
+ * How far a sight or sense reaches at most: its range, and the extra range of its picture.
+ * @param {Object} sense - What the sight or sense is like
+ * @returns {Number} Metres
+ */
+const reachOf = sense => sense.range + (sense.extra ?? 0);
 
 // The detection mode that stands for every sight and sense a figure has under a name of its own.
 export const OWN = "ownSenses";
@@ -287,7 +308,8 @@ const described = new WeakMap();
  * that of one of the system's: it draws the map and shows whom it recognises as that one does, and
  * who is hidden from that one escapes it. How far it reaches, what stops it, whom it finds and what
  * it needs are as the configuration says, and as the system's has it where it says nothing.
- * @param {*} data - The value as the effect wrote it: effect (one of the system's sights and senses), label, range, needs, and any of kind, forward, walls, free, shadows, echoes, findsInvisible, targets
+ * Only a sight has an extra range.
+ * @param {*} data - The value as the effect wrote it: effect (one of the system's sights and senses), label, range, extra, needs, bodies, and any of forward, walls, free, shadows, echoes, findsInvisible, targets, kin
  * @returns {Object|null} The sight or sense, null for a value that describes none
  */
 export function configured(data) {
@@ -296,7 +318,10 @@ export function configured(data) {
     const usual = SENSES[data.effect];
     const said = Object.fromEntries(CONFIGURED.filter(field => data[field] !== undefined && data[field] !== null).map(field => [field, data[field]]));
     const needs = Array.isArray(data.needs) ? Object.freeze([...data.needs]) : usual?.needs;
-    described.set(data, usual ? Object.freeze({ ...usual, ...said, needs, range: ownRange(data.range, usual.range), hides: usual.hides ?? data.effect, effect: data.effect, label: String(data.label ?? "") }) : null);
+    const bodies = Array.isArray(data.bodies) ? Object.freeze(data.bodies.filter(kind => BODY_KINDS.includes(kind))) : usual?.bodies;
+    const own = Number(data.extra);
+    const extra = usual?.kind !== "sight" ? 0 : data.extra === undefined || data.extra === null || data.extra === "" || !Number.isFinite(own) ? usual.extra ?? 0 : Math.max(own, 0);
+    described.set(data, usual ? Object.freeze({ ...usual, ...said, needs, bodies, range: ownRange(data.range, usual.range), extra, hides: usual.hides ?? data.effect, effect: data.effect, label: String(data.label ?? "") }) : null);
   }
   return described.get(data);
 }
@@ -313,10 +338,10 @@ export function senseOf(actor, id) {
 }
 
 /**
- * The sights and senses an actor has, with how far each reaches: the system's first, then those
- * under a name of their own. A configuration says how far; without one a sight or sense reaches as
- * far as the effect that switched it on names, its usual range otherwise. One that needs something
- * else is left out without it.
+ * The sights and senses an actor has, with how far each reaches at most, any extra range included:
+ * the system's first, then those under a name of their own. A configuration says how far; without
+ * one a sight or sense reaches as far as the effect that switched it on names, as far as usual
+ * otherwise. One that needs something else is left out without it.
  * @param {Actor} actor - The actor
  * @returns {Object} Metres by sight or sense
  */
@@ -329,7 +354,7 @@ export function actorSenses(actor) {
     const own = configured(granted[id]);
     const sense = own ?? SENSES[id];
     if (!sense || sense.needs?.some(need => !has(need))) return;
-    senses[id] = own ? own.range : ownRange(granted[id], sense.range);
+    senses[id] = own ? reachOf(own) : ownRange(granted[id], reachOf(sense));
   };
   for (const id in SENSES) take(id);
   for (const id in granted) if (!SENSES[id]) take(id);
@@ -405,6 +430,44 @@ export function sensesInUse(senses, sight, actor) {
  */
 export function senseRange(token, id) {
   return sensesInUse(actorSenses(token?.actor), tokenSight(token), token?.actor)[id] ?? 0;
+}
+
+/**
+ * How far a token's sight shows the map sharp right now: as far as it reaches, and where it has an
+ * extra range, as far as its range.
+ * @param {Object} token - The token placeable
+ * @param {String} id - The sight
+ * @returns {Number} Metres, 0 while it does not use it
+ */
+export function sharpRange(token, id) {
+  const reach = senseRange(token, id);
+  const sense = senseOf(token?.actor, id);
+  return sense?.extra > 0 ? Math.min(sense.range, reach) : reach;
+}
+
+/**
+ * How far a token sees clearly by plain sight, be it the usual one or one that needs no light.
+ * @param {Object} token - The token placeable
+ * @returns {Number} Metres
+ */
+export function clearSight(token) {
+  const id = tokenSight(token);
+  return id === NORMAL ? SIGHT.clear : sharpRange(token, id);
+}
+
+/**
+ * Whether a token gives itself away to a sight or sense of an effect: it uses one of that effect
+ * right now that is seen by its kind.
+ * @param {Object} token - The token placeable
+ * @param {String} effect - The effect, by the name of the system's sight or sense that has it
+ * @returns {Boolean} True when it does
+ */
+export function usesKind(token, effect) {
+  const actor = token?.actor;
+  return Object.keys(sensesInUse(actorSenses(actor), tokenSight(token), actor)).some(id => {
+    const sense = senseOf(actor, id);
+    return !!sense?.kin && (sense.effect ?? id) === effect;
+  });
 }
 
 /**
@@ -904,15 +967,36 @@ export function pulledIn(points, centre, by, stopped = []) {
 }
 
 /**
- * A part of a sight's picture as far as it shows at full strength, short of where it fades out.
+ * An outline round a source, held within a distance from it: whatever lies further out is taken in
+ * to that distance along the line from the source.
+ * @param {Number[]} points - The outline, x and y in turn
+ * @param {{x: Number, y: Number}} centre - Where the source stands
+ * @param {Number} radius - The distance, in pixels
+ * @returns {Number[]} The outline held within it
+ */
+export function heldWithin(points, centre, radius) {
+  const held = [];
+  for (let index = 0; index < points.length / 2; index++) {
+    const dx = points[index * 2] - centre.x;
+    const dy = points[index * 2 + 1] - centre.y;
+    const length = Math.hypot(dx, dy);
+    const left = length > radius ? radius / length : 1;
+    held.push(centre.x + dx * left, centre.y + dy * left);
+  }
+  return held;
+}
+
+/**
+ * A part of a sight's picture as far as the map keeps it: where it shows at full strength, short
+ * of where it fades out, and no further than it shows the map sharp.
  * @param {Object} source - The token's vision source
- * @param {{shape: Object, reach: Number, fade: Number, stopped: Boolean[]}} part - The part
+ * @param {{shape: Object, reach: Number, sharp: Number, fade: Number, stopped: Boolean[]}} part - The part
  * @returns {Object} The shape
  */
 function fullShape(source, part) {
   if (!part.fade) return part.shape;
-  if (part.stopped) return new PIXI.Polygon(pulledIn(part.shape.points, source, part.fade, part.stopped));
-  return part.shape.applyConstraint(new PIXI.Circle(source.x, source.y, part.reach - part.fade));
+  if (part.stopped) return new PIXI.Polygon(heldWithin(pulledIn(part.shape.points, source, part.fade, part.stopped), source, part.sharp));
+  return part.shape.applyConstraint(new PIXI.Circle(source.x, source.y, Math.min(part.reach - part.fade, part.sharp)));
 }
 
 /**
@@ -952,8 +1036,8 @@ export function rayEnds(points, origin, count) {
  * Which bodies the rays of a scan reach. A body takes up a stretch of the directions round the
  * source, and a nearer body that is reached hides what lies behind it. A body is reached where a
  * stretch of it stays open that is at least as wide as two rays lie apart: a narrower one falls
- * between the rays.
- * @param {{away: Number, turn: Number, radius: Number}[]} bodies - Per body how far its middle lies from the source, in which direction in radians, and the radius of its space
+ * between the rays. A body that does not stop the scan hides nothing.
+ * @param {{away: Number, turn: Number, radius: Number, stops: Boolean}[]} bodies - Per body how far its middle lies from the source, in which direction in radians, the radius of its space, and false where it does not stop the scan
  * @param {Number} step - The angle between two rays, in radians
  * @returns {Boolean[]} Per body whether it is reached
  */
@@ -982,7 +1066,7 @@ export function reachedByRays(bodies, step) {
     if (Math.max(widest, half - open) < step) continue;
     reached[index] = true;
     // A body that stands on the source itself hides nothing.
-    if (away > radius) hiding.push({ turn, half });
+    if (away > radius && bodies[index].stops !== false) hiding.push({ turn, half });
   }
   return reached;
 }
@@ -1121,16 +1205,16 @@ export function fieldOfView(source) {
 
 /**
  * A token's sight by the rules: half a circle forward, clear as far as clear sight goes where there
- * is light, nothing in the dark. Whatever range and angle the token was configured with give way.
+ * is light, or as far as its plain sight without light says, nothing in the dark. Whatever range and angle the token was configured with give way.
  * All-round sight opens the half circle to a whole one. While another sight has taken the place of
  * plain sight, plain sight shows no more than the token's own place.
  * @param {Object} data - The sight Foundry worked out for the token
  * @param {Function} toPixels - Turns metres into the token's pixel radius
- * @param {{allRound: Boolean, plain: Boolean}} [sight] - Whether the actor sees all round, and whether the token looks with plain sight
+ * @param {{allRound: Boolean, plain: Boolean, clear: Number}} [sight] - Whether the actor sees all round, whether the token looks with plain sight, and how far that sees clearly in metres
  * @returns {Object} The sight to use
  */
 export function ruleSight(data, toPixels, sight = {}) {
-  const reach = sight.plain === false ? 1 : toPixels(SIGHT.clear);
+  const reach = sight.plain === false ? 1 : toPixels(sight.clear ?? SIGHT.clear);
   const lightRadius = data.lightRadius > 0 ? Math.min(data.lightRadius, reach) : 0;
   return { ...data, angle: sight.allRound ? 360 : SIGHT.angle, radius: 0, lightRadius };
 }
@@ -1267,7 +1351,7 @@ function namesAt(source, point) {
 export function tokenSeenFromAfar(token) {
   if (token.vision?.active) return false;
   const sources = canvas.effects.visionSources.filter(source => source.active);
-  if (!token.detectionFilter && sources.some(source => namesAt(source, token.center))) return false;
+  if (!filtersToken(token.detectionFilter) && sources.some(source => namesAt(source, token.center))) return false;
   return seenOnlyFromAfar(token.center, sources);
 }
 
@@ -1382,23 +1466,25 @@ export function blipPixels(size, grain = 0) {
 
 /**
  * A picture of a blip made of waves: rings around its middle in their own colours, each as far out
- * as the waves have run since the last one started.
+ * as the waves have run since the last one started. Waves that start away from the middle leave
+ * it empty.
  * @param {Number} size - How many pixels wide and high the picture is
  * @param {Number} phase - How far the waves have run, as a part of the way from one wave to the next
- * @param {{inner: Number[], outer: Number[]}} colours - The colour of a wave where it starts, and its colour further out
+ * @param {{inner: Number[], outer: Number[], from: Number, rings: Number}} colours - The colour of a wave where it starts and its colour further out; where the waves start, as a part of the way out, and how many show, when they differ from a blip's
  * @returns {Uint8Array} Red, green, blue and alpha of every pixel, the colours already taken down by the alpha
  */
-export function wavePixels(size, phase, { inner, outer }) {
+export function wavePixels(size, phase, { inner, outer, from = 0, rings = WAVES.rings }) {
   const bytes = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const away = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
-      if (away >= 1) continue;
-      const wave = (0.5 + 0.5 * Math.cos((away * WAVES.rings - phase) * Math.PI * 2)) ** WAVES.sharp;
+      const out = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
+      if (out >= 1 || out < from) continue;
+      const away = (out - from) / (1 - from);
+      const wave = (0.5 + 0.5 * Math.cos((away * rings - phase) * Math.PI * 2)) ** WAVES.sharp;
       const alpha = wave * (1 - away * away);
-      const out = smooth(away * 1.5);
+      const turned = smooth(away * 1.5);
       const at = (y * size + x) * 4;
-      for (let part = 0; part < 3; part++) bytes[at + part] = Math.round((inner[part] + (outer[part] - inner[part]) * out) * alpha * 255);
+      for (let part = 0; part < 3; part++) bytes[at + part] = Math.round((inner[part] + (outer[part] - inner[part]) * turned) * alpha * 255);
       bytes[at + 3] = Math.round(alpha * 255);
     }
   }
@@ -1443,12 +1529,57 @@ const blips = new Map();
  * blip tells nothing about whom it stands for: the token shows neither name nor bars.
  * @param {Number[]} [colour] - The blip's red, green and blue
  * @param {Boolean} [nameless] - Whether the token shows neither name nor bars under it
- * @returns {{alone: Boolean, colour: Number[], tint: Number, nameless: Boolean}} The mark, the same one for the same colour and kind
+ * @param {Boolean} [aura] - Whether waves run outward around it
+ * @returns {{alone: Boolean, colour: Number[], tint: Number, nameless: Boolean, aura: Boolean}} The mark, the same one for the same colour and kind
  */
-export function blipMark(colour = [1, 1, 1], nameless = false) {
-  const key = `${colour.join()}|${nameless}`;
-  if (!blips.has(key)) blips.set(key, Object.freeze({ alone: true, colour: Object.freeze([...colour]), tint: Number(foundry.utils.Color.fromRGB(colour)), nameless }));
+export function blipMark(colour = [1, 1, 1], nameless = false, aura = false) {
+  const key = `${colour.join()}|${nameless}|${aura}`;
+  if (!blips.has(key)) blips.set(key, Object.freeze({ alone: true, colour: Object.freeze([...colour]), tint: Number(foundry.utils.Color.fromRGB(colour)), nameless, aura }));
   return blips.get(key);
+}
+
+const auras = new Map();
+
+/**
+ * What a token is marked with that uses a sight or sense of the same effect as the one that
+ * recognises it, and that the sight shows as an outline or as it is: an aura of white waves that
+ * run outward from its rim, around what the sight shows of it. Where the sight does not find it
+ * the aura stands alone, in place of the token.
+ * @param {Object|null} [filter] - The outline the sight draws it with, null where it draws the token as it is
+ * @param {Boolean} [alone] - Whether nothing but the aura shows
+ * @returns {{aura: Boolean, alone: Boolean, hollow: Boolean, tint: Number, filter: Object|null}} The mark, the same one for the same outline and kind
+ */
+export function kinMark(filter = null, alone = false) {
+  const key = alone ? "alone" : filter;
+  if (!auras.has(key)) auras.set(key, Object.freeze({ aura: true, alone, hollow: alone, tint: 0xffffff, filter: alone ? null : filter }));
+  return auras.get(key);
+}
+
+/**
+ * Whether a mark draws its token through a filter or in place of it, and not as the token is.
+ * @param {Object|null|undefined} mark - The token's mark
+ * @returns {Boolean} False for no mark and for an aura around a token drawn as it is
+ */
+export function filtersToken(mark) {
+  return !!mark && !(mark.aura && !mark.alone && !mark.filter);
+}
+
+/**
+ * The picture a mark puts on its token under a name, made when it is first needed.
+ * @param {Object} token - The token placeable
+ * @param {String} name - "blip" or "aura"
+ * @param {Object} texture - The texture it starts with
+ * @returns {Object} The sprite
+ */
+function markSprite(token, name, texture) {
+  if (!token[name] || token[name].destroyed) {
+    token[name] = token.addChild(new PIXI.Sprite(texture));
+    token[name].anchor.set(0.5);
+    token[name].eventMode = "none";
+  }
+  token[name].position.set(token.w / 2, token.h / 2);
+  token[name].visible = true;
+  return token[name];
 }
 
 const marked = new WeakMap();
@@ -1477,33 +1608,38 @@ export function markStrength(token) {
  * shows; a blip is put on the token as a picture of its own, in the blip's colour and strength,
  * larger for a body recognised in full and small for one only heard, with the grain of the moment
  * where it flickers or as its waves stand right now, and the frame around the token is as strong
- * as the blip.
+ * as the blip; an aura is put on the token as a picture of its own as well, its waves starting at
+ * the token's rim, as strong as the rest of the mark.
  * @param {Object} token - The token placeable
- * @returns {Boolean} True when the mark is a filter the token is to be drawn with
+ * @returns {Object|null} The filter the token is to be drawn with, null when there is none
  */
 export function readyMark(token) {
   const mark = token.detectionFilter;
-  if (!mark.alone) {
-    mark.uniforms.strength = markStrength(token);
-    return true;
-  }
-  if (!token.blip || token.blip.destroyed) {
-    token.blip = token.addChild(new PIXI.Sprite(blipPicture()));
-    token.blip.anchor.set(0.5);
-    token.blip.eventMode = "none";
-  }
-  const { blip } = token;
-  const found = marked.get(token);
+  const filter = mark.aura ? mark.filter ?? null : mark.alone ? null : mark;
+  const strength = markStrength(token);
+  if (filter) filter.uniforms.strength = strength;
   const time = canvas.app.ticker.lastTime;
+  if (mark.aura) {
+    const aura = markSprite(token, "aura", blipPicture("kin"));
+    aura.texture = blipPicture("kin", waveFrame(time, token.center));
+    aura.width = aura.height = token.externalRadius * 2 / WAVES.colours.kin.from;
+    aura.alpha = strength;
+  }
+  if (!mark.alone) return filter;
+  token.border.alpha = strength;
+  if (mark.hollow) {
+    if (token.blip && !token.blip.destroyed) token.blip.visible = false;
+    return filter;
+  }
+  const blip = markSprite(token, "blip", blipPicture());
+  const found = marked.get(token);
   if (found?.waves) blip.texture = blipPicture(found.waves, waveFrame(time, token.center));
   else blip.texture = found?.flickers ? blipPicture("grain", 1 + flicker(time, token.center).frame) : blipPicture();
-  blip.position.set(token.w / 2, token.h / 2);
   blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (found?.faint || found?.small ? 1 : BLIP.full);
   // Waves have their own colours.
   blip.tint = found?.waves ? 0xffffff : mark.tint;
-  blip.alpha = token.border.alpha = markStrength(token);
-  blip.visible = true;
-  return false;
+  blip.alpha = strength;
+  return filter;
 }
 
 /**
@@ -1598,6 +1734,12 @@ function senseModes(DetectionMode) {
     // The sight or sense a test runs with, and what it is like.
     using = null;
 
+    // Whether a test asks only if somebody gives itself away to the sight or sense in use.
+    kin = false;
+
+    // Whether who was recognised last uses a sight or sense of the same effect: "found" by the sight as well, or only "given" away.
+    static sameKind = false;
+
     /**
      * The sights and senses this mode stands for with a figure.
      * @param {Object} visionSource - The figure's vision source
@@ -1628,29 +1770,51 @@ function senseModes(DetectionMode) {
           // Walls and the field of view count as the sense in use says.
           this.walls = sense.walls !== "ignore";
           this.angle = !!sense.forward;
+          const token = config.object instanceof foundry.canvas.placeables.Token ? config.object : null;
           // A sight that bodies stop recognises only whom it reaches past them.
-          if (sense.shadows && config.object instanceof foundry.canvas.placeables.Token && !sightBodies(visionSource, id)?.tokens.has(config.object)) continue;
-          const found = super.testVisibility(visionSource, { ...mode, range }, config);
-          if (!found) continue;
-          if (config.object && (sense.outline || sense.blips)) this.mark(visionSource, config);
-          return found;
+          const scan = sense.shadows && token ? sightBodies(visionSource, id) : null;
+          const reached = !(sense.shadows && token) || !!scan?.tokens.has(token);
+          if (!reached && !scan?.given.has(token)) continue;
+          // Who uses a sight or sense of the same effect gives itself away.
+          const kin = !!token && usesKind(token, sense.effect ?? id);
+          this.constructor.sameKind = false;
+          const found = reached && super.testVisibility(visionSource, { ...mode, range }, config);
+          if (found) {
+            this.constructor.sameKind = kin && "found";
+            if (config.object && (kin || sense.outline || sense.blips)) this.mark(visionSource, config);
+            return found;
+          }
+          // It does so hidden from the sight or sense as well.
+          if (!kin) continue;
+          this.kin = true;
+          const given = super.testVisibility(visionSource, { ...mode, range }, config);
+          this.kin = false;
+          if (!given) continue;
+          // Nothing else shows of who only gives itself away.
+          Object.assign(this.constructor, { sameKind: "given", marks: true, blips: true, faint: false });
+          this.mark(visionSource, config, true);
+          return given;
         }
         return false;
       } finally {
         this.using = null;
+        this.kin = false;
       }
     }
 
     /**
-     * Notes how the mark of somebody just recognised is to be drawn.
+     * Notes how the mark of somebody just recognised is to be drawn. The mark of who only gave
+     * itself away fades towards the end of the reach, whatever the picture shows there.
      * @param {Object} visionSource - The figure's vision source
      * @param {{object: Object, tests: Object[]}} config - Who was recognised, and at which points
+     * @param {Boolean} [given] - Whether they only gave themselves away
      * @returns {void}
      */
-    mark(visionSource, config) {
+    mark(visionSource, config, given = false) {
       const { id, sense } = this.using;
       const token = visionSource.object;
-      const shown = sense.kind === "sight" ? shownAtBest(visionSource, id, config.tests) : sense.fades ? sensedAtBest(visionSource, sense.walls === "halve" ? throughWalls(visionSource, id) : openWay(token.getLightRadius(senseRange(token, id))), config.tests) : 1;
+      const sensed = () => sensedAtBest(visionSource, sense.walls === "halve" ? throughWalls(visionSource, id) : openWay(token.getLightRadius(senseRange(token, id))), config.tests);
+      const shown = given ? sensed() : sense.kind === "sight" ? shownAtBest(visionSource, id, config.tests) : sense.fades ? sensed() : 1;
       const { blips, faint } = this.constructor;
       const reach = TIMED[sense.look] ? token.getLightRadius(senseRange(token, id)) : 0;
       marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: sense.waves, look: sense.look, source: visionSource, reach });
@@ -1658,6 +1822,8 @@ function senseModes(DetectionMode) {
 
     _canDetect(visionSource, target) {
       const { id, sense } = this.inUse(visionSource);
+      // Whoever gives itself away is found whatever it is; a sight through the eyes fails when blinded.
+      if (this.kin) return !(sense.forward && visionSource.object?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND));
       const shows = shownTo(id, visionSource, target);
       // Foundry asks the class for the look right after a test, so the class keeps how the last one came out.
       this.constructor.marks = !!(sense.outline || sense.blips);
@@ -1684,6 +1850,9 @@ function senseModes(DetectionMode) {
     }
 
     static getDetectionFilter() {
+      // Who uses the same kind shows an aura around what the sight shows of it, and nothing but the aura where the sight does not find it.
+      if (this.sameKind === "given") return kinMark(null, true);
+      if (this.sameKind) return this.blips ? blipMark(this.colour, false, true) : kinMark(this.marks ? sensedFilter(this.colour) : null);
       if (!this.marks) return undefined;
       if (this.blips) return blipMark(this.colour);
       return sensedFilter(this.colour);
@@ -1819,7 +1988,7 @@ export function groundSeen(point) {
  * sight that looks forward shows the token's own space as well, so the token is whole in its look.
  * Plain sight has no picture. Kept until the source, the sight or those bodies change.
  * @param {Object} source - The token's vision source
- * @returns {{id: String, look: String, plain: Boolean, depth: Boolean, shape: Object, reach: Number, fade: Number, stopped: Boolean[], passed: Number[][], bodies: String}[]} The parts of the picture, each with how far it reaches and over what stretch before its end it fades out, in pixels; a part that passes walls names per point of its outline whether a shielded wall or a body stops it there, and how far from the source each wall stands that the line to it passes, and where bodies shape it, what tells their places apart
+ * @returns {{id: String, look: String, plain: Boolean, depth: Boolean, shape: Object, reach: Number, sharp: Number, fade: Number, stopped: Boolean[], passed: Number[][], bodies: String}[]} The parts of the picture, each with how far it reaches, how far it shows the map sharp and over what stretch before its end it fades out, in pixels; a part that passes walls names per point of its outline whether a shielded wall or a body stops it there, and how far from the source each wall stands that the line to it passes, and where bodies shape it, what tells their places apart
  */
 export function sightPictures(source) {
   const token = source.object;
@@ -1830,11 +1999,14 @@ export function sightPictures(source) {
   const sense = lookingWith(token);
   // Where walls do not end the sight, the bodies it reaches shape its picture.
   const reached = sense.walls === "halve" ? sightBodies(source, id) : null;
-  const stamp = `${source.updateId}|${id}:${metres}${reached ? `|${reached.stamp}` : ""}`;
+  const clear = sharpRange(token, id);
+  const stamp = `${source.updateId}|${id}:${metres}:${clear}${reached ? `|${reached.stamp}` : ""}`;
   const cached = pictures.get(source);
   if (cached?.stamp === stamp) return cached.parts;
   const passage = SIGHT.passage * canvas.dimensions.distancePixels;
-  const part = (shape, reach, hard = false) => ({ id, look: sense.look, plain: !!sense.plain, depth: sense.walls === "halve", shape, reach, fade: hard ? 0 : Math.min(passage, reach / 2) });
+  // Plain sight without light tells clear from far by itself.
+  const sharp = sense.plain ? Infinity : token.getLightRadius(clear);
+  const part = (shape, reach, hard = false) => ({ id, look: sense.look, plain: !!sense.plain, depth: sense.walls === "halve", shape, reach, sharp: Math.min(sharp, reach), fade: hard ? 0 : Math.min(passage, reach / 2) });
   const allRound = radius => CONFIG.Canvas.polygonBackends.sight.create(source.origin, { ...source._getPolygonConfiguration(), angle: 360, radius });
   const reach = token.getLightRadius(metres);
   const los = source.los;
@@ -1862,6 +2034,8 @@ const reaching = new WeakMap();
  * hidden from the players stops nothing. A nearer body hides whoever stands behind it, and a body
  * too narrow at its distance is not reached. Kept for the frame being drawn, and beyond it until
  * the source, the sense or one of those tokens changes: then what the user sees is worked out anew.
+ * Where the sense names the kinds of body that stop it, a body of another kind is reached like any
+ * other, hides nobody and is not among the bodies.
  * @param {Object} source - The token's vision source
  * @param {String} [id] - The sight or sense; left out, the sight the token looks with
  * @returns {{stamp: String, frame: Number, update: Number, tokens: Set<Object>, bodies: {token: Object, x: Number, y: Number, radius: Number, away: Number, turn: Number}[]}|null} The tokens reached, and each as a body: its middle, the radius of its space, and how far and in which direction it lies from the source; null where no body stops the sense
@@ -1878,20 +2052,25 @@ export function sightBodies(source, id = tokenSight(source.object)) {
   const outline = sense.walls === "halve" ? groundThrough(source, id).points : null;
   const shape = outline ? null : sightPictures(source)[0].shape;
   const standing = [];
+  const stops = other => !sense.bodies?.length || sense.bodies.includes(targetKinds(other.actor)[0]);
   for (const other of canvas.tokens.placeables) {
-    if (other === token || other.document.hidden || !shownTo(id, source, other)) continue;
+    if (other === token || other.document.hidden) continue;
+    // Who the sight does not find stops no ray; who uses its kind gives itself away where a ray would reach it.
+    const given = !shownTo(id, source, other);
+    if (given && !usesKind(other, sense.effect ?? id)) continue;
     const { x, y } = other.center;
     if (!(outline ? outlineHolds(outline, x, y) : shape.contains(x, y))) continue;
-    standing.push({ token: other, x, y, radius: other.externalRadius, away: Math.hypot(x - source.x, y - source.y), turn: Math.atan2(y - source.y, x - source.x) });
+    standing.push({ token: other, x, y, radius: other.externalRadius, away: Math.hypot(x - source.x, y - source.y), turn: Math.atan2(y - source.y, x - source.x), stops: !given && stops(other), given });
   }
-  const stamp = `${source.updateId}|${id}:${senseRange(token, id)}|${standing.map(body => `${body.token.id}:${body.x}:${body.y}:${body.radius}`).join("|")}`;
+  const stamp = `${source.updateId}|${id}:${senseRange(token, id)}|${standing.map(body => `${body.token.id}:${body.x}:${body.y}:${body.radius}:${body.given ? 2 : body.stops ? 1 : 0}`).join("|")}`;
   if (cached?.stamp === stamp) {
     cached.frame = frame;
     return cached;
   }
   const reached = reachedByRays(standing, Math.PI * 2 / SCAN.rays);
-  const bodies = standing.filter((body, index) => reached[index]);
-  const found = { stamp, frame, update: source.updateId, tokens: new Set(bodies.map(body => body.token)), bodies };
+  const within = standing.filter((body, index) => reached[index]);
+  const reachedAs = given => new Set(within.filter(body => body.given === given).map(body => body.token));
+  const found = { stamp, frame, update: source.updateId, tokens: reachedAs(false), given: reachedAs(true), bodies: within.filter(body => body.stops) };
   reaching.get(source).set(id, found);
   // Whoever stood behind a body that moved may show now, and the other way round. A source that changed has what the user sees worked out anew by itself.
   if (cached?.update === source.updateId) canvas.perception.update({ refreshVision: true });

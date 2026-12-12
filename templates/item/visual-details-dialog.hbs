@@ -17,15 +17,17 @@
         </div>
         {{/if}}
         <div class="form-group listBackgroundMain">
-            <label class="resource-labelDialog" for="visual-kind">{{localize "ep2e.item.visual.dialog.kind"}}</label>
-            <select id="visual-kind" name="kind">
-                <option value="sight" {{#if (eq details.kind "sight")}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.kindSight"}}</option>
-                <option value="sense" {{#if (eq details.kind "sense")}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.kindSense"}}</option>
-            </select>
-        </div>
-        <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog" for="visual-range">{{localize "ep2e.item.visual.dialog.range"}}</label>
             <input type="number" id="visual-range" name="range" min="1" step="1" value="{{details.range}}" onfocus="this.select()">
+        </div>
+        <div class="form-group listBackgroundMain">
+            <div class="visual-title">
+                <label class="resource-labelDialog" for="visual-extra">{{localize "ep2e.item.visual.dialog.extra"}}</label>
+                <p class="footnote">{{localize "ep2e.item.visual.dialog.extraHint"}}</p>
+            </div>
+            <div class="visual-number">
+                <input type="number" id="visual-extra" name="extra" min="0" max="999" step="1" value="{{extra}}" onfocus="this.select()">
+            </div>
         </div>
         <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog" for="visual-field">{{localize "ep2e.item.visual.dialog.field"}}</label>
@@ -39,16 +41,25 @@
             <input type="checkbox" class="sheet" id="visual-through" name="through" {{#if details.through}}checked{{/if}}>
         </div>
         <div class="form-group listBackgroundMain">
-            <label class="resource-labelDialog" for="visual-weakens">{{localize "ep2e.item.visual.dialog.weakens"}}</label>
-            <div class="visual-weakens">
+            <div class="visual-title">
+                <label class="resource-labelDialog" for="visual-weakens">{{localize "ep2e.item.visual.dialog.weakens"}}</label>
+                <p class="footnote">{{localize "ep2e.item.visual.dialog.weakensHint"}}</p>
+            </div>
+            <div class="visual-number">
                 <input type="number" id="visual-weakens" name="weakens" min="0" max="999" step="1" value="{{weakens}}" onfocus="this.select()">
                 <span>{{localize "ep2e.item.visual.dialog.weakensUnit"}}</span>
-                <p class="footnote">{{localize "ep2e.item.visual.dialog.weakensHint"}}</p>
             </div>
         </div>
         <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog" for="visual-shadows">{{localize "ep2e.item.visual.dialog.shadows"}}</label>
             <input type="checkbox" class="sheet" id="visual-shadows" name="shadows" {{#if details.shadows}}checked{{/if}}>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <label class="resource-labelDialog" for="visual-bodies">{{localize "ep2e.item.visual.dialog.bodies"}}</label>
+            <div class="visual-pills">
+                {{!-- Filled in once the dialog is drawn: the kinds chosen as pills, the others as a list. --}}
+                <div class="multiselect-widget ep-choice-pills visual-bodies" data-path="bodies" data-toggles="true"></div>
+            </div>
         </div>
         <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog" for="visual-echoes">{{localize "ep2e.item.visual.dialog.echoes"}}</label>
@@ -65,6 +76,13 @@
                 <option value="living" {{#if (eq details.targets "living")}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.targetsLiving"}}</option>
                 <option value="electric" {{#if (eq details.targets "electric")}}selected{{/if}}>{{localize "ep2e.item.visual.dialog.targetsElectric"}}</option>
             </select>
+        </div>
+        <div class="form-group listBackgroundMain">
+            <div class="visual-title">
+                <label class="resource-labelDialog" for="visual-kin">{{localize "ep2e.item.visual.dialog.kin"}}</label>
+                <p class="footnote">{{localize "ep2e.item.visual.dialog.kinHint"}}</p>
+            </div>
+            <input type="checkbox" class="sheet" id="visual-kin" name="kin" {{#if details.kin}}checked{{/if}}>
         </div>
     </div>
     <div class="contentBoxMargin">

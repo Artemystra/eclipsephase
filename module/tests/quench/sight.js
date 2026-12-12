@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -409,7 +409,19 @@ export function registerSightBatch(quench) {
             const [absorbing] = await other.createEmbeddedDocuments("ActiveEffect", [effect("Radar Absorbent", `${HIDDEN_KEY}radar`)], quiet);
             await waitUntil(() => !seen(standing(-40)), 5000);
             assert.deepEqual(all(), [false, false, false], "hidden from radar, and no other sight looks");
+
+            // Who looks with radar itself gives itself away to radar, hidden from it as it may be.
+            const [sweeping] = await other.createEmbeddedDocuments("ActiveEffect", [effect("Radar", `${SENSE_KEY}radar`)], quiet);
+            await standing(-40).document.setFlag("eclipsephase", SIGHT_FLAG, "radar");
+            await waitUntil(() => seen(standing(-40)), 5000);
+            assert.deepEqual(all(), [false, false, true], "of those hidden from radar, only the one that looks with radar itself shows");
+            assert.strictEqual(drawnAs(-40), kinMark(null, true), "as nothing but an aura of waves");
             await absorbing.delete(quiet);
+            await waitUntil(() => seen(standing(40)), 5000);
+            assert.deepEqual([drawnAs(40), drawnAs(-40)], [blipMark(SENSES.radar.colour), blipMark(SENSES.radar.colour, false, true)], "and no longer hidden, it shows radar's blip with the aura around it, the others the blip only");
+            await standing(-40).document.unsetFlag("eclipsephase", SIGHT_FLAG);
+            await waitUntil(() => drawnAs(-40) === blipMark(SENSES.radar.colour), 5000);
+            await sweeping.delete(quiet);
 
             await lookWith(NORMAL);
             await waitUntil(() => !seen(standing(-40)) && eye.vision.data.lightRadius === eye.getLightRadius(SIGHT.clear), 5000);

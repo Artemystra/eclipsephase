@@ -4542,15 +4542,29 @@ li:has(.ep-system-notice) .message-header {
 }
 
 /* The details of a sight or sense: one column of titles of the same width, the fields beside it. */
-.visual-details-form .form-group > label {
-  flex: 0 0 190px;
+.visual-details-form .form-group > label,
+.visual-details-form .form-group > .visual-title {
+  flex: 0 0 230px;
+}
+
+/* A row's title with a hint below it. */
+.visual-details-form .visual-title label {
+  display: block;
+  color: var(--color-form-label);
+  font-weight: bold;
+}
+
+.visual-details-form .visual-title .footnote {
+  margin: 0;
+  padding-left: 7px;
 }
 
 .visual-details-form .form-group > input[type="checkbox"] {
   flex: 0 0 auto;
 }
 
-.visual-details-form .visual-weakens {
+/* A short field with what belongs to it beside it. */
+.visual-details-form .visual-number {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
@@ -4558,21 +4572,22 @@ li:has(.ep-system-notice) .message-header {
   gap: 2px 8px;
 }
 
-.visual-details-form .visual-weakens input {
+.visual-details-form .visual-number input[type="number"] {
   flex: 0 0 60px;
   width: 60px;
   border: none;
   background: var(--highlightBackground);
 }
 
-.visual-details-form .visual-weakens input:disabled,
-.visual-details-form .visual-weakens input:disabled + span {
+.visual-details-form .visual-number input:disabled,
+.visual-details-form .visual-number input:disabled + span,
+.visual-details-form .visual-locked {
   opacity: 0.35;
 }
 
-.visual-details-form .visual-weakens .footnote {
-  flex: 0 0 100%;
-  margin: 0;
+.visual-details-form .visual-pills {
+  flex: 1;
+  min-width: 0;
 }
 
 .visual-details-form .visual-needs {

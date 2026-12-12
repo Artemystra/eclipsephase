@@ -455,7 +455,7 @@ async _onRender(context, options) {
   }
 
   registerEffectHandlers(html, item);
-  registerVisualModifier(html, item);
+  registerVisualModifier(html, item, multiSelectPills);
   registerCommonHandlers(html, item);
   multiSelectPills(html, item);
 

@@ -1607,9 +1607,6 @@
           "title": "Details des Sinns",
           "name": "Name",
           "effect": "Effekt",
-          "kind": "Wirkt als",
-          "kindSight": "Sicht (eine zur Zeit, am Token gewählt)",
-          "kindSense": "Sinn (immer an, neben der Sicht)",
           "range": "Reichweite (m)",
           "field": "Blickfeld",
           "fieldForward": "Nach vorn",
@@ -1625,6 +1622,20 @@
           "targetsAll": "Alle",
           "targetsLiving": "Lebende Körper",
           "targetsElectric": "Maschinen",
+          "extra": "Extra-Reichweite (m)",
+          "extraHint": "Jenseits der Reichweite zeigt sich die Karte verschwommen und wird nicht gemerkt; andere werden dort weiterhin erkannt. Leer gelassen gibt es keine.",
+          "bodies": "Körpertypen",
+          "bodiesAdd": "Körpertyp hinzufügen",
+          "bodiesAll": "Jeder Körper",
+          "body": {
+            "biomorph": "Biomorph",
+            "animal": "Smart Animal",
+            "synthmorph": "Synthmorph",
+            "bot": "Bot",
+            "vehicle": "Fahrzeug"
+          },
+          "kin": "Von seiner Art gesehen",
+          "kinHint": "Wer es benutzt, zeigt allen, die gerade denselben Effekt benutzen, Wellen, die von ihm ausgehen.",
           "needs": "Braucht",
           "save": "Speichern"
         }
