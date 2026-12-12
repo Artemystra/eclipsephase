@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS, LAMP, SENSES, heardFilter, blipMark } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, WAVES, blipMark } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -160,32 +160,24 @@ describe("a token's lamp on the canvas", () => {
 });
 
 describe("a token that is noticed close by", () => {
-  test("by daylight it is drawn as heard where no light falls, and as the map shows it where light does", () => {
+  test("who is only heard shows as a blip in place of the token, without name or bars, by daylight and without, in light and in the dark", () => {
+    foundry.utils.Color = { fromRGB: ([red, green, blue]) => (Math.round(red * 255) << 16) + (Math.round(green * 255) << 8) + Math.round(blue * 255) };
+    const sound = blipMark(WAVES.colours.heard.inner, true);
+    // Light falls on everything close to the watcher, and somebody sees that ground.
+    canvas.effects.visionSources.push({ active: true, x: 0, y: 0, updateId: 1, isBlinded: false, object: place(), light: { contains: x => x < 100 }, los: { config: { radius: 100 }, contains: () => true } });
+    const drawn = () => [{ x: 400, y: 0 }, { x: 50, y: 0 }].map(at => {
+      const token = place({ controlled: false, at, noticedWith: sound, mesh: { alpha: 1 } });
+      const noticed = token.isVisible;
+      token._refreshVisibility();
+      token._refreshState();
+      token._refreshMesh();
+      return [noticed, token.detectionFilter, token.mesh.alpha, token.border.tint, token.nameplate.visible, token.bars.visible];
+    });
+    const blip = [true, sound, 0, 0xffffff, false, false];
+
+    expect(drawn()).toEqual([blip, blip]);
     canvas.environment.globalLightSource.active = true;
-    canvas.effects.visionSources.push({ active: true, object: place() });
-    const dark = place({ controlled: false, at: { x: 400, y: 0 }, noticedWith: heardFilter() });
-    const lit = place({ controlled: false, at: { x: 50, y: 0 }, noticedWith: heardFilter() });
-
-    expect([dark.isVisible, lit.isVisible]).toEqual([true, true]);
-    expect([dark.detectionFilter, lit.detectionFilter]).toEqual([heardFilter(), null]);
-  });
-
-  test("without daylight it is drawn as heard, also where a lamp's light falls", () => {
-    canvas.effects.visionSources.push({ active: true, object: place() });
-    const lit = place({ controlled: false, at: { x: 50, y: 0 }, noticedWith: heardFilter() });
-
-    expect(lit.isVisible).toBe(true);
-    expect(lit.detectionFilter).toBe(heardFilter());
-  });
-
-  test("a watcher who sees without light looks forward only: who is noticed beside that in the dark is drawn as heard", () => {
-    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true } } } });
-    const watcher = place({ actor: gifted, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight: "lowLight" } } } });
-    canvas.effects.visionSources.push({ active: true, object: watcher });
-    const dark = place({ controlled: false, at: { x: 400, y: 0 }, noticedWith: heardFilter() });
-
-    expect(dark.isVisible).toBe(true);
-    expect(dark.detectionFilter).toBe(heardFilter());
+    expect(drawn()).toEqual([blip, blip]);
   });
 
   test("where nobody sees the ground it stands on, a token drawn with a filter of its own shows nothing but that", () => {
@@ -249,15 +241,6 @@ describe("a token that is noticed close by", () => {
     blipped._refreshState();
     expect(blipped.renderFlags.set).toHaveBeenCalledWith({ refreshState: true });
     expect([blipped.mesh.alpha, blipped.border.alpha, blipped.border.tint, blipped.blip.visible]).toEqual([1, 1, 0x33bc4e, false]);
-  });
-
-  test("a token detected another way, or not seen at all, is left as Foundry has it", () => {
-    const other = {};
-    const sensed = place({ controlled: false, at: { x: 50, y: 0 }, noticedWith: other });
-    const unseen = place({ controlled: false, inSight: false, at: { x: 50, y: 0 }, noticedWith: heardFilter() });
-
-    expect([sensed.isVisible, unseen.isVisible]).toEqual([true, false]);
-    expect([sensed.detectionFilter, unseen.detectionFilter]).toEqual([other, heardFilter()]);
   });
 });
 

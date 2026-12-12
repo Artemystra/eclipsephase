@@ -9,7 +9,7 @@ import { CYBERBRAIN_MARKER, targetKinds } from "../common/morp-functions.js";
  * - angle: the field of view, forward
  * - clear: seen sharp and kept on the map, where there is light
  * - far: seen blurred beyond that, and not kept
- * - awareness: noticed all round, heard where it is dark, walls stop it
+ * - awareness: how far a figure hears all round, walls stop it
  * - passage: how wide the passage from sharp to blurred is
  * - edge: over how many degrees the field of view fades out at either side
  * - band: how wide that fading is at least, close to the figure where the degrees span next to nothing
@@ -70,7 +70,7 @@ export const LAMP_FLAG = "lamp";
  *   there, not what
  * - faintly: the bodies it recognises only faintly, with a weak blip: "living"
  * - flickers: its blips flicker like static
- * - waves: its blips are waves that run outward from their middle, in colours of their own
+ * - waves: its blips are waves that run outward from their middle, in the colours named
  * - fades: a sense shows whom it recognises more weakly towards the end of its reach
  * - colour: the colour of that outline or blip, white where none is named
  * - names: whom it recognises within the range of clear sight shows name and bars
@@ -158,10 +158,16 @@ export const FLICKER = Object.freeze({ every: 0.11, least: 0.6, grain: 0.35, spe
  * - every: how long it takes from one wave to the next, in seconds
  * - sharp: how narrow a wave is; 1 is a plain swell
  * - frames: how many pictures the way from one wave to the next is drawn in
- * - inner: the colour of a wave where it starts: red, green and blue
- * - outer: its colour further out
+ * - colours: by name, the colour of a wave where it starts and its colour further out, each red,
+ *   green and blue: "ego" for whom ego sense recognises, "heard" for whom a figure only hears
  */
-export const WAVES = Object.freeze({ rings: 3.5, every: 1.6, sharp: 2, frames: 32, inner: Object.freeze([1, 0.3, 0.85]), outer: Object.freeze([0.45, 0.2, 0.95]) });
+export const WAVES = Object.freeze({
+  rings: 3.5, every: 1.6, sharp: 2, frames: 32,
+  colours: Object.freeze({
+    ego: Object.freeze({ inner: Object.freeze([1, 0.3, 0.85]), outer: Object.freeze([0.45, 0.2, 0.95]) }),
+    heard: Object.freeze({ inner: Object.freeze([1, 1, 1]), outer: Object.freeze([0.5, 0.5, 0.5]) })
+  })
+});
 
 // A body is shown by the first of these that recognises it: ego sense comes before electrical sense.
 export const SENSES = Object.freeze({
@@ -172,7 +178,7 @@ export const SENSES = Object.freeze({
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: "enhancedVision", look: "radiograph", depth: true, outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", depth: true, blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", outline: true, colour: PULSE.lines }),
-  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: true, fades: true, colour: WAVES.inner, targets: "living" }),
+  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: "ego", fades: true, colour: WAVES.colours.ego.inner, targets: "living" }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
 });
 
@@ -1205,60 +1211,29 @@ export function tokenSeenFromAfar(token) {
   return seenOnlyFromAfar(token.center, sources);
 }
 
-// A token that is only heard, drawn over the dark: blurred and almost colourless, as the far map is.
-const HEARD_FRAGMENT = `
-  precision highp float;
-  varying vec2 vTextureCoord;
-  uniform sampler2D uSampler;
-  uniform highp vec4 inputSize;
-
-  vec4 tap(float x, float y) { return texture2D(uSampler, vTextureCoord + vec2(x, y) * inputSize.zw); }
-
-  void main() {
-    float s = 3.0;
-    vec4 blur = (tap(-s, -s) + tap(0.0, -s) + tap(s, -s) + tap(-s, 0.0) + tap(0.0, 0.0) + tap(s, 0.0) + tap(-s, s) + tap(0.0, s) + tap(s, s)) / 9.0;
-    float grey = dot(blur.rgb, vec3(0.299, 0.587, 0.114));
-    gl_FragColor = vec4(mix(vec3(grey), blur.rgb, 0.2) * 0.75, blur.a);
-  }`;
-
-let heard = null;
-
-/**
- * The filter a token is drawn with that is only heard.
- * @returns {Object} The filter
- */
-export function heardFilter() {
-  if (!heard) {
-    heard = new PIXI.Filter(undefined, HEARD_FRAGMENT);
-    heard.padding = 6;
-  }
-  return heard;
-}
-
-/**
- * Whether a token the user notices is only heard: nobody sees the ground it stands on. What a figure
- * notices around itself is seen by daylight, whatever sight it looks with, and never by the light of
- * a lamp: without daylight hearing shows nothing.
- * @param {Object} token - The token placeable
- * @returns {Boolean} True when the ground it stands on is not seen
- */
-export function onlyHeard(token) {
-  const { x, y } = token.center;
-  return !daylight() || !canvas.effects.testInsideLight({ x, y, elevation: token.document.elevation ?? 0 });
-}
-
 /**
  * The detection mode for what a figure notices around itself without looking at it: others close
  * by, also behind it and also in the dark, where it hears them. Whatever stops sight or sound stops
  * it, a window for one, and so does being invisible; being blinded does not. A figure that looks
- * with a sight working by echoes notices nothing this way.
+ * with a sight working by echoes notices nothing this way. Whom it only hears shows as a small
+ * blip of waves in place of the token, weaker towards the end of how far it hears, without name
+ * or bars.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The mode
  */
 function awarenessMode(DetectionMode) {
   class AwarenessDetectionMode extends DetectionMode {
     static getDetectionFilter() {
-      return heardFilter();
+      return blipMark(WAVES.colours.heard.inner, true);
+    }
+
+    testVisibility(visionSource, mode, config) {
+      const found = super.testVisibility(visionSource, mode, config);
+      if (found && config.object) {
+        const shown = sensedAtBest(visionSource, openWay(visionSource.object.getLightRadius(SIGHT.awareness)), config.tests);
+        marked.set(config.object, { shown, blip: true, small: true, waves: "heard" });
+      }
+      return found;
     }
 
     _canDetect(visionSource, target) {
@@ -1350,9 +1325,10 @@ export function blipPixels(size, grain = 0) {
  * as the waves have run since the last one started.
  * @param {Number} size - How many pixels wide and high the picture is
  * @param {Number} phase - How far the waves have run, as a part of the way from one wave to the next
+ * @param {{inner: Number[], outer: Number[]}} colours - The colour of a wave where it starts, and its colour further out
  * @returns {Uint8Array} Red, green, blue and alpha of every pixel, the colours already taken down by the alpha
  */
-export function wavePixels(size, phase) {
+export function wavePixels(size, phase, { inner, outer }) {
   const bytes = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -1362,7 +1338,7 @@ export function wavePixels(size, phase) {
       const alpha = wave * (1 - away * away);
       const out = smooth(away * 1.5);
       const at = (y * size + x) * 4;
-      for (let part = 0; part < 3; part++) bytes[at + part] = Math.round((WAVES.inner[part] + (WAVES.outer[part] - WAVES.inner[part]) * out) * alpha * 255);
+      for (let part = 0; part < 3; part++) bytes[at + part] = Math.round((inner[part] + (outer[part] - inner[part]) * out) * alpha * 255);
       bytes[at + 3] = Math.round(alpha * 255);
     }
   }
@@ -1385,15 +1361,16 @@ const blipPictures = new Map();
 
 /**
  * The texture a blip is drawn from, made once: the one every plain blip shares, one of those with
- * a grain, or one of the pictures of waves.
- * @param {String} [kind] - "grain" or "wave"; left out, the plain picture
+ * a grain, or one of the pictures of waves in the colours of a name.
+ * @param {String} [kind] - "grain", or the name of the colours of waves; left out, the plain picture
  * @param {Number} [which] - Which picture of the grain, counted from 1, or of the waves, counted from 0
  * @returns {Object} The texture
  */
 function blipPicture(kind = "plain", which = 0) {
   const key = `${kind}:${which}`;
   if (!blipPictures.has(key)) {
-    const bytes = kind === "wave" ? wavePixels(BLIP.size, which / WAVES.frames) : blipPixels(BLIP.size, which);
+    const colours = WAVES.colours[kind];
+    const bytes = colours ? wavePixels(BLIP.size, which / WAVES.frames, colours) : blipPixels(BLIP.size, which);
     blipPictures.set(key, PIXI.Texture.fromBuffer(bytes, BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA }));
   }
   return blipPictures.get(key);
@@ -1402,13 +1379,15 @@ const blips = new Map();
 
 /**
  * What a token is marked with that a sight or sense shows as a blip. It stands in place of the
- * token: neither the token's own picture nor a filter is drawn for it, only the blip.
+ * token: neither the token's own picture nor a filter is drawn for it, only the blip. A nameless
+ * blip tells nothing about whom it stands for: the token shows neither name nor bars.
  * @param {Number[]} [colour] - The blip's red, green and blue
- * @returns {{alone: Boolean, colour: Number[], tint: Number}} The mark, the same one for the same colour
+ * @param {Boolean} [nameless] - Whether the token shows neither name nor bars under it
+ * @returns {{alone: Boolean, colour: Number[], tint: Number, nameless: Boolean}} The mark, the same one for the same colour and kind
  */
-export function blipMark(colour = [1, 1, 1]) {
-  const key = colour.join();
-  if (!blips.has(key)) blips.set(key, Object.freeze({ alone: true, colour: Object.freeze([...colour]), tint: Number(foundry.utils.Color.fromRGB(colour)) }));
+export function blipMark(colour = [1, 1, 1], nameless = false) {
+  const key = `${colour.join()}|${nameless}`;
+  if (!blips.has(key)) blips.set(key, Object.freeze({ alone: true, colour: Object.freeze([...colour]), tint: Number(foundry.utils.Color.fromRGB(colour)), nameless }));
   return blips.get(key);
 }
 
@@ -1436,15 +1415,16 @@ export function markStrength(token) {
 /**
  * Gets a token's mark ready right before the token is drawn: an outline is told how strongly it
  * shows; a blip is put on the token as a picture of its own, in the blip's colour and strength,
- * larger for a body recognised in full, with the grain of the moment where it flickers or as its
- * waves stand right now, and the frame around the token is as strong as the blip.
+ * larger for a body recognised in full and small for one only heard, with the grain of the moment
+ * where it flickers or as its waves stand right now, and the frame around the token is as strong
+ * as the blip.
  * @param {Object} token - The token placeable
  * @returns {Boolean} True when the mark is a filter the token is to be drawn with
  */
 export function readyMark(token) {
   const mark = token.detectionFilter;
   if (!mark.alone) {
-    if ("strength" in mark.uniforms) mark.uniforms.strength = markStrength(token);
+    mark.uniforms.strength = markStrength(token);
     return true;
   }
   if (!token.blip || token.blip.destroyed) {
@@ -1455,10 +1435,10 @@ export function readyMark(token) {
   const { blip } = token;
   const found = marked.get(token);
   const time = canvas.app.ticker.lastTime;
-  if (found?.waves) blip.texture = blipPicture("wave", waveFrame(time, token.center));
+  if (found?.waves) blip.texture = blipPicture(found.waves, waveFrame(time, token.center));
   else blip.texture = found?.flickers ? blipPicture("grain", 1 + flicker(time, token.center).frame) : blipPicture();
   blip.position.set(token.w / 2, token.h / 2);
-  blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (found?.faint ? 1 : BLIP.full);
+  blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (found?.faint || found?.small ? 1 : BLIP.full);
   // Waves have their own colours.
   blip.tint = found?.waves ? 0xffffff : mark.tint;
   blip.alpha = token.border.alpha = markStrength(token);
@@ -1506,18 +1486,20 @@ function shownOnLine(source, to, way, { reach, fade }) {
   return shownAlong(Math.hypot(to.x, to.y), { reach, fade, end: line.reach, stopped: line.stopped });
 }
 
+// The way of something that reaches so far, in pixels, and loses nothing at walls.
+const openWay = radius => ({ radius, walls: [], options: {} });
+
 /**
- * How strongly a sense shows the points somebody is tested at, at its best: in full, and less and
- * less over the last quarter of its reach, the passage at most, and where it loses reach at walls,
- * before the end they leave it along a line.
+ * How strongly a sense, or what a figure hears, shows the points somebody is tested at, at its
+ * best: in full, and less and less over the last quarter of its reach, the passage at most, and
+ * where it loses reach at walls, before the end they leave it along a line.
  * @param {Object} source - The token's vision source
- * @param {String} id - The sense
+ * @param {{radius: Number, walls: Object[], options: Object}} way - Its reach, the walls it loses reach at, and how it passes them
  * @param {{point: {x: Number, y: Number}}[]} tests - The points
  * @returns {Number} From 0 to 1
  */
-function sensedAtBest(source, id, tests) {
+function sensedAtBest(source, way, tests) {
   if (!tests?.length) return 0;
-  const way = SENSES[id].walls === "halve" ? throughWalls(source, id) : { radius: source.object.getLightRadius(senseRange(source.object, id)), walls: [], options: {} };
   const ends = { reach: way.radius, fade: Math.min(SIGHT.passage * canvas.dimensions.distancePixels, way.radius / 4) };
   return Math.max(...tests.map(({ point }) => shownOnLine(source, { x: point.x - source.x, y: point.y - source.y }, way, ends)));
 }
@@ -1594,10 +1576,10 @@ function senseModes(DetectionMode) {
       const found = super.testVisibility(visionSource, mode, config);
       if (found && config.object) {
         const sense = SENSES[this.id];
-        const shown = sense.kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : sense.fades ? sensedAtBest(visionSource, this.id, config.tests) : 1;
+        const shown = sense.kind === "sight" ? shownAtBest(visionSource, this.id, config.tests) : sense.fades ? sensedAtBest(visionSource, sense.walls === "halve" ? throughWalls(visionSource, this.id) : openWay(visionSource.object.getLightRadius(senseRange(visionSource.object, this.id))), config.tests) : 1;
         const { blips, faint } = this.constructor;
         const reach = TIMED[sense.look] ? visionSource.object.getLightRadius(senseRange(visionSource.object, this.id)) : 0;
-        marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: !!sense.waves, look: sense.look, source: visionSource, reach });
+        marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: sense.waves, look: sense.look, source: visionSource, reach });
       }
       return found;
     }

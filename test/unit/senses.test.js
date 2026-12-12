@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, heardFilter, onlyHeard, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SENSES, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, shownAlong, inField, markStrength, readyMark, blipMark, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed } from "../../module/canvas/sight-filter.js";
 
@@ -907,60 +907,6 @@ describe("what a figure hears close by", () => {
     expect([source, tested]).toEqual([listener, test]);
     expect(config).toEqual({ type: "sight", radius: 5000, angle: 360, rotation: 90 });
   });
-
-  test("who is heard is drawn with one filter of its own", () => {
-    expect(mode.constructor.getDetectionFilter()).toBe(heardFilter());
-    expect(heardFilter().padding).toBeGreaterThan(0);
-  });
-
-  describe("and whether the ground it comes from is seen", () => {
-    /**
-     * Somebody looking with a sight, as a sight source.
-     * @param {Object} [senses] - The senses of its actor, by id
-     * @param {String} [chosen] - The sight chosen on its token
-     * @param {Boolean} [active] - Whether the source is in use
-     * @returns {Object} The source
-     */
-    const viewer = (senses, chosen, active = true) => ({ active, object: { actor: { system: { additionalSystems: { senses } } }, document: { flags: { eclipsephase: { sight: chosen } } } } });
-    /**
-     * The canvas stand-in: light falls on everything left of a line.
-     * @param {Object[]} sources - The sight sources
-     * @returns {Object[]} The points asked for light
-     */
-    const lit = (sources, environment = DAY) => {
-      const asked = [];
-      global.canvas = { environment, effects: { visionSources: sources, testInsideLight: point => { asked.push(point); return point.x < 100; } } };
-      return asked;
-    };
-    const inLight = { center: { x: 50, y: 10 }, document: { elevation: 3 } };
-    const inDark = { center: { x: 150, y: 10 }, document: {} };
-
-    test("with plain sight a token is only heard where no light falls on the ground it stands on", () => {
-      const asked = lit([viewer()]);
-
-      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, true]);
-      expect(asked).toEqual([{ x: 50, y: 10, elevation: 3 }, { x: 150, y: 10, elevation: 0 }]);
-    });
-
-    test("sight without light looks forward only: around the figure light decides as with plain sight", () => {
-      const asked = lit([viewer({ enhancedVision: true }, "lowLight")]);
-
-      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, true]);
-      expect(asked).toHaveLength(2);
-    });
-
-    test("with another sight light decides as well", () => {
-      lit([viewer({ radar: true }, "radar"), viewer({ enhancedVision: true }, "lowLight", false)]);
-
-      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([false, true]);
-    });
-
-    test("without daylight a token is only heard, also where a lamp's light falls on the ground it stands on", () => {
-      lit([viewer()], NIGHT);
-
-      expect([onlyHeard(inLight), onlyHeard(inDark)]).toEqual([true, true]);
-    });
-  });
 });
 
 describe("the senses a figure has beyond plain sight", () => {
@@ -1510,7 +1456,13 @@ describe("recognising others by a sense", () => {
 
     expect(Object.keys(SENSES).filter(id => drawn[id] === white)).toEqual(["xRay"]);
     expect(drawn.egoSense).toBe(blipMark(SENSES.egoSense.colour));
-    expect(SENSES.egoSense.colour).toBe(WAVES.inner);
+    expect(SENSES.egoSense.colour).toBe(WAVES.colours.ego.inner);
+    // Whom a figure only hears is a blip as well, a white one.
+    const sound = blipMark(WAVES.colours.heard.inner, true);
+    expect(modes[AWARENESS].constructor.getDetectionFilter()).toBe(sound);
+    expect([sound.tint, sound.nameless]).toEqual([0xffffff, true]);
+    // A blip that is not nameless is another mark, whatever its colour.
+    expect([sound === blipMark(WAVES.colours.heard.inner), blipMark(SENSES.radar.colour).nameless]).toEqual([false, false]);
     expect(drawn.electricalSense).toBe(blipMark(SENSES.electricalSense.colour));
     expect(SENSES.electricalSense.colour).toEqual([1, 0.75, 0.2]);
     expect(drawn.tRay).toBe(sensedFilter(SENSES.tRay.colour));
@@ -1521,12 +1473,12 @@ describe("recognising others by a sense", () => {
     expect(modes.radar).toBeInstanceOf(modes.infrared.constructor);
   });
 
-  test("a blip is one mark per colour that stands in place of its token, and no filter", () => {
+  test("a blip is one mark per colour and kind that stands in place of its token, and no filter", () => {
     const blip = blipMark(SENSES.radar.colour);
 
     expect(blipMark([...SENSES.radar.colour])).toBe(blip);
     expect(blipMark()).not.toBe(blip);
-    expect(blip).toEqual({ alone: true, colour: [...SENSES.radar.colour], tint: 0xff8073 });
+    expect(blip).toEqual({ alone: true, colour: [...SENSES.radar.colour], tint: 0xff8073, nameless: false });
     expect(blipMark().tint).toBe(0xffffff);
     expect(blip.uniforms).toBeUndefined();
     expect(sensedFilter().alone).toBeUndefined();
@@ -1640,13 +1592,19 @@ describe("recognising others by a sense", () => {
     expect(felt([at(90)])).toBeCloseTo(shownAlong(90, { reach: 100, fade: 25 }), 10);
     expect(felt([at(99)])).toBeLessThan(0.05);
     expect(felt([at(20)], pod)).toBe(BLIP.faint);
+    // Hearing reaches 100 here and fades over its last quarter; walls it does not pass are Foundry's to test.
+    const heard = tests => strength(from(), AWARENESS, tests, living);
+    expect([heard([at(20)]), heard([at(70)]), heard([at(-75)])]).toEqual([1, 1, 1]);
+    expect(heard([at(90)])).toBeCloseTo(shownAlong(90, { reach: 100, fade: 25 }), 10);
+    expect(heard([at(99)])).toBeLessThan(0.05);
+    expect(heard([at(99), at(40)])).toBe(1);
   });
 
   test("a blip of waves is rings in its own colours that run outward and fade out by the rim, the same picture again when the next wave starts", () => {
     const size = 64;
     const middle = size / 2;
     const at = (bytes, away) => { const spot = (middle * size + middle + Math.round(away * middle)) * 4; return Array.from(bytes.slice(spot, spot + 4)); };
-    const start = wavePixels(size, 0);
+    const start = wavePixels(size, 0, WAVES.colours.ego);
 
     // A wave stands in the middle when it starts; half a wave's way out lies the trough before the last one.
     expect(at(start, 0)[3]).toBeGreaterThan(200);
@@ -1657,7 +1615,7 @@ describe("recognising others by a sense", () => {
     // By the rim and in the corners nothing is left.
     expect([at(start, 0.98)[3], start[3], start[start.length - 1]]).toEqual([0, 0, 0]);
     // Half the way on, the waves stand where the troughs were.
-    const half = wavePixels(size, 0.5);
+    const half = wavePixels(size, 0.5, WAVES.colours.ego);
     expect(at(half, 0)[3]).toBeLessThan(10);
     expect(at(half, 0.5 / WAVES.rings)[3]).toBeGreaterThan(150);
     // Inside a wave is magenta, further out violet: red falls off against blue.
@@ -1666,6 +1624,14 @@ describe("recognising others by a sense", () => {
     expect(inner[0]).toBeGreaterThan(inner[2]);
     expect(outer[2]).toBeGreaterThan(outer[0] * 1.5);
     expect(inner[1]).toBeLessThan(inner[0] * 0.5);
+    // The waves of what is heard are the same rings, white inside and grey further out.
+    const plain = wavePixels(size, 0, WAVES.colours.heard);
+    expect(Array.from(plain).filter((unused, index) => index % 4 === 3)).toEqual(Array.from(start).filter((unused, index) => index % 4 === 3));
+    const [white, grey] = [at(plain, 0), at(plain, 2 / WAVES.rings)];
+    expect([white[0], white[1], white[2]]).toEqual([white[3], white[3], white[3]]);
+    expect([grey[0], grey[1]]).toEqual([grey[2], grey[2]]);
+    expect(grey[0] / grey[3]).toBeLessThan(0.7);
+    expect(grey[0] / grey[3]).toBeGreaterThan(0.45);
     // Three or four waves show at a time, a new one every second and a half or so.
     expect([WAVES.rings, WAVES.every, WAVES.frames]).toEqual([3.5, 1.6, 32]);
   });
@@ -1787,9 +1753,8 @@ describe("recognising others by a sense", () => {
     };
     const standing = filter => ({ detectionFilter: filter, w: 40, h: 40, externalRadius: 20, center: { x: 100, y: 50 }, border: { alpha: 1 }, addChild: jest.fn(child => child) });
     const [blipped, second, outlined] = [standing(blipMark(SENSES.radar.colour)), standing(blipMark()), standing(sensedFilter())];
-    const heard = { detectionFilter: { uniforms: {} } };
 
-    expect([readyMark(blipped), readyMark(second), readyMark(outlined), readyMark(heard)]).toEqual([false, false, true, true]);
+    expect([readyMark(blipped), readyMark(second), readyMark(outlined)]).toEqual([false, false, true]);
     readyMark(blipped);
 
     expect(sprites).toHaveLength(2);
@@ -1806,7 +1771,6 @@ describe("recognising others by a sense", () => {
     expect(second.blip.texture).toBe(blipped.blip.texture);
     expect(outlined.detectionFilter.uniforms.strength).toBe(1);
     expect([outlined.blip, outlined.border.alpha]).toEqual([undefined, 1]);
-    expect(heard.detectionFilter.uniforms).toEqual({});
 
     // The blip of a living body, which radar recognises only faintly, is the small one.
     global.canvas = { dimensions: { distancePixels: 10 }, environment: DAY, app: { ticker: { lastTime: 0 } } };
@@ -1849,6 +1813,21 @@ describe("recognising others by a sense", () => {
     expect([...textures, blipped.blip.texture].some(texture => waves.has(texture))).toBe(false);
     expect(alive.blip.width).toBe(40 * BLIP.glow * BLIP.full);
     expect(blipMark(SENSES.egoSense.colour).tint).toBe(0xff4dd9);
+
+    // The blip of whom a figure only hears is drawn from waves in colours of its own, and is the small one whatever the body.
+    const listening = { ...source(), x: 0, y: 0 };
+    const loud = { ...token({ body: body("synth") }), ...standing(blipMark(WAVES.colours.heard.inner, true)), center: { x: 0, y: -20 } };
+    modes[AWARENESS].testVisibility(listening, { enabled: true, range: 0 }, { object: loud, tests: [{ point: { x: 0, y: -20 } }] });
+    const sounds = new Set();
+    for (let index = 0; index < WAVES.frames; index++) {
+      canvas.app.ticker.lastTime = (index + 0.5) * WAVES.every * 1000 / WAVES.frames;
+      readyMark(loud);
+      sounds.add(loud.blip.texture);
+      expect([loud.blip.alpha, loud.border.alpha, loud.blip.tint]).toEqual([1, 1, 0xffffff]);
+    }
+    expect(sounds.size).toBe(WAVES.frames);
+    expect([...waves].some(texture => sounds.has(texture))).toBe(false);
+    expect(loud.blip.width).toBe(40 * BLIP.glow);
 
     // A blip thrown away with its token's drawing is made anew.
     blipped.blip.destroyed = true;

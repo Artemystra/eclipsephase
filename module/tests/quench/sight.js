@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, heardFilter, sensedFilter, blipMark, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, wallLines, sightPictures, sightScan, markStrength } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -296,12 +296,27 @@ export function registerSightBatch(quench) {
 
             await waitUntil(() => seen(standing(20)) && seen(standing(-5)), 5000);
             assert.deepEqual([standing(20), standing(0, 20), standing(-5)].map(seen), [true, false, true], "20 m ahead in the cone, 20 m aside in the dark, 5 m behind");
-            const heard = token => token.isVisible && token.detectionFilter === heardFilter();
+            const sound = blipMark(WAVES.colours.heard.inner, true);
+            const heard = token => token.isVisible && token.detectionFilter === sound;
             assert.deepEqual([standing(20), standing(-5)].map(heard), [false, true], "who stands in the dark close by is only heard");
+            await waitUntil(() => standing(-5).mesh.alpha === 0 && standing(-5).blip?.visible, 5000, () => [standing(-5).mesh.alpha, standing(-5).blip?.visible]);
+            assert.deepEqual([standing(-5).blip.tint, standing(-5).border.tint], [0xffffff, sound.tint], "and shows as a blip of waves in place of the token, white");
+            assert.closeTo(standing(-5).blip.width, standing(-5).externalRadius * 2 * BLIP.glow, 0.01, "a small one");
+            assert.deepEqual([standing(-5).nameplate.visible, standing(-5).bars.visible], [false, false], "without name or bars");
+            const wave = standing(-5).blip.texture;
+            await waitUntil(() => standing(-5).blip.texture !== wave, 5000);
+            assert.notStrictEqual(standing(-5).blip.texture, wave, "whose waves run");
 
             // A light behind the watcher shows what it looks at beside its lamp's cone, and nothing of what it only hears.
             await canvas.pan({ x: eye.center.x, y: eye.center.y, scale: 1 });
             const shown = (metresAhead, metresAside) => maskAt(canvas.masks.vision.renderTexture, eye.center.x + metresAside * METRE, eye.center.y + metresAhead * METRE);
+            // The mask is drawn with the next frame: right after the view moved it still holds the frame before.
+            const around = () => ({
+              beside: shown(2, 3), ahead: shown(5, 0), behind: shown(-5, 0), day: daylight(), facing: eye.document.rotation,
+              lights: canvas.effects.lightSources.filter(source => source.active).map(source => `${source.object?.document?.documentName}:${Math.round(source.data.dim)}/${source.data.angle}`),
+              view: [canvas.stage.pivot.x, canvas.stage.pivot.y, canvas.stage.scale.x].map(Math.round)
+            });
+            await waitUntil(() => shown(2, 3) < 0.1 && shown(5, 0) > 0.9, 5000, around);
             assert.isBelow(shown(2, 3), 0.1, "dark beside the lamp's cone");
             const [light] = await scene.createEmbeddedDocuments("AmbientLight", [{ x: eye.center.x, y: eye.center.y - 5 * METRE, config: { dim: 10, bright: 5 } }]);
             try {
@@ -335,6 +350,9 @@ export function registerSightBatch(quench) {
             await scene.update({ "environment.globalLight.enabled": true });
             await waitUntil(() => canvas.ready && canvas.tokens.get(eye.id) && !canvas.tokens.get(eye.id).emitsLight && !canvas.tokens.get(eye.id).light?.active, 5000);
             assert.isFalse(canvas.tokens.get(eye.id).emitsLight, "no lamp in daylight");
+            canvas.tokens.get(eye.id).control();
+            await waitUntil(() => heard(standing(-5)) && standing(-5).mesh.alpha === 0 && standing(-5).blip?.visible, 5000, () => [heard(standing(-5)), standing(-5).mesh.alpha, standing(-5).blip?.visible]);
+            assert.isTrue(heard(standing(-5)), "by daylight who stands behind the listener is a blip of what it hears as well");
           } finally {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
             await scene.update({ "environment.globalLight.enabled": true });
