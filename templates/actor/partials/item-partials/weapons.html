@@ -30,7 +30,7 @@
         <span class="wantToKnowMoreFixed ep-name-tip" style="flex: 1;"><label class="truncate alignLeft">{{item.name}}</label><span class="tooltipText">{{item.name}}</span></span>
         {{#if (ne sheetType "PC")}}
         <!--Ammunition Counter & Reload-->
-        <div class="flexrow alignRight" style="align-items: center; justify-content: flex-end; flex-grow: 0.5!important;" data-item-id="{{item._id}}">
+        <div class="flexrow alignRight ep-ammo-count" data-item-id="{{item._id}}">
             {{#if (eq type "ranged")}}
                 <img src="systems/eclipsephase/resources/icons/ammo.png" class="toggle icon-small"/>
                 

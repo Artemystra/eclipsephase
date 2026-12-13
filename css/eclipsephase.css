@@ -4999,6 +4999,17 @@ img.icon-xsmall ~ i.fa-plus.awesomeIcon {
   font-size: 12px;
 }
 
+/* The ammunition of a weapon on an NPC's or goon's sheet: as wide as what it holds and in one
+   line, so the name takes what the row has left. */
+.eclipsephase .ep-ammo-count {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.eclipsephase .ep-ammo-count > * {
+  flex: 0 0 auto;
+}
+
 /* The icons at either end of an item row sit in grids of equal cells - the image and Move before the
    name, Put into Stash or Equip, delete, edit and open at the end - so every icon has the same size
    and spacing and lines up from row to row. A row without one of them leaves its cell empty. */
