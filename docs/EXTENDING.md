@@ -1035,11 +1035,16 @@ The system's ids:
 - sights (a token looks with one at a time): `lowLight`, `infrared`, `lidar`, `tRay`, `xRay`,
   `radar`, `sonar`
 - senses (work beside the chosen sight): `egoSense`, `electricalSense`
-- states: `enhancedVision`, `vision360`
-- the tacnet: `tacnet`. Everybody on the same channel gets each other's plain sight and hearing
-  as a camera picture. `true` joins the channel of the bearer's side (player-owned or not), a
-  text a channel of that name
+- states: `enhancedVision`, `vision360`. With `enhancedVision` plain sight and `lowLight` see
+  clearly as far as the value says in metres, 100 for `true`
+- the tacnet: `tacnet`. Everybody with the same secret key gets each other's plain sight and
+  hearing as a camera picture. A text is the secret key; `true` stands for the key of the
+  bearer's side, `4` for whoever a player owns and `superSecret` for everybody else
 - to hide from only: `sight` (plain sight and low light)
+
+The token of an NPC or goon that has any of these has sight by itself, with a lamp and the choice
+of sights; nothing needs to be set up on the token. A character's token has sight as its
+configuration says.
 
 On an item the changes belong into the one effect flagged `flags.eclipsephase.visualModifier`: the
 section Visual Modifier of the item sheet reads and edits that effect.

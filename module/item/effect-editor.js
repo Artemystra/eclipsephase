@@ -1,5 +1,5 @@
-import { SENSES, SENSE_KEY, HIDDEN_KEY, SIGHT_SENSE, ALL_ROUND, ENHANCED_VISION, BODY_KINDS, configured } from "../canvas/senses.js";
-import { TACNET_KEY } from "../common/morp-functions.js";
+import { SENSES, SENSE_KEY, HIDDEN_KEY, SIGHT_SENSE, ALL_ROUND, ENHANCED_VISION, ENHANCED_RANGE, BODY_KINDS, configured } from "../canvas/senses.js";
+import { TACNET_KEY, TACNET_SECRETS } from "../common/morp-functions.js";
 
 // The section Visual Modifier of an item's Effects tab: rows that give the item's bearer a sight
 // or sense, or hide the bearer from one. The rows are the changes of one effect kept on the item.
@@ -14,7 +14,8 @@ export const CUSTOM = "custom";
 const STATES = Object.freeze([ENHANCED_VISION, ALL_ROUND]);
 
 // What a row can switch on that is neither a sight nor a sense: the states, and the tacnet.
-const ENHANCEMENTS = Object.freeze([...STATES, TACNET_KEY.slice(SENSE_KEY.length)]);
+const TACNET = TACNET_KEY.slice(SENSE_KEY.length);
+const ENHANCEMENTS = Object.freeze([...STATES, TACNET]);
 
 // The item types whose Effects tab shows the rows.
 const VISUAL_TYPES = Object.freeze(["ware", "gear", "armor", "traits", "aspect", "rangedWeapon", "ccWeapon"]);
@@ -134,7 +135,7 @@ export function visualRows(changes) {
       return;
     }
     if (ENHANCEMENTS.includes(id)) {
-      rows.push({ index, kind, id, choice: id });
+      rows.push({ index, kind, id, choice: id, value: change.value });
       return;
     }
     const sense = configured(change.value) ?? SENSES[id];
@@ -224,6 +225,39 @@ export function setDetails(changes, index, details, { effect, label } = {}) {
 }
 
 /**
+ * The secret key a tacnet row names.
+ * @param {*} value - What the row writes
+ * @returns {String} The key, empty for the key of the bearer's side
+ */
+export const secretKey = value => (value === true || value === "true" || value === undefined || value === null ? "" : String(value).trim());
+
+/**
+ * How far the enhanced vision of a row sees clearly.
+ * @param {*} value - What the row writes
+ * @returns {Number} Metres
+ */
+export function clearRange(value) {
+  const own = typeof value === "boolean" ? NaN : Number(value);
+  return Number.isFinite(own) && own > 0 ? own : ENHANCED_RANGE;
+}
+
+/**
+ * Sets what the row of enhanced vision or of the tacnet says: a range in metres, or a secret
+ * key. The usual range and no key stay a plain `true`.
+ * @param {Object[]} changes - The effect's changes
+ * @param {Number} index - The row's change index
+ * @param {String|Number} entered - What was entered
+ * @returns {Object[]} The changes with the row set
+ */
+export function setValue(changes, index, entered) {
+  const row = visualRows(changes).find(entry => entry.index === index);
+  if (row?.id !== TACNET && row?.id !== ENHANCED_VISION) return changes;
+  const range = Math.floor(Number(entered));
+  const value = row.id === TACNET ? secretKey(entered) || true : range > 0 && range !== ENHANCED_RANGE ? range : true;
+  return changes.map((entry, at) => (at === index ? { ...entry, value } : entry));
+}
+
+/**
  * Turns a row into the other kind, in its place. A sense row stays as it is where there is a
  * hiding row already.
  * @param {Object[]} changes - The effect's changes
@@ -293,6 +327,7 @@ export function visualContext(item) {
   const hides = rows.some(row => row.kind === "hidden");
   const option = row => id => ({ value: id, label: `${name(id)}${row.diverges && id === row.id ? " *" : ""}`, selected: id === row.choice, disabled: id !== row.id && taken.includes(id) });
   const entry = id => ({ value: id, label: name(id) });
+  const usualKey = item.actor ? (item.actor.hasPlayerOwner ? TACNET_SECRETS.player : TACNET_SECRETS.other) : `${TACNET_SECRETS.player} / ${TACNET_SECRETS.other}`;
   return {
     rows: rows.map(row => {
       const hidden = row.kind === "hidden";
@@ -300,7 +335,7 @@ export function visualContext(item) {
       if (hidden) {
         const known = rowChoices("hidden");
         return {
-          index: row.index, kind: row.kind, hidden, types, listLabel: text("typeHidden"), details: false, diverges: false,
+          index: row.index, kind: row.kind, hidden, types, listLabel: text("typeHidden"), details: false, diverges: false, footnote: text("diverges"), noted: false,
           pills: [...known.filter(id => row.ids.includes(id)), ...row.ids.filter(id => !known.includes(id))].map(entry),
           removable: row.ids.length > 1,
           options: known.filter(id => !row.ids.includes(id)).map(entry)
@@ -309,8 +344,11 @@ export function visualContext(item) {
       return {
         ...row,
         hidden,
-        details: !!row.sense,
+        details: !!row.sense || row.id === ENHANCED_VISION,
         diverges: !!row.diverges,
+        key: row.id === TACNET ? { value: secretKey(row.value), placeholder: usualKey } : null,
+        footnote: text(row.id === TACNET ? "tacnetHint" : "diverges"),
+        noted: !!row.diverges || row.id === TACNET,
         types,
         listLabel: text("typeSense"),
         groups: [{ label: text("groupSenses"), options: Object.keys(SENSES).map(option(row)) }, { label: text("groupStates"), options: ENHANCEMENTS.map(option(row)) }],
@@ -445,6 +483,30 @@ async function askDetails(row, pills) {
 }
 
 /**
+ * Asks how far a row's enhanced vision sees clearly.
+ * @param {Object} row - The row, as visualRows gives it
+ * @returns {Promise<Number|null>} Metres, null when cancelled
+ */
+async function askRange(row) {
+  const content = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/item/visual-details-dialog.hbs", {
+    rangeOnly: true, title: game.i18n.localize(`ep2e.senses.${row.id}`), details: { range: clearRange(row.value) }, rangeHint: game.i18n.localize("ep2e.item.visual.dialog.enhancedHint")
+  });
+  const range = await foundry.applications.api.DialogV2.wait({
+    window: { title: game.i18n.localize("ep2e.item.visual.dialog.title") },
+    classes: ["ep2e-primary-right"],
+    content,
+    buttons: [
+      { action: "save", label: game.i18n.localize("ep2e.item.visual.dialog.save"), default: true, callback: (event, button) => Math.max(1, Number(button.form.elements.range.value) || 0) },
+      { action: "cancel", label: game.i18n.localize("ep2e.roll.dialog.button.cancel"), callback: () => null }
+    ],
+    position: { width: 480 },
+    modal: true,
+    rejectClose: false
+  });
+  return range ?? null;
+}
+
+/**
  * Wires the rows on an item's Effects tab. Their inputs stop the change event, so the sheet's
  * form does not take what belongs to the effect; for the same reason the hiding row's combobox
  * names its data-path only while it is wired.
@@ -489,7 +551,16 @@ export function registerVisualModifier(html, item, pills) {
     event.preventDefault();
     const index = indexOf(button);
     const row = visualRows(visualChanges(item)).find(entry => entry.index === index);
+    if (row.id === ENHANCED_VISION) {
+      const range = await askRange(row);
+      if (range) await writeRows(item, setValue(visualChanges(item), index, range));
+      return;
+    }
     const entered = await askDetails(row, pills);
     if (entered) await writeRows(item, setDetails(visualChanges(item), index, entered.details, entered));
+  }));
+  html.querySelectorAll(".visual-key").forEach(input => input.addEventListener("change", event => {
+    event.stopPropagation();
+    writeRows(item, setValue(visualChanges(item), indexOf(input), input.value));
   }));
 }

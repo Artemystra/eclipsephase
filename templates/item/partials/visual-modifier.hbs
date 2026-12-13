@@ -52,15 +52,16 @@
             </select>
         </label>
         <div class="ep-field visual-controls">
-            <span class="resource-label">&nbsp;</span>
+            {{#if row.key}}<label class="resource-label" for="visual-key-{{row.index}}">{{localize "ep2e.item.visual.secretKey"}}</label>{{else}}<span class="resource-label">&nbsp;</span>{{/if}}
             <div class="visual-controls-row">
                 {{#if row.details}}<button type="button" class="visual-details">{{localize "ep2e.item.visual.details"}}</button>{{/if}}
+                {{#if row.key}}<input type="text" class="visual-key" id="visual-key-{{row.index}}" value="{{row.key.value}}" placeholder="{{row.key.placeholder}}" onfocus="this.select()">{{/if}}
                 <a class="visual-delete" data-tooltip="{{localize 'ep2e.item.visual.remove'}}"><i class="far fa-times-circle awesomeIcon"></i></a>
             </div>
         </div>
         {{/if}}
         {{!-- Always there, so the row keeps its height when the footnote comes and goes. --}}
-        <p class="footnote visual-footnote {{#unless row.diverges}}visual-footnote-off{{/unless}}">{{localize "ep2e.item.visual.diverges"}}</p>
+        <p class="footnote visual-footnote {{#unless row.noted}}visual-footnote-off{{/unless}}">{{row.footnote}}</p>
     </div>
     {{/each}}
 </div>

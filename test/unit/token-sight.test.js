@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, WAVES, blipMark } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, ENHANCED_RANGE, LAMP, SENSES, WAVES, blipMark } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -72,13 +72,25 @@ describe("a token's sight on the canvas", () => {
   });
 
   test("a token whose actor has all-round sight sees behind itself, and nothing more in the dark whatever else it has", () => {
-    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, lowLight: true, infrared: true, vision360: true } } } });
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { lowLight: true, infrared: true, vision360: true } } } });
 
     expect(place({ actor: gifted })._getVisionSourceData()).toEqual({ rotation: 90, angle: 360, radius: 0, lightRadius: SIGHT.clear * 10 + 5, visionMode: "basic" });
   });
 
+  test("a token whose actor has enhanced vision sees clearly as far as it says, with plain sight and with sight without light", () => {
+    const eyes = enhancedVision => makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision, lowLight: true } } } });
+    const looking = (actor, sight) => place({ actor, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight } } } })._getVisionSourceData().lightRadius;
+
+    expect([looking(eyes(true), "normal"), looking(eyes(true), "lowLight")]).toEqual([ENHANCED_RANGE * 10 + 5, ENHANCED_RANGE * 10 + 5]);
+    expect([looking(eyes(60), "normal"), looking(eyes("60"), "lowLight")]).toEqual([605, 605]);
+    expect([looking(eyes(150), "normal"), looking(eyes(150), "lowLight")]).toEqual([1505, (SENSES.lowLight.range + SENSES.lowLight.extra) * 10 + 5]);
+    expect([looking(eyes(10), "normal"), looking(eyes(10), "lowLight")]).toEqual([SIGHT.clear * 10 + 5, SIGHT.clear * 10 + 5]);
+    expect([looking(eyes(false), "normal"), looking(eyes(false), "lowLight")]).toEqual([SIGHT.clear * 10 + 5, SIGHT.clear * 10 + 5]);
+    expect(ENHANCED_RANGE).toBe(100);
+  });
+
   test("the sight chosen on a token decides whether plain sight is on: with sight without light it is, with another sight it shows the token's own place only", () => {
-    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { enhancedVision: true, lowLight: true, infrared: true } } } });
+    const gifted = makeActor({ type: "character", name: "Gifted", system: { additionalSystems: { senses: { lowLight: true, infrared: true } } } });
     const looking = sight => place({ actor: gifted, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight } } } })._getVisionSourceData().lightRadius;
 
     expect([looking("normal"), looking("lowLight"), looking("infrared"), looking("radar")]).toEqual([SIGHT.clear * 10 + 5, SIGHT.clear * 10 + 5, 1, SIGHT.clear * 10 + 5]);
@@ -104,8 +116,20 @@ describe("a token's sight on the canvas", () => {
     const sharing = place({ actor: onTacnet("Scout", { enhancedVision: true, infrared: true }), document: scanning, controlled: false });
     const own = place({ actor: onTacnet("Scout", { enhancedVision: true, infrared: true }), document: scanning });
 
-    expect(sharing._getVisionSourceData()).toEqual(watcher._getVisionSourceData());
+    expect(sharing._getVisionSourceData()).toEqual({ ...watcher._getVisionSourceData(), lightRadius: ENHANCED_RANGE * 10 + 5 });
     expect(own._getVisionSourceData().lightRadius).toBe(1);
+  });
+
+  test("a token of an NPC or goon with a sight, sense, state or tacnet has sight without being set up for it, and a character's does not", () => {
+    const blind = { sight: { enabled: false }, hidden: false, rotation: 90 };
+    const having = (type, senses) => place({ actor: makeActor({ type, name: "Guard", system: { additionalSystems: { senses } } }), document: blind, controlled: true });
+
+    expect([having("npc", { radar: true }), having("goon", { egoSense: 20 }), having("npc", { enhancedVision: true }), having("goon", { tacnet: true })].map(token => token.hasSight)).toEqual([true, true, true, true]);
+    expect([having("npc", {}), having("npc", { radar: false }), having("character", { radar: true }), place({ document: blind })].map(token => token.hasSight)).toEqual([false, false, false, false]);
+    expect(place({ actor: makeActor({ type: "npc", name: "Guard" }) }).hasSight).toBe(true);
+
+    const guard = having("npc", { radar: true });
+    expect([guard._isVisionSource(), guard._isLightSource(), guard.hasLimitedSourceAngle]).toEqual([true, true, true]);
   });
 
   test("a token that stops sharing its sight is no longer marked", () => {
@@ -120,7 +144,7 @@ describe("a token's sight on the canvas", () => {
     expect(sharing.sightIsShared).toBe(false);
   });
 
-  test("a token recognises others as far as the rules let it see, and one without sight nobody", () => {
+  test("a token recognises others as far as the rules let it see, and is ready for it without sight set up on it", () => {
     const seeing = Object.assign(new EPtokenDocument(), { sight: { enabled: true, range: 60 } });
     const blind = Object.assign(new EPtokenDocument(), { sight: { enabled: false, range: 60 }, detectionModes: {} });
 
@@ -129,7 +153,7 @@ describe("a token's sight on the canvas", () => {
 
     const listed = Object.fromEntries(["lowLight", "infrared", "lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"].map(id => [id, { enabled: true, range: 0 }]));
     expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, ...listed, ownSenses: { enabled: true, range: 0 }, [AWARENESS]: { enabled: true, range: SIGHT.awareness }, [EMISSIONS]: { enabled: true, range: SIGHT.far } });
-    expect(blind.detectionModes).toEqual({});
+    expect(blind.detectionModes).toEqual(seeing.detectionModes);
   });
 });
 

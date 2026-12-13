@@ -1,4 +1,4 @@
-import { CUSTOM, ROW_KINDS, VISUAL_FLAG, rowChoices, senseDetails, kindOf, detailsValue, diverges, visualRows, addRow, hideFrom, chooseRow, setDetails, retypeRow, removeRow, tabLayout, customEffects, visualContext } from "../../module/item/effect-editor.js";
+import { CUSTOM, ROW_KINDS, VISUAL_FLAG, rowChoices, senseDetails, kindOf, detailsValue, diverges, visualRows, addRow, hideFrom, chooseRow, setDetails, retypeRow, removeRow, tabLayout, customEffects, visualContext, secretKey, clearRange, setValue } from "../../module/item/effect-editor.js";
 import { SENSES, SENSE_KEY, HIDDEN_KEY, actorSenses, configured } from "../../module/canvas/senses.js";
 
 const sense = (id, value = true) => ({ key: `${SENSE_KEY}${id}`, type: "override", value });
@@ -139,6 +139,18 @@ describe("the rows of an item's Effects tab for what its bearer perceives with",
     expect(actorSenses({ system: { additionalSystems: { senses: { tacnet: true, radar: true } } } })).toEqual({ radar: 100 });
   });
 
+  test("the tacnet's row names a secret key and enhanced vision's row a range, and what is usual stays a plain true", () => {
+    const changes = [sense("tacnet"), sense("enhancedVision"), sense("radar")];
+
+    expect(setValue(changes, 0, " blue ")).toEqual([sense("tacnet", "blue"), changes[1], changes[2]]);
+    expect(setValue([sense("tacnet", "blue")], 0, "  ")).toEqual([sense("tacnet")]);
+    expect([setValue(changes, 1, 60)[1], setValue(changes, 1, "60.7")[1]]).toEqual([sense("enhancedVision", 60), sense("enhancedVision", 60)]);
+    expect([100, 0, -5, "abc"].map(entered => setValue([sense("enhancedVision", 60)], 0, entered))).toEqual(Array(4).fill([sense("enhancedVision")]));
+    expect(setValue(changes, 2, 60)).toBe(changes);
+    expect([secretKey(true), secretKey("true"), secretKey(undefined), secretKey(" blue "), secretKey(4)]).toEqual(["", "", "", "blue", "4"]);
+    expect([clearRange(true), clearRange("true"), clearRange(60), clearRange("60"), clearRange(0)]).toEqual([100, 100, 60, 60, 100]);
+  });
+
   test("what the rows write gives a figure the sense as the row says", () => {
     const radar = senseDetails(SENSES.radar);
     const changes = setDetails(chooseRow(addRow(setDetails([sense("radar")], 0, { ...radar, range: 10 }), "sense"), 1, CUSTOM, { newId: "ownNew", label: "Night Eyes" }), 1, { ...senseDetails(SENSES.lowLight), range: 55, extra: 0 }, { effect: "lowLight", label: "Night Eyes" });
@@ -214,5 +226,16 @@ describe("what the rows show on the sheet", () => {
     expect([alone[1].removable, alone[1].pills.map(pill => pill.value)]).toEqual([false, ["lidar"]]);
     expect(visualContext(item("gear", [sense("radar")])).rows[0].types[1].disabled).toBe(false);
     expect(visualContext(item("gear", rowChoices("hidden").map(hidden))).rows.map(row => [row.pills.length, row.options])).toEqual([[rowChoices("hidden").length, []]]);
+  });
+
+  test("the tacnet's row has a field for the secret key that shows the key of its bearer's side, and a footnote; enhanced vision has details", () => {
+    const rowsOf = (changes, actor) => visualContext({ ...item("gear", changes), actor }).rows;
+    const [tacnet, enhanced, radar, hiding] = rowsOf([sense("tacnet", "blue"), sense("enhancedVision"), sense("radar"), hidden("radar")]);
+
+    expect([tacnet.key, tacnet.footnote, tacnet.noted, tacnet.details]).toEqual([{ value: "blue", placeholder: "4 / superSecret" }, "ep2e.item.visual.tacnetHint", true, false]);
+    expect([enhanced.key, enhanced.footnote, enhanced.noted, enhanced.details]).toEqual([null, "ep2e.item.visual.diverges", false, true]);
+    expect([radar.key, radar.noted, hiding.noted, hiding.footnote]).toEqual([null, false, false, "ep2e.item.visual.diverges"]);
+    expect(rowsOf([sense("tacnet")], { hasPlayerOwner: true })[0].key).toEqual({ value: "", placeholder: "4" });
+    expect(rowsOf([sense("tacnet")], { hasPlayerOwner: false })[0].key).toEqual({ value: "", placeholder: "superSecret" });
   });
 });

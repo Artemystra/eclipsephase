@@ -125,8 +125,10 @@ export const WAVES = Object.freeze({
   })
 });
 
-// Enhanced vision is a state of its own: it gives no sight, and some sights need it.
+// Enhanced vision is a state of its own: it gives no sight, and some sights need it. Its eyes
+// see clearly as far as its effect says, this far unless it names a range.
 export const ENHANCED_VISION = "enhancedVision";
+export const ENHANCED_RANGE = 100;
 const ENHANCED = Object.freeze([ENHANCED_VISION]);
 
 /**
@@ -248,6 +250,41 @@ function ownRange(value, usual) {
  */
 export function seesAllRound(actor) {
   return given(actor?.system?.additionalSystems?.senses?.[ALL_ROUND]);
+}
+
+/**
+ * How far an actor's enhanced vision sees clearly.
+ * @param {Actor} actor - The actor
+ * @returns {Number} Metres, 0 without enhanced vision
+ */
+export function enhancedRange(actor) {
+  const value = actor?.system?.additionalSystems?.senses?.[ENHANCED_VISION];
+  return given(value) ? ownRange(value, ENHANCED_RANGE) : 0;
+}
+
+/**
+ * How far an actor sees clearly by plain sight.
+ * @param {Actor} actor - The actor
+ * @returns {Number} Metres
+ */
+const plainClear = actor => Math.max(SIGHT.clear, enhancedRange(actor));
+
+/**
+ * How far an actor's plain sight goes at all.
+ * @param {Actor} actor - The actor
+ * @returns {Number} Metres
+ */
+const plainFar = actor => Math.max(SIGHT.far, enhancedRange(actor));
+
+/**
+ * Whether an actor that is no character sees by what it has: a token of an NPC or goon with a
+ * sight, a sense, a state or a tacnet has sight without being set up for it.
+ * @param {Actor} actor - The actor
+ * @returns {Boolean} True when it does
+ */
+export function seesByItself(actor) {
+  if (!actor || actor.type === "character") return false;
+  return Object.values(actor.system?.additionalSystems?.senses ?? {}).some(given);
 }
 
 // The fields a configuration may set beside effect, label, range, extra, needs, highlightedBy and bodies.
@@ -400,7 +437,8 @@ export function senseRange(token, id) {
 }
 
 /**
- * How far a token's sight shows the map sharp: its range, without the extra range.
+ * How far a token's sight shows the map sharp: its range, without the extra range. Enhanced
+ * vision makes a plain sight sharp as far as it sees clearly.
  * @param {Object} token - The token placeable
  * @param {String} id - The sight
  * @returns {Number} Metres, 0 while it does not use it
@@ -408,7 +446,8 @@ export function senseRange(token, id) {
 export function sharpRange(token, id) {
   const reach = senseRange(token, id);
   const sense = senseOf(token?.actor, id);
-  return sense?.extra > 0 ? Math.min(sense.range, reach) : reach;
+  if (!(sense?.extra > 0)) return reach;
+  return Math.min(reach, Math.max(sense.range, sense.plain ? enhancedRange(token?.actor) : 0));
 }
 
 /**
@@ -418,7 +457,7 @@ export function sharpRange(token, id) {
  */
 export function clearSight(token) {
   const id = viewedSight(token);
-  return id === NORMAL ? SIGHT.clear : sharpRange(token, id);
+  return id === NORMAL ? plainClear(token?.actor) : sharpRange(token, id);
 }
 
 /**
@@ -451,7 +490,7 @@ function seesEmitting(visionSource, config) {
   if (!(config?.object instanceof foundry.canvas.placeables.Token) || viewer?.sightIsShared || visionSource.isBlinded || !visionSource.los) return false;
   const states = statesOf(viewer?.actor);
   if (!states.length || !givesAway(config.object, states)) return false;
-  const reach = viewer.getLightRadius(SIGHT.far);
+  const reach = viewer.getLightRadius(plainFar(viewer.actor));
   return config.tests.some(({ point }) => Math.hypot(point.x - visionSource.x, point.y - visionSource.y) <= reach && visionSource.los.contains(point.x, point.y));
 }
 
@@ -1155,7 +1194,7 @@ export function fieldOfView(source) {
     half: angle >= 360 ? Math.PI : angle * Math.PI / 360,
     own: token?.externalRadius ?? 0,
     heard: token?.getLightRadius && hearsAround(token) && daylight() ? token.getLightRadius(SIGHT.awareness) : 0,
-    far: token?.getLightRadius && (!sense || sense.plain) ? token.getLightRadius(sense ? senseRange(token, id) : SIGHT.far) : 0,
+    far: token?.getLightRadius && (!sense || sense.plain) ? token.getLightRadius(sense ? senseRange(token, id) : plainFar(token.actor)) : 0,
     drawn: !!sense && !sense.plain
   };
 }
@@ -1248,8 +1287,10 @@ export function lampLight(data, toPixels) {
  * @returns {Object} The same modes
  */
 export function ruleDetection(modes) {
-  if (modes.lightPerception) modes.lightPerception.range = Math.min(modes.lightPerception.range ?? Infinity, SIGHT.far);
-  if (modes.basicSight) modes.basicSight.range = 0;
+  modes.lightPerception ??= { enabled: true, range: Infinity };
+  modes.basicSight ??= { enabled: true, range: 0 };
+  modes.lightPerception.range = Math.min(modes.lightPerception.range ?? Infinity, SIGHT.far);
+  modes.basicSight.range = 0;
   for (const id of Object.keys(SENSES)) modes[id] ??= { enabled: true, range: 0 };
   modes[OWN] ??= { enabled: true, range: 0 };
   modes[AWARENESS] ??= { enabled: true, range: SIGHT.awareness };
@@ -1856,7 +1897,8 @@ function plainSightMode(mode) {
     testVisibility(visionSource, listed, config) {
       if (yieldsToOwnSight(visionSource, config)) return false;
       if (!seesPlainly(visionSource.object)) return shownBySight(visionSource, config);
-      const seen = super.testVisibility(visionSource, listed, config);
+      const reach = enhancedRange(visionSource.object?.actor);
+      const seen = super.testVisibility(visionSource, reach > SIGHT.far ? { ...listed, range: reach } : listed, config);
       if (seen && seesEmitting(visionSource, config)) {
         marked.delete(config.object);
         config.object.detectionFilter = kinMark();
@@ -1916,11 +1958,15 @@ const touchesSenses = effect => Array.from(effect?.changes ?? effect?.system?.ch
 
 /**
  * Sets up every token's sight anew, at once and not with the next frame.
+ * @param {Boolean} [lamps] - Whether the lamps are set up anew as well: who has sight may have changed
  * @returns {void}
  */
-export function seeAnew() {
+export function seeAnew(lamps = false) {
   if (!canvas?.ready) return;
-  for (const token of canvas.tokens.placeables) token.initializeVisionSource();
+  for (const token of canvas.tokens.placeables) {
+    if (lamps === true) token.initializeLightSource();
+    token.initializeVisionSource();
+  }
   canvas.perception.update({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
   canvas.perception.applyRenderFlags();
 }
@@ -1952,7 +1998,7 @@ function farShapes(source) {
   if (cached?.stamp === source.updateId) return cached;
   const token = source.object;
   const los = source.los;
-  const reach = token.getLightRadius(SIGHT.far);
+  const reach = token.getLightRadius(plainFar(token.actor));
   const far = reach >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, reach));
   const config = { ...source._getPolygonConfiguration(), angle: 360, radius: token.getLightRadius(SIGHT.awareness) };
   const heard = CONFIG.Canvas.polygonBackends.sound.create(source.origin, { ...config, type: "sound" });
@@ -2200,7 +2246,7 @@ export function registerRuleSight() {
     if (modes.lightPerception) modes.lightPerception = plainSightMode(modes.lightPerception);
     modes[EMISSIONS] = emissionsMode(DetectionMode);
   }
-  const refresh = foundry.utils.debounce(seeAnew, 50);
+  const refresh = foundry.utils.debounce(() => seeAnew(true), 50);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, effect => { if (touchesSenses(effect)) refresh(); });
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, item => { if (Array.from(item.effects ?? []).some(touchesSenses)) refresh(); });
   Hooks.on("updateToken", (token, changes) => {

@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
+import { SIGHT, AWARENESS, ENHANCED_VISION, ENHANCED_RANGE, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -1008,6 +1008,39 @@ export function registerSightBatch(quench) {
             await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
           }
         }));
+      });
+
+      it("the token of an NPC with enhanced vision has sight without being set up for it, and sees clearly as far as the effect says", async function () {
+        this.timeout(30000);
+        const quiet = { animate: false };
+        const eyes = value => ({ key: `${SENSE_KEY}${ENHANCED_VISION}`, value, priority: null, type: "override" });
+        await withTempActor({ type: "npc", name: "Quench Guard" }, async guard => {
+          await settled(guard);
+          const [placed] = await scene.createEmbeddedDocuments("Token", [{ actorId: guard.id, actorLink: true, name: guard.name, sight: { enabled: false }, x: WATCHER.x, y: WATCHER.y }]);
+          try {
+            await waitUntil(() => canvas.tokens.get(placed.id), 5000);
+            const eye = canvas.tokens.get(placed.id);
+            eye.control();
+            assert.deepEqual([eye.hasSight, !!eye.vision?.active], [false, false], "no sight while the actor has nothing to see with");
+
+            const [effect] = await guard.createEmbeddedDocuments("ActiveEffect", [{ name: "Eyes", type: "base", disabled: false, system: { changes: [eyes(true)] } }], quiet);
+            await waitUntil(() => eye.vision?.active, 5000, () => looking(eye));
+            assert.isTrue(eye.hasSight, "sight by what the actor has");
+            assert.isFalse(placed.sight.enabled, "nothing is written onto the token");
+            assert.strictEqual(eye.vision.data.lightRadius, eye.getLightRadius(ENHANCED_RANGE), "clear sight as far as enhanced vision sees");
+            assert.strictEqual(placed.detectionModes.lightPerception.range, SIGHT.far, "others by the rules");
+
+            await effect.update({ "system.changes": [eyes(60)] }, quiet);
+            await waitUntil(() => eye.vision.data.lightRadius === eye.getLightRadius(60), 5000, () => looking(eye));
+            assert.strictEqual(eye.vision.data.lightRadius, eye.getLightRadius(60), "a range of its own");
+
+            await effect.delete(quiet);
+            await waitUntil(() => !eye.vision?.active, 5000, () => looking(eye));
+            assert.isFalse(eye.hasSight, "and none again without it");
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", [placed.id]);
+          }
+        });
       });
 
       it("a token's controls offer the sights its actor has and the switch of its lamp", async function () {

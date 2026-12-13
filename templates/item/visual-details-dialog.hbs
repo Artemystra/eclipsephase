@@ -16,6 +16,17 @@
             </select>
         </div>
         {{/if}}
+        {{#if rangeOnly}}
+        <div class="form-group listBackgroundMain">
+            <div class="visual-title">
+                <label class="resource-labelDialog" for="visual-range">{{localize "ep2e.item.visual.dialog.range"}}</label>
+                <p class="footnote">{{rangeHint}}</p>
+            </div>
+            <div class="visual-number">
+                <input type="number" id="visual-range" name="range" min="1" step="1" value="{{details.range}}" onfocus="this.select()">
+            </div>
+        </div>
+        {{else}}
         <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog" for="visual-range">{{localize "ep2e.item.visual.dialog.range"}}</label>
             <input type="number" id="visual-range" name="range" min="1" step="1" value="{{details.range}}" onfocus="this.select()">
@@ -92,5 +103,6 @@
                 <div class="multiselect-widget ep-choice-pills visual-highlighted" data-path="highlightedBy" data-field="visual-highlighted" data-toggles="true"></div>
             </div>
         </div>
+        {{/if}}
     </div>
 </div>

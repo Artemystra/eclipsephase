@@ -672,21 +672,24 @@ export function sleevedNervousSystem(actor){
 export const TACNET_KEY = "system.additionalSystems.senses.tacnet";
 export const OLD_TACNET_KEY = "system.additionalSystems.tacnet";
 
+// The secret keys of a tacnet that names none: for whoever a player owns, and for everybody else.
+export const TACNET_SECRETS = Object.freeze({ player: "4", other: "superSecret" });
+
 /**
- * The tacnet channel an actor shares its sight on (Core p.327): the one its effect names, or for a
- * plain "true" the channel of everyone on its side.
+ * The secret key of the tacnet an actor shares its sight on (Core p.327): the one its effect
+ * names, or for a plain "true" the key of its side. Whoever has the same key sees each other.
  * @param {Actor} actor - The actor
- * @returns {String|null} The channel, null when it is on no tacnet
+ * @returns {String|null} The key, null when it is on no tacnet
  */
 export function tacnetChannel(actor) {
   const value = actor?.system?.additionalSystems?.senses?.tacnet;
   if (!value || value === "false") return null;
-  if (value === true || value === "true") return actor.hasPlayerOwner ? "player" : "nonPlayer";
-  return String(value);
+  const named = value === true || value === "true" ? "" : String(value).trim();
+  return named || (actor.hasPlayerOwner ? TACNET_SECRETS.player : TACNET_SECRETS.other);
 }
 
 /**
- * Whether a token's sight reaches a user through a tacnet: it shares a channel with a token they are
+ * Whether a token's sight reaches a user through a tacnet: it shares a secret key with a token they are
  * looking through, the ones they control or else, for a player, the ones they observe. The GM looks
  * through controlled tokens only.
  * @param {Object} token - The token that may share its sight

@@ -2464,7 +2464,7 @@ describe("recognising others by a sense", () => {
   test("every token's sight is set up anew when a sense or a hiding comes or goes, or a token chooses another sight", () => {
     const update = jest.fn();
     const applied = jest.fn(() => update.mock.calls.length);
-    const placed = [{ initializeVisionSource: jest.fn() }, { initializeVisionSource: jest.fn() }];
+    const placed = [{ initializeVisionSource: jest.fn(), initializeLightSource: jest.fn() }, { initializeVisionSource: jest.fn(), initializeLightSource: jest.fn() }];
     global.canvas = { ready: true, perception: { update, applyRenderFlags: applied }, tokens: { placeables: placed } };
     const fire = (hook, ...args) => global.__ep.hookHandlers.get(hook).at(-1)(...args);
     const giving = { changes: [{ key: `${SENSE_KEY}radar`, value: true }] };
@@ -2494,6 +2494,7 @@ describe("recognising others by a sense", () => {
     fire("createActiveEffect", giving);
     expect(update).toHaveBeenCalledTimes(9);
     expect(placed.map(token => token.initializeVisionSource.mock.calls.length)).toEqual([9, 9]);
+    expect(placed.map(token => token.initializeLightSource.mock.calls.length)).toEqual([7, 7]);
   });
 
   test("a newly chosen sight takes over without waiting, whatever else is gathered up first", () => {
@@ -2523,7 +2524,7 @@ describe("what sets sight up anew beyond senses and sights", () => {
 
   beforeEach(() => {
     update = jest.fn();
-    placed = [{ initializeVisionSource: jest.fn() }];
+    placed = [{ initializeVisionSource: jest.fn(), initializeLightSource: jest.fn() }];
     global.canvas = { ready: true, perception: { update, applyRenderFlags: jest.fn() }, tokens: { placeables: placed } };
   });
 

@@ -1,7 +1,7 @@
 import EPactorSheet, { isSectionOpen, setSectionOpen, toggleBodySection } from "../../module/actor/EPactorSheet.js";
 import {
   resleeveMorph, bodyDamage, bodyDamagePlace, setBodyDamage, bodyKind, deleteBody, getBodyBindingInfo, resolveBodyForItem, rebindItem,
-  stashItem, equipItemFromStash, announceKind, ANNOUNCE_KINDS, resolveItemsOnBodyDelete, tacnetChannel, seesThroughTacnet,
+  stashItem, equipItemFromStash, announceKind, ANNOUNCE_KINDS, resolveItemsOnBodyDelete, tacnetChannel, seesThroughTacnet, TACNET_SECRETS,
   registerBodyTokens, locationOf, itemsOn, isUsable, moveItem, npcBodyKey, targetKinds
 } from "../../module/common/morp-functions.js";
 import { mergeOrCreateItem } from "../../module/common/general-sheet-functions.js";
@@ -528,10 +528,14 @@ describe("sight shared through a tacnet", () => {
   const token = (a, controlled = false) => ({ actor: a, controlled });
   const player = { isGM: false };
 
-  test("the effect's value names the channel, and true means the actor's side", () => {
-    expect(tacnetChannel(actor(true))).toEqual("player");
-    expect(tacnetChannel(actor("true", false))).toEqual("nonPlayer");
+  test("the effect's value names the secret key, and true or nothing but spaces means the key of the actor's side", () => {
+    expect(tacnetChannel(actor(true))).toEqual("4");
+    expect(tacnetChannel(actor("true", false))).toEqual("superSecret");
+    expect([tacnetChannel(actor("  ")), tacnetChannel(actor("  ", false))]).toEqual(["4", "superSecret"]);
     expect(tacnetChannel(actor("alpha"))).toEqual("alpha");
+    expect(tacnetChannel(actor(" alpha "))).toEqual("alpha");
+    expect(tacnetChannel(actor(4))).toEqual("4");
+    expect(TACNET_SECRETS).toEqual({ player: "4", other: "superSecret" });
     expect(tacnetChannel(actor(undefined))).toBeNull();
     expect(tacnetChannel(actor(false))).toBeNull();
     expect(tacnetChannel(null)).toBeNull();
@@ -557,6 +561,20 @@ describe("sight shared through a tacnet", () => {
 
     const notOnIt = token(actor(undefined, true, true));
     expect(seesThroughTacnet(mate, [mate, notOnIt], player)).toBe(false);
+  });
+
+  test("whoever has the same secret key sees each other, whichever side they are on, and nobody with another key", () => {
+    const own = token(actor("blue"), true);
+    const ally = token(actor(" blue ", false));
+    const mate = token(actor(true));
+    const guard = token(actor("4", false));
+    const tokens = [own, ally, mate, guard];
+
+    expect([seesThroughTacnet(ally, tokens, player), seesThroughTacnet(mate, tokens, player), seesThroughTacnet(guard, tokens, player)]).toEqual([true, false, false]);
+
+    own.controlled = false;
+    mate.controlled = true;
+    expect([seesThroughTacnet(guard, tokens, player), seesThroughTacnet(ally, tokens, player)]).toEqual([true, false]);
   });
 
   test("the GM looks through controlled tokens only", () => {

@@ -4526,8 +4526,10 @@ li:has(.ep-system-notice) .message-header {
   grid-column: -2 / -1;
 }
 
-.eclipsephase .visual-controls-row .visual-details {
+.eclipsephase .visual-controls-row .visual-details,
+.eclipsephase .visual-controls-row .visual-key {
   flex: 1;
+  min-width: 0;
 }
 
 /* What the bearer is hidden from takes the rest of the row: its pills, then the row's delete.
