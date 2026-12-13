@@ -52,6 +52,27 @@ export function registerTacnetVision() {
   Hooks.on("controlToken", refresh);
 }
 
+/**
+ * Whether a graphics chip is one of Apple's.
+ * @param {String} renderer - The chip as its driver names it
+ * @returns {Boolean} True for an Apple chip
+ */
+export const isAppleChip = renderer => /apple/i.test(String(renderer ?? ""));
+
+/**
+ * Lets an Apple graphics chip draw every run of what is drawn together from a buffer of its own.
+ * Such a chip stalls when one buffer is filled again and again within a frame, which costs most
+ * of the frames in a scene with many tokens; PIXI knows this of phones and tablets only.
+ * @returns {void}
+ */
+export function registerDrawBuffers() {
+  Hooks.on("canvasReady", () => {
+    const gl = canvas.app.renderer.gl;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    if (info && isAppleChip(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) PIXI.BatchRenderer.canUploadSameBuffer = false;
+  });
+}
+
 const SIGHT_PALETTE = "epSight";
 
 // The icon each sight has on a token's controls.
@@ -231,6 +252,14 @@ export default class EPtoken extends Token {
       if (this.blip && !this.blip.destroyed) this.blip.visible = false;
     }
     if (!this.#aura && this.aura && !this.aura.destroyed) this.aura.visible = false;
+    if (!this.tooltip.text) this.tooltip.visible = false;
+  }
+
+  // An elevation label without text is not drawn: drawn empty it still takes each token out of
+  // the run the tokens are drawn in, which costs frames in a scene with many tokens.
+  _refreshTooltip() {
+    super._refreshTooltip();
+    this.tooltip.visible = !!this.tooltip.text && !this.document.isSecret;
   }
 
   _getBorderColor() {

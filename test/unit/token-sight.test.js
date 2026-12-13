@@ -16,7 +16,8 @@ foundry.canvas = {
       _getLightSourceData() { return { rotation: this.document.rotation, angle: 360, dim: this.document.light?.dim ?? 0, bright: this.document.light?.bright ?? 0 }; }
       _getVisionSourceData() { return { rotation: this.document.rotation, angle: 360, radius: 605, lightRadius: Infinity, visionMode: "basic" }; }
       _refreshVisibility() { this.visible = this.inSight; }
-      _refreshState() { this.border.tint = this._getBorderColor(); this.nameplate.visible = this.bars.visible = true; if (this.mesh) this.mesh.alpha = 1; }
+      _refreshState() { this.border.tint = this._getBorderColor(); this.nameplate.visible = this.bars.visible = true; this.tooltip.visible = !this.document.isSecret; if (this.mesh) this.mesh.alpha = 1; }
+      _refreshTooltip() { this.tooltip.text = this.document.elevation ? `+${this.document.elevation} m` : ""; }
       _getBorderColor() { return 0x33bc4e; }
       _refreshMesh() { if (this.mesh) this.mesh.alpha = 1; }
     }
@@ -30,6 +31,8 @@ foundry.documents.TokenDocument = class TokenDocument {
 
 let EPtoken;
 let EPtokenDocument;
+let isAppleChip;
+let registerDrawBuffers;
 
 /**
  * A token on the stand-in canvas.
@@ -40,7 +43,7 @@ function place(changes = {}) {
   const token = new EPtoken();
   Object.assign(token, {
     document: { sight: { enabled: true }, hidden: false, rotation: 90 }, controlled: true, inSight: true, at: { x: 0, y: 0 },
-    nameplate: { visible: false }, bars: { visible: false }, border: { alpha: 1, tint: 0 }, renderFlags: { set: jest.fn() }, layer: canvas.tokens, ...changes
+    nameplate: { visible: false }, bars: { visible: false }, tooltip: { visible: true, text: "" }, border: { alpha: 1, tint: 0 }, renderFlags: { set: jest.fn() }, layer: canvas.tokens, ...changes
   });
   canvas.tokens.placeables.push(token);
   return token;
@@ -54,7 +57,7 @@ function place(changes = {}) {
 const onTacnet = (name, senses = {}) => makeActor({ type: "character", name, system: { additionalSystems: { senses: { tacnet: true, ...senses } } } });
 
 beforeAll(async () => {
-  ({ default: EPtoken, EPtokenDocument } = await import("../../module/canvas/EPtoken.js"));
+  ({ default: EPtoken, EPtokenDocument, isAppleChip, registerDrawBuffers } = await import("../../module/canvas/EPtoken.js"));
 });
 
 beforeEach(() => {
@@ -94,6 +97,27 @@ describe("a token's sight on the canvas", () => {
     const looking = sight => place({ actor: gifted, document: { sight: { enabled: true }, hidden: false, rotation: 90, flags: { eclipsephase: { sight } } } })._getVisionSourceData().lightRadius;
 
     expect([looking("normal"), looking("lowLight"), looking("infrared"), looking("radar")]).toEqual([SIGHT.clear * 10 + 5, SIGHT.clear * 10 + 5, 1, SIGHT.clear * 10 + 5]);
+  });
+
+  test("an elevation label without text is not drawn, and is drawn as soon as it has one unless the token is secret", () => {
+    const token = place();
+    const shown = () => { token._refreshState(); token._refreshTooltip(); return token.tooltip.visible; };
+
+    expect(shown()).toBe(false);
+    token._refreshState();
+    expect(token.tooltip.visible).toBe(false);
+
+    token.document.elevation = 5;
+    expect([shown(), token.tooltip.text]).toEqual([true, "+5 m"]);
+    token._refreshState();
+    expect(token.tooltip.visible).toBe(true);
+
+    token.document.isSecret = true;
+    expect(shown()).toBe(false);
+
+    token.document.isSecret = false;
+    token.document.elevation = 0;
+    expect(shown()).toBe(false);
   });
 
   test("turning a token with sight turns its sight", () => {
@@ -154,6 +178,34 @@ describe("a token's sight on the canvas", () => {
     const listed = Object.fromEntries(["lowLight", "infrared", "lidar", "tRay", "xRay", "radar", "sonar", "electricalSense", "egoSense"].map(id => [id, { enabled: true, range: 0 }]));
     expect(seeing.detectionModes).toEqual({ lightPerception: { enabled: true, range: SIGHT.far }, basicSight: { enabled: true, range: 0 }, ...listed, ownSenses: { enabled: true, range: 0 }, [AWARENESS]: { enabled: true, range: SIGHT.awareness }, [EMISSIONS]: { enabled: true, range: SIGHT.far } });
     expect(blind.detectionModes).toEqual(seeing.detectionModes);
+  });
+});
+
+describe("drawing on an Apple graphics chip", () => {
+  const RENDERER = 37446;
+
+  /**
+   * Draws a scene on a chip of this name and says how PIXI fills its buffers afterwards.
+   * @param {String|null} chip - The chip as its driver names it, null when the driver names none
+   * @returns {Boolean} Whether PIXI keeps filling the same buffer
+   */
+  function drawnOn(chip) {
+    global.PIXI.BatchRenderer = { canUploadSameBuffer: true };
+    canvas.app = { renderer: { gl: { getExtension: () => (chip === null ? null : { UNMASKED_RENDERER_WEBGL: RENDERER }), getParameter: id => (id === RENDERER ? chip : "") } } };
+    registerDrawBuffers();
+    global.__ep.hookHandlers.get("canvasReady").at(-1)();
+    return PIXI.BatchRenderer.canUploadSameBuffer;
+  }
+
+  test("an Apple chip is known by the name its driver gives, whichever way the browser draws", () => {
+    expect(["ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)", "ANGLE (Apple, Apple M1, OpenGL 4.1)", "Apple GPU", "Apple M1"].map(isAppleChip)).toEqual([true, true, true, true]);
+    expect(["ANGLE (Intel Inc., ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)", "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)", "", undefined].map(isAppleChip)).toEqual([false, false, false, false]);
+  });
+
+  test("on an Apple chip every run is drawn from a buffer of its own, and elsewhere nothing changes", () => {
+    expect(drawnOn("ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)")).toBe(false);
+    expect(drawnOn("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)")).toBe(true);
+    expect(drawnOn(null)).toBe(true);
   });
 });
 
