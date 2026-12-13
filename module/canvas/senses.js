@@ -50,16 +50,17 @@ export const LAMP_FLAG = "lamp";
  * - clear: map details behind the wiper: fade speed and outline strength
  * - walls, blips, faint: as ground, for walls, found tokens and faintly found tokens
  * - flash: a blip right behind the wiper: colour, spot and shine as in BLIP, steps to settle
+ * - calm: part of the ground's light left in the calm state, so that the blips stand out
  */
 export const SWEEP = Object.freeze({
-  turn: 4, from: -Math.PI / 2, lead: 0.012,
+  turn: 4, from: -Math.PI / 2, lead: 0.012, calm: 0.5,
   beam: Object.freeze({ fades: 18, most: 0.5 }),
   ground: Object.freeze({ fades: 6, least: 0.05, most: 1 }),
   clear: Object.freeze({ fades: 8, lines: 0.9 }),
   walls: Object.freeze({ fades: 3.5, least: 0.1, most: 1 }),
   blips: Object.freeze({ fades: 3.5, least: 0.3, most: 1 }),
   faint: Object.freeze({ fades: 3.5, least: 0.05, most: 0.6 }),
-  flash: Object.freeze({ colour: Object.freeze([1, 0.14, 0.1]), spot: 0.75, shine: 0.9, steps: 8 })
+  flash: Object.freeze({ colour: Object.freeze([1, 0.1, 0.2]), spot: 0.75, shine: 0.9, steps: 8 })
 });
 
 /**
@@ -165,7 +166,7 @@ export const SENSES = Object.freeze({
   lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true, highlightedBy: Object.freeze(["lidar", ENHANCED_VISION]) }),
   tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: ENHANCED, look: "material", shadows: true, highlightedBy: Object.freeze(["tRay", ENHANCED_VISION]), outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", highlightedBy: Object.freeze(["xRay"]), outline: true }),
-  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", highlightedBy: Object.freeze(["radar"]), blips: true, faintly: "living", colour: Object.freeze([1, 0.5, 0.45]) }),
+  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", highlightedBy: Object.freeze(["radar"]), blips: true, faintly: "living", colour: Object.freeze([0.85, 0.02, 0.18]) }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", highlightedBy: Object.freeze(["sonar"]), outline: true, colour: PULSE.lines }),
   egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: "ego", fades: true, colour: WAVES.colours.ego.inner, targets: "living" }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
@@ -789,14 +790,41 @@ function chance(moment, seed) {
   return value - Math.floor(value);
 }
 
+// The sight display that draws every sight unmoving.
+export const CALM = "calm";
+
+let calm = null;
+
+/**
+ * Whether the sights are drawn calmly: unmoving and fully lit, with nothing blurred. The user's
+ * sight display says so, and Foundry's Photosensitive Mode always does.
+ * @returns {Boolean} True in the calm state
+ */
+export function sightIsCalm() {
+  calm ??= game.settings.get("eclipsephase", "sightDisplay") === CALM || !!game.settings.get("core", "photosensitiveMode");
+  return calm;
+}
+
+/**
+ * Takes up a changed sight display and shows it at once.
+ * @returns {void}
+ */
+export function sightDisplayChanged() {
+  calm = null;
+  seeAnew();
+}
+
+const STILL = Object.freeze({ strength: 1, frame: -1 });
+
 /**
  * How a flickering blip shows at a time. Strength and grain jump from moment to moment,
- * differently from place to place.
+ * differently from place to place; in the calm state it stays as it is, without grain.
  * @param {Number} time - Milliseconds
  * @param {{x: Number, y: Number}} place - Where the blip's token stands
- * @returns {{strength: Number, frame: Number}} Part of its strength left, and the grain picture
+ * @returns {{strength: Number, frame: Number}} Part of its strength left, and the grain picture; -1 for none
  */
 export function flicker(time, place) {
+  if (sightIsCalm()) return STILL;
   const moment = Math.floor(time / 1000 / FLICKER.every);
   const seed = place.x * 0.013 + place.y * 0.029;
   return { strength: FLICKER.least + (1 - FLICKER.least) * chance(moment, seed), frame: Math.floor(chance(moment + 0.5, seed) * FLICKER.frames) };
@@ -1410,22 +1438,24 @@ let Outline = null;
 
 /**
  * Makes an outline filter: Foundry's own, with a strength the token sets each time it is drawn.
+ * It can fill the token with the outline's colour.
  * @param {Number[]} colour - RGB
+ * @param {Boolean} [fill] - Whether the token is covered by a plain area in that colour
  * @returns {Object} The filter
  */
-function outlineFilter(colour) {
+function outlineFilter(colour, fill = false) {
   const Core = foundry.canvas.rendering.filters.OutlineOverlayFilter;
   Outline ??= class FadingOutlineFilter extends Core {
     static get defaultUniforms() {
-      return { ...Core.defaultUniforms, strength: 1 };
+      return { ...Core.defaultUniforms, strength: 1, fill: 0 };
     }
 
     // Foundry's class writes the shader itself: it reads what only it may read.
     static _createFragmentShader() {
-      return Core._createFragmentShader().replace("uniform bool wave;", "uniform bool wave;\n    uniform float strength;").replace("gl_FragColor = texColor + oColor;", "gl_FragColor = (texColor + oColor) * strength;");
+      return Core._createFragmentShader().replace("uniform bool wave;", "uniform bool wave;\n    uniform float strength;\n    uniform float fill;").replace("gl_FragColor = texColor + oColor;", "gl_FragColor = (mix(texColor, outlineColor * texAlpha, fill) + oColor) * strength;");
     }
   };
-  return Outline.create({ outlineColor: [...colour, 1], knockout: true, wave: false });
+  return Outline.create({ outlineColor: [...colour, 1], knockout: true, wave: false, fill: fill ? 1 : 0 });
 }
 
 /**
@@ -1477,12 +1507,14 @@ export function wavePixels(size, phase, { inner, outer, from = 0, rings = WAVES.
 }
 
 /**
- * Which wave picture a blip shows at a time. Blips in different places are out of step.
+ * Which wave picture a blip shows at a time. Blips in different places are out of step; in the
+ * calm state all show the first picture.
  * @param {Number} time - Milliseconds
  * @param {{x: Number, y: Number}} place - Where the blip's token stands
  * @returns {Number} The picture, from 0
  */
 export function waveFrame(time, place) {
+  if (sightIsCalm()) return 0;
   const run = time / 1000 / WAVES.every + place.x * 0.0013 + place.y * 0.0029;
   return Math.floor((run - Math.floor(run)) * WAVES.frames);
 }
@@ -1496,7 +1528,7 @@ const blipPictures = new Map();
  * @returns {Object} The texture
  */
 function blipPicture(kind = "plain", which = 0) {
-  if (kind === "flash" && !which) kind = "plain";
+  if ((kind === "flash" || kind === "grain") && !which) kind = "plain";
   const key = `${kind}:${which}`;
   if (!blipPictures.has(key)) {
     const colours = WAVES.colours[kind];
@@ -1540,10 +1572,30 @@ export function kinMark(filter = null, alone = false) {
 /**
  * Whether a mark replaces or filters its token.
  * @param {Object|null|undefined} mark - The token's mark
- * @returns {Boolean} False for no mark and for an aura around a token drawn as it is
+ * @returns {Boolean} False for no mark, for an aura around a token drawn as it is, and for the mark of a token seen from afar
  */
 export function filtersToken(mark) {
-  return !!mark && !(mark.aura && !mark.alone && !mark.filter);
+  return !!mark && !mark.far && !(mark.aura && !mark.alone && !mark.filter);
+}
+
+const farMarks = new Map();
+
+/**
+ * In the calm state, marks a token seen only from afar in the colour of its disposition: a plain
+ * area in place of its picture, so that nobody tells who it is. In the picture a sight draws in
+ * place of plain sight the token stays as that sight draws it, with an outline.
+ * @param {Object} token - The token placeable, with the mark its visibility test left it
+ * @returns {void}
+ */
+export function markFromAfar(token) {
+  if (!sightIsCalm() || token.detectionFilter || !tokenSeenFromAfar(token)) return;
+  const { x, y } = token.center;
+  const drawn = canvas.effects.visionSources.some(source => source.active && sightPictures(source).some(part => !part.plain && part.shape.contains?.(x, y)));
+  const side = Object.keys(CONST.TOKEN_DISPOSITIONS).find(key => CONST.TOKEN_DISPOSITIONS[key] === token.document.disposition);
+  const key = `${side}:${drawn}`;
+  if (!farMarks.has(key)) farMarks.set(key, Object.assign(outlineFilter(foundry.utils.Color.from(CONFIG.Canvas.dispositionColors[side]).rgb, !drawn), { far: true }));
+  marked.delete(token);
+  token.detectionFilter = farMarks.get(key);
 }
 
 /**
@@ -1568,13 +1620,13 @@ const marked = new WeakMap();
 
 /**
  * How strongly a token's outline or blip shows: it fades with the sight's picture, with a
- * wiper or pulse, for a faintly found body and with a flicker.
+ * wiper or pulse, for a faintly found body and with a flicker. In the calm state it shows in full.
  * @param {Object} token - The token placeable
  * @returns {Number} From 0 to 1
  */
 export function markStrength(token) {
   const mark = marked.get(token);
-  if (!mark) return 1;
+  if (!mark || sightIsCalm()) return 1;
   const timed = TIMED[mark.look];
   const time = canvas.app.ticker.lastTime;
   if (timed) return mark.shown * afterglow(timed.ago(mark.source, token.center, time, mark.reach), (mark.faint && timed.faint) || timed.marks, timed.lead);
@@ -1585,12 +1637,12 @@ export function markStrength(token) {
 /**
  * How fresh a mark is that a wiper or pulse lights up: 1 right behind it, falling as it fades.
  * @param {Object} token - The token placeable
- * @returns {Number} From 0 to 1; 0 for a mark that nothing lights up
+ * @returns {Number} From 0 to 1; 0 for a mark that nothing lights up, and in the calm state
  */
 export function markFreshness(token) {
   const mark = marked.get(token);
   const timed = TIMED[mark?.look];
-  if (!timed) return 0;
+  if (!timed || sightIsCalm()) return 0;
   const { fades } = (mark.faint && timed.faint) || timed.marks;
   return afterglow(timed.ago(mark.source, token.center, canvas.app.ticker.lastTime, mark.reach), { fades, least: 0, most: 1 }, timed.lead);
 }
@@ -1598,6 +1650,7 @@ export function markFreshness(token) {
 /**
  * Gets a token's mark ready right before the token is drawn: sets the outline's strength, and
  * places, sizes and tints the blip and aura sprites. The token's frame takes the blip's colour.
+ * In the calm state an outline does not pulse.
  * @param {Object} token - The token placeable
  * @returns {Object|null} The filter to draw the token with, null when there is none
  */
@@ -1605,7 +1658,10 @@ export function readyMark(token) {
   const mark = token.detectionFilter;
   const filter = mark.aura ? mark.filter ?? null : mark.alone ? null : mark;
   const strength = markStrength(token);
-  if (filter) filter.uniforms.strength = strength;
+  if (filter) {
+    filter.uniforms.strength = strength;
+    filter.animated = !sightIsCalm();
+  }
   const time = canvas.app.ticker.lastTime;
   if (mark.aura) {
     const aura = markSprite(token, "aura", blipPicture("kin"));

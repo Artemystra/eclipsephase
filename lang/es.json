@@ -26,6 +26,12 @@
       "name": "Modificadores de visión",
       "hint": "Muestra la visión especial, como la visión compartida con otros, con sus propios efectos de imagen. Desactívalo para verla sin filtros, por ejemplo si los efectos te molestan a la vista. Lo que puedes ver no cambia."
     },
+    "sightDisplay": {
+      "name": "Presentación de la visión",
+      "hint": "Cómo se dibujan las visiones especiales en el mapa. Inmersiva las muestra en movimiento: el radar barre, el sonar pulsa, las señales parpadean y lo que está lejos se ve borroso. Tranquila muestra las mismas visiones como imágenes fijas sin desenfoque y muestra las fichas que solo ves de lejos como una silueta lisa del color de su disposición. Lo que puedes ver sigue siendo lo mismo. El modo fotosensible de Foundry siempre usa Tranquila.",
+      "immersive": "Inmersiva",
+      "calm": "Tranquila"
+    },
     "editAll": {
       "name": "No edit restrictions",
       "hint": "Enables players to edit all values normally restricted to the GM. This includes values like ammunition, pools and reset rest."

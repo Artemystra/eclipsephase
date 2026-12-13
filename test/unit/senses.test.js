@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, sightIsCalm, sightDisplayChanged, markFromAfar, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
 
@@ -1612,7 +1612,7 @@ describe("recognising others by a sense", () => {
 
     expect(blipMark([...SENSES.radar.colour])).toBe(blip);
     expect(blipMark()).not.toBe(blip);
-    expect(blip).toEqual({ alone: true, colour: [...SENSES.radar.colour], tint: 0xff8073, nameless: false, aura: false });
+    expect(blip).toEqual({ alone: true, colour: [...SENSES.radar.colour], tint: 0xd9052e, nameless: false, aura: false });
     // The same blip with an aura around it is another mark.
     expect([blipMark(SENSES.radar.colour, false, true).aura, blipMark(SENSES.radar.colour, false, true) === blip]).toEqual([true, false]);
     expect(blipMark().tint).toBe(0xffffff);
@@ -1686,9 +1686,10 @@ describe("recognising others by a sense", () => {
   test("an outline is drawn with Foundry's own filter, which takes a strength for the whole outline", () => {
     const filter = sensedFilter();
 
-    expect(filter.uniforms).toMatchObject({ strength: 1, knockout: true, wave: false, outlineColor: [1, 1, 1, 1] });
+    expect(filter.uniforms).toMatchObject({ strength: 1, fill: 0, knockout: true, wave: false, outlineColor: [1, 1, 1, 1] });
     expect(filter.shader).toContain("uniform float strength;");
-    expect(filter.shader).toContain("gl_FragColor = (texColor + oColor) * strength;");
+    expect(filter.shader).toContain("uniform float fill;");
+    expect(filter.shader).toContain("gl_FragColor = (mix(texColor, outlineColor * texAlpha, fill) + oColor) * strength;");
   });
 
   test("the mark of whom a sight recognises is as strong as its picture where it shows them best, that of whom a sense recognises is full", () => {
@@ -1915,7 +1916,7 @@ describe("recognising others by a sense", () => {
     expect(sprites).toHaveLength(2);
     expect(blipped.addChild).toHaveBeenCalledTimes(1);
     // Nothing says these bodies are recognised only faintly, so their blips are the large ones.
-    expect(blipped.blip).toMatchObject({ width: 40 * BLIP.glow * BLIP.full, height: 40 * BLIP.glow * BLIP.full, tint: 0xff8073, alpha: 1, visible: true, eventMode: "none" });
+    expect(blipped.blip).toMatchObject({ width: 40 * BLIP.glow * BLIP.full, height: 40 * BLIP.glow * BLIP.full, tint: 0xd9052e, alpha: 1, visible: true, eventMode: "none" });
     expect(BLIP.full).toBe(1.5);
     expect(blipped.blip.position.set).toHaveBeenLastCalledWith(20, 20);
     expect(blipped.blip.anchor.set).toHaveBeenCalledWith(0.5);
@@ -2071,7 +2072,7 @@ describe("recognising others by a sense", () => {
     // The map loses its details faster than its light, and a blip's flash is larger, brighter and a stronger red than the blip.
     expect(SWEEP.clear.fades).toBeGreaterThan(SWEEP.ground.fades);
     expect([SWEEP.flash.spot > BLIP.spot, SWEEP.flash.shine > BLIP.shine, SWEEP.flash.spot < BLIP.glow]).toEqual([true, true, true]);
-    expect(SWEEP.flash.colour.map((part, index) => part <= SENSES.radar.colour[index])).toEqual([true, true, true]);
+    expect(SWEEP.flash.colour.map((part, index) => part >= SENSES.radar.colour[index])).toEqual([true, true, true]);
     expect(afterglow(0.5, SWEEP.walls, SWEEP.lead)).toBeGreaterThan(afterglow(0.5, SWEEP.ground, SWEEP.lead));
     expect(SWEEP.walls.fades).toBeLessThan(SWEEP.ground.fades);
     // The wiper's own light is gone long before the ground has faded.
@@ -2513,6 +2514,115 @@ describe("recognising others by a sense", () => {
     expect([update.mock.calls.length, canvas.perception.applyRenderFlags.mock.calls.length, waiting.length]).toEqual([1, 1, 1]);
     registerRuleSight();
   });
+
+  describe("the calm sight display", () => {
+    const calmly = (display = "calm", photosensitive = false) => {
+      global.__ep.setSetting("eclipsephase", "sightDisplay", display);
+      global.__ep.setSetting("core", "photosensitiveMode", photosensitive);
+      sightDisplayChanged();
+    };
+
+    afterEach(() => {
+      global.canvas = {};
+      calmly("immersive");
+    });
+
+    test("the user's sight display says whether the sights are calm, and Foundry's Photosensitive Mode always does", () => {
+      global.canvas = {};
+      const states = [sightIsCalm()];
+      calmly();
+      states.push(sightIsCalm());
+      calmly("immersive", true);
+      states.push(sightIsCalm());
+      calmly("immersive");
+      states.push(sightIsCalm());
+
+      expect(states).toEqual([false, true, true, false]);
+    });
+
+    test("a changed sight display shows at once", () => {
+      const update = jest.fn();
+      global.canvas = { ready: true, perception: { update, applyRenderFlags: jest.fn() }, tokens: { placeables: [] } };
+      calmly();
+
+      expect([update.mock.calls.length, canvas.perception.applyRenderFlags.mock.calls.length]).toEqual([1, 1]);
+    });
+
+    test("calm marks stand still and show in full: whenever the wiper passed and however faintly a body is found, without a flash, a flicker, a grain, running waves or a pulsing outline", () => {
+      const still = { dimensions: { distancePixels: 10 }, environment: DAY, app: { ticker: { lastTime: SWEEP.turn * 500 } } };
+      global.canvas = still;
+      const viewer = { ...source({ senses: { radar: 10 }, active: "radar" }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level: levelOf([]), los: { config: { radius: 5000 } }, data: { angle: 180, rotation: 0 } };
+      const found = inBody => {
+        const target = { ...token({ body: body(inBody) }), center: { x: 0, y: -20 } };
+        modes.radar._canDetect(viewer, target);
+        modes.radar.testVisibility(viewer, { enabled: true, range: 0 }, { object: target, tests: [{ point: { x: 0, y: -20 } }] });
+        return target;
+      };
+      const [machine, living] = [found("synth"), found("bio")];
+      const moving = [markStrength(machine), markStrength(living), markFreshness(living), flicker(1, { x: 300, y: 50 }).strength];
+
+      calmly();
+      global.canvas = still;
+
+      expect(moving[0]).toBeLessThan(SWEEP.blips.most);
+      expect(moving[1]).toBeLessThan(SWEEP.faint.most);
+      expect(moving[2]).toBeGreaterThan(0);
+      expect(moving[3]).toBeLessThan(1);
+      expect([markStrength(machine), markStrength(living), markFreshness(living)]).toEqual([1, 1, 0]);
+      expect(SWEEP.faint.most).toBeLessThan(1);
+      expect([flicker(1, { x: 300, y: 50 }), flicker(FLICKER.every * 5000, { x: 0, y: 0 })]).toEqual([{ strength: 1, frame: -1 }, { strength: 1, frame: -1 }]);
+      expect([waveFrame(700, { x: 300, y: 120 }), waveFrame(1300, { x: 0, y: 0 })]).toEqual([0, 0]);
+
+      const outlined = { detectionFilter: sensedFilter(), center: { x: 0, y: 0 } };
+      readyMark(outlined);
+      expect(outlined.detectionFilter.animated).toBe(false);
+      calmly("immersive");
+      global.canvas = still;
+      readyMark(outlined);
+      expect(outlined.detectionFilter.animated).toBe(true);
+    });
+
+    test("a calm token seen only from afar is a plain area in the colour of its disposition, and in a sight's own picture it keeps that picture's look with an outline", () => {
+      CONFIG.Canvas.dispositionColors = { HOSTILE: 0xE72124, NEUTRAL: 0xF1D836, FRIENDLY: 0x43DFDF };
+      foundry.utils.Color.from = number => ({ rgb: [(number >> 16) / 255, ((number >> 8) & 255) / 255, (number & 255) / 255] });
+      const eye = { ...source(), active: true, light: { contains: () => false } };
+      const seen = { effects: { visionSources: [eye] } };
+      global.canvas = seen;
+      const standing = (disposition, changes = {}) => ({ detectionFilter: null, center: { x: 900, y: 0 }, document: { disposition }, ...changes });
+      const [foe, friend, other] = [standing(-1), standing(1), standing(-1)];
+
+      markFromAfar(foe);
+      expect(foe.detectionFilter).toBeNull();
+
+      calmly();
+      global.canvas = seen;
+      [foe, friend, other].forEach(markFromAfar);
+      expect(foe.detectionFilter.outline).toMatchObject({ knockout: true, fill: 1, outlineColor: [0xE7 / 255, 0x21 / 255, 0x24 / 255, 1] });
+      expect(friend.detectionFilter.outline.outlineColor).toEqual([0x43 / 255, 0xDF / 255, 0xDF / 255, 1]);
+      expect([other.detectionFilter === foe.detectionFilter, foe.detectionFilter.far, filtersToken(foe.detectionFilter), markStrength(foe)]).toEqual([true, true, false, 1]);
+
+      // Somebody found by a sense keeps that mark, and one's own token gets none.
+      const [found, own] = [standing(-1, { detectionFilter: sensedFilter() }), standing(1, { vision: { active: true } })];
+      [found, own].forEach(markFromAfar);
+      expect([found.detectionFilter, own.detectionFilter]).toEqual([sensedFilter(), null]);
+
+      // Under infrared the heat picture shows the token: it gets the outline alone.
+      const heat = { ...source({ senses: { infrared: true }, active: "infrared" }), active: true, x: 0, y: 0, updateId: 1, isBlinded: false, light: { contains: () => false }, los: { config: { radius: 100 }, contains: () => true } };
+      Object.assign(heat.object, { getLightRadius: metres => metres * 10, externalRadius: 10 });
+      global.PIXI.Circle = class Circle { toPolygon() { return { contains: () => false }; } };
+      global.canvas = { dimensions: { distancePixels: 10 }, effects: { visionSources: [heat] } };
+      const warm = standing(-1);
+      markFromAfar(warm);
+      expect([warm.detectionFilter.outline.fill, warm.detectionFilter.far, warm.detectionFilter === foe.detectionFilter]).toEqual([0, true, false]);
+      global.canvas = seen;
+
+      // Seen clearly, a token is drawn as it is.
+      eye.light.contains = () => true;
+      const near = standing(-1);
+      markFromAfar(near);
+      expect(near.detectionFilter).toBeNull();
+    });
+  });
 });
 
 describe("what sets sight up anew beyond senses and sights", () => {
@@ -2713,6 +2823,10 @@ describe("the mask of clear sight", () => {
 
   test("it is the same while nothing moves", () => {
     expect(maskStamp(screen, stage, [source()], [token()], 40)).toBe(maskStamp({ ...screen }, { ...stage }, [source()], [token()], 40));
+  });
+
+  test("the outline around a token seen from afar leaves it as it is", () => {
+    expect(maskStamp(screen, stage, [source()], [{ ...token(), detectionFilter: { far: true } }], 40)).toBe(maskStamp(screen, stage, [source()], [token()], 40));
   });
 
   test("it is drawn again when the view, a source or a seen token changes, or a token gets a filter of its own", () => {

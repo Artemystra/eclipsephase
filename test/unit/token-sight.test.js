@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS, EMISSIONS, ENHANCED_RANGE, LAMP, SENSES, WAVES, blipMark } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, ENHANCED_RANGE, LAMP, SENSES, WAVES, blipMark, sightDisplayChanged } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -307,12 +307,12 @@ describe("a token that is noticed close by", () => {
 
     // Its picture is hidden and its frame coloured as soon as it is noticed, before Foundry refreshes its state.
     blipped._refreshVisibility();
-    expect([blipped.mesh.alpha, blipped.border.tint]).toEqual([0, 0xff8073]);
+    expect([blipped.mesh.alpha, blipped.border.tint]).toEqual([0, 0xd9052e]);
     blipped._refreshState();
     blipped._refreshMesh();
 
     expect(blipped.mesh.alpha).toBe(0);
-    expect(blipped.border.tint).toBe(0xff8073);
+    expect(blipped.border.tint).toBe(0xd9052e);
     expect(blipped.renderFlags.set).toHaveBeenCalledWith({ refreshState: true });
 
     // Its frame fades with the blip; drawn as itself again, the token has its own frame back in full.
@@ -356,6 +356,28 @@ describe("the name and the bars of a token seen only from afar", () => {
     other._refreshState();
     expect(other.renderFlags.set).toHaveBeenCalledTimes(2);
     expect([other.nameplate.visible, other.bars.visible]).toEqual([true, true]);
+  });
+
+  test("in the calm state it is marked in the colour of its disposition, and still without name and bars", () => {
+    foundry.canvas.rendering = { filters: { OutlineOverlayFilter: class { static defaultUniforms = {}; static _createFragmentShader() { return ""; } static create(options) { return { outline: options, uniforms: {} }; } } } };
+    foundry.utils.Color = { ...foundry.utils.Color, from: number => ({ rgb: [(number >> 16) / 255, ((number >> 8) & 255) / 255, (number & 255) / 255] }) };
+    CONFIG.Canvas = { ...CONFIG.Canvas, dispositionColors: { HOSTILE: 0xE72124 } };
+    looking(100);
+    const other = place({ controlled: false, at: { x: 400, y: 0 }, mesh: { alpha: 1 }, document: { sight: { enabled: true }, hidden: false, rotation: 90, disposition: -1 } });
+    const shown = [other.isVisible, other.detectionFilter];
+
+    setSetting("eclipsephase", "sightDisplay", "calm");
+    sightDisplayChanged();
+    const calm = other.isVisible;
+    other._refreshVisibility();
+    other._refreshState();
+    const outline = other.detectionFilter?.outline.outlineColor;
+    setSetting("eclipsephase", "sightDisplay", "immersive");
+    sightDisplayChanged();
+
+    expect(shown).toEqual([true, null]);
+    expect([calm, outline]).toEqual([true, [0xE7 / 255, 0x21 / 255, 0x24 / 255, 1]]);
+    expect([other.mesh.alpha, other.nameplate.visible, other.bars.visible]).toEqual([1, false, false]);
   });
 
   test("nothing is redrawn while it stays as it is", () => {

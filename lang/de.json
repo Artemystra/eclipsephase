@@ -26,6 +26,12 @@
       "name": "Sichtmodifikatoren",
       "hint": "Zeigt besondere Sicht, etwa mit anderen geteilte Sicht, mit eigenen Bildeffekten. Schalte sie aus, um sie ohne Filter zu sehen, zum Beispiel wenn die Effekte deinen Augen schaden. Was du sehen kannst, bleibt gleich."
     },
+    "sightDisplay": {
+      "name": "Sichtdarstellung",
+      "hint": "Wie besondere Sichten auf der Karte gezeichnet werden. Immersiv zeigt sie in Bewegung: Radar kreist, Sonar pulsiert, Blips flackern, und was weit weg liegt, ist unscharf. Ruhig zeigt dieselben Sichten als Standbilder ohne Unschärfe und zeigt Tokens, die du nur aus der Ferne siehst, als einfarbige Fläche in der Farbe ihrer Gesinnung. Was du sehen kannst, bleibt gleich. Ist in Foundry der Photosensitive Mode eingeschaltet, gilt immer Ruhig.",
+      "immersive": "Immersiv",
+      "calm": "Ruhig"
+    },
     "editAll": {
       "name": "Keine Editiereinschränkungen",
       "hint": "Befähigt Spieler:innen alle Werte zu editieren, die eigentlich der SL vorbehalten sind. Das schliesst Werte wie Munition, Pools und Aufladung mit ein."

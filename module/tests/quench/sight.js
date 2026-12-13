@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { SIGHT, AWARENESS, ENHANCED_VISION, ENHANCED_RANGE, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
+import { CALM, SIGHT, AWARENESS, ENHANCED_VISION, ENHANCED_RANGE, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -90,9 +90,16 @@ export function registerSightBatch(quench) {
     const { describe, it, before, after, assert } = context;
     let scene;
     let previous;
+    let display;
 
     before(async function () {
       this.timeout(30000);
+      if (game.settings.get("core", "photosensitiveMode")) {
+        ui.notifications.warn("The sight tests check the moving pictures: switch Foundry's Photosensitive Mode off to run them.");
+        return this.skip();
+      }
+      display = game.settings.get("eclipsephase", "sightDisplay");
+      await game.settings.set("eclipsephase", "sightDisplay", "immersive");
       previous = canvas.scene;
       scene = await Scene.create(SCENE);
       await scene.view();
@@ -101,6 +108,7 @@ export function registerSightBatch(quench) {
 
     after(async function () {
       this.timeout(30000);
+      if (display) await game.settings.set("eclipsephase", "sightDisplay", display);
       if (previous) await previous.view();
       if (scene) await scene.delete();
     });
@@ -578,11 +586,10 @@ export function registerSightBatch(quench) {
             assert.notStrictEqual(sightFilter().uniforms.uSweep, wiper, "the wiper turns");
             assert.notStrictEqual(markStrength(standing(-30)), strong, "and the blips brighten and fade with it");
             assert.deepEqual([standing(-30).blip.visible, standing(-30).blip.alpha], [true, standing(-30).border.alpha], "the blip is a picture on the token, as strong as its frame");
-            // Red stays full; green tells how far the flash has settled into the blip's usual colour.
-            const [red, green] = [standing(-30).blip.tint >> 16, (standing(-30).blip.tint >> 8) & 0xff];
-            assert.strictEqual(red, 255, "in a red");
-            assert.isAtLeast(green, Math.round(SWEEP.flash.colour[1] * 255), "between the strong red of its flash right behind the wiper");
-            assert.isAtMost(green, Math.round(SENSES.radar.colour[1] * 255), "and its usual colour");
+            // Red tells how far the flash has settled into the blip's usual colour.
+            const red = standing(-30).blip.tint >> 16;
+            assert.isAtMost(red, Math.round(SWEEP.flash.colour[0] * 255), "in a red between the bright red of its flash right behind the wiper");
+            assert.isAtLeast(red, Math.round(SENSES.radar.colour[0] * 255), "and its usual colour");
             assert.closeTo(standing(-30).blip.width / standing(-20).blip.width, BLIP.full, 0.01, "and a machine's blip is larger than a living body's");
 
             await wall.update({ flags: { eclipsephase: { [SHIELDED_FLAG]: true } } });
@@ -1041,6 +1048,39 @@ export function registerSightBatch(quench) {
             await scene.deleteEmbeddedDocuments("Token", [placed.id]);
           }
         });
+      });
+
+      it("the calm sight display tells the map filter to stand still, and shows who is seen only from afar as a plain area in the colour of their disposition", async function () {
+        this.timeout(30000);
+        const { FRIENDLY, HOSTILE } = CONST.TOKEN_DISPOSITIONS;
+        const colour = side => [...foundry.utils.Color.from(CONFIG.Canvas.dispositionColors[side]).rgb, 1];
+        const stand = (actor, metresAhead, disposition) => ({ actorId: actor.id, actorLink: true, name: actor.name, disposition, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, x: WATCHER.x, y: WATCHER.y + metresAhead * METRE });
+        await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Seen" }, async other => {
+          await settled(watcher);
+          await settled(other);
+          const created = await scene.createEmbeddedDocuments("Token", [{ ...stand(watcher, 0, FRIENDLY), sight: { enabled: true }, rotation: 0 }, stand(other, 20, HOSTILE), stand(other, 60, HOSTILE), stand(other, 70, FRIENDLY)]);
+          try {
+            const ids = created.map(token => token.id);
+            await waitUntil(() => ids.every(id => canvas.tokens.get(id)), 5000);
+            const [eye, near, foe, friend] = [0, 20, 60, 70].map(metresAhead => canvas.tokens.placeables.find(token => ids.includes(token.id) && token.document.y === WATCHER.y + metresAhead * METRE));
+            eye.control();
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000, () => looking(eye));
+
+            await game.settings.set("eclipsephase", "sightDisplay", CALM);
+            await waitUntil(() => sightFilter().uniforms.uCalm === 1 && foe.detectionFilter?.far && friend.detectionFilter?.far, 5000);
+            assert.deepEqual([foe, friend].map(token => Array.from(token.detectionFilter.uniforms.outlineColor)), [colour("HOSTILE"), colour("FRIENDLY")], "the colours");
+            assert.deepEqual([foe, friend].map(token => [token.detectionFilter.uniforms.fill, token.detectionFilter.animated]), [[1, false], [1, false]], "a plain area that does not pulse");
+            assert.isNotOk(near.detectionFilter, "who is seen clearly has no mark");
+            assert.isFalse(foe.nameplate.visible, "and no name from afar");
+            assert.strictEqual(sightFilter().uniforms.uFeed, 0, "no camera look");
+
+            await game.settings.set("eclipsephase", "sightDisplay", "immersive");
+            await waitUntil(() => sightFilter().uniforms.uCalm === 0 && !foe.detectionFilter, 5000);
+          } finally {
+            await game.settings.set("eclipsephase", "sightDisplay", "immersive");
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+          }
+        }));
       });
 
       it("a token's controls offer the sights its actor has and the switch of its lamp", async function () {

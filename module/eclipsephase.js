@@ -18,7 +18,7 @@ import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch } fr
 import { HOMEBREW_TASK_RESULT_TEXT, initiativeRollClass, combatantClass } from "./rolls/dice.js";
 import  * as update from "./common/migration.js";
 import EPtoken, { EPtokenDocument, registerDrawBuffers, registerSightSwitch, registerTacnetVision } from "./canvas/EPtoken.js";
-import { registerRuleSight } from "./canvas/senses.js";
+import { CALM, registerRuleSight, sightDisplayChanged } from "./canvas/senses.js";
 import { registerSightFilter, setFeedLook } from "./canvas/sight-filter.js";
 import { ANNOUNCE_KINDS, carriedItemPlacements, isCarried, locationOf, registerBodyTokens } from "./common/morp-functions.js";
 import EPtokenRuler from "./canvas/EPtokenRuler.js";
@@ -163,6 +163,17 @@ async function registerSystemSettings() {
     type: Boolean,
     default: true,
     onChange: value => setFeedLook(value)
+  });
+
+  game.settings.register("eclipsephase", "sightDisplay", {
+    config: true,
+    scope: "client",
+    name: "SETTINGS.sightDisplay.name",
+    hint: "SETTINGS.sightDisplay.hint",
+    type: String,
+    choices: { immersive: "SETTINGS.sightDisplay.immersive", [CALM]: "SETTINGS.sightDisplay.calm" },
+    default: "immersive",
+    onChange: () => sightDisplayChanged()
   });
 
   game.settings.register("eclipsephase", "editAll", {

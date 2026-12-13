@@ -1,5 +1,5 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
-import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, lampLight, lampOff, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesByItself, seesPlainly, sharedTokenShown, sightChoices, tokenSeenFromAfar } from "./senses.js";
+import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, lampLight, lampOff, markFromAfar, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesByItself, seesPlainly, sharedTokenShown, sightChoices, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
 
@@ -180,10 +180,13 @@ export default class EPtoken extends Token {
     return super.hasSight || seesByItself(this.actor);
   }
 
-  // A token that shares its sight is not simply shown: the user's own sight says how.
+  // A token that shares its sight is not simply shown: the user's own sight says how. In the
+  // calm state a token seen only from afar gets its mark.
   get isVisible() {
     const visible = super.isVisible;
-    return visible && this.sightIsShared && !this.controlled && !this.isPreview && this.vision?.active ? sharedTokenShown(this) : visible;
+    const shown = visible && this.sightIsShared && !this.controlled && !this.isPreview && this.vision?.active ? sharedTokenShown(this) : visible;
+    if (shown) markFromAfar(this);
+    return shown;
   }
 
   /**

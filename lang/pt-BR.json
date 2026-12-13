@@ -26,6 +26,12 @@
       "name": "Modificadores de visão",
       "hint": "Mostra a visão especial, como a visão compartilhada com outros, com seus próprios efeitos de imagem. Desative para vê-la sem filtros, por exemplo se os efeitos incomodam seus olhos. O que você consegue ver continua igual."
     },
+    "sightDisplay": {
+      "name": "Exibição da visão",
+      "hint": "Como as visões especiais são desenhadas no mapa. Imersiva as mostra em movimento: o radar varre, o sonar pulsa, os sinais piscam e o que está longe fica desfocado. Calma mostra as mesmas visões como imagens paradas, sem desfoque, e mostra os tokens que você só vê de longe como uma silhueta lisa na cor da disposição deles. O que você consegue ver continua igual. O modo fotossensível do Foundry sempre usa Calma.",
+      "immersive": "Imersiva",
+      "calm": "Calma"
+    },
     "editAll": {
       "name": "No edit restrictions",
       "hint": "Enables players to edit all values normally restricted to the GM. This includes values like ammunition, pools and reset rest."

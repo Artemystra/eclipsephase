@@ -26,6 +26,12 @@
       "name": "视野修正",
       "hint": "以专属的画面效果显示特殊视野，例如与他人共享的视野。关闭后将不带滤镜显示，例如当这些效果让你的眼睛不适时。你能看到的内容保持不变。"
     },
+    "sightDisplay": {
+      "name": "视觉显示",
+      "hint": "特殊视觉在地图上的绘制方式。沉浸：以动态呈现，雷达扫描、声呐脉冲、光点闪烁，远处模糊。平静：以静止且不模糊的画面呈现相同的视觉，并把只能从远处看到的指示物显示为与其态度颜色相同的纯色剪影。你能看到的内容不变。Foundry 的光敏模式始终使用平静。",
+      "immersive": "沉浸",
+      "calm": "平静"
+    },
     "editAll": {
       "name": "No edit restrictions",
       "hint": "Enables players to edit all values normally restricted to the GM. This includes values like ammunition, pools and reset rest."

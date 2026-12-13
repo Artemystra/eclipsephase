@@ -1,4 +1,4 @@
-import { PULSE, SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, pulsePhase, runsCool, seesPlainly, sightPictures, sightScan, sweepTurn, wallLines } from "./senses.js";
+import { PULSE, SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, pulsePhase, runsCool, seesPlainly, sightIsCalm, sightPictures, sightScan, sweepTurn, wallLines } from "./senses.js";
 
 // The map filter for sight by the rules. It draws the map sharp where it is seen clearly or
 // already explored, blurred and pale where it is seen from afar or not looked at, and in the look
@@ -96,6 +96,7 @@ const FILTER_FRAGMENT = `
   uniform float uHasFog;
   uniform float uSoft;
   uniform float uFeed;
+  uniform float uCalm;
   uniform float uHasSense;
   uniform float uHasVision;
   uniform float uCount;
@@ -267,6 +268,7 @@ const FILTER_FRAGMENT = `
 
   // What part of a turn a place lies behind a sweep's wiper; the nearest wiper counts.
   float swept(vec2 pos) {
+    if (uCalm > 0.5) return 0.0;
     vec2 at = (pos - uStage.xy) / uStage.z;
     float ago = 1.0;
     float reached = 0.0;
@@ -282,6 +284,7 @@ const FILTER_FRAGMENT = `
 
   // How long ago a pulse passed a place, as a part of the time between pulses; the latest counts.
   float pulsed(vec2 pos) {
+    if (uCalm > 0.5) return 0.0;
     vec2 at = (pos - uStage.xy) / uStage.z;
     float ago = 1.0;
     float reached = 0.0;
@@ -308,12 +311,13 @@ const FILTER_FRAGMENT = `
     float outline = clamp(edges(apart) * sqrt(${decimal(PULSE.blur.sharp)} / apart), 0.0, 1.0);
     vec3 colour = vec3(${PULSE.colour.map(decimal).join(", ")});
     vec3 ground = mix(colour * (lum(tap(0.0, 0.0)) * 0.3 + 0.06), mix(colour, vec3(1.0), 0.25) * 0.9, outline) * glow(ago, ${fading(PULSE.ground, PULSE)});
-    ground += colour * ${decimal(PULSE.ring.most)} * exp(-ago * ${decimal(PULSE.ring.fades)});
+    ground += colour * ${decimal(PULSE.ring.most)} * exp(-ago * ${decimal(PULSE.ring.fades)}) * (1.0 - uCalm);
     return mix(ground, vec3(${PULSE.lines.map(decimal).join(", ")}) * glow(ago, ${fading(PULSE.walls, PULSE)}), lines);
   }
 
   // Sweep look: the map green, darker behind every wall, walls as lines; sharp with bright
-  // outlines right behind the wiper, then vague and fading; a wedge of light at the wiper.
+  // outlines right behind the wiper, then vague and fading; a wedge of light at the wiper. In the
+  // calm state the map is sharp everywhere and dimmed.
   vec3 sweep(vec2 pos, float front, float lines, float own) {
     float ago = swept(pos);
     float lit = mix(glow(ago, ${fading(SWEEP.ground, SWEEP)}), ${decimal(SWEEP.ground.most)}, own);
@@ -331,8 +335,8 @@ const FILTER_FRAGMENT = `
       l = mix(l, seen, shown);
     }
     vec3 ground = mix(mix(vec3(0.05, 0.24, 0.11), vec3(0.24, 0.85, 0.36), l), vec3(0.62, 0.96, 0.68), outline) * lit;
-    ground += vec3(0.1, 1.0, 0.2) * ${decimal(SWEEP.beam.most)} * exp(-ago * ${decimal(SWEEP.beam.fades)}) * (1.0 - own);
-    ground *= front;
+    ground += vec3(0.1, 1.0, 0.2) * ${decimal(SWEEP.beam.most)} * exp(-ago * ${decimal(SWEEP.beam.fades)}) * (1.0 - own) * (1.0 - uCalm);
+    ground *= front * mix(1.0, ${decimal(SWEEP.calm)}, uCalm);
     return mix(ground, vec3(${BRIGHT}) * glow(ago, ${fading(SWEEP.walls, SWEEP)}), lines);
   }
 
@@ -355,7 +359,8 @@ const FILTER_FRAGMENT = `
 
   // Points look at a place: brightness of the ground points, coverage by a point where a ray
   // ends at a wall or body, and whether a scan covers the place. Ground points lie on rings that
-  // grow by the same part each, and run together where the screen cannot tell them apart.
+  // grow by the same part each, and run together where the screen cannot tell them apart. In the
+  // calm state they run together everywhere, and no points mark where the rays end.
   vec3 scanned(vec2 pos, vec3 here) {
     vec2 at = (pos - uStage.xy) / uStage.z;
     float pixel = 1.0 / (uStage.z * uFine);
@@ -403,14 +408,14 @@ const FILTER_FRAGMENT = `
       vec2 end = rayEnd(2.0 * ray + odd, row, reach);
       float room = end.x - (end.y > 0.25 ? 2.0 * ended : 0.0);
       float point = (1.0 - smoothstep(size - soft, size + soft, distance(to, centre))) * step(radius + size, room);
-      float dense = 1.0 - smoothstep(2.5, 5.0, cell / pixel);
+      float dense = max(uCalm, 1.0 - smoothstep(2.5, 5.0, cell / pixel));
       float single = 0.0;
       if (point > 0.001 && dense < 0.999) single = point * glint(texture2D(uSampler, vTextureCoord + (centre - to) * uStage.z * inputSize.zw).rgb);
       vec2 nearest = turn / beside - lower < 0.5 ? low : high;
       float run = 0.6 * glint(here) * step(away, nearest.x - (nearest.y > 0.25 ? 2.0 * ended : 0.0));
       ground = max(ground, mix(single, run, dense));
     }
-    return vec3(ground, stopped, covered);
+    return vec3(ground, stopped * (1.0 - uCalm), covered);
   }
 
   void main() {
@@ -446,7 +451,7 @@ const FILTER_FRAGMENT = `
     vec3 color = mix(mix(vec3(lum(base.rgb)), base.rgb, 0.2), base.rgb, looked);
     float drawn = max(sense.r, sense.b);
     float plain = clamp((seen - drawn) / max(1.0 - drawn, 0.001), 0.0, 1.0);
-    if (sharp <= 0.999 && drawn <= 0.999) {
+    if (uCalm < 0.5 && sharp <= 0.999 && drawn <= 0.999) {
       vec3 blur = blurred();
       vec3 far = mix(vec3(lum(blur)), blur, 0.2) * 0.75;
       color = mix(far, color, sharp);
@@ -454,7 +459,7 @@ const FILTER_FRAGMENT = `
     if (fed > 0.001) color = mix(color, feed(color), fed);
     if (sense.a > 0.001) color *= 1.0 - sense.a * (1.0 - max(kept * (1.0 - shape), plain));
     if (sense.g > 0.001) color = mix(color, lowLight(color, max(uDay, texture2D(uLight, pos / uScreen).r)), sense.g);
-    if (uSharps > 0.5 && drawn > 0.001) gBeyond = beyond(pos);
+    if (uCalm < 0.5 && uSharps > 0.5 && drawn > 0.001) gBeyond = beyond(pos);
     float weaker = 1.0 - 0.3 * gBeyond;
     if (sense.b > 0.001) {
       vec4 warmth = texture2D(uLight, pos / uScreen);
@@ -722,6 +727,14 @@ function sightSources() {
 }
 
 /**
+ * Whether a sight or sense found a token, so that its mark stands for it. The mark of a token
+ * seen from afar does not count: the token is seen itself.
+ * @param {Object} token - The token placeable
+ * @returns {Boolean} True for a found token
+ */
+const foundBySense = token => !!token.detectionFilter && !token.detectionFilter.far;
+
+/**
  * The tokens the user notices that have a picture: drawn as they are or with a filter. A token
  * shown as a blip has none.
  * @returns {Object[]} The tokens
@@ -742,7 +755,7 @@ function seenTokens() {
 export function maskStamp(screen, stage, sources, tokens, soft) {
   const parts = [screen.width, screen.height, stage.tx, stage.ty, stage.a, soft];
   for (const source of sources) parts.push(`${source.sourceId}:${source.updateId}:${source.x}:${source.y}:${source.lightRadius}:${isShared(source) ? 1 : 0}`);
-  for (const token of tokens) parts.push(`${shapeStamp(token)}:${token.detectionFilter ? 1 : 0}`);
+  for (const token of tokens) parts.push(`${shapeStamp(token)}:${foundBySense(token) ? 1 : 0}`);
   return parts.join("|");
 }
 
@@ -1130,7 +1143,7 @@ function drawMask(sources, tokens, soft, stage) {
   const screen = canvas.app.renderer.screen;
   if ((view.mask.width !== screen.width) || (view.mask.height !== screen.height)) view.mask.resize(screen.width, screen.height);
 
-  tokenShapes(view.tokens, tokens, token => (token.detectionFilter ? 0.5 : 1));
+  tokenShapes(view.tokens, tokens, token => (foundBySense(token) ? 0.5 : 1));
 
   while (view.sights.children.length < sources.length) view.sights.addChild(sightMesh());
   view.sights.children.forEach((mesh, index) => {
@@ -1243,7 +1256,8 @@ function update() {
   uniforms.uStage = [stage.tx, stage.ty, stage.a];
   uniforms.uSoft = Math.max(soft * stage.a, 0.001);
   const seen = canvas.masks?.vision?.renderTexture;
-  uniforms.uFeed = feedLook && seen?.valid ? 1 : 0;
+  uniforms.uCalm = sightIsCalm() ? 1 : 0;
+  uniforms.uFeed = feedLook && !uniforms.uCalm && seen?.valid ? 1 : 0;
   uniforms.uVision = seen?.valid ? seen : PIXI.Texture.EMPTY;
   uniforms.uHasVision = seen?.valid ? 1 : 0;
   const looking = packFields(shownFields() ?? []);
@@ -1480,7 +1494,7 @@ function attach() {
   const depth = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uLight: light, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
-    uHasFog: 0, uSoft: 1, uFeed: 1, uHasSense: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
+    uHasFog: 0, uSoft: 1, uFeed: 1, uCalm: 0, uHasSense: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
     uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4),
     uScan: scan, uScans: 0, uScanOnly: 0, uDot: 1, uFine: 1, uScanAt: new Float32Array(FIELDS * 4),
     uDepth: depth, uHasDepth: 0, uMatterOnly: 0, uFilmOnly: 0, uSweepOnly: 0, uSweeps: 0, uSweep: 0, uSweepAt: new Float32Array(FIELDS * 3), uPulses: 0, uPulse: 0, uPulseAt: new Float32Array(FIELDS * 3), uSharps: 0, uSharpAt: new Float32Array(FIELDS * 3)

@@ -1067,6 +1067,10 @@ A configuration sets one of the system's sights or senses up differently. Under 
 it describes a sight or sense with its own name: it looks and marks tokens like the system's one
 named in `effect`, and whoever is hidden from that one is hidden from it.
 
+Whoever sets the client setting Sight Display to Calm, or uses Foundry's Photosensitive Mode, sees
+every sight as a still picture: no wiper, no pulse, no flicker, nothing blurred. A configuration
+takes that over from the sight or sense it works as.
+
 ```js
 { key: "system.additionalSystems.senses.myModuleGroundRadar", type: "override",
   value: { effect: "radar", label: "Ground Radar", range: 40, walls: "block" } }

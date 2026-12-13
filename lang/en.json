@@ -26,6 +26,12 @@
       "name": "Vision Modifiers",
       "hint": "Draws special sight, such as sight shared with others, with its own picture effects. Turn it off to see it without filters, for example if the effects are hard on your eyes. What you can see stays the same."
     },
+    "sightDisplay": {
+      "name": "Sight Display",
+      "hint": "How special sights are drawn on the map. Immersive shows them in motion: radar sweeps, sonar pulses, blips flicker, and what lies far away is blurred. Calm shows the same sights as still pictures without blur, and shows tokens you only see from afar as a plain shape in the colour of their disposition. What you can see stays the same. Foundry's Photosensitive Mode always uses Calm.",
+      "immersive": "Immersive",
+      "calm": "Calm"
+    },
     "editAll": {
       "name": "No edit restrictions",
       "hint": "Enables players to edit all values normally restricted to the GM. This includes values like ammunition, pools and reset rest."
