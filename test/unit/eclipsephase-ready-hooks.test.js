@@ -114,6 +114,19 @@ describe("the core's pool options", () => {
     expect([await psiOptions(trait), await psiOptions(sleight)].map(values => values.includes("ignoreInfection"))).toEqual([false, false]);
   });
 
+  test("it is greyed out while the actor is immune to influences", async () => {
+    const { registerCoreRollSources } = await import("../../module/eclipsephase.js");
+    const { applicablePoolOptions, resetRegistry } = await import("../../module/api/registry.js");
+    resetRegistry();
+    registerCoreRollSources();
+    const immune = makeActor({ type: "character", name: "Immune", packItems: ["traits/Psi_I_83tBlZ4bxSp0flhu.json"] });
+    await immune.update({ "flags.eclipsephase.influenceImmune": true });
+    const greyed = actor => applicablePoolOptions({ rollType: "psi", rolledFrom: "psiSleight", actor }).find(option => option.value === "ignoreInfection").greyed;
+
+    expect(greyed(immune)).toBe(true);
+    expect(greyed(makeActor({ type: "character", name: "Open", packItems: ["traits/Psi_I_83tBlZ4bxSp0flhu.json"] }))).toBe(false);
+  });
+
   test("it stays off a roll that is not a psi roll", async () => {
     const { registerCoreRollSources } = await import("../../module/eclipsephase.js");
     const { applicablePoolOptions, resetRegistry } = await import("../../module/api/registry.js");

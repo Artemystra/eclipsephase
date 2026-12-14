@@ -143,7 +143,9 @@ export async function addChatListeners(html) {
     const acceptResult = event.target.closest("button.acceptResult");
     if (acceptResult) {
       const message = game.messages.get(acceptResult.closest("[data-message-id]")?.dataset.messageId);
-      if (message?.getFlag("eclipsephase", "roll")?.blindPerceive) acceptBlindPerceive(message);
+      const roll = message?.getFlag("eclipsephase", "roll");
+      if (roll?.blindPerceive) acceptBlindPerceive(message);
+      else if (roll?.interference) psiFunctions.acceptInterference(message);
       else if (message) acceptStrikeCheck(message);
       return;
     }
@@ -173,6 +175,27 @@ export async function addChatListeners(html) {
     if (failButton) {
       const message = game.messages.get(failButton.closest("[data-message-id]")?.dataset.messageId);
       if (message && game.user.isGM) failCard(message, failButton.dataset.failId);
+      return;
+    }
+
+    const interferenceCheck = event.target.closest("button.interferenceCheck");
+    if (interferenceCheck) {
+      const messageId = interferenceCheck.closest("[data-message-id]")?.dataset.messageId;
+      if (messageId) psiFunctions.requestInterferenceCheck(messageId);
+      return;
+    }
+
+    const influenceExtra = event.target.closest("button.influenceExtra");
+    if (influenceExtra) {
+      const message = game.messages.get(influenceExtra.closest("[data-message-id]")?.dataset.messageId);
+      if (message) psiFunctions.chooseCriticalExtra(message, influenceExtra.dataset.extra);
+      return;
+    }
+
+    const influenceChoice = event.target.closest("button.influenceChoice");
+    if (influenceChoice) {
+      const message = game.messages.get(influenceChoice.closest("[data-message-id]")?.dataset.messageId);
+      if (message) psiFunctions.chooseInfluence(message, Number(influenceChoice.dataset.slot));
       return;
     }
 

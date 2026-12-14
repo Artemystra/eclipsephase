@@ -4636,6 +4636,17 @@ li:has(.ep-system-notice) .message-header {
   padding: 4px 8px;
 }
 
+/* A critical Infection Test's influences for the GM to pick: each button with its rule icon beside it. */
+.ep-influence-choice {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ep-influence-choice .chatButton {
+  flex: 1;
+}
+
 /* Chat card buttons keep Foundry's height as their least and grow when the label wraps; buttons
    side by side stretch to the tallest of them. */
 .chat-message .message-content button {

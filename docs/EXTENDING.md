@@ -299,8 +299,13 @@ Offers the GM a failure at the end of a task card. `check(actor, { skillKey, mes
 entries of `id`, `label`, `result` (the result tier), `note` (the card's footnote) and `spend` (runs
 when the button is used). Each entry is a button, seen by the GM only, and a card without entries is
 unchanged. Using one rewrites the card as a pool point does and fires `eclipsephase.poolResult`. No
-button appears once an attack reached its targets or when it would not worsen the result.
-`listFailOptions(actor, context)` asks all sources. Induce Error is the system's own source.
+button appears once an attack reached its targets or when it would not worsen the result; a
+critical failure counts as worse than any failure. An entry may also carry `contest(message)`, run
+first: when it returns false the card stays as it is and `spend` still runs, so a source can start a
+test of its own and put the failure on later with `putFailure(message, { result, note })` from
+`module/rolls/cards.js`.
+`listFailOptions(actor, context)` asks all sources. Induce Error and Interference are the system's
+own sources.
 
 ### `registerRollBlock(check)`
 
@@ -343,6 +348,10 @@ api.registry.registerPoolOption({
   when(context) {
     // receives { rollType, rolledFrom, actor }; return true to show the option
     return context.rollType === "myRollType";
+  },
+  disabled(context) {
+    // optional: return true to grey the option out
+    return false;
   }
 });
 ```
@@ -427,7 +436,9 @@ api.registry.registerStrainFamily("myFamily", {
 
   influence(result, { strainLabel, archetypeData, actorModel }) {
     // What the Infection Test's influence card says for a d6 result of 1-6. Return null when
-    // the family has nothing for that result; never throw.
+    // the family has nothing for that result; never throw. On a critical Infection Test it is
+    // asked for all six, and the GM picks one of them on the card instead of a roll. An optional
+    // `button` key gives that card's button a shorter text than label and copy together.
     return { label: "my-module.effect.label", copy: "my-module.effect.copy", withRule: true };
   },
 

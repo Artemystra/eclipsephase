@@ -14,7 +14,7 @@ import * as MORPHFUNCTION from "../common/morp-functions.js"
 import { slideToggleVisibility } from "../common/general-helper-functions.js";
 import itemRoll from "../item/EPitem.js";
 import { restingListeners, rechargeSegments } from "../rolls/resting.js";
-import { endChiPush, confirmChiPush, actorStrainFamily, isAsync, sustainedSleights, endSustaining, sustainedTargets, pickSustainedTargets, endSustainingOn } from "../rolls/psi.js";
+import { endChiPush, confirmChiPush, chiPushPrompt, actorStrainFamily, isAsync, sustainedSleights, endSustaining, sustainedTargets, pickSustainedTargets, endSustainingOn } from "../rolls/psi.js";
 import { getStrainFamily } from "../rolls/strain-families.js";
 import { needsSkillSetup, pickSpecialSkills } from "../rolls/modifiers.js";
 import { checkSleightPrerequisite } from "../common/sleight-prerequisite.js";
@@ -2055,10 +2055,10 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         const itemId = ev.currentTarget.dataset.itemId;
         const popUpTitle = game.i18n.localize("ep2e.actorSheet.dialogHeadline.confirmationNeeded");
         const popUpHeadline = game.i18n.localize("ep2e.actorSheet.button.pushChiSleight");
-        const popUpCopy = "ep2e.psi.popUp.chiPushStartCopy";
+        const { copy, footnote } = chiPushPrompt(actor);
         const popUpPrimary = "ep2e.actorSheet.button.pushChiSleight";
 
-        const { confirm, rollMode } = await confirmation(popUpTitle, popUpHeadline, popUpCopy, undefined, "", popUpPrimary, false, true);
+        const { confirm, rollMode } = await confirmation(popUpTitle, popUpHeadline, copy, undefined, "", popUpPrimary, false, true, undefined, undefined, footnote);
         if (!confirm) return;
 
         await confirmChiPush(actor, itemId, rollMode);

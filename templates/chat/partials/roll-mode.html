@@ -1,4 +1,4 @@
-{{!-- Who sees a roll: the section every roll dialog ends with. Psi defaults to private; noBlind leaves blind out. --}}
+{{!-- Who sees a roll: the section every roll dialog ends with. Psi and a roll flagged privateRoll default to private; noBlind leaves blind out. --}}
 <div class="contentBoxMargin">
     <div class="flexrow subheader">
         <h3 class="subheader dialog">{{localize "ep2e.roll.rollType.label"}}</h3>
@@ -6,7 +6,7 @@
     <div class="form-group listBackgroundMain">
         <select name="rollMode">
             <option value="public">{{localize "ep2e.roll.rollType.public"}}</option>
-            {{#if (eq rollType "psi")}}
+            {{#if (or (eq rollType "psi") rollContext.flags.privateRoll)}}
                 <option value="private" selected>{{localize "ep2e.roll.rollType.private"}}</option>
             {{else}}
                 <option value="private">{{localize "ep2e.roll.rollType.private"}}</option>

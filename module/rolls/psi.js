@@ -1,7 +1,7 @@
 import { eclipsephase } from "../config.js";
 import { TaskRollModifier, TaskRoll, TASK_RESULT, TASK_RESULT_TEXT, rollCalc, TASK_RESULT_OUTPUT, PSI_INFLUENCE_OUTPUT, WEAPON_DAMAGE_OUTPUT, rollToChat, RollCheck, isHit, isCriticalSuccess, superiorResults } from "./dice.js";
 import * as pools from "./pools.js";
-import { gmList, prepareRecipients, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE } from "../common/general-sheet-functions.js";
+import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE } from "../common/general-sheet-functions.js";
 import { registerSocketActions, relayToActiveGM, isActiveGM, madeHere } from "../common/socket.js";
 import { effectRuleKey } from "../common/general-helper-functions.js";
 import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
@@ -10,6 +10,7 @@ import { durationRunOut } from "../common/time.js";
 import { strainSubstrate } from "../common/morp-functions.js";
 import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders } from "./attacks.js";
 import { registerCard, renderCard, updateCard, storable } from "../common/chat-cards.js";
+import { requestCardCheck, settleOnRoll, spentOrOriginalResult, putFailure } from "./cards.js";
 import { measuredDistances, tokenGap } from "../common/targeting.js";
 import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames } from "./damage.js";
 import { conditionEntry, conditionStatusEffects, inflictConditions } from "../common/conditions.js";
@@ -237,7 +238,7 @@ export async function confirmChiPush(actorWhole, itemId, rollMode){
     await pushChiSleight(actorWhole, itemId);
     const minutes = chiPushMinutes(actorWhole);
     const chiPushMessage = game.i18n.format("ep2e.roll.announce.psi.chiPushActive", { minutes });
-    await rollToChat(null, { message: chiPushMessage }, CHI_PUSH_OUTPUT, null, actingPerson, recipientList, rollMode === "blind");
+    await rollToChat(null, { message: chiPushMessage, immuneNote: immunityRiseKey(actorWhole) }, CHI_PUSH_OUTPUT, null, actingPerson, recipientList, rollMode === "blind");
 
     const systemOptions = {};
     await rollPsiEffect(actorWhole, psiOwner, false, systemOptions, itemId, rollMode);
@@ -255,7 +256,7 @@ let psiEffectSocketRegistered = false;
 export function registerPsiEffectSocket(){
     if (psiEffectSocketRegistered) return;
     psiEffectSocketRegistered = true;
-    registerSocketActions({ psiLockOut: setLockOut, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
+    registerSocketActions({ psiLockOut: setLockOut, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
     game.socket.on(PSI_SOCKET_NAME, async payload => {
         if (!game.user.isGM || payload?.action !== "rollPsiEffect") return;
         const primaryGM = game.users.activeGM;
@@ -269,7 +270,8 @@ export function registerPsiEffectSocket(){
 
 /**
  * Rolls the Infection Test and everything it triggers: the influence effect on a success and the
- * feedback damage on a result of 1. Always runs on the primary GM's client, delegating there via
+ * feedback damage on a result of 1. An async immune to influences takes no test, only a push's
+ * feedback. Always runs on the primary GM's client, delegating there via
  * socket when a player triggered it, so that a blind test leaves nothing at all in the player's
  * chat log. Falls back to local execution when no GM is connected.
  * @param {Actor} actorWhole - The infected actor
@@ -297,14 +299,22 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
     const blind = rollMode === "blind" || rollMode === "blindroll";
     const isPublic = rollMode === "public" || rollMode === "publicroll";
     let recipientList = rollMode ? prepareRecipients(rollMode) : gmList();
-    if (!blind && !isPublic && !recipientList.includes(psiOwner))
-        recipientList.push(psiOwner)
+    if (!blind && !isPublic) {
+        for (const id of [psiOwner, ...controllingPlayers(actorWhole)]) {
+            if (!recipientList.includes(id)) recipientList.push(id);
+        }
+    }
 
     const actingPerson = game.i18n.localize("ep2e.roll.dialog.push.infectionTries");
 
     let infectionMod = actorModel.psiStrain.infection;
-    let physicalDamageRoll = null;
+    const manualPush = chiPushItemId ? false : !!push;
     let d6 = {}
+
+    if (influenceImmune(actorWhole)) {
+        await sufferFeedback(actorWhole, { manualPush, influenceIsDamage: false, recipientList, blind });
+        return;
+    }
 
     //Success check of the virus
     let task = new TaskRoll(game.i18n.localize("ep2e.roll.dialog.push.infectionTakeover"), infectionMod, false)
@@ -314,6 +324,8 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
     let outputData = task.outputData(false, actorWhole, false, false, false, systemOptions)
     outputData.result = rollCalc(outputData.rollResult, outputData.targetNumber)
     let roll = await task.roll
+    const losesGrip = [TASK_RESULT.CRITICAL_FAILURE, TASK_RESULT.AUTOFAIL].includes(outputData.result);
+    if (losesGrip) await actorWhole.update({ "flags.eclipsephase.influenceImmune": true });
 
     let message = {
         "resultText": outputData.resultText,
@@ -322,12 +334,19 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
         "resultLabel": outputData.resultLabel,
         "targetNumber": outputData.targetNumber,
         "taskName": outputData.taskName,
+        "immuneNote": losesGrip ? `${game.i18n.localize("ep2e.roll.dialog.push.gripLost")} ${game.i18n.localize(immunityNoteKey())}.` : ""
     }
-
-    
 
     await rollToChat(null, message, TASK_RESULT_OUTPUT, roll, actingPerson, recipientList, blind)
 
+
+    if (isCriticalSuccess(outputData.result)) {
+        const choices = influenceChoices(actorWhole);
+        if (choices.length) {
+            await postInfluenceChoice(actorWhole, { choices, manualPush, recipientList, blind });
+            return;
+        }
+    }
 
     //Effect in case virus was successful
     if(outputData.resultClass === "success"){
@@ -367,28 +386,369 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
 
     }
     
-    const manualPush = chiPushItemId ? false : !!push;
-    physicalDamageRoll = resolvePhysicalDamageFormula(manualPush, d6.total === 1);
+    await sufferFeedback(actorWhole, { manualPush, influenceIsDamage: d6.total === 1, recipientList, blind });
+}
 
+/**
+ * Rolls and deals the feedback of an Infection Test: the push's damage, the influence's damage, or
+ * both, on the track the strain family names, with its damage card.
+ * @param {Actor} actorWhole - The async
+ * @param {Object} options - manualPush, influenceIsDamage (the influence was result 1), recipientList and blind of the cards
+ * @returns {Promise<void>} Resolves once the damage is dealt, at once when there is none
+ */
+async function sufferFeedback(actorWhole, { manualPush, influenceIsDamage, recipientList, blind }) {
+    const formula = resolvePhysicalDamageFormula(manualPush, influenceIsDamage);
     const feedback = getStrainFamily(actorStrainFamily(actorWhole)).feedback;
+    if (!formula || !keepsTrack(actorWhole, feedback.target)) return;
 
-    if (physicalDamageRoll && keepsTrack(actorWhole, feedback.target)){
+    const physicalDamage = await new Roll(formula).evaluate();
+    const message = {
+        "psiDamageValue": physicalDamage.total,
+        "type": "defaultDamage",
+        "rollTitle": "ep2e.roll.announce.damageDone",
+        "copy": manualPush ? "ep2e.roll.announce.psi.pushedSleightFeedback" : feedback.copyKey
+    };
+    await rollToChat(null, message, WEAPON_DAMAGE_OUTPUT, physicalDamage, game.i18n.localize("ep2e.roll.dialog.push.infectionDamage"), recipientList, blind, "rollOutput");
+    await applyDamage(actorWhole, physicalDamage.total, { target: feedback.target });
+}
 
-        const physicalDamage = await new Roll(physicalDamageRoll).evaluate();
-        const actingPerson = game.i18n.localize("ep2e.roll.dialog.push.infectionDamage");
+/**
+ * The influences an async's sub-strain can bring, one per result 1-6 that its strain family fills.
+ * @param {Actor} actorWhole - The async
+ * @returns {Object[]} slot, label, copy, the button's own text if the family gives one, and rule per influence
+ */
+export function influenceChoices(actorWhole) {
+    const actorModel = actorWhole.system;
+    const family = getStrainFamily(actorStrainFamily(actorWhole));
+    if (!family.influence) return [];
+    const strainLabel = actorModel.subStrain?.label;
+    const archetypeData = foundry.utils.getProperty(actorWhole, family.dataPath)?.[strainLabel];
+    return [1, 2, 3, 4, 5, 6].map(slot => {
+        const influence = family.influence(slot, { strainLabel, archetypeData, actorModel });
+        if (!influence?.copy) return null;
+        return { slot, label: influence.label ?? "", copy: influence.copy, button: influence.button ?? "", rule: influence.withRule ? effectRuleKey(influence.copy) : "" };
+    }).filter(Boolean);
+}
 
-        let message = {
-            "psiDamageValue": physicalDamage.total,
-            "type": "defaultDamage",
-            "rollTitle": "ep2e.roll.announce.damageDone",
-            "copy": manualPush ? "ep2e.roll.announce.psi.pushedSleightFeedback" : feedback.copyKey
-        }
+/**
+ * Posts the card of a critical Infection Test: the GM picks the influence from the sub-strain's
+ * six instead of a roll, and the feedback waits for that choice.
+ * @param {Actor} actorWhole - The async
+ * @param {Object} options - choices, manualPush, recipientList and blind of the card
+ * @returns {Promise<ChatMessage>} The card
+ */
+async function postInfluenceChoice(actorWhole, { choices, manualPush, recipientList, blind }) {
+    const state = { actorUuid: actorWhole.uuid, choices, manualPush, recipients: recipientList ?? [], blind: !!blind, chosen: null, extra: null };
+    return ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("ep2e.roll.dialog.push.infectionInfluence") }),
+        content: await renderCard("psiInfluence", state),
+        whisper: state.recipients.length ? state.recipients : null,
+        blind: state.blind,
+        flags: { eclipsephase: { psiInfluence: state } }
+    });
+}
 
-        await rollToChat(null, message, WEAPON_DAMAGE_OUTPUT, physicalDamage, actingPerson, recipientList, blind, "rollOutput")
+// What the GM picks besides the influence on a critical Infection Test (Core p.276), each kept on
+// the async as a count under its own flag until it is used.
+export const CRITICAL_EXTRAS = ["checkoutTime", "interference"];
 
-        await applyDamage(actorWhole, physicalDamage.total, { target: feedback.target })
+/**
+ * Takes the GM's second pick on a critical Infection Test's card, once the influence is chosen:
+ * Checkout Time or Interference, which the async then carries until it is used.
+ * @param {ChatMessage} message - The card
+ * @param {String} extra - "checkoutTime" or "interference"
+ * @returns {Promise<Boolean>} True when the pick was taken
+ */
+export async function chooseCriticalExtra(message, extra) {
+    const state = message?.getFlag?.("eclipsephase", "psiInfluence");
+    if (!game.user.isGM || !state?.chosen || state.extra || !CRITICAL_EXTRAS.includes(extra)) return false;
+    await updateCard(message, "psiInfluence", "extra", { extra });
+    const actorWhole = await fromUuid(state.actorUuid);
+    if (actorWhole) await actorWhole.update({ [`flags.eclipsephase.${extra}`]: pendingCount(actorWhole, extra) + 1 });
+    return true;
+}
+
+/**
+ * How many of Checkout Time or Interference an async carries, not yet used.
+ * @param {Actor} actor - The async
+ * @param {String} extra - "checkoutTime" or "interference"
+ * @returns {Number} The count
+ */
+export function pendingCount(actor, extra) {
+    return Math.max(0, Number(actor?.getFlag?.("eclipsephase", extra)) || 0);
+}
+
+/**
+ * Whether an async is immune to influence effects, after a critical failure of its Infection Test
+ * (Core p.276).
+ * @param {Actor} actor - The async
+ * @returns {Boolean} True while immune
+ */
+export function influenceImmune(actor) {
+    return actor?.getFlag?.("eclipsephase", "influenceImmune") === true;
+}
+
+/**
+ * How long an immunity to influence effects lasts, as the world's Reset Temporary Bonuses setting
+ * has it for every temporary bonus: until the next recharge when it is on, the next long one when off.
+ * @returns {String} The localization key naming it
+ */
+export function immunityNoteKey() {
+    return game.settings.get("eclipsephase", "restReset") ? "ep2e.roll.dialog.push.immuneUntilRecharge" : "ep2e.roll.dialog.push.immuneUntilLongRecharge";
+}
+
+/**
+ * What a sleight's dialog and card say of an async immune to influences: its Infection rises all the same.
+ * @param {Actor} actor - The async
+ * @returns {String|null} The localization key, or null when the async is not immune
+ */
+export function immunityRiseKey(actor) {
+    if (!influenceImmune(actor)) return null;
+    return game.settings.get("eclipsephase", "restReset") ? "ep2e.roll.dialog.push.immuneRise" : "ep2e.roll.dialog.push.immuneRiseLong";
+}
+
+/**
+ * What the confirmation of a Chi push says: an immune async's push raises the Infection but rolls no test.
+ * @param {Actor} actor - The async
+ * @returns {Object} copy and footnote, as localization keys
+ */
+export function chiPushPrompt(actor) {
+    const footnote = immunityRiseKey(actor);
+    return { copy: footnote ? "ep2e.psi.popUp.chiPushStartImmuneCopy" : "ep2e.psi.popUp.chiPushStartCopy", footnote };
+}
+
+/**
+ * Ends an async's Checkout Time wait and immunity as a recharge allows: a long recharge wakes a
+ * Checkout Time, and ends an immunity as the Reset Temporary Bonuses setting says.
+ * @param {Actor} actor - The async
+ * @param {String} restType - "short" or "long"
+ * @returns {Promise<void>} Resolves once done
+ */
+export async function rechargeInfection(actor, restType) {
+    if (influenceImmune(actor) && (restType === "long" || game.settings.get("eclipsephase", "restReset"))) {
+        await actor.update({ "flags.eclipsephase.influenceImmune": false });
     }
+    if (restType === "long") await wakeCheckoutTime(actor, "sleep");
+}
 
+/**
+ * Uses a Checkout Time an async carries once it sleeps through a long recharge or falls
+ * unconscious: every GM gets a card for themselves, kept until they read it, that the infection
+ * was awake meanwhile.
+ * @param {Actor} actor - The async
+ * @param {String} moment - "sleep" or "unconscious"
+ * @returns {Promise<Boolean>} True when a Checkout Time was used
+ */
+export async function wakeCheckoutTime(actor, moment) {
+    const pending = pendingCount(actor, "checkoutTime");
+    if (pending < 1) return false;
+    await actor.update({ "flags.eclipsephase.checkoutTime": pending - 1 });
+    const headline = game.i18n.format(moment === "unconscious" ? "ep2e.roll.dialog.push.checkoutTimeUnconscious" : "ep2e.roll.dialog.push.checkoutTimeSleep", { name: actor.name });
+    const gms = game.users.filter(user => user.isGM).map(user => user.id);
+    await postCard(actor, { icon: "fa-brain", color: "--iconBlue", headline, rows: [{ value: game.i18n.localize("ep2e.roll.dialog.push.checkoutTimeTell") }] }, {}, gms);
+    return true;
+}
+
+/**
+ * The Interference an async carries, as a failure the GM can put on any of its test cards. Using
+ * it uses it up and starts the opposed test: the infection rolls at once, and the async's player
+ * answers with a WIL Check; only when the infection wins does the test become a critical failure.
+ * @param {Actor} actor - The async
+ * @returns {Object[]} id, label, result, note, contest and spend, or nothing
+ */
+export function interferenceFailures(actor) {
+    if (pendingCount(actor, "interference") < 1) return [];
+    return [{
+        id: "interference",
+        label: game.i18n.localize("ep2e.roll.dialog.push.interferenceButton"),
+        result: TASK_RESULT.CRITICAL_FAILURE,
+        note: game.i18n.localize("ep2e.roll.dialog.push.interferenceNote"),
+        contest: message => startInterference(actor, message),
+        spend: () => actor.update({ "flags.eclipsephase.interference": pendingCount(actor, "interference") - 1 })
+    }];
+}
+
+const INTERFERENCE_KEY = "interference";
+
+/**
+ * Starts an Interference against a test card: the infection rolls against its Infection Rating
+ * with +30 shown as a modifier, on a card whispered to the GMs and the async's player, which asks
+ * for the WIL Check against it. The test card stays as it is until that check is settled.
+ * @param {Actor} actor - The async
+ * @param {ChatMessage} message - The test card the Interference strikes
+ * @returns {Promise<Boolean>} False: the failure waits for the WIL Check
+ */
+export async function startInterference(actor, message) {
+    const task = new TaskRoll(game.i18n.localize("ep2e.roll.dialog.push.interferenceInfection"), Number(actor.system.psiStrain?.infection) || 0, false);
+    task.addModifier(new TaskRollModifier("ep2e.roll.dialog.push.interference", 30));
+    await task.performRoll();
+    const data = task.outputData(false, actor, false, false, false, {});
+    const result = rollCalc(data.rollResult, data.targetNumber);
+    const blind = !!message?.blind;
+    const gms = game.users.filter(user => user.isGM).map(user => user.id);
+    const recipients = blind ? gms : [...new Set([...gms, ...controllingPlayers(actor)])];
+    const card = await rollToChat({ preventPrintToChat: true }, {
+        resultText: data.resultText,
+        result,
+        resultClass: data.resultClass === "success" ? "fail" : "success",
+        resultLabel: data.resultLabel,
+        targetNumber: data.targetNumber,
+        taskName: data.taskName,
+        taskValue: data.taskValue,
+        modValue: data.modValue,
+        modifiers: data.modifiers
+    }, TASK_RESULT_OUTPUT, await task.roll, actor.name, recipients, blind);
+    const state = { actorUuid: actor.uuid, struckId: message?.id ?? null, card: storable(card), infection: { result, value: Number(data.rollResult) }, rolled: false, outcome: null };
+    await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("ep2e.roll.dialog.push.interferenceInfection") }),
+        content: await renderInterferenceCard(state),
+        whisper: recipients,
+        blind,
+        sound: card.sound,
+        flags: { eclipsephase: { [INTERFERENCE_KEY]: state } }
+    });
+    return false;
+}
+
+registerCard(INTERFERENCE_KEY, { render: renderInterferenceCard });
+
+/**
+ * Draws an Interference's card: the infection's roll, then the button for the WIL Check against
+ * it, a note once that is rolled, and who won once it is settled.
+ * @param {Object} state - The card's interference flag
+ * @returns {Promise<String>} The markup
+ */
+export async function renderInterferenceCard(state) {
+    const roll = await foundry.applications.handlebars.renderTemplate(TASK_RESULT_OUTPUT, state.card);
+    const footnote = key => `<p class="footnote">${game.i18n.localize(key)}</p>`;
+    if (state.outcome) return roll + footnote(state.outcome === "infection" ? "ep2e.roll.dialog.push.interferenceWins" : "ep2e.roll.dialog.push.interferenceLoses");
+    if (state.rolled) return roll + footnote("ep2e.chat.dose.checkRolled");
+    const label = game.i18n.localize("ep2e.roll.dialog.push.interferenceCheck");
+    return roll + `<div class="chatControls ep-chat-stack"><button type="button" class="chatButton interferenceCheck ownerOnlyControl ep-chat-primary" data-action="interferenceCheck" data-actor-uuid="${state.actorUuid}">${label}</button></div>`;
+}
+
+/**
+ * Rolls the WIL Check an Interference's card asks for, once, through the roll dialog with pools,
+ * private to the GM unless chosen otherwise. While a pool point could still turn it, it settles
+ * only once its result is accepted.
+ * @param {String} messageId - The Interference's card
+ * @param {Object} [systemOptions] - Passed on to RollCheck; tests answer the dialog through it
+ * @returns {Promise<*>} Whatever the roll returned, or null when nothing was rolled
+ */
+export function requestInterferenceCheck(messageId, systemOptions = {}) {
+    const prepare = (request, actor) => ({
+        aptitude: "wil",
+        check: { actorUuid: actor.uuid, cardId: messageId, struckId: request.struckId, infection: request.infection },
+        flags: { acceptResult: true, privateRoll: true }
+    });
+    return requestCardCheck(messageId, INTERFERENCE_KEY, prepare, systemOptions);
+}
+
+/**
+ * Whether the infection wins an Interference's opposed test (Core p.202): only when it succeeds
+ * and beats the WIL Check - a critical success over one that is not, else the higher die; a tie
+ * goes to the async.
+ * @param {Object} infection - result (tier) and value (die) of the infection's roll
+ * @param {Object} will - result and value of the WIL Check
+ * @returns {Boolean} True when the infection wins
+ */
+export function infectionWins(infection, will) {
+    if (!isHit(infection.result)) return false;
+    if (!isHit(will.result)) return true;
+    const critical = isCriticalSuccess(infection.result);
+    if (critical !== isCriticalSuccess(will.result)) return critical;
+    return infection.value > will.value;
+}
+
+/**
+ * Settles an Interference once its WIL Check stands: at once on the roll, or - while a pool point
+ * could still turn it - once its result is accepted. The card says who won; a win for the
+ * infection makes the struck test a critical failure, put on by the GM.
+ * @param {Object} check - What the WIL Check carried
+ * @param {Number} result - Its result tier as it now stands
+ * @param {Number} value - Its die as it now stands
+ * @param {ChatMessage} message - Its roll card
+ * @param {Object} [options] - byPool: settled again by a pool point; accepted: its result accepted
+ * @returns {Promise<Boolean|null>} True when the infection won, null while it waits
+ */
+export async function settleInterference(check, result, value, message, { byPool = false, accepted = false } = {}) {
+    const waits = byPool || message?.getFlag?.("eclipsephase", "taskCard")?.data?.alternatives?.options?.available === true;
+    if (waits && !accepted) return null;
+    const wins = infectionWins(check.infection, { result, value });
+    await updateCard(game.messages.get(check.cardId), INTERFERENCE_KEY, "merge", { outcome: wins ? "infection" : "async" });
+    if (!wins) return false;
+    if (game.user.isGM) await strikeWithInterference(check.struckId);
+    else relayToActiveGM("interferenceStrikes", { messageId: check.struckId });
+    return true;
+}
+
+/**
+ * Accepts an Interference's WIL Check as it stands - after a pool point, if one was spent - and
+ * settles it.
+ * @param {ChatMessage} message - The WIL Check's roll card
+ * @returns {Promise<Boolean|null>} What settleInterference returned, or null when there is nothing to accept
+ */
+export async function acceptInterference(message) {
+    const roll = message?.getFlag?.("eclipsephase", "roll");
+    if (!roll?.interference || message.getFlag("eclipsephase", "taskCard")?.accepted) return null;
+    await updateCard(message, "taskCard", "accepted");
+    const value = Number(message.getFlag("eclipsephase", "taskCard")?.data?.rollResult) || 0;
+    return settleInterference(roll.interference, spentOrOriginalResult(roll), value, message, { accepted: true });
+}
+
+/**
+ * Makes a test an Interference won against a critical failure, on which no pool may be spent.
+ * @param {String} messageId - The struck test card
+ * @returns {Promise<Boolean>} True when the card was changed
+ */
+export async function strikeWithInterference(messageId) {
+    const struck = game.messages.get(messageId);
+    if (!struck) return false;
+    await putFailure(struck, { result: TASK_RESULT.CRITICAL_FAILURE, note: game.i18n.localize("ep2e.roll.dialog.push.interferenceNote") });
+    return true;
+}
+
+/**
+ * Takes the GM's pick on a critical Infection Test's card: the card shows the chosen influence,
+ * then the feedback is dealt, the influence's damage included when it was result 1.
+ * @param {ChatMessage} message - The card
+ * @param {Number} slot - The chosen influence, 1-6
+ * @returns {Promise<Boolean>} True when the pick was taken
+ */
+export async function chooseInfluence(message, slot) {
+    const state = message?.getFlag?.("eclipsephase", "psiInfluence");
+    if (!game.user.isGM || !state || state.chosen || !state.choices.some(choice => choice.slot === slot)) return false;
+    await updateCard(message, "psiInfluence", "choose", { slot });
+    const actorWhole = await fromUuid(state.actorUuid);
+    if (actorWhole) await sufferFeedback(actorWhole, { manualPush: state.manualPush, influenceIsDamage: slot === 1, recipientList: state.recipients, blind: state.blind });
+    return true;
+}
+
+registerCard("psiInfluence", {
+    render: renderInfluenceCard,
+    mutations: {
+        choose: (state, { slot }) => ({ ...state, chosen: slot }),
+        extra: (state, { extra }) => ({ ...state, extra })
+    }
+});
+
+/**
+ * Draws a critical Infection Test's card: the GM's choice of influences, then the one chosen with,
+ * for the GM alone, the choice of Checkout Time or Interference and then which one waits.
+ * @param {Object} state - The card's psiInfluence flag
+ * @returns {Promise<String>} The markup
+ */
+export function renderInfluenceCard(state) {
+    const chosen = state.choices.find(choice => choice.slot === state.chosen);
+    if (!chosen) return foundry.applications.handlebars.renderTemplate(PSI_INFLUENCE_OUTPUT, { choices: state.choices });
+    return foundry.applications.handlebars.renderTemplate(PSI_INFLUENCE_OUTPUT, {
+        influenceLabel: chosen.label,
+        influenceCopy: chosen.copy,
+        influenceRule: chosen.rule,
+        chosenByGm: true,
+        extras: state.extra ? null : CRITICAL_EXTRAS.map(id => ({ id, label: `ep2e.roll.dialog.push.${id}`, rule: `ep2e.roll.dialog.push.${id}Rule` })),
+        extraPending: state.extra ? `ep2e.roll.dialog.push.${state.extra}Pending` : ""
+    });
 }
 // A psi-gamma sleight used on someone else is an attack (Core p.276): opposed by the target's WIL,
 // and unable to reach a body without a biological brain.
@@ -1558,6 +1918,12 @@ export function registerSleightAttacks() {
     });
     registerRollBlock(blockedSkillReason);
     registerFailOption(inducedErrorFailures);
+    registerFailOption(interferenceFailures);
+    settleOnRoll(INTERFERENCE_KEY, (check, passed, { result, value, message, byPool }) => settleInterference(check, result, value, message, { byPool }));
+    Hooks.on("eclipsephase.postRest", (actor, restType) => rechargeInfection(actor, restType));
+    Hooks.on("createActiveEffect", effect => {
+        if (isActiveGM() && effect.parent?.documentName === "Actor" && effect.statuses?.has?.("unconscious")) wakeCheckoutTime(effect.parent, "unconscious");
+    });
     Hooks.on("eclipsephase.preRoll", forceInducedError);
     Hooks.on("eclipsephase.postRoll", spendInducedError);
     Hooks.on("eclipsephase.postRest", actor => endLockOuts(actor));

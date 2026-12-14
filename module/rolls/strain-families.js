@@ -134,7 +134,7 @@ export function registerCoreStrainFamilies() {
         return { label: CONFIG.eclipsephase.otherPsiLabels[custom.label], copy: custom.description, withRule: false };
       }
 
-      if (result === 1) return { label: "ep2e.psi.effect.physicalDamage", copy: "ep2e.psi.effect.takeDamage", withRule: true };
+      if (result === 1) return { label: "ep2e.psi.effect.physicalDamage", copy: "ep2e.psi.effect.takeDamage", button: "ep2e.psi.effect.physicalDamageButton", withRule: true };
 
       const slot = archetypeData?.["influence" + result];
       if (!slot) return null;

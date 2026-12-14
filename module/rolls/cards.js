@@ -1,4 +1,4 @@
-import { RollCheck, isHit, TASK_RESULT_TEXT } from "./dice.js";
+import { RollCheck, isHit, TASK_RESULT, TASK_RESULT_TEXT } from "./dice.js";
 import { getTaskResultText, listFailOptions } from "../api/registry.js";
 import { postCard, ownersAndGMs, CARD_TEMPLATE } from "../common/general-sheet-functions.js";
 import { registerCard, updateCard, storable } from "../common/chat-cards.js";
@@ -197,7 +197,7 @@ export function cardFailures(message) {
   if (!actor) return [];
   const current = spentOrOriginalResult(roll);
   const passed = state.data?.resultClass === "success";
-  return listFailOptions(actor, { skillKey: state.data?.skillKey, message }).filter(option => passed || (current <= 2 && option.result < current));
+  return listFailOptions(actor, { skillKey: state.data?.skillKey, message }).filter(option => passed || (current <= 2 && (option.result < current || option.result === TASK_RESULT.CRITICAL_FAILURE)));
 }
 
 /**
@@ -213,18 +213,35 @@ export async function failCard(message, id) {
     ui.notifications.warn(game.i18n.localize("ep2e.chat.failGone"));
     return false;
   }
-  const text = (getTaskResultText() ?? TASK_RESULT_TEXT)[option.result];
+  if (option.contest && !(await option.contest(message))) {
+    await option.spend();
+    await updateCard(message, "taskCard");
+    return false;
+  }
+  await putFailure(message, option, option.spend);
+  return true;
+}
+
+/**
+ * Puts a failure on a task card, as a pool point turns a result: the card shows it, its pool
+ * controls go, an attack's open defence cards are withdrawn, and what follows from the result settles.
+ * @param {ChatMessage} message - The card
+ * @param {Object} failure - result (the tier) and note (the card's footnote)
+ * @param {Function} [spend] - Runs once the card shows the failure, before what follows settles
+ * @returns {Promise<void>} Resolves once all is settled
+ */
+export async function putFailure(message, { result, note }, spend = async () => {}) {
+  const text = (getTaskResultText() ?? TASK_RESULT_TEXT)[result];
   const withdrawn = defenceCardsOf(message);
   const undelivered = withdrawn.length ? { "flags.eclipsephase.roll.targetedAttack.delivered": false, "flags.eclipsephase.roll.targetedAttack.targetNames": [] } : {};
-  await updateCard(message, "taskCard", "failed", { resultClass: text.class, resultText: text.text, note: option.note }, {
-    extra: { "flags.eclipsephase.roll.alternatives.spent": true, "flags.eclipsephase.roll.alternatives.result": option.result, ...undelivered }
+  await updateCard(message, "taskCard", "failed", { resultClass: text.class, resultText: text.text, note }, {
+    extra: { "flags.eclipsephase.roll.alternatives.spent": true, "flags.eclipsephase.roll.alternatives.result": result, ...undelivered }
   });
   await Promise.all(withdrawn.map(card => card.delete()));
-  await option.spend();
+  await spend();
   const roll = message.getFlag("eclipsephase", "roll");
   const actor = fromUuidSync(roll.actorUuid);
-  Hooks.callAll("eclipsephase.poolResult", { context: { ...roll, messageId: message.id }, actor, rolledFrom: roll.rolledFrom, newResult: option.result, blind: message.blind, recipientList: message.whisper });
-  return true;
+  Hooks.callAll("eclipsephase.poolResult", { context: { ...roll, messageId: message.id }, actor, rolledFrom: roll.rolledFrom, newResult: result, blind: message.blind, recipientList: message.whisper });
 }
 
 /**

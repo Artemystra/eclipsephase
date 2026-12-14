@@ -1,12 +1,34 @@
-
+{{!-- The influence the Infection brings: rolled, or on a critical Infection Test chosen by the GM from the sub-strain's six, then Checkout Time or Interference for the GM alone. --}}
 <div class="alignCenter">
-  <p><span class="resource-value">{{localize "ep2e.roll.dialog.push.effectReceived"}}</span></p>
-
-  <p></p><div style="margin: 0 0 20px 0; padding: 25px 10px; background-color: var(--pitchBorder); align-items: center; justify-content: center;">
-      <p><span>{{localize influenceLabel}}</span></p>
-      <p><span class="neutral">{{localize influenceCopy}}</span>{{#if influenceRule}}<a class="moreInfoDialog icon-space" data-description="{{influenceRule}}" data-title="{{influenceCopy}}" data-rolledfrom="info"><i class="fa-regular fa-circle-info awesomeIcon"></i></a>{{/if}}</p>
+  {{#if choices}}
+  <p><span class="resource-value">{{localize "ep2e.roll.dialog.push.influenceChoice"}}</span></p>
+  <div class="chatControls ep-chat-stack gmOnlyControl">
+    {{#each choices}}
+    <div class="ep-influence-choice">
+      <button type="button" class="chatButton influenceChoice ep-chat-secondary" data-action="influenceChoice" data-slot="{{slot}}">{{#if button}}{{localize button}}{{else}}{{localize label}} {{localize copy}}{{/if}}</button>
+      {{#if rule}}<a class="moreInfoDialog icon-space" data-description="{{rule}}" data-title="{{copy}}" data-rolledfrom="info"><i class="fa-regular fa-circle-info awesomeIcon"></i></a>{{/if}}
     </div>
+    {{/each}}
   </div>
-  
+  {{else}}
+  <p><span class="resource-value">{{localize "ep2e.roll.dialog.push.effectReceived"}}</span></p>
+  <div style="margin: 0 0 20px 0; padding: 25px 10px; background-color: var(--pitchBorder); align-items: center; justify-content: center;">
+    <p><span>{{localize influenceLabel}}</span></p>
+    <p><span class="neutral">{{localize influenceCopy}}</span>{{#if influenceRule}}<a class="moreInfoDialog icon-space" data-description="{{influenceRule}}" data-title="{{influenceCopy}}" data-rolledfrom="info"><i class="fa-regular fa-circle-info awesomeIcon"></i></a>{{/if}}</p>
+  </div>
+  {{#if chosenByGm}}<p class="footnote">{{localize "ep2e.roll.dialog.push.chosenByGm"}}</p>{{/if}}
+  {{#if extras}}
+  <div class="chatControls ep-chat-stack gmOnlyControl">
+    <p class="resource-value">{{localize "ep2e.roll.dialog.push.critExtra"}}</p>
+    {{#each extras}}
+    <div class="ep-influence-choice">
+      <button type="button" class="chatButton influenceExtra ep-chat-secondary" data-action="influenceExtra" data-extra="{{id}}">{{localize label}}</button>
+      <a class="moreInfoDialog icon-space" data-description="{{rule}}" data-title="{{label}}" data-rolledfrom="info"><i class="fa-regular fa-circle-info awesomeIcon"></i></a>
+    </div>
+    {{/each}}
+  </div>
+  {{else if extraPending}}
+  <p class="footnote gmOnlyControl">{{localize extraPending}}</p>
+  {{/if}}
+  {{/if}}
 </div>
-

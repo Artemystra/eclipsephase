@@ -295,6 +295,7 @@
               <div style="font-size: 20px; font-weight: bold; margin-top: 5px;">{{popUpBoxValue}}</div>
           </div>
           {{/if}}
+          {{#if popUpFootnote}}<p class="footnote">{{localize popUpFootnote}}</p>{{/if}}
       </div>
       {{#if showRollMode}}
       {{> systems/eclipsephase/templates/chat/partials/roll-mode.html rollType="psi" }}

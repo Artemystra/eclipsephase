@@ -449,6 +449,7 @@ export async function itemReduction(actor, itemID, itemQuantity){
  * @param {String} popUpCopy - The copy of the pop-up, explaining what happened
  * @param {String} popUpInfo - Additional information to be displayed (showed smaller and in italics)
  * @param {String} popUpTarget - The target of the pop-up (e.g. the item that is deleted)
+ * @param {String} [popUpFootnote] - Localization key of a footnote under the copy
  * @returns - Returns a promise that resolves to true if the user confirms the dialog, false if the user cancels it.
  */
   export async function confirmation(
@@ -461,7 +462,8 @@ export async function itemReduction(actor, itemID, itemQuantity){
     singleButton,
     showRollMode,
     popUpBoxLabel,
-    popUpBoxValue
+    popUpBoxValue,
+    popUpFootnote
   ) {
     if (game.eclipsephase?.testing?.autoConfirm) {
       return showRollMode ? { confirm: true, rollMode: popUpBoxValue || "public" } : { confirm: true };
@@ -484,7 +486,8 @@ export async function itemReduction(actor, itemID, itemQuantity){
       popUpTarget,
       showRollMode,
       popUpBoxLabel,
-      popUpBoxValue
+      popUpBoxValue,
+      popUpFootnote
     });
 
     const buttons = [];
@@ -1355,6 +1358,15 @@ export function gmList(){
  */
 export function ownersAndGMs(actor) {
   return game.users.filter(user => user.isGM || actor.testUserPermission?.(user, "OWNER")).map(user => user.id);
+}
+
+/**
+ * The players who play an actor: every user who is no GM and has it as their character.
+ * @param {Actor} actor - The actor
+ * @returns {String[]} User ids
+ */
+export function controllingPlayers(actor) {
+  return game.users.filter(user => !user.isGM && actor?.id && user.character?.id === actor.id).map(user => user.id);
 }
 
 // The system's notice card: an icon, a headline, an optional box of rows, an optional button.
