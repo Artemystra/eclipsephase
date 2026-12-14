@@ -1,6 +1,6 @@
 import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, sightIsCalm, sightDisplayChanged, markFromAfar, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, packFields, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
+import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, fieldStamp, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
 
 /**
  * Turns metres into a token's pixel radius the way a token on a 10 pixel grid with a 5 pixel body does.
@@ -3200,27 +3200,39 @@ describe("which bodies run cool", () => {
   });
 });
 
-describe("the fields of view the softening of the seen takes", () => {
-  const field = { x: 100, y: 200, facing: 0, half: Math.PI / 2, own: 15, heard: 100, far: 1000 };
+describe("the picture of the fields of view", () => {
+  const screen = { width: 800, height: 600 };
+  const stage = { tx: 10, ty: 20, a: 1 };
+  const field = (changes = {}) => ({ source: { sourceId: "Token.a", updateId: 1 }, x: 100, y: 200, facing: 0, half: Math.PI / 2, own: 15, heard: 100, far: 1000, drawn: false, ...changes });
 
-  test("per source where it stands, its own space and its hearing, then the way it looks, half its width and how far its far sight goes", () => {
-    const { count, place, field: how } = packFields([field, { ...field, x: 5, facing: Math.PI / 2, heard: 0, far: 0 }]);
-
-    expect(count).toBe(2);
-    expect(Array.from(place.slice(0, 8))).toEqual([100, 200, 15, 100, 5, 200, 15, 0]);
-    expect(Array.from(how.slice(0, 4))).toEqual([1, 0, Math.fround(Math.PI / 2), 1000]);
-    expect(how[4]).toBeCloseTo(0, 6);
-    expect(Array.from(how.slice(5, 8))).toEqual([1, Math.fround(Math.PI / 2), 0]);
+  test("it is the same while nothing moves", () => {
+    expect(fieldStamp(screen, stage, [field()])).toBe(fieldStamp({ ...screen }, { ...stage }, [field()]));
   });
 
-  test("a source whose sight draws a picture has less than no far sight", () => {
-    expect(packFields([{ ...field, far: 0, drawn: true }, field]).field[3]).toBe(-1);
-    expect(packFields([{ ...field, far: 0, drawn: true }, field]).field[7]).toBe(1000);
+  test("it is drawn again when the view changes, a source sees anew, moves, turns or comes, or its hearing, far sight or sight changes", () => {
+    const still = fieldStamp(screen, stage, [field()]);
+    const changed = [
+      fieldStamp({ width: 1000, height: 600 }, stage, [field()]),
+      fieldStamp(screen, { tx: 11, ty: 20, a: 1 }, [field()]),
+      fieldStamp(screen, { tx: 10, ty: 20, a: 2 }, [field()]),
+      fieldStamp(screen, stage, [field({ source: { sourceId: "Token.a", updateId: 2 } })]),
+      fieldStamp(screen, stage, [field({ x: 101 })]),
+      fieldStamp(screen, stage, [field({ facing: 1 })]),
+      fieldStamp(screen, stage, [field({ half: Math.PI })]),
+      fieldStamp(screen, stage, [field({ heard: 0 })]),
+      fieldStamp(screen, stage, [field({ far: 500 })]),
+      fieldStamp(screen, stage, [field({ drawn: true })]),
+      fieldStamp(screen, stage, [field(), field({ source: { sourceId: "Token.b", updateId: 1 } })]),
+      fieldStamp(screen, stage, [])
+    ];
+
+    expect(new Set([still, ...changed]).size).toBe(changed.length + 1);
   });
 
-  test("no more sources are taken than there is room for", () => {
-    expect(packFields(new Array(12).fill(field)).count).toBe(8);
-    expect(packFields([])).toEqual({ count: 0, place: new Float32Array(32), field: new Float32Array(32) });
+  test("any number of sources has room in it", () => {
+    const many = Array.from({ length: 12 }, (unused, index) => field({ source: { sourceId: `Token.${index}`, updateId: 1 } }));
+
+    expect(fieldStamp(screen, stage, many).split("|")).toHaveLength(5 + 12);
   });
 });
 

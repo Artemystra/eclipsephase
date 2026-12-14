@@ -212,15 +212,15 @@ export function registerSightBatch(quench) {
             const softener = () => canvas.masks.vision.children.at(-1);
             // Hearing is measured from the token's rim, so its circle ends half a token further out.
             const heard = eye.getLightRadius(SIGHT.awareness) / METRE;
-            const places = () => ({ ahead: shown(12, 0), side: shown(12, side), past: shown(12, 97), close: shown(5, 180), rim: shown(heard - SIGHT.rim / 2, 180), beyond: shown(13, 180), nearAhead: clear(3, 45), nearSide: clear(3, beside), nearPast: clear(3, 97), heard, count: softener()?.shader?.uniforms?.uCount, on: softener()?.visible });
+            const places = () => ({ ahead: shown(12, 0), side: shown(12, side), past: shown(12, 97), close: shown(5, 180), rim: shown(heard - SIGHT.rim / 2, 180), beyond: shown(13, 180), nearAhead: clear(3, 45), nearSide: clear(3, beside), nearPast: clear(3, 97), heard, fields: sightFilter()?.uniforms?.uHasFields, on: softener()?.visible });
             const between = (value, low, high) => value >= low && value <= high;
             const soft = ({ ahead, side, past, close, rim, beyond, nearAhead, nearSide, nearPast }) => ahead > 0.9 && between(side, 0.2, 0.8) && past < 0.15 && close > 0.9 && between(rim, 0.2, 0.8) && beyond < 0.15
               && nearAhead > 0.9 && between(nearSide, 0.2, 0.8) && nearPast < 0.15;
 
             await waitUntil(() => soft(places()), 5000, places);
-            assert.strictEqual(softener().blendMode, PIXI.BLEND_MODES.DST_IN, "laid over Foundry's mask as its last part");
+            assert.strictEqual(softener().blendMode, PIXI.BLEND_MODES.MIN_COLOR, "laid over Foundry's mask as its last part, taking from what is seen and leaving its alpha to Foundry's blur");
             assert.isTrue(soft(places()), "full ahead and close behind, half way at the side and at the rim, nothing past them; close to the token the side is a band wide");
-            assert.strictEqual(sightFilter().uniforms.uCount, 1, "the map filter knows the field of view, for what nobody looks at");
+            assert.strictEqual(sightFilter().uniforms.uHasFields, 1, "the map filter knows the fields of view, for what nobody looks at");
 
             // Far sight fades out over the passage before its end.
             const end = eye.getLightRadius(SIGHT.far) / METRE;
@@ -234,7 +234,34 @@ export function registerSightBatch(quench) {
             await waitUntil(() => eye.vision.data.angle === 360 && shown(12, 97) > 0.9 && shown(12, side) > 0.9 && clear(3, 97) > 0.9, 5000, places);
             assert.isAbove(shown(12, 180), 0.9, "all-round sight has no sides to fade");
             await round.delete({ animate: false });
+            await waitUntil(() => eye.vision.data.angle === SIGHT.angle && soft(places()), 5000, places);
 
+            // A second figure of the user's own looks the same way from behind a wall. Its field of view counts only for
+            // what it sees itself: the first one's side stays soft, and nobody looks at the ground the first one only hears.
+            const looked = (metres, degreesOffAhead) => {
+              const turn = degreesOffAhead * Math.PI / 180;
+              return storedAt(sightFilter().uniforms.uFields, eye.center.x + Math.sin(turn) * metres * METRE, eye.center.y + Math.cos(turn) * metres * METRE)[1];
+            };
+            const [wall] = await scene.createEmbeddedDocuments("Wall", [{ c: [eye.center.x - 40 * METRE, eye.center.y - 6 * METRE, eye.center.x + 40 * METRE, eye.center.y - 6 * METRE] }]);
+            const [behind] = await scene.createEmbeddedDocuments("Token", [{ actorId: watcher.id, actorLink: true, name: watcher.name, sight: { enabled: true }, rotation: 0, x: placed.x, y: placed.y - 9 * METRE }]);
+            try {
+              await waitUntil(() => canvas.tokens.get(behind.id), 5000);
+              const other = canvas.tokens.get(behind.id);
+              other.control({ releaseOthers: false });
+              const both = () => ({ ...places(), others: shown(8, 180), othersLooked: looked(8, 180), heardLooked: looked(4, 180), heardShown: shown(4, 180), aheadLooked: looked(12, 0) });
+              const sides = ({ ahead, side, past, close }) => ahead > 0.9 && between(side, 0.2, 0.8) && past < 0.15 && close > 0.9;
+              await waitUntil(() => other.vision?.active && eye.vision?.active && both().others > 0.9 && sides(places()), 5000, both);
+              assert.isTrue(sides(places()), "the first figure's field of view ends as softly at its side as alone");
+              assert.isAbove(both().othersLooked, 0.9, "the second figure looks at what lies before it, on its side of the wall");
+              assert.isAbove(both().aheadLooked, 0.9, "the first at what lies before it");
+              assert.isAbove(both().heardShown, 0.9, "the ground behind the first figure is heard");
+              assert.isBelow(both().heardLooked, 0.15, "and looked at by nobody: the wall stops the second figure's sight");
+            } finally {
+              await scene.deleteEmbeddedDocuments("Token", [behind.id]);
+              await wall.delete();
+            }
+
+            eye.control();
             eye.release();
             await waitUntil(() => !softener().visible, 5000, places);
           } finally {

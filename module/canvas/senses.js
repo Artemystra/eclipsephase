@@ -2049,7 +2049,7 @@ const shapes = new WeakMap();
  * @param {Object} source - The token's vision source
  * @returns {{far: Object, around: Object}} The two shapes
  */
-function farShapes(source) {
+export function farShapes(source) {
   const cached = shapes.get(source);
   if (cached?.stamp === source.updateId) return cached;
   const token = source.object;

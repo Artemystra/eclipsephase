@@ -1,4 +1,4 @@
-import { PULSE, SCAN, SENSES, SIGHT, SWEEP, daylight, fieldOfView, pulsePhase, runsCool, seesPlainly, sightIsCalm, sightPictures, sightScan, sweepTurn, wallLines } from "./senses.js";
+import { PULSE, SCAN, SENSES, SIGHT, SWEEP, daylight, farShapes, fieldOfView, pulsePhase, runsCool, seesPlainly, sightIsCalm, sightPictures, sightScan, sweepTurn, wallLines } from "./senses.js";
 
 // The map filter for sight by the rules. It draws the map sharp where it is seen clearly or
 // already explored, blurred and pale where it is seen from afar or not looked at, and in the look
@@ -44,6 +44,7 @@ const CONE = `
 // - uMask: r own clear sight, g clear sight shared through a tacnet, b wall lines, a tokens
 //   (1 drawn as they are, 0.5 drawn with a filter)
 // - uVision: Foundry's mask of what the user sees right now, in r
+// - uFields: the fields of view, g how much each looks at what it sees; uHasFields: they are drawn
 // - uSense: what the sights draw: r sketches, g low light, b infrared, a where plain sight is off
 // - uLight: r where light falls, g warmth of a standing light, b warmth of a carried light,
 //   a bodies that run cool; uDay: daylight lies on the whole map
@@ -99,25 +100,16 @@ const FILTER_FRAGMENT = `
   uniform float uCalm;
   uniform float uHasSense;
   uniform float uHasVision;
-  uniform float uCount;
-  uniform float uEdge;
-  uniform float uBand;
-  uniform vec4 uPlace[${FIELDS}];
-  uniform vec4 uField[${FIELDS}];
-  ${CONE}
+  uniform sampler2D uFields;
+  uniform float uHasFields;
 
   float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-  // How much somebody looks at a place right now: it is seen and lies in a field of view.
+  // How much somebody looks at a place right now: it is seen and lies in the field of view of
+  // somebody who sees it.
   float lookedAt(vec2 pos, float seen) {
-    if (uCount < 0.5 || seen < 0.001) return seen;
-    vec2 at = (pos - uStage.xy) / uStage.z;
-    float looked = 0.0;
-    for (int i = 0; i < ${FIELDS}; i++) {
-      if (float(i) >= uCount) break;
-      looked = max(looked, inCone(at - uPlace[i].xy, uField[i].xy, uField[i].z, uPlace[i].z, uEdge, uBand));
-    }
-    return looked * seen;
+    if (uHasFields < 0.5 || seen < 0.001) return seen;
+    return texture2D(uFields, pos / uScreen).g * seen;
   }
 
   // How much of the place lies past where the sights' pictures are sharp; set once per place.
@@ -586,45 +578,48 @@ const PICTURE_FRAGMENT = `
     gl_FragColor = vec4(shown.rg, max(shown.b, uWhole), uChannel.a);
   }`;
 
+// GLSL: one source's field of view, laid on what that source sees itself. r how much of a place
+// it shows: fading towards the sides of the field and over the last stretch of its reach. g how
+// much it looks at the place. Hearing shows all round and looks at nothing.
+const FIELD_FRAGMENT = `
+  precision highp float;
+  varying vec2 vPosition;
+  uniform float uNear;
+  uniform float uSoft;
+  uniform float uWhole;
+  ${FIELD}
+
+  void main() {
+    float looked = inField(vPosition) * (1.0 - uWhole);
+    float within = 1.0 - smoothstep(uNear, uNear + uSoft, distance(vPosition, uCenter));
+    gl_FragColor = vec4(max(looked, uWhole) * within, looked, 0.0, 0.0);
+  }`;
+
 // GLSL: what the user sees right now, softened where a field of view, far sight or hearing ends.
-// Where a picture switches plain sight off, only the picture counts.
-// - uPlace: per source its position, own radius and hearing radius
-// - uField: per source its facing, half its field and its far sight (negative: its picture counts)
+// Where a picture switches plain sight off, only the picture counts; where it fades out, what
+// is seen plainly beside it takes over.
+// It is laid on as a minimum and writes no alpha: Foundry's blur of the mask drops whatever has
+// less than full alpha.
+// - uFields: the fields of view, r how much each shows of what it sees
 // - uSense, uScreen, uStage: what the sights draw, and where the map lies in it
 const SOFT_FRAGMENT = `
   precision highp float;
   varying vec2 vPosition;
+  uniform sampler2D uFields;
   uniform sampler2D uSense;
   uniform float uHasSense;
   uniform vec2 uScreen;
   uniform vec3 uStage;
-  uniform float uCount;
-  uniform float uEdge;
-  uniform float uBand;
-  uniform float uRim;
-  uniform float uPassage;
-  uniform vec4 uPlace[${FIELDS}];
-  uniform vec4 uField[${FIELDS}];
-  ${CONE}
 
   void main() {
-    float shown = 0.0;
-    for (int i = 0; i < ${FIELDS}; i++) {
-      if (float(i) >= uCount) break;
-      vec2 to = vPosition - uPlace[i].xy;
-      float away = length(to);
-      float reach = uField[i].w;
-      float cover = reach < 0.0 && uHasSense > 0.5 ? 0.0 : inCone(to, uField[i].xy, uField[i].z, uPlace[i].z, uEdge, uBand);
-      if (reach > 0.0) cover *= 1.0 - smoothstep(reach - uPassage, reach, away);
-      float heard = uPlace[i].w;
-      if (heard > 0.0) cover = max(cover, 1.0 - smoothstep(heard - min(uRim, heard), heard, away));
-      shown = max(shown, cover);
-    }
+    vec2 at = (vPosition * uStage.z + uStage.xy) / uScreen;
+    float shown = texture2D(uFields, at).r;
     if (uHasSense > 0.5) {
-      vec4 sense = texture2D(uSense, (vPosition * uStage.z + uStage.xy) / uScreen);
-      shown = max(shown * (1.0 - sense.a), max(sense.r, sense.b));
+      vec4 sense = texture2D(uSense, at);
+      float drawn = max(sense.r, sense.b);
+      shown = min(shown * (1.0 - sense.a * drawn) + drawn, 1.0);
     }
-    gl_FragColor = vec4(shown);
+    gl_FragColor = vec4(vec3(shown), 0.0);
   }`;
 
 // GLSL: the walls a sketch shows, as lines in b of the mask, fading towards either side.
@@ -893,18 +888,17 @@ export function glowReach(dim, own, metre) {
 }
 
 /**
- * The fields of view of sight sources as the shaders take them.
- * @param {{x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number, far: Number, drawn: Boolean}[]} fields - Per source its position and field of view
- * @returns {{count: Number, place: Float32Array, field: Float32Array}} Their number, and four values each for place and field; far is negative for a source whose sight draws a picture
+ * A stamp of everything the picture of the fields of view depends on; it is redrawn when it
+ * changes.
+ * @param {{width: Number, height: Number}} screen - The size of the view
+ * @param {{tx: Number, ty: Number, a: Number}} stage - Where the map lies in the view, and its zoom
+ * @param {{source: Object, x: Number, y: Number, facing: Number, half: Number, own: Number, heard: Number, far: Number, drawn: Boolean}[]} fields - Per source the source, its position and its field of view
+ * @returns {String} The stamp
  */
-export function packFields(fields) {
-  const place = new Float32Array(FIELDS * 4);
-  const field = new Float32Array(FIELDS * 4);
-  fields.slice(0, FIELDS).forEach(({ x, y, facing, half, own, heard, far, drawn }, index) => {
-    place.set([x, y, own, heard], index * 4);
-    field.set([Math.cos(facing), Math.sin(facing), half, drawn ? -1 : far], index * 4);
-  });
-  return { count: Math.min(fields.length, FIELDS), place, field };
+export function fieldStamp(screen, stage, fields) {
+  const parts = [screen.width, screen.height, stage.tx, stage.ty, stage.a];
+  for (const { source, x, y, facing, half, own, heard, far, drawn } of fields) parts.push(`${source.sourceId}:${source.updateId}:${x}:${y}:${facing}:${half}:${own}:${heard}:${far}:${drawn ? 1 : 0}`);
+  return parts.join("|");
 }
 
 /**
@@ -998,6 +992,27 @@ function shapeSight(mesh, source, soft) {
 }
 
 /**
+ * Shapes what a source's field of view shows: its line of sight up to far sight, or its hearing
+ * all round.
+ * @param {Object} mesh - The mesh drawn for it
+ * @param {{source: Object, far: Number, heard: Number}} field - The source and its field of view
+ * @param {Boolean} hearing - Whether the mesh is drawn for the source's hearing
+ * @returns {void}
+ */
+function shapeField(mesh, { source, far, heard }, hearing) {
+  const metre = canvas.dimensions.distancePixels;
+  shapeMesh(mesh, `${source.sourceId}:${source.updateId}:${hearing ? "heard" : far}`, () => {
+    const los = source.los;
+    if (hearing) return cutShape(farShapes(source).around);
+    return cutShape(far >= los.config.radius ? los : los.applyConstraint(new PIXI.Circle(source.x, source.y, far)));
+  });
+  const reach = hearing ? heard : far;
+  const soft = hearing ? Math.min(SIGHT.rim * metre, heard) : SIGHT.passage * metre;
+  fadeMesh(mesh, source, reach - soft, soft);
+  mesh.shader.uniforms.uWhole = hearing ? 1 : 0;
+}
+
+/**
  * Shapes one part of a sight's picture and sets its look. With a layer, the part ends at the
  * next wall and carries that layer's brightness.
  * @param {Object} mesh - The mesh drawn for the part
@@ -1086,12 +1101,12 @@ function wallMesh() {
 }
 
 // The shaders a mesh is drawn with, by what it is drawn for.
-const SHADERS = Object.freeze({ sight: [SIGHT_VERTEX, SIGHT_FRAGMENT], picture: [PICTURE_VERTEX, PICTURE_FRAGMENT], light: [SIGHT_VERTEX, LIGHT_FRAGMENT] });
+const SHADERS = Object.freeze({ sight: [SIGHT_VERTEX, SIGHT_FRAGMENT], picture: [PICTURE_VERTEX, PICTURE_FRAGMENT], light: [SIGHT_VERTEX, LIGHT_FRAGMENT], field: [SIGHT_VERTEX, FIELD_FRAGMENT] });
 
 /**
- * A mesh for one source's clear sight, one picture part or one light. Where two overlap, the
- * fuller one counts.
- * @param {String} [kind] - "sight", "picture" or "light"
+ * A mesh for one source's clear sight, one picture part, one light or one field of view. Where
+ * two overlap, the fuller one counts.
+ * @param {String} [kind] - "sight", "picture", "light" or "field"
  * @returns {Object} The mesh
  */
 function sightMesh(kind = "sight") {
@@ -1239,6 +1254,11 @@ function drawLights(lights, cool, stage) {
  */
 function update() {
   if (!view || !canvas?.ready) return;
+  canvas.stage.transform.updateLocalTransform();
+  const stage = canvas.stage.localTransform;
+  const screen = canvas.app.renderer.screen;
+  const fields = shownFields();
+  showFields(fields, screen, stage);
   const sources = sightSources();
   view.filter.enabled = sources.length > 0;
   if (!sources.length) {
@@ -1247,11 +1267,9 @@ function update() {
     return;
   }
 
-  canvas.stage.transform.updateLocalTransform();
-  const stage = canvas.stage.localTransform;
-  const screen = canvas.app.renderer.screen;
   const soft = SIGHT.passage * canvas.dimensions.distancePixels;
   const uniforms = view.filter.uniforms;
+  uniforms.uHasFields = fields ? 1 : 0;
   uniforms.uScreen = [screen.width, screen.height];
   uniforms.uStage = [stage.tx, stage.ty, stage.a];
   uniforms.uSoft = Math.max(soft * stage.a, 0.001);
@@ -1260,12 +1278,6 @@ function update() {
   uniforms.uFeed = feedLook && !uniforms.uCalm && seen?.valid ? 1 : 0;
   uniforms.uVision = seen?.valid ? seen : PIXI.Texture.EMPTY;
   uniforms.uHasVision = seen?.valid ? 1 : 0;
-  const looking = packFields(shownFields() ?? []);
-  uniforms.uCount = looking.count;
-  uniforms.uPlace = looking.place;
-  uniforms.uField = looking.field;
-  uniforms.uEdge = SIGHT.edge * Math.PI / 180;
-  uniforms.uBand = SIGHT.band * canvas.dimensions.distancePixels;
   uniforms.uFringe = 1.5 + (canvas.blur?.enabled ? canvas.blur.strength * stage.a : 0);
 
   const sprite = canvas.fog?.sprite;
@@ -1399,7 +1411,7 @@ let softener = null;
 
 /**
  * The fields of view of everything that shows the user the map right now.
- * @returns {Object[]|null} Per source its position and field of view; null where the softening does not apply
+ * @returns {Object[]|null} Per source the source, its position and its field of view; null where the softening does not apply
  */
 function shownFields() {
   for (const light of canvas.effects.lightSources) if (light.hasActiveLayer && light.data.vision) return null;
@@ -1407,14 +1419,46 @@ function shownFields() {
   for (const source of canvas.effects.visionSources) {
     if (!source.hasActiveLayer) continue;
     if (source.isBlinded || !source.los || !source.object?.getLightRadius) return null;
-    fields.push({ x: source.x, y: source.y, ...fieldOfView(source) });
+    fields.push({ source, x: source.x, y: source.y, ...fieldOfView(source) });
   }
-  return fields.length && fields.length <= FIELDS ? fields : null;
+  return fields.length ? fields : null;
 }
 
 /**
- * Softens Foundry's mask of what the user sees: towards the sides of every field of view, the
- * end of far sight and of every picture, and the rim of hearing.
+ * Draws the picture of the fields of view when it has changed, and hands it to the softening: per
+ * source what its far sight shows and looks at, and what its hearing shows, each on the ground
+ * that source itself sees or hears.
+ * @param {Object[]|null} fields - As shownFields gives them
+ * @param {{width: Number, height: Number}} screen - The size of the view
+ * @param {Object} stage - The transform from the map to the view
+ * @returns {void}
+ */
+function showFields(fields, screen, stage) {
+  const soft = softener && !softener.destroyed ? softener : null;
+  const mask = canvas.masks?.vision;
+  if (soft && (soft.visible !== !!fields)) {
+    soft.visible = !!fields;
+    if (mask) mask.renderDirty = true;
+  }
+  if (!fields) return;
+  if (soft) Object.assign(soft.shader.uniforms, { uFields: view.fields, uScreen: [screen.width, screen.height], uStage: [stage.tx, stage.ty, stage.a] });
+  const stamp = fieldStamp(screen, stage, fields);
+  if (stamp === view.fieldStamp) return;
+  view.fieldStamp = stamp;
+  if ((view.fields.width !== screen.width) || (view.fields.height !== screen.height)) view.fields.resize(screen.width, screen.height);
+  const parts = fields.flatMap(field => [...(!field.drawn && field.far > 0 ? [{ field, hearing: false }] : []), ...(field.heard > 0 ? [{ field, hearing: true }] : [])]);
+  while (view.fielded.children.length < parts.length) view.fielded.addChild(sightMesh("field"));
+  view.fielded.children.forEach((mesh, index) => {
+    if (parts[index]) shapeField(mesh, parts[index].field, parts[index].hearing);
+    else mesh.visible = false;
+  });
+  canvas.app.renderer.render(view.fielded, { renderTexture: view.fields, clear: true, transform: stage });
+  if (mask) mask.renderDirty = true;
+}
+
+/**
+ * Lays the softening over Foundry's mask of what the user sees: towards the sides of every
+ * field of view, the end of far sight and of every picture, and the rim of hearing.
  * @returns {void}
  */
 function softenSeen() {
@@ -1423,28 +1467,13 @@ function softenSeen() {
   if (!softener || softener.destroyed) {
     const { x, y, width, height } = canvas.dimensions.rect;
     const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([x, y, x + width, y, x + width, y + height, x, y + height]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    const shader = PIXI.Shader.from(SIGHT_VERTEX, SOFT_FRAGMENT, {
-      uSense: PIXI.Texture.EMPTY, uHasSense: 0, uScreen: [1, 1], uStage: [0, 0, 1],
-      uCount: 0, uEdge: 0, uBand: 0, uRim: 0, uPassage: 1, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4)
-    });
+    const shader = PIXI.Shader.from(SIGHT_VERTEX, SOFT_FRAGMENT, { uFields: PIXI.Texture.EMPTY, uSense: PIXI.Texture.EMPTY, uHasSense: 0, uScreen: [1, 1], uStage: [0, 0, 1] });
     softener = new PIXI.Mesh(geometry, shader);
-    softener.blendMode = PIXI.BLEND_MODES.DST_IN;
+    softener.blendMode = PIXI.BLEND_MODES.MIN_COLOR;
     softener.eventMode = "none";
+    softener.visible = false;
   }
   if (mask.children.at(-1) !== softener) mask.addChild(softener);
-  const fields = shownFields();
-  softener.visible = !!fields;
-  if (!fields) return;
-  const { count, place, field } = packFields(fields);
-  const metre = canvas.dimensions.distancePixels;
-  const uniforms = softener.shader.uniforms;
-  uniforms.uCount = count;
-  uniforms.uEdge = SIGHT.edge * Math.PI / 180;
-  uniforms.uBand = SIGHT.band * metre;
-  uniforms.uRim = SIGHT.rim * metre;
-  uniforms.uPassage = SIGHT.passage * metre;
-  uniforms.uPlace = place;
-  uniforms.uField = field;
 }
 
 /**
@@ -1476,6 +1505,8 @@ function detach() {
   view.scan.destroy(true);
   view.fronts.destroy({ children: true });
   view.depth.destroy(true);
+  view.fielded.destroy({ children: true });
+  view.fields.destroy(true);
   view = null;
 }
 
@@ -1492,10 +1523,11 @@ function attach() {
   const light = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const scan = PIXI.Texture.fromBuffer(new Uint8Array(SCAN_RAYS * FIELDS * 4), SCAN_RAYS, FIELDS);
   const depth = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
+  const fields = PIXI.RenderTexture.create({ width: screen.width, height: screen.height });
   const filter = new PIXI.Filter(undefined, FILTER_FRAGMENT, {
     uMask: mask, uFog: PIXI.Texture.WHITE, uVision: PIXI.Texture.EMPTY, uSense: sense, uLight: light, uScreen: [1, 1], uStage: [0, 0, 1], uFogRect: [0, 0, 1, 1],
     uHasFog: 0, uSoft: 1, uFeed: 1, uCalm: 0, uHasSense: 0, uHasVision: 0, uDay: 0, uFringe: 1.5,
-    uCount: 0, uEdge: 0, uBand: 0, uPlace: new Float32Array(FIELDS * 4), uField: new Float32Array(FIELDS * 4),
+    uFields: fields, uHasFields: 0,
     uScan: scan, uScans: 0, uScanOnly: 0, uDot: 1, uFine: 1, uScanAt: new Float32Array(FIELDS * 4),
     uDepth: depth, uHasDepth: 0, uMatterOnly: 0, uFilmOnly: 0, uSweepOnly: 0, uSweeps: 0, uSweep: 0, uSweepAt: new Float32Array(FIELDS * 3), uPulses: 0, uPulse: 0, uPulseAt: new Float32Array(FIELDS * 3), uSharps: 0, uSharpAt: new Float32Array(FIELDS * 3)
   });
@@ -1509,7 +1541,7 @@ function attach() {
   const cool = lit.addChild(new PIXI.Container());
   const lights = lit.addChild(new PIXI.Container());
   const fronts = new PIXI.Container();
-  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", scan, scanStamp: "", depth, fronts, overlay: senseOverlay(sense) };
+  view = { group, filter, mask, layer, tokens, sights, walls, stamp: "", sense, pictures, senseStamp: "", light, lit, cool, lights, lightStamp: "", scan, scanStamp: "", depth, fronts, fields, fielded: new PIXI.Container(), fieldStamp: "", overlay: senseOverlay(sense) };
   canvas.environment.addChild(view.overlay);
   group.filters ??= [];
   group.filterArea ??= screen;
