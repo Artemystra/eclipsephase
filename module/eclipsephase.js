@@ -14,7 +14,7 @@ import  * as sheetFunction from "./common/general-sheet-functions.js"
 import  * as helperFunction from "./common/general-helper-functions.js"
 import { electActingTab, registerTabMarks, whenTabElected } from "./common/socket.js";
 import { registerSleevingSocket } from "./rolls/resleeving.js";
-import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch } from "./rolls/psi.js"
+import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch, isAsync } from "./rolls/psi.js"
 import { HOMEBREW_TASK_RESULT_TEXT, initiativeRollClass, combatantClass } from "./rolls/dice.js";
 import  * as update from "./common/migration.js";
 import EPtoken, { EPtokenDocument, registerDrawBuffers, registerSightSwitch, registerTacnetVision } from "./canvas/EPtoken.js";
@@ -383,10 +383,11 @@ Hooks.once("ready", () => {
 
 /**
  * Registers the roll sources and pool options the core system owns, so the roll pipeline resolves
- * them through the same registry an external module would use.
+ * them through the same registry an external module would use. Ignore Infection is offered on a
+ * psi roll only to an actor that has Psi and is no goon, as a goon rolls no Infection Test.
  * @returns {void}
  */
-function registerCoreRollSources() {
+export function registerCoreRollSources() {
   registerRollSource("rangedWeapon", {
     skillRoll: actorSystem => ({
       rollvalue: actorSystem.skillsVig?.guns?.roll,
@@ -411,7 +412,7 @@ function registerCoreRollSources() {
   registerPoolOption({
     value: "ignoreInfection",
     label: "ep2e.roll.dialog.ignoreInfection",
-    when: context => context.rollType === "psi"
+    when: context => context.rollType === "psi" && context.actor?.type !== "goon" && isAsync(context.actor)
   });
 }
 

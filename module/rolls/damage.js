@@ -173,6 +173,18 @@ export const DAMAGE_CONFIG = {
 };
 
 /**
+ * Whether an actor keeps a track for damage or stress at all: one without a ceiling, such as a
+ * goon's stress, can take nothing.
+ * @param {Actor} actor - The actor
+ * @param {String} [target] - "physical" (damage, the default) or "mental" (stress)
+ * @returns {Boolean} True when the track has room to fill
+ */
+export function keepsTrack(actor, target = "physical") {
+  const config = DAMAGE_CONFIG[target] ?? DAMAGE_CONFIG.physical;
+  return Number(foundry.utils.getProperty(actor?.system ?? {}, config.ceilingPath)) > 0;
+}
+
+/**
  * Takes damage or stress off an actor, as far as it has any: wounds and traumas stay, as healing
  * points alone never removes them. The sheet's bars move from where they stood.
  * @param {Actor} actor - Who is healed

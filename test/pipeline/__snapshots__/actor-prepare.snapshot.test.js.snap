@@ -176,7 +176,6 @@ Object {
     "tt": 6,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -870,7 +869,6 @@ Object {
     "tt": 7,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -1565,7 +1563,6 @@ Object {
     "tt": 6,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -2259,7 +2256,6 @@ Object {
     "tt": 6,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -2953,7 +2949,6 @@ Object {
     "tt": 7,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -3647,7 +3642,6 @@ Object {
     "tt": 5,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -4312,7 +4306,6 @@ Object {
     "tt": null,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -4891,7 +4884,6 @@ Object {
     "tt": 6,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,

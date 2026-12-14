@@ -11,7 +11,7 @@ import { strainSubstrate } from "../common/morp-functions.js";
 import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders } from "./attacks.js";
 import { registerCard, renderCard, updateCard, storable } from "../common/chat-cards.js";
 import { measuredDistances, tokenGap } from "../common/targeting.js";
-import { noteDefence, applyHealing, sufferPain, shockConditions, conditionNames } from "./damage.js";
+import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames } from "./damage.js";
 import { conditionEntry, conditionStatusEffects, inflictConditions } from "../common/conditions.js";
 
 const CHI_PUSH_OUTPUT = "systems/eclipsephase/templates/chat/chi-push.html";
@@ -278,6 +278,7 @@ export function registerPsiEffectSocket(){
  * @param {Object} systemOptions - Forwarded to TaskRoll.outputData(); no field of it is read here
  * @param {String} chiPushItemId - Id of the pushed chi sleight, if a chi push triggered this
  * @param {String} rollMode - Visibility of the originating roll, "blind" hides the test entirely
+ * @returns {Promise<void>} Resolves once the test and all it triggered are done
  */
 export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, chiPushItemId, rollMode){
     if (!game.user.isGM && game.users.activeGM) {
@@ -303,14 +304,6 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
 
     let infectionMod = actorModel.psiStrain.infection;
     let physicalDamageRoll = null;
-    let durUpdate = actorWhole.system.health.physical.value;
-    let woundUpdate = actorWhole.system.physical.wounds;
-    let death = actorWhole.system.health.death.max + actorWhole.system.health.physical.max
-    let woundThreshold = actorWhole.system.physical.wt
-    let mentalUpdate = actorWhole.system.health.mental.value;
-    let traumaUpdate = actorWhole.system.mental.trauma;
-    let insanityMax = actorWhole.system.health.mental.max + actorWhole.system.health.insanity.max
-    let traumaThreshold = actorWhole.system.mental.tt
     let d6 = {}
 
     //Success check of the virus
@@ -327,7 +320,6 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
         "result": outputData.result,
         "resultClass": outputData.resultClass === "success" ? "fail" : "success",
         "resultLabel": outputData.resultLabel,
-        "resultText": outputData.resultText,
         "targetNumber": outputData.targetNumber,
         "taskName": outputData.taskName,
     }
@@ -378,11 +370,12 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
     const manualPush = chiPushItemId ? false : !!push;
     physicalDamageRoll = resolvePhysicalDamageFormula(manualPush, d6.total === 1);
 
-    if (physicalDamageRoll && actorWhole.type === "character"){
+    const feedback = getStrainFamily(actorStrainFamily(actorWhole)).feedback;
+
+    if (physicalDamageRoll && keepsTrack(actorWhole, feedback.target)){
 
         const physicalDamage = await new Roll(physicalDamageRoll).evaluate();
         const actingPerson = game.i18n.localize("ep2e.roll.dialog.push.infectionDamage");
-        const feedback = getStrainFamily(actorStrainFamily(actorWhole)).feedback;
 
         let message = {
             "psiDamageValue": physicalDamage.total,
@@ -393,31 +386,7 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
 
         await rollToChat(null, message, WEAPON_DAMAGE_OUTPUT, physicalDamage, actingPerson, recipientList, blind, "rollOutput")
 
-        if (feedback.target === "mental") {
-            mentalUpdate += physicalDamage.total;
-
-            if (physicalDamage.total >= traumaThreshold){
-                traumaUpdate += Math.floor(physicalDamage.total/traumaThreshold);
-            }
-
-            if (mentalUpdate > insanityMax){
-                mentalUpdate = insanityMax
-            }
-
-            await actorWhole.update({"system.health.mental.value" : mentalUpdate, "system.mental.trauma" : traumaUpdate})
-        } else {
-            durUpdate += physicalDamage.total;
-
-            if (physicalDamage.total >= woundThreshold){
-                woundUpdate += Math.floor(physicalDamage.total/woundThreshold);
-            }
-
-            if (durUpdate > death){
-                durUpdate = death
-            }
-
-            await actorWhole.update({"system.health.physical.value" : durUpdate, "system.physical.wounds" : woundUpdate})
-        }
+        await applyDamage(actorWhole, physicalDamage.total, { target: feedback.target })
     }
 
 }
@@ -807,13 +776,15 @@ async function offerLandingChoice(attack, target, async, landing, result) {
 }
 
 /**
- * The skills an actor can be tested with, under the key a roll of them carries.
+ * The skills an actor can be tested with, under the key a roll of them carries. The Psi skill is
+ * left out while the actor has no Psi.
  * @param {Actor} actor - The actor
  * @returns {Object[]} id and label per skill, by label
  */
 export function skillEntries(actor) {
     const system = actor?.system ?? {};
-    const common = [system.skillsIns, system.skillsMox, system.skillsVig].flatMap(group => Object.entries(group ?? {})).map(([key, skill]) => ({ id: key.toLowerCase(), label: game.i18n.localize(skill.name) }));
+    const withPsi = isAsync(actor);
+    const common = [system.skillsIns, system.skillsMox, system.skillsVig].flatMap(group => Object.entries(group ?? {})).filter(([key]) => withPsi || key !== "psi").map(([key, skill]) => ({ id: key.toLowerCase(), label: game.i18n.localize(skill.name) }));
     const own = Array.from(actor?.items ?? []).filter(item => ["specialSkill", "knowSkill"].includes(item.type)).map(item => ({ id: item.name.toLowerCase(), label: item.name }));
     return [...common, ...own].sort((a, b) => a.label.localeCompare(b.label));
 }
@@ -1513,8 +1484,10 @@ export function psiRangeBand(distance, { async = false, pushRange = false } = {}
 }
 
 /**
- * Whether a target counts as an async for psi range: it has the Psi trait or carries a sleight.
- * @param {Actor} actor - The target
+ * Whether an actor has Psi: the tier trait of a strain family at any level, or a sleight it
+ * carries. It decides psi range against a target, the Psi skill on the sheet and the options of a
+ * psi roll.
+ * @param {Actor} actor - The actor
  * @returns {Boolean} True for an async
  */
 export function isAsync(actor) {

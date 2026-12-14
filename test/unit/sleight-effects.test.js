@@ -690,6 +690,17 @@ describe("landing rules", () => {
 
     expect(skillEntries(ana)).toEqual(expect.arrayContaining([{ id: "infosec", label: "Infosec" }, { id: "know: art", label: "Know: Art" }]));
   });
+
+  test("the Psi skill is offered only on a target that has Psi, by its trait or a sleight", () => {
+    const ids = actor => skillEntries(actor).map(entry => entry.id);
+    const plain = makeActor({ type: "character", name: "Ana" });
+    const trait = makeActor({ type: "npc", name: "Bea", packItems: ["traits/Psi_I_83tBlZ4bxSp0flhu.json"] });
+    const sleight = makeActor({ type: "goon", name: "Cy", items: [{ _id: "s1", name: "Sense", type: "aspect", system: { psiType: "chi", strainFamily: "psi" } }] });
+
+    expect(ids(plain)).not.toContain("psi");
+    expect(ids(plain)).toContain("deceive");
+    expect([ids(trait).includes("psi"), ids(sleight).includes("psi")]).toEqual([true, true]);
+  });
 });
 
 describe("the conditions a sleight leaves (Core p.226)", () => {

@@ -8,13 +8,14 @@ const SYSTEM_OPTIONS = { askForOptions: false, optionsSettings: false };
 const CYBERBRAIN = "flags.eclipsephase.grantsCyberbrain";
 
 /**
- * A psi-capable character sleeved in one body, optionally carrying a Cyberbrain.
- * @param {Object} options - nervousSystem is "bio", "synth" or "info"; family is what the sleight names
+ * A psi-capable actor sleeved in one body, optionally carrying a Cyberbrain.
+ * @param {Object} options - nervousSystem is "bio", "synth" or "info"; family is what the sleight
+ *   names; type is "character", "npc" or "goon"
  * @returns {Object} The prepared actor
  */
-function makeSleightUser({ nervousSystem = "bio", cyberbrain = false, family = "psi" } = {}) {
+function makeSleightUser({ nervousSystem = "bio", cyberbrain = false, family = "psi", type = "character" } = {}) {
   const items = [
-    { _id: "morph1", name: "Body", type: "morph", system: { type: nervousSystem } },
+    { _id: "morph1", name: "Body", type: "morph", system: { type: nervousSystem, dur: 30 } },
     {
       _id: "sleight1", name: "Test Sleight", type: "aspect",
       system: { strainFamily: family, psiType: "chi", infection: 0, description: "", actionName: "", durationName: "" }
@@ -31,7 +32,7 @@ function makeSleightUser({ nervousSystem = "bio", cyberbrain = false, family = "
   const influence = Object.fromEntries([2, 3, 4, 5, 6].map(n => [`influence${n}`, { label: "motivation", description: "none" }]));
 
   return makeActor({
-    type: "character",
+    type,
     name: "Sleight User",
     system: {
       subStrain: { label: archetype, byArchetype: { [archetype]: influence } },
@@ -160,11 +161,62 @@ describe("where feedback damage lands", () => {
 
   test("Psi feedback hits Durability and wounds", async () => {
     const actor = recordingUser({ nervousSystem: "bio", family: "psi" });
-    seedRolls([3, 3]);
+    seedRolls([3, 3, 4]);
     await rollPsiEffect(actor, game.user._id, true, {}, null, "public");
 
     expect(updatedKeys(actor)).toEqual(expect.arrayContaining(["system.health.physical.value", "system.physical.wounds"]));
     expect(updatedKeys(actor)).not.toContain("system.health.mental.value");
+  });
+
+  test.each(["npc", "goon"])("a pushed sleight's feedback lands on an %s's Durability as on a character's", async type => {
+    const actor = recordingUser({ nervousSystem: "bio", family: "psi", type });
+    seedRolls([3, 3, 4]);
+    await rollPsiEffect(actor, game.user._id, true, {}, null, "public");
+
+    expect(actor.system.health.physical.value).toBeGreaterThan(0);
+    expect(updatedKeys(actor)).toEqual(expect.arrayContaining(["system.health.physical.value", "system.physical.wounds"]));
+  });
+
+  /**
+   * Registers a family whose feedback is stress, open to every body.
+   * @returns {void}
+   */
+  function registerStressFamily() {
+    registerStrainFamily("stressful", {
+      substrate: () => ({ blocked: false, jamBlocked: false, penalised: false, reasonKey: "", tooltipKey: "" }),
+      feedback: { target: "mental", copyKey: "x.feedback" }
+    });
+  }
+
+  test("a family's stress feedback lands on an NPC's Lucidity track", async () => {
+    registerStressFamily();
+    const actor = recordingUser({ nervousSystem: "bio", family: "stressful", type: "npc" });
+    seedRolls([3, 3, 4]);
+    await rollPsiEffect(actor, game.user._id, true, {}, null, "public");
+
+    expect(actor.system.health.mental.value).toBeGreaterThan(0);
+    expect(updatedKeys(actor)).not.toContain("system.health.physical.value");
+  });
+
+  test("a goon keeps no stress, so stress feedback neither lands nor posts a damage card", async () => {
+    registerStressFamily();
+    const actor = recordingUser({ nervousSystem: "bio", family: "stressful", type: "goon" });
+    const rendered = [];
+    const realRender = foundry.applications.handlebars.renderTemplate;
+    foundry.applications.handlebars.renderTemplate = async (template, data = {}) => {
+      rendered.push(String(template));
+      return realRender(template, data);
+    };
+    seedRolls([3, 3, 4]);
+    try {
+      await rollPsiEffect(actor, game.user._id, true, {}, null, "public");
+    } finally {
+      foundry.applications.handlebars.renderTemplate = realRender;
+    }
+
+    expect(updatedKeys(actor)).not.toEqual(expect.arrayContaining(["system.health.mental.value"]));
+    expect(updatedKeys(actor)).not.toContain("system.health.physical.value");
+    expect(rendered.some(template => template.includes("damage-result"))).toBe(false);
   });
 
 });

@@ -81,3 +81,46 @@ describe("hooks that run on every client", () => {
     expect(morph.img).toBe("own.webp");
   });
 });
+
+describe("the core's pool options", () => {
+  /**
+   * The pool options a psi roll of an actor offers, once the core has registered its own.
+   * @param {Actor} actor - The actor rolling
+   * @returns {Promise<String[]>} The option values
+   */
+  async function psiOptions(actor) {
+    const { registerCoreRollSources } = await import("../../module/eclipsephase.js");
+    const { applicablePoolOptions, resetRegistry } = await import("../../module/api/registry.js");
+    resetRegistry();
+    registerCoreRollSources();
+    return applicablePoolOptions({ rollType: "psi", rolledFrom: "psiSleight", actor }).map(option => option.value);
+  }
+
+  const SLEIGHT = { _id: "s1", name: "Sense", type: "aspect", system: { psiType: "chi", strainFamily: "psi" } };
+
+  test("Ignore Infection is offered only to an actor that has Psi", async () => {
+    const plain = makeActor({ type: "npc", name: "Plain" });
+    const trait = makeActor({ type: "character", name: "Async", packItems: ["traits/Psi_I_83tBlZ4bxSp0flhu.json"] });
+    const sleight = makeActor({ type: "npc", name: "Carrier", items: [SLEIGHT] });
+
+    expect(await psiOptions(plain)).not.toContain("ignoreInfection");
+    expect([await psiOptions(trait), await psiOptions(sleight)].map(values => values.includes("ignoreInfection"))).toEqual([true, true]);
+  });
+
+  test("a goon with Psi is not offered it, as a goon rolls no Infection Test", async () => {
+    const trait = makeActor({ type: "goon", name: "Async Goon", packItems: ["traits/Psi_I_83tBlZ4bxSp0flhu.json"] });
+    const sleight = makeActor({ type: "goon", name: "Carrier Goon", items: [SLEIGHT] });
+
+    expect([await psiOptions(trait), await psiOptions(sleight)].map(values => values.includes("ignoreInfection"))).toEqual([false, false]);
+  });
+
+  test("it stays off a roll that is not a psi roll", async () => {
+    const { registerCoreRollSources } = await import("../../module/eclipsephase.js");
+    const { applicablePoolOptions, resetRegistry } = await import("../../module/api/registry.js");
+    resetRegistry();
+    registerCoreRollSources();
+    const trait = makeActor({ type: "character", name: "Async", packItems: ["traits/Psi_I_83tBlZ4bxSp0flhu.json"] });
+
+    expect(applicablePoolOptions({ rollType: "deceive", actor: trait }).map(option => option.value)).not.toContain("ignoreInfection");
+  });
+});

@@ -14,7 +14,7 @@ import * as MORPHFUNCTION from "../common/morp-functions.js"
 import { slideToggleVisibility } from "../common/general-helper-functions.js";
 import itemRoll from "../item/EPitem.js";
 import { restingListeners, rechargeSegments } from "../rolls/resting.js";
-import { endChiPush, confirmChiPush, actorStrainFamily, sustainedSleights, endSustaining, sustainedTargets, pickSustainedTargets, endSustainingOn } from "../rolls/psi.js";
+import { endChiPush, confirmChiPush, actorStrainFamily, isAsync, sustainedSleights, endSustaining, sustainedTargets, pickSustainedTargets, endSustainingOn } from "../rolls/psi.js";
 import { getStrainFamily } from "../rolls/strain-families.js";
 import { needsSkillSetup, pickSpecialSkills } from "../rolls/modifiers.js";
 import { checkSleightPrerequisite } from "../common/sleight-prerequisite.js";
@@ -375,7 +375,11 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     return fp.browse();
   }
 
-  //Preparation of the whole Sheet context
+  /**
+   * Prepares the whole sheet context: items, tabs, strain family and whether the Psi skill shows.
+   * @param {Object} options - The render options
+   * @returns {Promise<Object>} The context
+   */
   async _prepareContext(options) {
     const actor = this.document
     const context = await super._prepareContext(options);
@@ -385,6 +389,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const autoPushSelection = actor.system.additionalSystems?.autoPushSelection;
     context.autoPushLabel = autoPushSelection && autoPushSelection !== "none" ? game.i18n.localize("ep2e.roll.dialog.push." + autoPushSelection) : "";
     context.sustaining = sustainedSleights(actor);
+    context.showPsiSkill = isAsync(actor);
 
     const strainFamily = getStrainFamily(actorStrainFamily(actor));
     const substrate = strainFamily.substrate(actor);
