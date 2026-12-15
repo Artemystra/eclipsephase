@@ -4,5 +4,5 @@
   {{else}}
   <i class="fa-solid {{icon}}" style="font-size: 36px; color: var({{#if color}}{{color}}{{else}}--iconBlue{{/if}});"></i>
   {{/if}}
-  <div style="text-align: center; font-size: 14px;">{{#if html}}{{{html}}}{{else}}{{text}}{{/if}}</div>
+  {{#if (or html text)}}<div style="text-align: center; font-size: 14px;">{{#if html}}{{{html}}}{{else}}{{text}}{{/if}}</div>{{/if}}
 </div>

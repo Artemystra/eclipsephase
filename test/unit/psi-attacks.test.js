@@ -1,9 +1,9 @@
-import { registerTargetedAttackHooks, applyTargetedAttack, rollDefence, yieldDefence, defenceDataset, attackPicking } from "../../module/rolls/attacks.js";
+import { registerTargetedAttackHooks, applyTargetedAttack, rollDefence, yieldDefence, defenceDataset, attackPicking, defenceHeadline, defenceOutcome, sleightMissed, mayIdentify, rollIdentify } from "../../module/rolls/attacks.js";
 import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/doses.js";
 import { registerWeaponAttacks, rollAttackDamage } from "../../module/rolls/damage.js";
-import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAfterTouch, detectSleightAttack, sleightModifiers, psiRangeBand, isAsync, pushesRange, lockedOutOf, setLockOut, LOCK_OUT_FLAG, PSI_CURSOR, PSI_UNSUITABLE } from "../../module/rolls/psi.js";
+import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAfterTouch, detectSleightAttack, sleightModifiers, psiRangeBand, isAsync, pushesRange, lockedOutOf, setLockOut, LOCK_OUT_FLAG, PSI_CURSOR, PSI_UNSUITABLE, psiDefenseModifiers, targetAwareness, raisesInfection, IDENTIFY_ROLL } from "../../module/rolls/psi.js";
 import { targetKinds, CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { _ep28_missingPsiArmorMarker } from "../../module/common/migration.js";
+import { _ep28_missingPsiArmorMarker, _ep30_missingPsiDefense } from "../../module/common/migration.js";
 import { RollCheck } from "../../module/rolls/dice.js";
 import { resetStrainFamilies, registerCoreStrainFamilies } from "../../module/rolls/strain-families.js";
 import { isRunningEffect } from "../../module/common/time.js";
@@ -25,13 +25,15 @@ async function until(predicate) {
  * A goon async knowing the compendium's Psychic Stab, Nightmare and a gamma sleight without
  * damage. A goon is used so the psi test is not followed by an Infection Test, which is not what
  * these tests are about.
+ * @param {String[]} [traits] - Names of traits it carries, e.g. "Brain Worm"
  * @returns {Actor} The async
  */
-function async() {
+function async(traits = []) {
   const stab = { ...loadPackItem("psi-sleights/Psychic_Stab_tBGTxks2mjQgtmDL.json"), _id: "stab1" };
   const nightmare = { ...loadPackItem("psi-sleights/Nightmare_49Rrz2AKFuFFaFPR.json"), _id: "night1" };
   const sense = { _id: "sense1", name: "Sense", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } };
-  return makeActor({ type: "goon", name: "Async", system: { aptitudes: { wil: { value: 20 } } }, items: [stab, nightmare, sense] });
+  const owned = traits.map((name, index) => ({ _id: `trait${index}`, name, type: "traits", system: {} }));
+  return makeActor({ type: "goon", name: "Async", system: { aptitudes: { wil: { value: 20 } } }, items: [stab, nightmare, sense, ...owned] });
 }
 
 /**
@@ -202,7 +204,7 @@ describe("what a psi attack does to its targets", () => {
     await until(() => defenceCards().at(-1).getFlag("eclipsephase", "attackDefence").entries[0].outcome);
 
     expect(defenceCards().at(-1).getFlag("eclipsephase", "attackDefence").entries[0]).toMatchObject({ outcome: "none", lockedOut: true });
-    expect(defenceCards().at(-1).content).toContain("ep2e.chat.defence.lockedOut");
+    expect(defenceCards().at(-1).content).toContain('<p class="ep-defence-note">ep2e.chat.defence.lockedOut</p>');
   });
 
   test("the lock-out lies on the async as a running effect, refuses that mind in the picker before and after the roll, and ends with the async's recharge", async () => {
@@ -291,7 +293,7 @@ describe("what a psi attack does to its targets", () => {
 
     expect(card.getFlag("eclipsephase", "taskCard").targets[0].outcome).toBe("hit");
     expect(damageCards()).toHaveLength(0);
-    expect(defenceCards().at(-1).content).toContain("ep2e.chat.defence.outcome.will.hit");
+    expect(defenceCards().at(-1).content).toContain("ep2e.chat.defence.notResisted");
     expect(card.content).toContain("ep2e.chat.defence.outcome.will.hit");
   });
 });
@@ -304,6 +306,335 @@ describe("the Psi Armor sleight's marker", () => {
     expect(_ep28_missingPsiArmorMarker(old).changes).toEqual([expect.objectContaining({ key: "system.mods.psiArmor", value: "true" })]);
     expect(_ep28_missingPsiArmorMarker({ ...current, effects: current.effects.map(effect => ({ ...effect, changes: effect.system.changes })) })).toBeNull();
     expect(_ep28_missingPsiArmorMarker({ type: "aspect", name: "Psychic Stab", effects: [] })).toBeNull();
+  });
+});
+
+describe("what the target of a sleight notices (Core p.276, Character Options p.134, p.141)", () => {
+  /**
+   * Casts Psychic Stab on 30 at Ana (WIL Check 45) and rolls her defence on the given die.
+   * @param {Number} die - Ana's d100
+   * @param {String[]} [traits] - The async's traits
+   * @returns {Promise<Object>} The defence card's entry for Ana and the card
+   */
+  async function defend(die, traits = []) {
+    registerSleightAttacks();
+    const ana = mind("Ana");
+    const card = await cast(async(traits), "stab1", 30);
+    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    seedRolls([die]);
+    await rollDefence(defenceCards().at(-1), ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
+    await until(() => defenceCards().at(-1).getFlag("eclipsephase", "attackDefence").entries[0].outcome);
+    const defence = defenceCards().at(-1);
+    return { entry: defence.getFlag("eclipsephase", "attackDefence").entries[0], card: defence };
+  }
+
+  test("the card asks to resist an outside influence, without naming psi, until every target on it has rolled", async () => {
+    registerSleightAttacks();
+    const ana = mind("Ana");
+    const bo = mind("Bo");
+    const card = await cast(async(), "stab1", 30, { push: "target" });
+    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }, { actor: bo }], confirm: async () => true });
+    const defence = defenceCards().at(-1);
+    expect(defence.content).toContain("ep2e.chat.defence.headlineWill");
+    expect(defence.content).not.toContain("ep2e.chat.defence.headline {");
+
+    seedRolls([40]);
+    await rollDefence(defence, ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
+    await until(() => defence.getFlag("eclipsephase", "attackDefence").entries[0].outcome);
+    expect(defence.content).toContain("ep2e.chat.defence.headlineWill");
+
+    seedRolls([60]);
+    await rollDefence(defence, bo.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
+    await until(() => defence.getFlag("eclipsephase", "attackDefence").entries[1].outcome);
+    expect(defence.content).not.toContain("ep2e.chat.defence.headlineWill");
+  });
+
+  test.each([
+    ["wins her WIL Check", 40, "something"],
+    ["succeeds on her WIL Check but rolls lower than the async", 20, "something"],
+    ["fails her WIL Check", 60, "none"]
+  ])("a target who %s (die %i) notices: %s", async (name, die, aware) => {
+    const { entry, card } = await defend(die);
+    expect(entry.aware).toBe(aware);
+    expect(card.content).toContain(`ep2e.chat.defence.aware.${aware}`);
+  });
+
+  test("against Brain Worm a target who wins notices nothing, as the async's test succeeded", async () => {
+    const { entry } = await defend(40, ["Brain Worm"]);
+    expect(entry).toMatchObject({ outcome: "none", aware: "none" });
+  });
+
+  test("against Unusual Aura even a target who fails notices, and who is behind it", async () => {
+    const { entry, card } = await defend(60, ["Unusual Aura"]);
+    expect(entry).toMatchObject({ outcome: "hit", aware: "source", source: "Async" });
+    expect(card.content).toContain("ep2e.chat.defence.aware.source");
+  });
+
+  test("Brain Worm lets a target notice when the async failed by a superior failure", async () => {
+    const caster = async(["Brain Worm"]);
+    expect(await targetAwareness({ actorUuid: caster.uuid, roll: { result: 1 } }, true)).toEqual({ aware: "something", source: null });
+    expect(await targetAwareness({ actorUuid: caster.uuid, roll: { result: 2 } }, true)).toEqual({ aware: "none", source: null });
+    expect(await targetAwareness({ actorUuid: caster.uuid, roll: { result: 1 } }, false)).toEqual({ aware: "none", source: null });
+  });
+
+  test.each([
+    [40, "ep2e.chat.defence.resisted", "ep2e.chat.defence.aware.something"],
+    [60, "ep2e.chat.defence.notResisted", "ep2e.chat.defence.aware.none"]
+  ])("a settled card says in a sentence what the target did (die %i), and below it what she noticed", async (die, result, aware) => {
+    const { card } = await defend(die);
+    expect(card.content).toMatch(new RegExp(`<p class="ep-defence-outcome">${result.replaceAll(".", "\\.")}</p>\\s*<p class="ep-defence-outcome ep-defence-gap">${aware.replaceAll(".", "\\.")}`));
+    expect(card.content).not.toContain("ep2e.chat.defence.outcome.will");
+  });
+
+  test("a touch is defended against without the sleight's name, a weapon with its own", () => {
+    expect(defenceHeadline({ defence: "melee", touch: true, weaponName: "Nightmare" })).toBe("ep2e.chat.defence.headlineTouch");
+    expect(defenceHeadline({ defence: "will", weaponName: "Psi" })).toBe("ep2e.chat.defence.headlineWill");
+    expect(defenceHeadline({ defence: "ranged", weaponName: "Pistol" })).toBe('ep2e.chat.defence.headline {"weapon":"Pistol"}');
+  });
+});
+
+describe("a sleight whose Psi Test missed (Core p.276, Character Options p.134)", () => {
+  /**
+   * Casts Psychic Stab at Ana, picked before the roll, with the given die against the async's Psi 70.
+   * @param {Number} die - The async's d100
+   * @param {Object} [options] - traits: the async's; dialog: further dialog options
+   * @returns {Promise<Object>} ana, the psi test's card and Ana's defence card, if one came
+   */
+  async function miss(die, { traits = [], dialog = {} } = {}) {
+    registerSleightAttacks();
+    const ana = mind("Ana");
+    const card = await cast(async(traits), "stab1", die, { preTargets: ana.uuid, ...dialog });
+    if (!dialog.willing) await until(() => defenceCards().length);
+    return { ana, card, defence: defenceCards().at(-1) };
+  }
+
+  /**
+   * Rolls Ana's WIL Check (45) on a defence card and waits for its outcome.
+   * @param {Object} defence - The defence card
+   * @param {Actor} ana - Ana
+   * @param {Number} die - Her d100
+   * @returns {Promise<Object>} Her entry on the card
+   */
+  async function resist(defence, ana, die) {
+    seedRolls([die]);
+    await rollDefence(defence, ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
+    await until(() => defence.getFlag("eclipsephase", "attackDefence").entries[0].outcome);
+    return defence.getFlag("eclipsephase", "attackDefence").entries[0];
+  }
+
+  test("only a sleight resisted with WIL counts as missed, and only on a failed roll", () => {
+    expect(sleightMissed({ defence: "will", roll: { result: 2, value: 80 } })).toBe(true);
+    expect(sleightMissed({ defence: "will", roll: { result: 3, value: 30 } })).toBe(false);
+    expect(sleightMissed({ defence: "ranged", roll: { result: 2, value: 80 } })).toBe(false);
+    expect(sleightMissed({ defence: "will" })).toBe(false);
+    expect(defenceOutcome({ defence: "will", roll: { result: 2, value: 80 } }, { passed: false, result: 2, value: 60 })).toBe("none");
+  });
+
+  test("it still reaches a target picked before the roll, who notices it on a successful WIL Check but is not struck", async () => {
+    const { ana, defence } = await miss(80);
+    expect(defence).toBeDefined();
+
+    const entry = await resist(defence, ana, 40);
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(entry).toMatchObject({ outcome: "none", aware: "something" });
+    expect(damageCards()).toHaveLength(0);
+  });
+
+  test("a target who fails the WIL Check notices nothing and is not struck either", async () => {
+    const { ana, defence } = await miss(80);
+
+    const entry = await resist(defence, ana, 60);
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(entry).toMatchObject({ outcome: "none", aware: "none" });
+    expect(damageCards()).toHaveLength(0);
+  });
+
+  test("a target who does not resist is not struck by it", async () => {
+    const { ana, defence } = await miss(80);
+
+    await yieldDefence(defence, ana.uuid);
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(defence.getFlag("eclipsephase", "attackDefence").entries[0].outcome).toBe("none");
+    expect(defence.content).toContain("ep2e.chat.defence.notResisted");
+    expect(damageCards()).toHaveLength(0);
+  });
+
+  test("a willing target gets neither a defence card nor the sleight", async () => {
+    await miss(80, { dialog: { willing: true } });
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(defenceCards()).toHaveLength(0);
+    expect(damageCards()).toHaveLength(0);
+  });
+
+  test("against Brain Worm a target notices a missed sleight only on the async's superior failure", async () => {
+    const critical = await miss(99, { traits: ["Brain Worm"] });
+    expect(await resist(critical.defence, critical.ana, 40)).toMatchObject({ outcome: "none", aware: "something" });
+  });
+});
+
+describe("an async identifying the sleight it noticed (Core p.276)", () => {
+  /**
+   * A target of WIL 15 and Psi 40 who knows a sleight of her own, so she is an async.
+   * @param {String} name - Her name
+   * @returns {Actor} The target
+   */
+  function asyncMind(name) {
+    const own = { _id: "own1", name: "Own Sleight", type: "aspect", system: { psiType: "chi", strainFamily: "psi", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } };
+    return makeActor({ type: "character", name, system: { activeMorph: "morph1", aptitudes: { wil: { value: 15 } }, skillsMox: { psi: { value: 40 } } }, items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }, own] });
+  }
+
+  /**
+   * Casts Psychic Stab on 30 at a target and rolls the target's WIL Check on the given die.
+   * @param {Actor} target - The target
+   * @param {Number} die - The target's d100
+   * @returns {Promise<Object>} The defence card
+   */
+  async function noticed(target, die) {
+    registerSleightAttacks();
+    const card = await cast(async(), "stab1", 30);
+    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    const defence = defenceCards().at(-1);
+    seedRolls([die]);
+    await rollDefence(defence, target.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
+    await until(() => defence.getFlag("eclipsephase", "attackDefence").entries[0].outcome);
+    return defence;
+  }
+
+  /**
+   * Rolls the target's Psi Test to identify and waits until the card notes it.
+   * @param {Object} defence - The defence card
+   * @param {Actor} target - The target
+   * @param {Number} die - The d100
+   * @returns {Promise<Object>} The target's entry
+   */
+  async function identify(defence, target, die) {
+    seedRolls([die]);
+    await rollIdentify(defence, target.uuid, { skipDialog: true, presetOptions: PUBLIC });
+    await until(() => defence.getFlag("eclipsephase", "attackDefence").entries[0].identify !== "open");
+    return defence.getFlag("eclipsephase", "attackDefence").entries[0];
+  }
+
+  test("the attack knows its sleight's name", async () => {
+    const card = await cast(async(), "stab1", 30);
+    expect(card.getFlag("eclipsephase", "roll").targetedAttack.sleightName).toBe("Psychic Stab");
+  });
+
+  test.each([
+    ["an async who noticed", { defence: "will", sleightName: "Stab" }, { aware: "something" }, true, true],
+    ["an async who knows the source", { defence: "will", sleightName: "Stab" }, { aware: "source" }, true, true],
+    ["an async who noticed nothing", { defence: "will", sleightName: "Stab" }, { aware: "none" }, true, false],
+    ["someone without psi", { defence: "will", sleightName: "Stab" }, { aware: "something" }, false, false],
+    ["an attack from before the sleight's name was kept", { defence: "will" }, { aware: "something" }, true, false],
+    ["a dodge", { defence: "ranged", sleightName: "Stab" }, {}, true, false]
+  ])("%s may identify: %s", (name, attack, awareness, psi, expected) => {
+    const target = psi ? asyncMind("Ana") : mind("Ana");
+    expect(mayIdentify(attack, awareness, target)).toBe(expected);
+  });
+
+  test("only the Psi Test that identifies raises no Infection", () => {
+    expect(raisesInfection("psi", "psiSleight")).toBe(true);
+    expect(raisesInfection("psi", "skill")).toBe(true);
+    expect(raisesInfection("psi", IDENTIFY_ROLL)).toBe(false);
+    expect(raisesInfection("fray", "skill")).toBe(false);
+  });
+
+  test("an async who noticed gets the button; a success names the sleight, and no Infection Test follows", async () => {
+    const ana = asyncMind("Ana");
+    const defence = await noticed(ana, 40);
+    expect(defence.getFlag("eclipsephase", "attackDefence").entries[0].identify).toBe("open");
+    expect(defence.content).toContain("defenceIdentify");
+    const before = createdMessages.length;
+
+    const entry = await identify(defence, ana, 10);
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(entry.identify).toBe("yes");
+    expect(defence.content).toMatch(/<p class="ep-defence-outcome ep-defence-gap">ep2e\.chat\.defence\.identified<\/p>\s*<p class="ep-defence-outcome"><b>Psychic Stab<\/b><\/p>/);
+    expect(defence.content).not.toContain("defenceIdentify");
+    expect(createdMessages.length - before).toBe(1);
+    expect(createdMessages.at(-1).getFlag("eclipsephase", "roll").rolledFrom).toBe(IDENTIFY_ROLL);
+  });
+
+  test("a failed Psi Test says so and leaves no second try", async () => {
+    const ana = asyncMind("Ana");
+    const defence = await noticed(ana, 40);
+
+    const entry = await identify(defence, ana, 90);
+
+    expect(entry.identify).toBe("no");
+    expect(defence.content).toContain("ep2e.chat.defence.notIdentified");
+    expect(defence.content).not.toContain("defenceIdentify");
+    expect(await rollIdentify(defence, ana.uuid, { skipDialog: true, presetOptions: PUBLIC })).toBeNull();
+  });
+
+  test("an async who noticed nothing, and anyone without psi, get no button", async () => {
+    const ana = asyncMind("Ana");
+    expect((await noticed(ana, 60)).getFlag("eclipsephase", "attackDefence").entries[0].identify).toBeNull();
+    const bo = mind("Bo");
+    const other = await noticed(bo, 40);
+    expect(other.getFlag("eclipsephase", "attackDefence").entries[0].identify).toBeNull();
+    expect(other.content).not.toContain("defenceIdentify");
+  });
+});
+
+describe("Psi Defense and Psi Vulnerability on the defence against a sleight (Core p.75, p.80)", () => {
+  const TRAITS = {
+    "Psi Defense I": "traits/Psi_Defense_I_93UrIOevBE2s4mHV.json",
+    "Psi Defense II": "traits/Psi_Defense_II_2oQFolB56QefOC0u.json",
+    "Psi Vulnerability I": "traits/Psi_Vulnerability_I_VgtPal7EI3isy27B.json",
+    "Psi Vulnerability II": "traits/Psi_Vulnerability_II_wP5pWuAiZWBEpiFX.json"
+  };
+
+  /**
+   * A target of WIL 15 carrying the compendium's trait of that name.
+   * @param {String} trait - The trait's name
+   * @returns {Actor} The target
+   */
+  function minded(trait) {
+    return makeActor({ type: "character", name: "Ana", system: { activeMorph: "morph1", aptitudes: { wil: { value: 15 } } }, items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }, { ...loadPackItem(TRAITS[trait]), _id: "trait1" }] });
+  }
+
+  test.each([["Psi Defense I", 10], ["Psi Defense II", 20], ["Psi Vulnerability I", -10], ["Psi Vulnerability II", -20]])("the compendium's %s changes the defence by %i", (trait, value) => {
+    expect(minded(trait).system.mods.psiDefenseMod).toBe(value);
+  });
+
+  test.each([
+    [{ kind: "will" }, 20, [{ text: "ep2e.roll.announce.psi.psiDefense", value: 20 }]],
+    [{ kind: "will" }, -10, [{ text: "ep2e.roll.announce.psi.psiVulnerability", value: -10 }]],
+    [{ kind: "will" }, 0, []],
+    [{ kind: "dodge" }, 20, []],
+    [undefined, 20, []]
+  ])("a defence %j with %i brings %j", (attackDefence, value, modifiers) => {
+    const context = { flags: { attackDefence }, actor: { system: { mods: { psiDefenseMod: value } } } };
+    expect(psiDefenseModifiers(context)).toEqual(modifiers);
+  });
+
+  test("the WIL Check against a sleight shows the trait as a modifier and counts it", async () => {
+    registerSleightAttacks();
+    const ana = minded("Psi Defense II");
+    const card = await cast(async(), "stab1", 30);
+    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    seedRolls([50]);
+    await rollDefence(defenceCards().at(-1), ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
+
+    const will = createdMessages.filter(message => message.getFlag?.("eclipsephase", "taskCard")).at(-1).getFlag("eclipsephase", "taskCard").data;
+    expect(will.modifiers).toEqual(expect.arrayContaining([expect.objectContaining({ text: "ep2e.roll.announce.psi.psiDefense", value: "+20" })]));
+    expect(will.targetNumber).toBe(ana.system.aptitudes.wil.roll + 20);
+  });
+
+  test("a trait placed before 3.0 gets its effect, one that has it and any other item do not", () => {
+    const old = name => ({ type: "traits", name, effects: [] });
+    const current = loadPackItem(TRAITS["Psi Vulnerability II"]);
+
+    expect(_ep30_missingPsiDefense(old("Psi Defense II")).changes).toEqual([{ key: "system.mods.psiDefenseMod", value: 20, priority: null, type: "add" }]);
+    expect(_ep30_missingPsiDefense(old("Psi Vulnerability I")).changes[0].value).toBe(-10);
+    expect(_ep30_missingPsiDefense({ ...current, effects: current.effects.map(effect => ({ ...effect, changes: effect.system.changes })) })).toBeNull();
+    expect(_ep30_missingPsiDefense(old("Psi I"))).toBeNull();
+    expect(_ep30_missingPsiDefense({ type: "ware", name: "Psi Defense I", effects: [] })).toBeNull();
   });
 });
 

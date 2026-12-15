@@ -18,7 +18,20 @@
   <div class="ep-defence-entry">
     <p class="ep-defence-name">{{entry.name}}</p>
     {{#if entry.outcome}}
-    <p class="ep-defence-outcome"><b>{{entry.outcomeLabel}}</b>{{#if entry.lockedOut}}<br>{{localize "ep2e.chat.defence.lockedOut"}}{{/if}}</p>
+    {{#if entry.willResult}}
+    <p class="ep-defence-outcome">{{entry.willResult}}</p>
+    {{#if entry.awareness}}<p class="ep-defence-outcome ep-defence-gap">{{entry.awareness}}</p>{{/if}}
+    {{#if entry.identified}}<p class="ep-defence-outcome ep-defence-gap">{{entry.identified}}</p>{{/if}}
+    {{#if entry.sleightName}}<p class="ep-defence-outcome"><b>{{entry.sleightName}}</b></p>{{/if}}
+    {{else}}
+    <p class="ep-defence-outcome"><b>{{entry.outcomeLabel}}</b></p>
+    {{/if}}
+    {{#if entry.identifyButton}}
+    <div class="chatControls ep-chat-stack">
+      {{> defenceButton entry.identifyButton}}
+    </div>
+    {{/if}}
+    {{#if entry.lockedOut}}<p class="ep-defence-note">{{localize "ep2e.chat.defence.lockedOut"}}</p>{{/if}}
     {{else}}
     <div class="chatControls ep-chat-stack">
       <div class="ep-defence-pair">

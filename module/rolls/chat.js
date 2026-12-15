@@ -9,7 +9,7 @@ import { requestDoseClaim, requestWearOffRoll, chooseDoseTarget, requestUseCheck
 import { setupFromCard } from "./modifiers.js";
 import { failCard, drawFailButtons } from "./cards.js";
 export { drawFailButtons };
-import { rollDefence, rollRemainingDefences, yieldDefence, takeCover, spareRemaining, soakRemaining, scatterBlast, detonateArmed, defuseArmed, acceptBlindPerceive } from "./attacks.js";
+import { rollDefence, rollIdentify, rollRemainingDefences, yieldDefence, takeCover, spareRemaining, soakRemaining, scatterBlast, detonateArmed, defuseArmed, acceptBlindPerceive } from "./attacks.js";
 
 /**
  * Hides GM info from players
@@ -154,6 +154,13 @@ export async function addChatListeners(html) {
     if (defenceYield) {
       const message = game.messages.get(defenceYield.closest("[data-message-id]")?.dataset.messageId);
       if (message) yieldDefence(message, defenceYield.dataset.targetUuid);
+      return;
+    }
+
+    const defenceIdentify = event.target.closest("button.defenceIdentify");
+    if (defenceIdentify) {
+      const message = game.messages.get(defenceIdentify.closest("[data-message-id]")?.dataset.messageId);
+      if (message) rollIdentify(message, defenceIdentify.dataset.targetUuid);
       return;
     }
 

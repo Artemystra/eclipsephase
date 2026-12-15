@@ -380,6 +380,8 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
             if (influence.withRule) message.influenceRule = effectRuleKey(influence.copy);
         }
 
+        message.auraNote = unusualAuraNote(actorWhole);
+
         let actingPerson = game.i18n.localize("ep2e.roll.dialog.push.infectionInfluence");
     
         await rollToChat(null, message, PSI_INFLUENCE_OUTPUT, d6, actingPerson, recipientList, blind)
@@ -438,7 +440,7 @@ export function influenceChoices(actorWhole) {
  * @returns {Promise<ChatMessage>} The card
  */
 async function postInfluenceChoice(actorWhole, { choices, manualPush, recipientList, blind }) {
-    const state = { actorUuid: actorWhole.uuid, choices, manualPush, recipients: recipientList ?? [], blind: !!blind, chosen: null, extra: null };
+    const state = { actorUuid: actorWhole.uuid, choices, manualPush, recipients: recipientList ?? [], blind: !!blind, chosen: null, extra: null, aura: unusualAuraNote(actorWhole) };
     return ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("ep2e.roll.dialog.push.infectionInfluence") }),
         content: await renderCard("psiInfluence", state),
@@ -746,6 +748,7 @@ export function renderInfluenceCard(state) {
         influenceCopy: chosen.copy,
         influenceRule: chosen.rule,
         chosenByGm: true,
+        auraNote: state.aura ?? "",
         extras: state.extra ? null : CRITICAL_EXTRAS.map(id => ({ id, label: `ep2e.roll.dialog.push.${id}`, rule: `ep2e.roll.dialog.push.${id}Rule` })),
         extraPending: state.extra ? `ep2e.roll.dialog.push.${state.extra}Pending` : ""
     });
@@ -1455,6 +1458,7 @@ export function detectSleightAttack(context, { damaging }) {
         area: false,
         labelKey: "ep2e.chat.attack.chooseTarget",
         cursor: PSI_CURSOR,
+        sleightName: sleight.name,
         strainFamily: sleight.system.strainFamily ?? "psi",
         willing: context.options?.willing === true || context.options?.willing === "on",
         ...(selfOnly ? { selfOnly: true, preTargets: [context.actor.uuid] } : {}),
@@ -1854,6 +1858,20 @@ export function isAsync(actor) {
     return Number(actor?.system?.additionalSystems?.hasPsi) > 0 || Array.from(actor?.items ?? []).some(item => item.type === "aspect");
 }
 
+// The source of the Psi Test an async takes to identify an influence it noticed (Core p.276).
+export const IDENTIFY_ROLL = "psiIdentify";
+
+/**
+ * Whether a roll uses psi in a way that raises Infection and may be pushed: every Psi roll except
+ * the test that identifies an influence.
+ * @param {String} rollType - The roll's type, its skill key
+ * @param {String} rolledFrom - Where the roll came from
+ * @returns {Boolean} True when it does
+ */
+export function raisesInfection(rollType, rolledFrom) {
+    return rollType === "psi" && rolledFrom !== IDENTIFY_ROLL;
+}
+
 /**
  * Whether the Increased Range push is on for a roll, chosen or as a gamma-boosted async's free push.
  * @param {Object} context - The roll context
@@ -1925,8 +1943,65 @@ export function registerSleightAttacks() {
         if (isActiveGM() && effect.parent?.documentName === "Actor" && effect.statuses?.has?.("unconscious")) wakeCheckoutTime(effect.parent, "unconscious");
     });
     Hooks.on("eclipsephase.preRoll", forceInducedError);
+    Hooks.on("eclipsephase.preRoll", context => context?.modifiers?.push(...psiDefenseModifiers(context)));
     Hooks.on("eclipsephase.postRoll", spendInducedError);
     Hooks.on("eclipsephase.postRest", actor => endLockOuts(actor));
+}
+
+/**
+ * Whether a Psi Test failed by a superior failure or worse.
+ * @param {Number} result - The test's result tier
+ * @returns {Boolean} True when it did
+ */
+function superiorFailure(result) {
+    return [TASK_RESULT.FAILURE_ONE, TASK_RESULT.FAILURE_TWO, TASK_RESULT.CRITICAL_FAILURE, TASK_RESULT.AUTOFAIL].includes(result);
+}
+
+/**
+ * Whether an actor carries a trait of that name.
+ * @param {Actor} actor - The actor
+ * @param {String} name - The trait's name
+ * @returns {Boolean} True when it does
+ */
+function hasTraitNamed(actor, name) {
+    return !!actor?.items?.some(item => item.type === "traits" && item.name === name);
+}
+
+/**
+ * What the target of a sleight notices (Core p.276): something at work once their own WIL Check
+ * succeeds, nothing when it fails. Against Brain Worm only when the async's Psi Test failed by a
+ * superior failure; against Unusual Aura always, and who is behind it.
+ * @param {Object} attack - The sleight's attack, with the async's roll
+ * @param {Boolean} passed - Whether the target's WIL Check succeeded
+ * @returns {Promise<Object>} aware ("none", "something" or "source") and source, the async's name
+ */
+export async function targetAwareness(attack, passed) {
+    const caster = attack?.actorUuid ? await fromUuid(attack.actorUuid) : null;
+    if (hasTraitNamed(caster, "Unusual Aura")) return { aware: "source", source: caster.name };
+    if (!passed) return { aware: "none", source: null };
+    if (hasTraitNamed(caster, "Brain Worm") && !superiorFailure(attack?.roll?.result)) return { aware: "none", source: null };
+    return { aware: "something", source: null };
+}
+
+/**
+ * The note on an influence that an async with Unusual Aura shows for all to see.
+ * @param {Actor} actor - The async
+ * @returns {String} The note, "" without the trait
+ */
+export function unusualAuraNote(actor) {
+    return hasTraitNamed(actor, "Unusual Aura") ? game.i18n.format("ep2e.roll.dialog.push.unusualAura", { name: actor.name }) : "";
+}
+
+/**
+ * What a defender's Psi Defense or Psi Vulnerability adds to their WIL Check against a sleight.
+ * @param {Object} context - The roll context at preRoll
+ * @returns {Object[]} { text, value } of the modifier, empty when there is none
+ */
+export function psiDefenseModifiers(context) {
+    if (context?.flags?.attackDefence?.kind !== "will") return [];
+    const value = Number(context.actor?.system?.mods?.psiDefenseMod) || 0;
+    if (!value) return [];
+    return [{ text: value > 0 ? "ep2e.roll.announce.psi.psiDefense" : "ep2e.roll.announce.psi.psiVulnerability", value }];
 }
 
 // The flag of the effect that keeps an async out of a mind, and the effect's icon.
@@ -2066,7 +2141,7 @@ export async function startTouch(rollContext, values) {
                 area: false,
                 labelKey: "",
                 weaponName: sleight.name,
-                effectLabel: game.i18n.format("ep2e.chat.defence.touchLabel", { name: sleight.name }),
+                touch: true,
                 cursor: PSI_CURSOR,
                 strainFamily: sleight.system.strainFamily ?? "psi",
                 preTargets: [target],

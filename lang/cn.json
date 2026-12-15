@@ -1758,6 +1758,7 @@
           "immuneUntilRecharge": "在下一次充能前免疫影响",
           "immuneRiseLong": "感染值上升，但在你下一次长充能前，你免疫它的影响。",
           "immuneRise": "感染值上升，但在你下一次充能前，你免疫它的影响。",
+          "unusualAura": "Unusual Aura：{name}的灵能显露无遗，众人可见。",
           "interferenceInfection": "感染进行干扰"
         },
         "ignoreInfection": "忽视感染",
@@ -2022,6 +2023,8 @@
           "blockedByDrug": "一种药物正在封锁你的灵能。",
           "substrateBlockedTooltip": "灵能需要生物大脑",
           "substrateMismatch": "生物大脑处于合成体内",
+          "psiDefense": "Psi Defense",
+          "psiVulnerability": "Psi Vulnerability",
           "touch": "接触",
           "cyberbrain": "目标装有电子脑",
           "range": "灵能距离：{band}（{distance} 米）"
@@ -2488,8 +2491,19 @@
         "severalTargets": "多个目标",
         "resist": "抵抗({aptitude})",
         "yield": "不抵抗",
-        "lockedOut": "大成功：异能者在恢复前无法再进入此心智。",
-        "touchLabel": "{name}（接触）",
+        "lockedOut": "大成功：在其来源恢复之前，该影响无法再触及此心智。",
+        "identify": "辨识影响",
+        "resisted": "抵抗住了外来影响。",
+        "notResisted": "未能抵抗外来影响。",
+        "identified": "你还辨识出了该 sleight：",
+        "notIdentified": "你未能辨识出该 sleight。",
+        "headlineWill": "抵抗外来影响",
+        "headlineTouch": "防御一次触碰",
+        "aware": {
+          "none": "这股影响未被察觉。",
+          "something": "你察觉到了这股外来影响。",
+          "source": "这股影响似乎与{source}有关。"
+        },
         "cover": "已进入掩体",
         "remainCover": "留在掩体中",
         "blastDistance": "距中心 {distance} 米",

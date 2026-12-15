@@ -4838,6 +4838,11 @@ img.icon-xsmall ~ i.fa-plus.awesomeIcon {
   font-weight: bold;
 }
 
+/* On a settled defence against a sleight: what the target noticed and identified, set apart from the result. */
+.ep-defence-card .ep-defence-entry .ep-defence-gap {
+  margin-top: 5px;
+}
+
 .ep-defence-card .ep-defence-entry .chatControls {
   padding: 0 10px;
 }

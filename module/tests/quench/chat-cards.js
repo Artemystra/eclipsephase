@@ -2,9 +2,10 @@ import { RollCheck, breakdown, TASK_RESULT } from "../../rolls/dice.js";
 import { damageFormula } from "../../rolls/damage-formula.js";
 import { usePoolFromChat } from "../../rolls/pools.js";
 import { takeDose, offerDose, claimDose, requestUseCheck, rollWearOffStress, demandWillpower, requestAddictionCheck } from "../../common/doses.js";
-import { postDefenceCards, rollRemainingDefences, applyTargetedAttack, rollDefence, yieldDefence } from "../../rolls/attacks.js";
+import { postDefenceCards, rollRemainingDefences, applyTargetedAttack, rollDefence, yieldDefence, rollIdentify } from "../../rolls/attacks.js";
 import { rollAttackDamage, postStrikeCheck, requestStrikeCheck, STRIKE_CHECK_KEY } from "../../rolls/damage.js";
 import { lockedOutOf } from "../../rolls/psi.js";
+import { putFailure } from "../../rolls/cards.js";
 import { weaponPreparation } from "../../common/weapon-functions.js";
 import { wirePreRollTargets } from "../../common/targeting.js";
 import { withTempActor, seedDice, restoreDice, uniformForFace, waitUntil, suppressDice3d, restoreDice3d } from "./helpers.js";
@@ -94,6 +95,50 @@ async function keepingOnly(fn) {
  */
 function newestWith(key) {
   return game.messages.contents.filter(message => !existing.has(message.id) && message.getFlag("eclipsephase", key) !== undefined).at(-1);
+}
+
+/**
+ * Spends a pool point on a roll card, swapping its die.
+ * @param {ChatMessage} card - The roll card
+ * @returns {Promise<void>} Resolves once spent
+ */
+async function flip(card) {
+  const row = document.createElement("li");
+  row.dataset.messageId = card.id;
+  const button = document.createElement("button");
+  button.dataset.usepool = "pool";
+  row.append(button);
+  await usePoolFromChat({ currentTarget: button });
+}
+
+/**
+ * The lines under a target's name on a settled defence card, in order.
+ * @param {ChatMessage} card - The defence card
+ * @param {Number} [index] - The target's place on the card
+ * @returns {Object[]} cls (the line's class) and text
+ */
+function defenceLines(card, index = 0) {
+  const body = new DOMParser().parseFromString(card.content, "text/html").body;
+  const entry = body.querySelectorAll(".ep-defence-entry")[index];
+  return Array.from(entry?.children ?? []).map(line => ({ cls: line.className, text: line.textContent.trim() }));
+}
+
+/**
+ * The font sizes a defence card's first target shows its lines in, measured with the system's
+ * stylesheet on a copy of the card laid into the page for a moment.
+ * @param {ChatMessage} card - The defence card
+ * @returns {Number[]} The size of each line under the name, in pixels
+ */
+function defenceLineSizes(card) {
+  const host = document.createElement("div");
+  host.innerHTML = card.content;
+  document.body.append(host);
+  try {
+    const entry = host.querySelector(".ep-defence-entry");
+    return Array.from(entry.children).slice(1).map(line => parseFloat(getComputedStyle(line).fontSize));
+  } finally {
+    host.remove();
+  }
 }
 
 /**
@@ -396,7 +441,16 @@ export function registerChatCardBatch(quench) {
 
           const after = game.messages.get(defence.id);
           assert.deepInclude(after.getFlag("eclipsephase", "attackDefence").entries[0], { outcome: "none", lockedOut: true });
-          assert.include(after.content, game.i18n.localize("ep2e.chat.defence.lockedOut"));
+          assert.deepEqual(defenceLines(after), [
+            { cls: "ep-defence-name", text: "Quench Mind" },
+            { cls: "ep-defence-outcome", text: game.i18n.localize("ep2e.chat.defence.resisted") },
+            { cls: "ep-defence-outcome ep-defence-gap", text: game.i18n.localize("ep2e.chat.defence.aware.something") },
+            { cls: "ep-defence-note", text: game.i18n.localize("ep2e.chat.defence.lockedOut") }
+          ]);
+          assert.notInclude(after.content, game.i18n.localize("ep2e.chat.defence.headlineWill"));
+          const [outcome, awareness, note] = defenceLineSizes(after);
+          assert.strictEqual(awareness, outcome, "what the target notices is as large as the outcome");
+          assert.isBelow(note, outcome, "the lock-out is a footnote");
           assert.isTrue(cardShape(after).root);
           await waitUntil(() => lockedOutOf(caster, mind), 8000);
           assert.isTrue(lockedOutOf(caster, mind));
@@ -428,6 +482,214 @@ export function registerChatCardBatch(quench) {
           assert.strictEqual(Number(mind.system.mods.globalMod), -20);
           assert.strictEqual(Number(caster.system.mods.globalMod) || 0, 0);
           return game.messages.get(defence.id);
+        })));
+      });
+    });
+
+    describe("what the target of a sleight notices, and a sleight whose Psi Test missed", function () {
+      const PUBLIC = { rollMode: "public", usePool: "", globalMod: 0 };
+      const STAB = { name: "Quench Stab", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", infection: 0, damage: { target: "physical", d10: 2, d6: 0, bonus: 0 } } };
+      const goon = (traits = []) => ({ type: "goon", name: "Quench Async", items: [STAB, ...traits.map(name => ({ name, type: "traits", system: {} }))] });
+      const mind = name => ({ type: "character", name, system: { aptitudes: { wil: { value: 15 } } } });
+
+      /**
+       * Uses Quench Stab on targets picked in the dialog, the async's Psi 70 meeting the given die.
+       * @param {Actor} caster - The async
+       * @param {Actor[]} targets - The targets
+       * @param {Number} die - The Psi Test's d100
+       * @param {Object} [options] - Further dialog options, e.g. willing
+       * @returns {Promise<ChatMessage>} The Psi Test's card
+       */
+      async function castAt(caster, targets, die, options = {}) {
+        seedDice([uniformForFace(die, 100)]);
+        await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === "Quench Stab").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { ...PUBLIC, preTargets: targets.map(target => target.uuid).join(","), ...options } }, null, "psiSleight");
+        return newestWith("taskCard");
+      }
+
+      /**
+       * Rolls a target's WIL Check on a defence card and waits for its outcome.
+       * @param {ChatMessage} defence - The defence card
+       * @param {Actor} target - The target
+       * @param {Number} die - The d100
+       * @returns {Promise<Object>} The target's entry on the card
+       */
+      async function resist(defence, target, die) {
+        seedDice([uniformForFace(die, 100)]);
+        await rollDefence(defence, target.uuid, "will", { skipDialog: true, presetOptions: { ...PUBLIC } });
+        const entry = () => game.messages.get(defence.id).getFlag("eclipsephase", "attackDefence").entries.find(candidate => candidate.uuid === target.uuid);
+        await waitUntil(() => entry().outcome, 8000);
+        return entry();
+      }
+
+      /**
+       * Gives hooks that are not awaited a moment to post what they would post.
+       * @returns {Promise<void>} Resolves after half a second
+       */
+      const settle = () => new Promise(resolve => setTimeout(resolve, 500));
+
+      it("a missed sleight still reaches the targets picked before the roll: who resists notices it, who fails does not, and neither is struck", async function () {
+        this.timeout(30000);
+        await keepingOnly(() => withTempActor(goon(), caster => withTempActor(mind("Quench Ana"), ana => withTempActor(mind("Quench Bo"), async bo => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded") && bo.getFlag("eclipsephase", "defaultMorphAdded"));
+          await castAt(caster, [bo], 80);
+          await waitUntil(() => newestWith("attackDefence"), 8000);
+          const failed = newestWith("attackDefence");
+          assert.deepInclude(await resist(failed, bo, 60), { outcome: "none", aware: "none" });
+          assert.strictEqual(defenceLines(game.messages.get(failed.id))[2].text, game.i18n.localize("ep2e.chat.defence.aware.none"));
+
+          await castAt(caster, [ana], 80);
+          await waitUntil(() => newestWith("attackDefence")?.id !== failed.id, 8000);
+          const defence = newestWith("attackDefence");
+          assert.include(defence.content, game.i18n.localize("ep2e.chat.defence.headlineWill"));
+          assert.deepInclude(await resist(defence, ana, 40), { outcome: "none", aware: "something" });
+          await settle();
+
+          const after = game.messages.get(defence.id);
+          assert.deepEqual(defenceLines(after), [
+            { cls: "ep-defence-name", text: "Quench Ana" },
+            { cls: "ep-defence-outcome", text: game.i18n.localize("ep2e.chat.defence.resisted") },
+            { cls: "ep-defence-outcome ep-defence-gap", text: game.i18n.localize("ep2e.chat.defence.aware.something") }
+          ]);
+          assert.notInclude(after.content, game.i18n.localize("ep2e.chat.defence.headlineWill"));
+          const [outcome, awareness] = defenceLineSizes(after);
+          assert.strictEqual(awareness, outcome, "what the target notices is as large as the outcome");
+          assert.isUndefined(newestWith("damageCard"));
+          return after;
+        }))));
+      });
+
+      it("a target who does not resist a missed sleight is not struck by it", async function () {
+        this.timeout(30000);
+        await keepingOnly(() => withTempActor(goon(), caster => withTempActor(mind("Quench Ana"), async ana => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded"));
+          await castAt(caster, [ana], 80);
+          await waitUntil(() => newestWith("attackDefence"), 8000);
+          const defence = newestWith("attackDefence");
+
+          await yieldDefence(defence, ana.uuid);
+          await settle();
+
+          const after = game.messages.get(defence.id);
+          assert.strictEqual(after.getFlag("eclipsephase", "attackDefence").entries[0].outcome, "none");
+          assert.strictEqual(defenceLines(after)[1].text, game.i18n.localize("ep2e.chat.defence.notResisted"));
+          assert.isUndefined(newestWith("damageCard"));
+          return after;
+        })));
+      });
+
+      it("a willing target of a missed sleight gets nothing, of one that succeeds the damage card at once", async function () {
+        this.timeout(30000);
+        await keepingOnly(() => withTempActor(goon(), caster => withTempActor(mind("Quench Ana"), async ana => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded"));
+          await castAt(caster, [ana], 80, { willing: true });
+          await settle();
+          assert.isUndefined(newestWith("attackDefence"));
+          assert.isUndefined(newestWith("damageCard"));
+
+          await castAt(caster, [ana], 30, { willing: true });
+          await waitUntil(() => newestWith("damageCard"), 8000);
+          assert.isUndefined(newestWith("attackDefence"));
+          return newestWith("damageCard");
+        })));
+      });
+
+      it("against Brain Worm a target notices a missed sleight on the async's critical failure", async function () {
+        this.timeout(30000);
+        await keepingOnly(() => withTempActor(goon(["Brain Worm"]), caster => withTempActor(mind("Quench Ana"), async ana => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded"));
+          await castAt(caster, [ana], 99);
+          await waitUntil(() => newestWith("attackDefence"), 8000);
+          const defence = newestWith("attackDefence");
+
+          assert.deepInclude(await resist(defence, ana, 40), { outcome: "none", aware: "something" });
+          return game.messages.get(defence.id);
+        })));
+      });
+
+      it("a pool point that turns the miss into a hit before the target rolls lets the sleight strike", async function () {
+        this.timeout(30000);
+        const pooled = { type: "character", name: "Quench Async", system: { pools: { moxie: { value: 2 } } }, items: [STAB] };
+        await keepingOnly(() => withTempActor(pooled, caster => withTempActor(mind("Quench Ana"), async ana => {
+          await waitUntil(() => caster.getFlag("eclipsephase", "defaultMorphAdded") && ana.getFlag("eclipsephase", "defaultMorphAdded"));
+          const card = await castAt(caster, [ana], 80);
+          await waitUntil(() => newestWith("attackDefence"), 8000);
+          const defence = newestWith("attackDefence");
+
+          await flip(card);
+          await waitUntil(() => game.messages.get(card.id).getFlag("eclipsephase", "roll").alternatives?.spent, 8000);
+          assert.deepInclude(await resist(defence, ana, 95), { outcome: "hit" });
+          await waitUntil(() => newestWith("damageCard"), 8000);
+          return game.messages.get(defence.id);
+        })));
+      });
+
+      it("a failure put on a sleight that succeeded withdraws its defence card and sends one for the missed sleight, which cannot strike", async function () {
+        this.timeout(30000);
+        await keepingOnly(() => withTempActor(goon(), caster => withTempActor(mind("Quench Ana"), async ana => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded"));
+          const card = await castAt(caster, [ana], 30);
+          await waitUntil(() => newestWith("attackDefence"), 8000);
+          const first = newestWith("attackDefence");
+
+          await putFailure(card, { result: TASK_RESULT.FAILURE, note: "Quench" });
+          await waitUntil(() => !game.messages.get(first.id) && newestWith("attackDefence"), 8000);
+          const second = newestWith("attackDefence");
+          await yieldDefence(second, ana.uuid);
+          await settle();
+
+          const after = game.messages.get(second.id);
+          assert.strictEqual(after.getFlag("eclipsephase", "attackDefence").entries[0].outcome, "none");
+          assert.isUndefined(newestWith("damageCard"));
+          return after;
+        })));
+      });
+
+      it("an async who noticed the sleight identifies it with a Psi Test that raises no Infection; a target without psi gets no button", async function () {
+        this.timeout(30000);
+        const own = { name: "Quench Own", type: "aspect", system: { psiType: "chi", strainFamily: "psi", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } };
+        const psychic = { type: "character", name: "Quench Psychic", system: { aptitudes: { wil: { value: 15 } }, skillsMox: { psi: { value: 40 } } }, items: [own] };
+        await keepingOnly(() => withTempActor(goon(), caster => withTempActor(psychic, target => withTempActor(mind("Quench Bo"), async bo => {
+          await waitUntil(() => target.getFlag("eclipsephase", "defaultMorphAdded") && bo.getFlag("eclipsephase", "defaultMorphAdded"));
+          await castAt(caster, [bo], 30);
+          await waitUntil(() => newestWith("attackDefence"), 8000);
+          const plain = newestWith("attackDefence");
+          await resist(plain, bo, 40);
+          assert.notInclude(game.messages.get(plain.id).content, "defenceIdentify");
+
+          await castAt(caster, [target], 30);
+          await waitUntil(() => newestWith("attackDefence")?.id !== plain.id, 8000);
+          const defence = newestWith("attackDefence");
+          await resist(defence, target, 40);
+          assert.include(game.messages.get(defence.id).content, "defenceIdentify");
+
+          const before = new Set(game.messages.contents.map(message => message.id));
+          seedDice([uniformForFace(10, 100)]);
+          await rollIdentify(game.messages.get(defence.id), target.uuid, { skipDialog: true, presetOptions: { ...PUBLIC } });
+          await waitUntil(() => game.messages.get(defence.id).getFlag("eclipsephase", "attackDefence").entries[0].identify === "yes", 8000);
+          await settle();
+
+          const after = game.messages.get(defence.id);
+          const posted = game.messages.contents.filter(message => !before.has(message.id));
+          assert.strictEqual(posted.length, 1, "only the Psi Test's own card, no Infection Test");
+          assert.strictEqual(posted[0].getFlag("eclipsephase", "roll").rolledFrom, "psiIdentify");
+          assert.deepEqual(defenceLines(after).slice(-2).map(line => line.text), [game.i18n.localize("ep2e.chat.defence.identified"), "Quench Stab"]);
+          assert.notInclude(after.content, "defenceIdentify");
+          return after;
+        }))));
+      });
+
+      it("a shot that misses the target picked before the roll sends it no defence card", async function () {
+        this.timeout(30000);
+        const pistol = { name: "Quench Pistol", type: "rangedWeapon", system: { active: true, ammoType: "kinetic", ammoMin: 10, ammoMax: 10, mode1: { d10: 2, d6: 0, bonus: 2, armorused: "kinetic" } } };
+        await keepingOnly(() => withTempActor({ type: "character", name: "Quench Shooter", system: { skillsVig: { guns: { value: 60 } } }, items: [pistol] }, shooter => withTempActor({ type: "npc", name: "Quench Mark" }, async mark => {
+          await waitUntil(() => shooter.getFlag("eclipsephase", "defaultMorphAdded"));
+          const weapon = await weaponPreparation(shooter, "guns", "rangedWeapon", shooter.items.find(item => item.name === "Quench Pistol").id);
+          seedDice([uniformForFace(95, 100)]);
+          await RollCheck({ type: "skill", key: "guns", name: "Guns", rollvalue: 60, pooltype: "Vigor" }, shooter.system, shooter, { skipDialog: true, presetOptions: { ...PUBLIC, attackMode: "single", preTargets: mark.uuid } }, weapon, "rangedWeapon");
+          await settle();
+
+          assert.isUndefined(newestWith("attackDefence"));
+          return null;
         })));
       });
     });
@@ -507,20 +769,6 @@ export function registerChatCardBatch(quench) {
           foundry.applications.api.DialogV2.wait = wait;
         }
         return newestWith("taskCard");
-      }
-
-      /**
-       * Spends a pool point on a roll card, swapping its die.
-       * @param {ChatMessage} card - The roll card
-       * @returns {Promise<void>} Resolves once spent
-       */
-      async function flip(card) {
-        const row = document.createElement("li");
-        row.dataset.messageId = card.id;
-        const button = document.createElement("button");
-        button.dataset.usepool = "pool";
-        row.append(button);
-        await usePoolFromChat({ currentTarget: button });
       }
 
       /**

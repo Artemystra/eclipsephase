@@ -90,6 +90,7 @@
           "kineticMod": null,
           "mentalArmorMod": null,
           "psiArmor": false,
+          "psiDefenseMod": null,
           "meleeDamageMod": null
         },
         "additionalSystems": {

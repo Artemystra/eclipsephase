@@ -1796,6 +1796,7 @@
           "immuneUntilRecharge": "Immune to influences until the next recharge",
           "immuneRiseLong": "The Infection rises, but you are immune to its influence until your next long recharge.",
           "immuneRise": "The Infection rises, but you are immune to its influence until your next recharge.",
+          "unusualAura": "Unusual Aura: {name}'s psi shows for all to see.",
           "interferenceInfection": "The Infection interferes"
         },
         "ignoreInfection": "Ignore Infection",
@@ -2070,6 +2071,8 @@
           "blockedByDrug": "A drug is blocking your psi.",
           "substrateBlockedTooltip": "Psi needs a biological brain",
           "substrateMismatch": "Biological brain in a synthetic body",
+          "psiDefense": "Psi Defense",
+          "psiVulnerability": "Psi Vulnerability",
           "touch": "Touch",
           "cyberbrain": "Target with a cyberbrain",
           "range": "Psi range: {band} ({distance} m)"
@@ -2545,8 +2548,19 @@
         "severalTargets": "Several targets",
         "resist": "Resist ({aptitude})",
         "yield": "Don't resist",
-        "lockedOut": "Critical: the async is locked out of this mind until they recharge.",
-        "touchLabel": "{name} by touch",
+        "lockedOut": "Critical: the influence cannot reach this mind again until its source recharges.",
+        "identify": "Identify the Influence",
+        "resisted": "Resisted the outside influence.",
+        "notResisted": "Did not resist the outside influence.",
+        "identified": "You also identified the sleight:",
+        "notIdentified": "You could not identify the sleight.",
+        "headlineWill": "Resist an outside influence",
+        "headlineTouch": "Defend against a touch",
+        "aware": {
+          "none": "The influence goes unnoticed.",
+          "something": "You sense the outside influence.",
+          "source": "The influence seems to be tied to {source}."
+        },
         "cover": "Moved into Cover",
         "remainCover": "Remains in Cover",
         "blastDistance": "{distance} m from the centre",

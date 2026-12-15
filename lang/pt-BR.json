@@ -1765,6 +1765,7 @@
           "immuneUntilRecharge": "Imune a influências até a próxima recarga",
           "immuneRiseLong": "A Infecção aumenta, mas você está imune à influência dela até a sua próxima recarga longa.",
           "immuneRise": "A Infecção aumenta, mas você está imune à influência dela até a sua próxima recarga.",
+          "unusualAura": "Unusual Aura: o psi de {name} se manifesta à vista de todos.",
           "interferenceInfection": "A Infecção interfere"
         },
         "ignoreInfection": "Ignorar Infecção",
@@ -2029,6 +2030,8 @@
           "blockedByDrug": "Uma droga está bloqueando seu psi.",
           "substrateBlockedTooltip": "Psi precisa de um cérebro biológico",
           "substrateMismatch": "Cérebro biológico em um corpo sintético",
+          "psiDefense": "Psi Defense",
+          "psiVulnerability": "Psi Vulnerability",
           "touch": "Toque",
           "cyberbrain": "Alvo com cibercérebro",
           "range": "Alcance psi: {band} ({distance} m)"
@@ -2495,8 +2498,19 @@
         "severalTargets": "Vários alvos",
         "resist": "Resistir ({aptitude})",
         "yield": "Não resistir",
-        "lockedOut": "Crítico: o async fica bloqueado desta mente até se recuperar.",
-        "touchLabel": "{name} por toque",
+        "lockedOut": "Crítico: a influência não pode alcançar esta mente de novo até que sua origem se recupere.",
+        "identify": "Identificar a influência",
+        "resisted": "Resistiu à influência externa.",
+        "notResisted": "Não resistiu à influência externa.",
+        "identified": "Você também identificou o sleight:",
+        "notIdentified": "Você não conseguiu identificar o sleight.",
+        "headlineWill": "Resistir a uma influência externa",
+        "headlineTouch": "Defender-se de um toque",
+        "aware": {
+          "none": "A influência passa despercebida.",
+          "something": "Você percebe a influência externa.",
+          "source": "A influência parece estar ligada a {source}."
+        },
         "cover": "Foi para a cobertura",
         "remainCover": "Permanece na cobertura",
         "blastDistance": "a {distance} m do centro",

@@ -14,7 +14,7 @@ import  * as sheetFunction from "./common/general-sheet-functions.js"
 import  * as helperFunction from "./common/general-helper-functions.js"
 import { electActingTab, registerTabMarks, whenTabElected } from "./common/socket.js";
 import { registerSleevingSocket } from "./rolls/resleeving.js";
-import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch, isAsync, influenceImmune } from "./rolls/psi.js"
+import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch, isAsync, influenceImmune, raisesInfection } from "./rolls/psi.js"
 import { HOMEBREW_TASK_RESULT_TEXT, initiativeRollClass, combatantClass } from "./rolls/dice.js";
 import  * as update from "./common/migration.js";
 import EPtoken, { EPtokenDocument, registerDrawBuffers, registerSightSwitch, registerTacnetVision } from "./canvas/EPtoken.js";
@@ -413,7 +413,7 @@ export function registerCoreRollSources() {
   registerPoolOption({
     value: "ignoreInfection",
     label: "ep2e.roll.dialog.ignoreInfection",
-    when: context => context.rollType === "psi" && context.actor?.type !== "goon" && isAsync(context.actor),
+    when: context => raisesInfection(context.rollType, context.rolledFrom) && context.actor?.type !== "goon" && isAsync(context.actor),
     disabled: context => influenceImmune(context.actor)
   });
 }
@@ -463,6 +463,7 @@ Hooks.once("ready", async function() {
   const beforeSenses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SENSES_MIGRATION, gameVersion);
   const before30 = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.VISION_MIGRATION, gameVersion);
   const beforeTacnet = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.TACNET_MIGRATION, gameVersion);
+  const beforePsiDefense = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_DEFENSE_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -794,6 +795,8 @@ Hooks.once("ready", async function() {
   if (before30 && (!before29 || startMigration)) await update.migrationPre30Vision(sight);
   // Tacnets of before 3.0 become rows of the section Visual Modifier.
   if (beforeTacnet && (!before29 || startMigration)) await update.migrationPre30Tacnet();
+  // Psi Defense and Psi Vulnerability traits change the defence against psi.
+  if (beforePsiDefense && (!before29 || startMigration)) await update.migrationPre30PsiDefense();
 
     if(endMigration){
       await migrationEnd(endMigration)

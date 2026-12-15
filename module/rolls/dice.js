@@ -819,7 +819,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
             }
         }
 
-        if(roll.type === "psi" && actorWhole.type != "goon")
+        if(psi.raisesInfection(roll.type, rolledFrom) && actorWhole.type != "goon")
             options.totalInfection = await psi.infectionUpdate(actorWhole, options)
 
         if(activePoolChoice != "poolIgnore" && activePoolChoice != "flexIgnore")
@@ -851,7 +851,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
 
         outputData.skillKey = roll.type
         if (roll.type === "psi") outputData.infectionLabel = getStrainFamily(psi.actorStrainFamily(actorWhole)).labels?.infection ?? null
-        if (roll.type === "psi" && actorWhole.type != "goon") outputData.infectionImmuneNote = psi.immunityRiseKey(actorWhole)
+        if (psi.raisesInfection(roll.type, rolledFrom) && actorWhole.type != "goon") outputData.infectionImmuneNote = psi.immunityRiseKey(actorWhole)
         outputData.alternatives = await pools.outcomeAlternatives(outputData, activePool, systemOptions, actorWhole)
         if(rollContext.forcedResult != null) outputData.alternatives.options = {swap: false, upgrade: false, mitigate: false}
         outputData.rollContext = buildRollContext(outputData, actorWhole, options, itemData)
@@ -882,7 +882,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
         Hooks.callAll("eclipsephase.postRoll", rollContext)
 
 
-        if ((!outputData.alternatives.options.available || outputData.infectionImmuneNote) && outputData.skillKey === "psi" && actorWhole.type != "goon" && activePoolChoice != "ignoreInfection")
+        if ((!outputData.alternatives.options.available || outputData.infectionImmuneNote) && psi.raisesInfection(outputData.skillKey, rolledFrom) && actorWhole.type != "goon" && activePoolChoice != "ignoreInfection")
             await psi.rollPsiEffect(actorWhole, game.user._id, options.push, systemOptions, undefined, options.rollMode)
     }
 
@@ -998,7 +998,8 @@ const content = await foundry.applications.handlebars.renderTemplate(rollData.te
     sleightOptions,
     rollContext,
     sightBlind: isUnder(actorWhole, "blinded"),
-    infectionImmuneNote: rollType === "psi" ? psi.immunityRiseKey(actorWhole) : null,
+    infectionImmuneNote: psi.raisesInfection(rollType, rolledFrom) ? psi.immunityRiseKey(actorWhole) : null,
+    psiInfection: psi.raisesInfection(rollType, rolledFrom),
     ...extra
 });
 return content;

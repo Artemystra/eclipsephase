@@ -1778,6 +1778,7 @@
           "immuneUntilRecharge": "Immun gegen Einflüsse bis zur nächsten Aufladung",
           "immuneRiseLong": "Die Infektion steigt, aber du bist bis zur nächsten langen Aufladung immun gegen ihre Einflüsse.",
           "immuneRise": "Die Infektion steigt, aber du bist bis zur nächsten Aufladung immun gegen ihre Einflüsse.",
+          "unusualAura": "Unusual Aura: Die Psi-Kraft von {name} zeigt sich für alle sichtbar.",
           "interferenceInfection": "Die Infektion greift ein"
         },
         "ignoreInfection": "Infektion ignorieren",
@@ -2047,6 +2048,8 @@
           "blockedByDrug": "Eine Droge blockiert dein Psi.",
           "substrateBlockedTooltip": "Psi braucht ein biologisches Gehirn",
           "substrateMismatch": "Biologisches Gehirn in einem synthetischen Körper",
+          "psiDefense": "Psi Defense",
+          "psiVulnerability": "Psi Vulnerability",
           "touch": "Berührung",
           "cyberbrain": "Ziel mit Cyberbrain",
           "range": "Psi-Reichweite: {band} ({distance} m)"
@@ -2521,8 +2524,19 @@
         "severalTargets": "Mehrere Ziele",
         "resist": "Widerstehen ({aptitude})",
         "yield": "Nicht widerstehen",
-        "lockedOut": "Kritisch: Das Async ist aus diesem Geist ausgesperrt, bis es sich erholt.",
-        "touchLabel": "{name} durch Berührung",
+        "lockedOut": "Kritisch: Der Einfluss erreicht diesen Geist nicht mehr, bis seine Quelle sich erholt.",
+        "identify": "Einfluss bestimmen",
+        "resisted": "Hat dem fremden Einfluss widerstanden.",
+        "notResisted": "Hat dem fremden Einfluss nicht widerstanden.",
+        "identified": "Du hast auch den Sleight bestimmt:",
+        "notIdentified": "Den Sleight konntest du nicht bestimmen.",
+        "headlineWill": "Einem fremden Einfluss widerstehen",
+        "headlineTouch": "Verteidigung gegen eine Berührung",
+        "aware": {
+          "none": "Der Einfluss wird nicht wahrgenommen.",
+          "something": "Du nimmst den fremden Einfluss wahr.",
+          "source": "Der Einfluss scheint mit {source} verbunden zu sein."
+        },
         "cover": "In Deckung gegangen",
         "remainCover": "Bleibt in Deckung",
         "blastDistance": "{distance} m vom Zentrum",

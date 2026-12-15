@@ -3751,6 +3751,40 @@ export async function migrationPre30Tacnet() {
   await game.settings.set("eclipsephase", "migrationVersion", TACNET_MIGRATION);
 }
 
+// A world stamped with it has Psi Defense and Psi Vulnerability traits that change the defence against psi.
+export const PSI_DEFENSE_MIGRATION = "2.9.0.7";
+
+// The change through which the traits Psi Defense and Psi Vulnerability count, and its value per trait.
+const _ep30_PSI_DEFENSE_KEY = "system.mods.psiDefenseMod";
+const _ep30_PSI_DEFENSE = { "Psi Defense I": 10, "Psi Defense II": 20, "Psi Vulnerability I": -10, "Psi Vulnerability II": -20 };
+
+/**
+ * The effect a Psi Defense or Psi Vulnerability trait placed before 3.0 is missing, matched by name.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingPsiDefense(item) {
+  const value = item.type === "traits" ? _ep30_PSI_DEFENSE[item.name] : undefined;
+  if (value === undefined) return null;
+  if (Array.from(item.effects ?? []).some(effect => (effect.changes ?? effect.system?.changes ?? []).some(change => change.key === _ep30_PSI_DEFENSE_KEY))) return null;
+  const changes = [{ key: _ep30_PSI_DEFENSE_KEY, value, priority: null, type: "add" }];
+  return { name: item.name, img: "/icons/svg/mystery-man.svg", disabled: false, transfer: true, changes, flags: {}, system: { changes } };
+}
+
+/**
+ * Gives the Psi Defense and Psi Vulnerability traits placed before 3.0 their effect: the world's own
+ * items, every actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30PsiDefense() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const effect = _ep30_missingPsiDefense(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", PSI_DEFENSE_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

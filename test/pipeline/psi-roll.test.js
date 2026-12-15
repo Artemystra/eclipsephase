@@ -11,10 +11,10 @@ const CYBERBRAIN = "flags.eclipsephase.grantsCyberbrain";
 /**
  * A psi-capable actor sleeved in one body, optionally carrying a Cyberbrain.
  * @param {Object} options - nervousSystem is "bio", "synth" or "info"; family is what the sleight
- *   names; type is "character", "npc" or "goon"
+ *   names; type is "character", "npc" or "goon"; traits names traits it carries
  * @returns {Object} The prepared actor
  */
-function makeSleightUser({ nervousSystem = "bio", cyberbrain = false, family = "psi", type = "character" } = {}) {
+function makeSleightUser({ nervousSystem = "bio", cyberbrain = false, family = "psi", type = "character", traits = [] } = {}) {
   const items = [
     { _id: "morph1", name: "Body", type: "morph", system: { type: nervousSystem, dur: 30 } },
     {
@@ -22,6 +22,7 @@ function makeSleightUser({ nervousSystem = "bio", cyberbrain = false, family = "
       system: { strainFamily: family, psiType: "chi", infection: 0, description: "", actionName: "", durationName: "" }
     }
   ];
+  items.push(...traits.map((name, index) => ({ _id: `trait${index}`, name, type: "traits", system: {} })));
   if (cyberbrain) {
     items.push({
       _id: "brain", name: "Cyberbrain", type: "ware",
@@ -312,6 +313,26 @@ describe("a critical Infection Test lets the GM choose the influence (Core p.276
     expect(await chooseInfluence(card, 5)).toBe(false);
     expect(card.getFlag("eclipsephase", "psiInfluence").chosen).toBe(2);
     expect(actor.system.health.physical.value).toBe(4);
+  });
+
+  test("an async with Unusual Aura shows its influence for all to see, rolled or chosen", async () => {
+    const actor = makeSleightUser({ traits: ["Unusual Aura"] });
+    actor.system.psiStrain.infection = 50;
+    seedRolls([34, 2]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+    expect(global.__ep.createdMessages.some(message => String(message.content).includes("ep2e.roll.dialog.push.unusualAura"))).toBe(true);
+
+    seedRolls([33]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+    await chooseInfluence(choiceCard(), 3);
+    expect(choiceCard().content).toContain("ep2e.roll.dialog.push.unusualAura");
+  });
+
+  test("an async without it shows nothing of the kind", async () => {
+    const actor = criticalAsync();
+    seedRolls([34, 2]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+    expect(global.__ep.createdMessages.some(message => String(message.content).includes("unusualAura"))).toBe(false);
   });
 
   test("a success short of critical still rolls its influence", async () => {
@@ -701,11 +722,18 @@ describe("a critically failed Infection Test makes the async immune to influence
   });
 
   test("the roll dialog's Infection block carries the note", async () => {
-    const data = { rollType: "psi", actorType: "character", rolledFrom: "psiSleight", rollData: { sleight: {} }, actorWhole: { system: { additionalSystems: {} } } };
+    const data = { rollType: "psi", psiInfection: true, actorType: "character", rolledFrom: "psiSleight", rollData: { sleight: {} }, actorWhole: { system: { additionalSystems: {} } } };
     const render = extra => foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/partials/general-modifiers.html", { ...data, ...extra });
 
     expect(await render({ infectionImmuneNote: "ep2e.roll.dialog.push.immuneRiseLong" })).toContain('<p class="footnote">ep2e.roll.dialog.push.immuneRiseLong</p>');
     expect(await render({})).not.toContain("immuneRise");
+  });
+
+  test("the Psi Test that identifies an influence has no Infection block and no push", async () => {
+    const html = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/partials/general-modifiers.html", { rollType: "psi", psiInfection: false, actorType: "character", rolledFrom: "psiIdentify", rollData: {}, actorWhole: { system: { additionalSystems: {} } } });
+
+    expect(html).not.toContain("ep2e.roll.dialog.infectionHeadline");
+    expect(html).not.toContain('name="push"');
   });
 
   test.each([
