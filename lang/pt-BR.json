@@ -2370,6 +2370,8 @@
         "applyDose": "Aplicar dose aos alvos selecionados",
         "applyTargets": "Aplicar aos alvos selecionados",
         "targets": "Alvos: {names}",
+        "sweepPending": "Todos os alvos afetados devem resistir ao sleight. Os resultados ainda estão pendentes.",
+        "sweepFound": "{name} percebe {count} seres vivos.",
         "chooseTarget": "Escolher alvo",
         "rollDamage": "Rolar dano",
         "damageWithoutTarget": "Dano sem alvo",
@@ -2481,6 +2483,7 @@
         "dodge": "Esquivar",
         "parry": "Aparar",
         "rollAll": "Esquivar o resto",
+        "resistRest": "Resistir o resto",
         "outcome": {
           "hit": "Acerto",
           "half": "Esquiva parcial: meia dose",
@@ -2789,6 +2792,11 @@
       }
     },
     "senses": {
+      "sensedKind": {
+        "biomorph": "Biomorph",
+        "animal": "Animal",
+        "cyberbrain": "Biomorph com cyberbrain"
+      },
       "infrared": "Infravermelho",
       "lidar": "Lidar",
       "tRay": "Raios T",

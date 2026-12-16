@@ -792,7 +792,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
         if (blindAttacker(actorWhole, rolledFrom, weaponSelected, options)) {
             const perceived = await rollBlindPerceive(actorWhole)
             if (perceived === null) return
-            if (!perceived && await rollBlindAttack(actorWhole, weaponSelected?.weaponName ?? dataset.name, rollVisibility(options, dataset))) {
+            if (!perceived && await rollBlindAttack(actorWhole, weaponSelected?.weaponName ?? dataset.name, rollVisibility(options, dataset, actorWhole))) {
                 if (rolledFrom === "rangedWeapon" && await checkAmmo(actorWhole, weaponSelected, options.attackMode) === "cancel") return
                 continue
             }
@@ -864,7 +864,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
         else if(roll.type === "muse" && !actorModel.muse.name)
             actingPerson = game.i18n.localize("ep2e.muse.museOf") + " " + actorWhole.name
 
-        const { blind, recipientList } = rollVisibility(options, dataset)
+        const { blind, recipientList } = rollVisibility(options, dataset, actorWhole)
 
         if(rolledFrom === "rangedWeapon")
         proceed = await checkAmmo(actorWhole, weaponSelected, options.attackMode)
@@ -893,11 +893,12 @@ async function finishRollCheck(prepared, values, systemOptions) {
  * Who sees a roll's card: as the dialog's roll mode says, unless the caller set its visibility.
  * @param {Object} options - The dialog's values
  * @param {Object} dataset - The roll's dataset
+ * @param {Actor} actor - The rolling actor; a private roll also reaches its player owners
  * @returns {Object} blind and recipientList (user ids, empty for public)
  */
-function rollVisibility(options, dataset) {
+function rollVisibility(options, dataset, actor) {
     if (dataset.visibility) return { blind: dataset.visibility.blind === true, recipientList: [...(dataset.visibility.whisper ?? [])] }
-    return { blind: options.rollMode === "blind", recipientList: prepareRecipients(options.rollMode) }
+    return { blind: options.rollMode === "blind", recipientList: prepareRecipients(options.rollMode, actor) }
 }
 
 /**

@@ -2363,6 +2363,8 @@
         "applyDose": "对所选目标施用剂量",
         "applyTargets": "应用到所选目标",
         "targets": "目标：{names}",
+        "sweepPending": "所有受影响的目标都必须抵抗该 sleight。结果尚未得出。",
+        "sweepFound": "{name}察觉到{count}个生命体。",
         "chooseTarget": "选择目标",
         "rollDamage": "投掷伤害",
         "damageWithoutTarget": "无目标伤害",
@@ -2474,6 +2476,7 @@
         "dodge": "闪避",
         "parry": "格挡",
         "rollAll": "其余闪避",
+        "resistRest": "其余抵抗",
         "outcome": {
           "hit": "命中",
           "half": "部分闪避：半剂",
@@ -2781,6 +2784,11 @@
       }
     },
     "senses": {
+      "sensedKind": {
+        "biomorph": "Biomorph",
+        "animal": "动物",
+        "cyberbrain": "带 cyberbrain 的 Biomorph"
+      },
       "infrared": "红外线",
       "lidar": "激光雷达",
       "tRay": "太赫兹射线",

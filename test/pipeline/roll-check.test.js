@@ -246,6 +246,33 @@ describe("RollCheck skipDialog seam", () => {
   });
 });
 
+describe("who sees a roll the GM makes for a player's character", () => {
+  let realUsers;
+  beforeEach(() => {
+    resetWorld();
+    resetRegistry();
+    realUsers = game.users;
+    game.users = Object.assign([{ id: "gm1", isGM: true }, { id: "p1", isGM: false }, { id: "p2", isGM: false }], { get: () => null });
+  });
+  afterEach(() => { game.users = realUsers; });
+
+  test.each([
+    ["private", true],
+    ["blind", false],
+    ["public", false]
+  ])("a %s roll reaches the character's player: %s, and never a player who does not own it", async (rollMode, shown) => {
+    const actor = makeRoller();
+    actor.ownership = { default: 0, p1: 3 };
+    seedRolls([42]);
+
+    await RollCheck(skillDataset(), actor.system, actor, { skipDialog: true, presetOptions: plainDialogAnswer({ rollMode }) }, null, "skill");
+
+    const whisper = global.__ep.createdMessages[0].whisper ?? [];
+    expect(whisper.includes("p1")).toBe(shown);
+    expect(whisper.includes("p2")).toBe(false);
+  });
+});
+
 describe("a module's own chat-context block", () => {
   beforeEach(() => { resetWorld(); resetRegistry(); });
 

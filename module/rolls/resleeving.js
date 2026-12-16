@@ -78,7 +78,7 @@ export async function sleevingTest (data) {
         rollMode: { private: "gmroll", blind: "blindroll" }[rolled.rollMode] ?? "publicroll"
     }
     const html = await foundry.applications.handlebars.renderTemplate(SLEEVE_RESULT, chatData)
-    const recipientList = prepareRecipients(rolled.rollMode)
+    const recipientList = prepareRecipients(rolled.rollMode, actorWhole)
     const announcement = game.messages.get(data.currentTarget.closest?.(".chat-message")?.dataset?.messageId)
     if (announcement) await runOrRelay(announcement, "markSleevingRolled", () => markSleevingRolled(announcement))
     return ChatMessage.create({

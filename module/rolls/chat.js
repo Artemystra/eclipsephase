@@ -9,7 +9,7 @@ import { requestDoseClaim, requestWearOffRoll, chooseDoseTarget, requestUseCheck
 import { setupFromCard } from "./modifiers.js";
 import { failCard, drawFailButtons } from "./cards.js";
 export { drawFailButtons };
-import { rollDefence, rollIdentify, rollRemainingDefences, yieldDefence, takeCover, spareRemaining, soakRemaining, scatterBlast, detonateArmed, defuseArmed, acceptBlindPerceive } from "./attacks.js";
+import { rollDefence, rollIdentify, rollRemainingDefences, yieldDefence, takeCover, spareRemaining, soakRemaining, scatterBlast, detonateArmed, defuseArmed, acceptBlindPerceive, acceptSweep } from "./attacks.js";
 
 /**
  * Hides GM info from players
@@ -146,6 +146,7 @@ export async function addChatListeners(html) {
       const roll = message?.getFlag("eclipsephase", "roll");
       if (roll?.blindPerceive) acceptBlindPerceive(message);
       else if (roll?.interference) psiFunctions.acceptInterference(message);
+      else if (roll?.targetedAttack?.sweep) acceptSweep(message);
       else if (message) acceptStrikeCheck(message);
       return;
     }

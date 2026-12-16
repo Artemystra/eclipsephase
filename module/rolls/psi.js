@@ -7,11 +7,12 @@ import { effectRuleKey } from "../common/general-helper-functions.js";
 import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
 import { durationRunOut } from "../common/time.js";
-import { strainSubstrate } from "../common/morp-functions.js";
-import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders } from "./attacks.js";
-import { registerCard, renderCard, updateCard, storable } from "../common/chat-cards.js";
+import { strainSubstrate, targetKinds } from "../common/morp-functions.js";
+import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders, postDefenceCards } from "./attacks.js";
+import { registerCard, renderCard, updateCard, storable, inOrder } from "../common/chat-cards.js";
 import { requestCardCheck, settleOnRoll, spentOrOriginalResult, putFailure } from "./cards.js";
-import { measuredDistances, tokenGap } from "../common/targeting.js";
+import { measuredDistances, tokenGap, attackerToken } from "../common/targeting.js";
+import { SENSES as MAP_SENSES, SENSE_KEY, SENSED_FLAG, senseShows, hiddenFrom } from "../canvas/senses.js";
 import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames } from "./damage.js";
 import { conditionEntry, conditionStatusEffects, inflictConditions } from "../common/conditions.js";
 
@@ -228,7 +229,7 @@ export async function infectionUpdate(actorWhole, options){
 export async function confirmChiPush(actorWhole, itemId, rollMode){
     if (!chiPushAllowed(actorWhole)) return;
     const psiOwner = game.user._id;
-    const recipientList = prepareRecipients(rollMode);
+    const recipientList = prepareRecipients(rollMode, actorWhole);
     const pushedItem = actorWhole.items.get(itemId);
     const actingPerson = game.i18n.format("ep2e.roll.announce.psi.pushingSleight", { name: pushedItem?.name });
 
@@ -256,7 +257,7 @@ let psiEffectSocketRegistered = false;
 export function registerPsiEffectSocket(){
     if (psiEffectSocketRegistered) return;
     psiEffectSocketRegistered = true;
-    registerSocketActions({ psiLockOut: setLockOut, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
+    registerSocketActions({ psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
     game.socket.on(PSI_SOCKET_NAME, async payload => {
         if (!game.user.isGM || payload?.action !== "rollPsiEffect") return;
         const primaryGM = game.users.activeGM;
@@ -1453,6 +1454,8 @@ export function detectSleightAttack(context, { damaging }) {
     const pushes = gammaPushes(context.actor, context.options?.push);
     const rule = sleight.system.targetRule;
     const selfOnly = rule === "self" && !!context.actor?.uuid;
+    const landing = damaging ? null : sleightLanding(sleight, context.actor, pushes);
+    const sweep = sweptSense(landing?.changes, pushes);
     return {
         targets: pushes.has("target") && !selfOnly ? 2 : 1,
         area: false,
@@ -1463,12 +1466,13 @@ export function detectSleightAttack(context, { damaging }) {
         willing: context.options?.willing === true || context.options?.willing === "on",
         ...(selfOnly ? { selfOnly: true, preTargets: [context.actor.uuid] } : {}),
         ...(rule === "others" ? { refuseSelf: true } : {}),
+        ...(sweep ? { sweep } : {}),
         payload: {
             armorUsed: sleightArmor(sleight),
             armorPiercing: pushes.has("penetration"),
             halveWill: pushes.has("power"),
             damageTarget: sleight.system.damage?.target === "mental" ? "mental" : "physical",
-            ...(damaging ? {} : { landing: sleightLanding(sleight, context.actor, pushes) })
+            ...(damaging ? {} : { landing })
         }
     };
 }
@@ -1924,6 +1928,7 @@ export function registerSleightAttacks() {
         detect: context => detectSleightAttack(context, { damaging: false }),
         resolve: landSleight
     });
+    registerAttackEffect(SWEEP_EFFECT, { resolve: noteSensed });
     Hooks.on("eclipsephase.poolResult", ({ context, newResult }) => {
         const message = context?.messageId ? game.messages.get(context.messageId) : null;
         if (message) relandAfterSpend(message, newResult);
@@ -1933,6 +1938,10 @@ export function registerSleightAttacks() {
         if (!("x" in (changes ?? {}) || "y" in (changes ?? {}))) return;
         checkSustainReach(token.parent);
         if (isActiveGM() && token.actor) breakContact(token.actor);
+        if (isActiveGM()) sweepNewcomers(token.parent);
+    });
+    Hooks.on("createToken", token => {
+        if (isActiveGM()) sweepNewcomers(token.parent);
     });
     registerRollBlock(blockedSkillReason);
     registerFailOption(inducedErrorFailures);
@@ -2069,6 +2078,300 @@ export async function endLockOuts(actor) {
     if (!locks.length || !actor.isOwner) return 0;
     await actor.deleteEmbeddedDocuments("ActiveEffect", locks.map(effect => effect.id));
     return locks.length;
+}
+
+// A sense a sleight turns on that finds bodies only through an opposed test (Ego Sense, Core p.276):
+// every living body within its reach resists the async's roll with WIL, players each on a card of
+// their own, the rest together on one card only the GM sees. The async's roll counts against each
+// body with modifiers the async's card does not show.
+
+// The attack effect a sense's opposed tests resolve under: they note who is sensed, nothing lands.
+export const SWEEP_EFFECT = "sense";
+// The flag on the async's own sleight effect that keeps the sense's attack and whom it has tested.
+export const SWEPT_FLAG = "swept";
+// The card that follows a sense's roll and counts the bodies it found.
+export const SENSE_CARD = "psiSense";
+// What hiding from the sense costs the async's roll against that body, as Scramble does.
+export const SWEEP_SCRAMBLE_MODIFIER = -30;
+// The size modifiers of a ranged attack, counted against a body the sense finds.
+export const SWEEP_SIZE_MODIFIERS = Object.freeze({ veryLarge: 30, large: 10, normal: 0, small: -10, verySmall: -30 });
+
+/**
+ * The sense a sleight's effects turn on that finds bodies only through opposed tests, and how far.
+ * @param {Object[]} [changes] - The sleight's effect changes
+ * @param {Set} [pushes] - The pushes chosen; Increased Range doubles the reach
+ * @returns {Object|null} sense (its id) and range in metres, or null for any other sleight
+ */
+export function sweptSense(changes = [], pushes = new Set()) {
+    for (const change of changes ?? []) {
+        const key = String(change?.key ?? "");
+        if (!key.startsWith(SENSE_KEY)) continue;
+        const id = key.slice(SENSE_KEY.length);
+        if (MAP_SENSES[id]?.opposed) return { sense: id, range: MAP_SENSES[id].range * (pushes.has("range") ? 2 : 1) };
+    }
+    return null;
+}
+
+/**
+ * The bodies a sense finds within its reach around the async: living ones, walls aside, each once.
+ * @param {Actor} actor - The async
+ * @param {Object} sweep - sense and range
+ * @param {Object[]} [tokens] - The canvas tokens
+ * @returns {Actor[]} The bodies
+ */
+export function sweepTargets(actor, sweep, tokens = globalThis.canvas?.tokens?.placeables ?? []) {
+    const from = attackerToken(actor);
+    if (!from || !sweep) return [];
+    const found = new Map();
+    for (const token of tokens) {
+        const body = token.actor;
+        if (!body || body.uuid === actor.uuid || found.has(body.uuid)) continue;
+        if (!senseShows(MAP_SENSES[sweep.sense], targetKinds(body))) continue;
+        if (tokenGap(from, token, globalThis.canvas?.grid) <= sweep.range) found.set(body.uuid, body);
+    }
+    return Array.from(found.values());
+}
+
+/**
+ * How big a body is to a sense. Morphs carry no size yet, so every body counts as normal.
+ * @param {Actor} actor - The body
+ * @returns {String} A key of SWEEP_SIZE_MODIFIERS
+ */
+export function sweepSize(actor) {
+    return "normal";
+}
+
+/**
+ * What the async's roll loses or gains against one body: a cyberbrain and hiding from the sense
+ * cost -30 each, and the body's size counts as against a ranged attack.
+ * @param {Object} sweep - sense and range
+ * @param {Actor} target - The body
+ * @returns {Number} The modifier
+ */
+export function sweepModifier(sweep, target) {
+    const cyberbrain = targetKinds(target).includes("cyberbrain") ? PSI_CYBERBRAIN_MODIFIER : 0;
+    const hidden = hiddenFrom(target, sweep?.sense) ? SWEEP_SCRAMBLE_MODIFIER : 0;
+    return cyberbrain + hidden + (SWEEP_SIZE_MODIFIERS[sweepSize(target)] ?? 0);
+}
+
+/**
+ * The async's roll as it counts against one body: the same die against the target number moved by
+ * the modifier. A roll that failed stays failed.
+ * @param {Object} roll - value (the die), result (the tier) and target (the target number)
+ * @param {Number} modifier - What sweepModifier gave
+ * @returns {Object} The roll against that body
+ */
+export function sweptRoll(roll, modifier) {
+    const value = Number(roll?.value);
+    const target = Number(roll?.target);
+    if (!modifier || !Number.isFinite(value) || !Number.isFinite(target) || !isHit(roll.result)) return roll;
+    return { ...roll, result: rollCalc(value, target + modifier), target: target + modifier };
+}
+
+export const PSI_SENSE_TEMPLATE = "systems/eclipsephase/templates/chat/psi-sense.html";
+
+registerCard(SENSE_CARD, {
+    render: renderSenseCard,
+    mutations: { count: (state, { count }) => ({ ...state, count }) }
+});
+
+/**
+ * Draws the card that follows a sense's roll: that the bodies around resist, then how many of
+ * those on the GM's cards the sense found.
+ * @param {Object} state - The card's psiSense flag
+ * @returns {Promise<String>} The markup
+ */
+export function renderSenseCard(state) {
+    const counted = Number.isFinite(state.count);
+    return foundry.applications.handlebars.renderTemplate(PSI_SENSE_TEMPLATE, {
+        headline: state.sleightName,
+        status: counted ? game.i18n.format("ep2e.chat.attack.sweepFound", { name: state.name, count: state.count }) : game.i18n.localize("ep2e.chat.attack.sweepPending")
+    });
+}
+
+/**
+ * Sends a sense's opposed tests to every living body within its reach: each player's characters
+ * on a card of their own, seen like the async's roll, the rest on one card only the GM sees. A card
+ * of its own, seen like the async's roll, says that the bodies around resist, and later how many
+ * of the rest the sense found.
+ * @param {ChatMessage} message - The async's card
+ * @param {Object} attack - The sleight's attack, delivered
+ * @param {Actor} actor - The async
+ * @returns {Promise<Actor[]>} The bodies within reach
+ */
+export async function sweepSense(message, attack, actor) {
+    const found = sweepTargets(actor, attack.sweep);
+    const sent = { ...attack, effect: SWEEP_EFFECT };
+    const others = found.filter(body => !defenders(body).length);
+    const state = { messageId: message.id, attackId: attack.id, name: actor.name, sleightName: attack.sleightName ?? attack.payload?.landing?.name ?? "", count: others.length ? null : 0 };
+    await ChatMessage.create({
+        speaker: { alias: game.i18n.localize("ep2e.chat.defence.severalTargets") },
+        content: await renderCard(SENSE_CARD, state),
+        whisper: message.whisper?.length ? [...message.whisper] : [],
+        blind: message.blind === true,
+        flags: { eclipsephase: { [SENSE_CARD]: state } }
+    });
+    await noteSwept(actor, attack.id, sent, found.map(body => body.uuid));
+    await sendSweep(sent, found);
+    return found;
+}
+
+/**
+ * Sends a sense's opposed tests to bodies: each player's characters on a card of their own, seen
+ * like the async's roll, the rest on one card only the GM sees.
+ * @param {Object} sent - The sense's attack
+ * @param {Actor[]} bodies - The bodies
+ * @returns {Promise<void>}
+ */
+async function sendSweep(sent, bodies) {
+    const players = bodies.filter(body => defenders(body).length);
+    const others = bodies.filter(body => !defenders(body).length);
+    if (players.length) await postDefenceCards(sent, players);
+    if (others.length) await postDefenceCards(sent, others, { gmOnly: true, details: new Map(others.map(body => [body.uuid, { npc: true }])) });
+}
+
+/**
+ * The async's own effect of a sleight.
+ * @param {Actor} actor - The async
+ * @param {String} attackId - The sleight's attack
+ * @returns {ActiveEffect|undefined} The effect
+ */
+function ownSleightEffect(actor, attackId) {
+    return Array.from(actor?.effects ?? []).find(candidate => {
+        const flag = candidate.getFlag?.("eclipsephase", SLEIGHT_FLAG);
+        return flag?.attackId === attackId && flag?.targetUuid === actor.uuid;
+    });
+}
+
+/**
+ * Keeps a sense's attack and whom it tested on the async's own effect of the sleight, so that
+ * bodies coming within its reach later are tested as well.
+ * @param {Actor} actor - The async
+ * @param {String} attackId - The sleight's attack
+ * @param {Object} sent - The sense's attack
+ * @param {String[]} tested - The bodies tested, by actor uuid
+ * @returns {Promise<Boolean>} True once written
+ */
+async function noteSwept(actor, attackId, sent, tested) {
+    if (!actor?.isOwner) return false;
+    return inOrder(`sensed:${actor.uuid}`, async () => {
+        const effect = ownSleightEffect(actor, attackId);
+        if (!effect) return false;
+        await effect.update({ [`flags.eclipsephase.${SWEPT_FLAG}`]: { attack: storable(sent), tested } });
+        return true;
+    });
+}
+
+let newcomerCheck = Promise.resolve(0);
+
+/**
+ * Tests the bodies that came within the reach of a sense still at work and were not tested yet,
+ * each batch on cards of its own. Runs on the active GM, one pass after the other.
+ * @param {Scene} [scene] - The scene
+ * @returns {Promise<Number>} How many bodies were tested
+ */
+export function sweepNewcomers(scene = globalThis.canvas?.scene) {
+    newcomerCheck = newcomerCheck.then(() => testNewcomers(scene)).catch(error => {
+        console.error("Eclipse Phase | Sense newcomer check failed", error);
+        return 0;
+    });
+    return newcomerCheck;
+}
+
+/**
+ * One pass of sweepNewcomers.
+ * @param {Scene} scene - The scene
+ * @returns {Promise<Number>} How many bodies were tested
+ */
+async function testNewcomers(scene) {
+    if (!isActiveGM() || !scene) return 0;
+    const tokens = Array.from(scene.tokens ?? []);
+    let tested = 0;
+    for (const token of tokens) {
+        const actor = token.actor;
+        for (const effect of Array.from(actor?.effects ?? [])) {
+            const swept = effect.disabled ? null : effect.getFlag?.("eclipsephase", SWEPT_FLAG);
+            if (!swept?.attack?.sweep) continue;
+            const sense = MAP_SENSES[swept.attack.sweep.sense];
+            const known = new Set(swept.tested ?? []);
+            const bodies = new Map();
+            for (const other of tokens) {
+                const body = other.actor;
+                if (!body || other === token || body.uuid === actor.uuid || known.has(body.uuid) || bodies.has(body.uuid)) continue;
+                if (!senseShows(sense, targetKinds(body))) continue;
+                if (tokenGap(placedBox(token, scene.grid), placedBox(other, scene.grid), scene.grid) <= swept.attack.sweep.range) bodies.set(body.uuid, body);
+            }
+            if (!bodies.size) continue;
+            await effect.update({ [`flags.eclipsephase.${SWEPT_FLAG}.tested`]: [...known, ...bodies.keys()] });
+            await sendSweep(swept.attack, [...bodies.values()]);
+            tested += bodies.size;
+        }
+    }
+    return tested;
+}
+
+/**
+ * Notes a body's opposed test against a sense on the async: found when the async won, with the
+ * superior successes of the async's roll against it; dropped again when a pool point turned it.
+ * @param {Object} attack - The attack
+ * @param {Actor} target - The body
+ * @param {String} outcome - "hit" when the sense found it
+ * @param {Object} [options] - roll: the async's roll as it counts against this body
+ * @returns {Promise<Boolean>} What setSensed reported
+ */
+export async function noteSensed(attack, target, outcome, { roll = null } = {}) {
+    const found = outcome === "hit";
+    const superior = found && roll && isHit(roll.result) ? superiorResults(roll.result, roll.value) : 0;
+    return setSensed({ actorUuid: attack.actorUuid, attackId: attack.id, targetUuid: target.uuid, found, superior });
+}
+
+/**
+ * Writes who a sense found onto the async's own effect of the sleight, by the active GM when this
+ * client may not.
+ * @param {Object} payload - actorUuid, attackId, targetUuid, found and superior
+ * @returns {Promise<Boolean>} True once written here
+ */
+export async function setSensed({ actorUuid, attackId, targetUuid, found, superior = 0 }) {
+    const actor = actorUuid ? await fromUuid(actorUuid) : null;
+    if (!actor || !targetUuid) return false;
+    if (!actor.isOwner) return relayToActiveGM("psiSensed", { actorUuid, attackId, targetUuid, found, superior });
+    return inOrder(`sensed:${actorUuid}`, async () => {
+        const effect = ownSleightEffect(actor, attackId);
+        if (!effect) return false;
+        const others = (effect.getFlag("eclipsephase", SENSED_FLAG) ?? []).filter(entry => entry.uuid !== targetUuid);
+        await effect.update({ [`flags.eclipsephase.${SENSED_FLAG}`]: found ? [...others, { uuid: targetUuid, superior }] : others });
+        return true;
+    });
+}
+
+/**
+ * Who a sense found, as the async's effect of the sleight lists them.
+ * @param {Actor} actor - The async
+ * @param {String} attackId - The sleight's attack
+ * @returns {Object[]} uuid and superior each
+ */
+export function sensedBodies(actor, attackId) {
+    const effect = Array.from(actor?.effects ?? []).find(candidate => candidate.getFlag?.("eclipsephase", SLEIGHT_FLAG)?.attackId === attackId);
+    return effect?.getFlag("eclipsephase", SENSED_FLAG) ?? [];
+}
+
+/**
+ * Tells the sense's card how many of the bodies on the GM's cards the sense found, once all of them
+ * have resisted. Only the GM sees those cards, so only the GM counts.
+ * @param {String} messageId - The async's roll card
+ * @returns {Promise<Number|null>} The count, or null while some have yet to resist
+ */
+export async function countSensed(messageId) {
+    const card = Array.from(game.messages ?? []).find(message => message.getFlag?.("eclipsephase", SENSE_CARD)?.messageId === messageId);
+    if (!card || !game.user.isGM) return null;
+    const entries = Array.from(game.messages ?? [])
+        .map(message => message.getFlag?.("eclipsephase", "attackDefence"))
+        .filter(state => state?.attack?.messageId === messageId && state.attack.sweep)
+        .flatMap(state => state.entries.filter(entry => entry.npc));
+    if (entries.some(entry => !entry.outcome)) return null;
+    const count = entries.filter(entry => entry.outcome === "hit").length;
+    await updateCard(card, SENSE_CARD, "count", { count });
+    return count;
 }
 
 // A sleight used by touch on someone who would rather not be touched (Core p.276): the async first

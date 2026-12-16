@@ -3,7 +3,7 @@ import { spentOrOriginalResult, settleOnRoll } from "./cards.js";
 import { confirmation, gmList, isChecked, timedEffectData } from "../common/general-sheet-functions.js";
 import { targetKinds, sealedAgainst } from "../common/morp-functions.js";
 import { getStrainFamily } from "./strain-families.js";
-import { gammaSleight, gammaPushes, sleightModifiers, sleightTargeting, sustainModifiers, psiRangeBand, pushesRange, refuseLockedOut, setLockOut, breakContact, targetAwareness, isAsync, IDENTIFY_ROLL, PSI_CURSOR } from "./psi.js";
+import { gammaSleight, gammaPushes, sleightModifiers, sleightTargeting, sustainModifiers, psiRangeBand, pushesRange, refuseLockedOut, setLockOut, breakContact, targetAwareness, isAsync, IDENTIFY_ROLL, sweepSense, sweepModifier, sweptRoll, countSensed, PSI_CURSOR } from "./psi.js";
 import { pickTokensOnCanvas, attackerToken, NO_GM_ATTACK, OUTER_ZONE_COLOR, tokenGap, pointGap, areaPolygon, createShadowedArea, createPrivateArea, wholeShapes, spotShapes, clearAreas, shapeContains, unitsToPixels, scatterPoint, areaSquares, MELEE_CURSOR, TARGET_COLOR, AREA_FLAG, iconImage, sheetsAside, cellCentre, spotTop, hasCells, createCloudArea, clearCloudLights, cloudOutline } from "../common/targeting.js";
 import { registerCard, renderCard, updateCard, inOrder } from "../common/chat-cards.js";
 import { relayToActiveGM, isActiveGM } from "../common/socket.js";
@@ -77,12 +77,26 @@ export function chosenTargets(options) {
 
 /**
  * The attack roll a defence is measured against: the die and result the attack card shows now, a
- * pool point spent on it included.
+ * pool point spent on it included, and the target number it was rolled against.
  * @param {ChatMessage} message - The attack card
- * @returns {Object} value (the die) and result (the tier)
+ * @returns {Object} value (the die), result (the tier) and target
  */
 export function attackRoll(message) {
-  return { value: Number(message.getFlag("eclipsephase", "taskCard")?.data?.rollResult) || null, result: spentOrOriginalResult(message.getFlag("eclipsephase", "roll") ?? {}) };
+  const data = message.getFlag("eclipsephase", "taskCard")?.data;
+  return { value: Number(data?.rollResult) || null, result: spentOrOriginalResult(message.getFlag("eclipsephase", "roll") ?? {}), target: Number(data?.targetNumber) || null };
+}
+
+/**
+ * The attack a defence is measured against now: with the roll its card shows, and for a sense's
+ * opposed test that roll as it counts against this target.
+ * @param {Object} state - The defence card's attackDefence flag
+ * @param {Actor|null} target - The target
+ * @returns {Object} The attack
+ */
+function measuredAttack(state, target) {
+  const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) : null;
+  const attack = origin ? { ...state.attack, roll: attackRoll(origin) } : state.attack;
+  return attack.sweep && target ? { ...attack, roll: sweptRoll(attack.roll, sweepModifier(attack.sweep, target)) } : attack;
 }
 
 /**
@@ -224,6 +238,10 @@ export async function applyTargetedAttack(message, { pick = pickTokensOnCanvas, 
   const missed = sleightMissed(sent);
   const own = attack.defence === "will" && attacker ? targets.filter(target => target.uuid === attacker.uuid) : [];
   if (!missed) for (const target of own) await handlers?.resolve?.(sent, target, "hit", { kind: "self" });
+  if (sent.sweep && attacker) {
+    if (!missed) await sweepSense(message, sent, attacker);
+    return targets;
+  }
   const others = targets.filter(target => !own.includes(target));
   if (attack.willing) {
     if (!missed) for (const target of others) await handlers?.resolve?.(sent, target, "hit", { kind: "willing" });
@@ -235,18 +253,35 @@ export async function applyTargetedAttack(message, { pick = pickTokensOnCanvas, 
 /**
  * Sends an attack to the targets picked before its roll, once its card shows a hit - straight
  * after the roll, or when a pool point turns a miss into one. A sleight resisted with WIL goes out
- * on a miss as well, so that its targets may notice it.
+ * on a miss as well, so that its targets may notice it. A sense's sweep waits while a pool point
+ * could still change its roll, until the roll is accepted or the point spent, and goes out only on
+ * a hit.
  * @param {ChatMessage} message - The attack card
+ * @param {Object} [options] - byPool: a pool point was just spent; accepted: the roll was accepted
  * @returns {Promise<Actor[]|null>} The targets, or null when nothing was sent
  */
-export async function deliverToChosen(message) {
+export async function deliverToChosen(message, { byPool = false, accepted = false } = {}) {
   const context = message?.getFlag?.("eclipsephase", "roll");
   const attack = context?.targetedAttack;
   if (!attack?.preTargets?.length || attack.delivered) return null;
-  if (!isHit(spentOrOriginalResult(context)) && attack.defence !== "will") return null;
+  if (attack.sweep && !byPool && !accepted && message.getFlag("eclipsephase", "taskCard")?.data?.alternatives?.options?.available === true) return null;
+  if (attack.sweep && byPool && !message.getFlag("eclipsephase", "taskCard")?.accepted) await updateCard(message, "taskCard", "accepted");
+  if (!isHit(spentOrOriginalResult(context)) && (attack.defence !== "will" || attack.sweep)) return null;
   const actors = (await Promise.all(attack.preTargets.map(uuid => fromUuid(uuid)))).filter(Boolean);
   if (!actors.length) return null;
   return applyTargetedAttack(message, { pick: async () => actors.map(actor => ({ actor })), confirm: async () => true });
+}
+
+/**
+ * Accepts a sense's roll as it stands, so that its sweep goes out on a hit.
+ * @param {ChatMessage} message - The async's roll card
+ * @returns {Promise<Actor[]|null>} What deliverToChosen returned, or null when there is nothing to accept
+ */
+export async function acceptSweep(message) {
+  const attack = message?.getFlag?.("eclipsephase", "roll")?.targetedAttack;
+  if (!attack?.sweep || attack.delivered || message.getFlag("eclipsephase", "taskCard")?.accepted) return null;
+  await updateCard(message, "taskCard", "accepted");
+  return deliverToChosen(message, { accepted: true });
 }
 
 /**
@@ -329,7 +364,8 @@ function defenceChoices(attack, entry) {
  */
 function defenceControls(attack, entries) {
   const remaining = entries.filter(entry => !entry.outcome);
-  if (attack.defence === "will" || !remaining.length) return [];
+  if (!remaining.length) return [];
+  if (attack.defence === "will") return remaining.length > 1 ? [defenceButton("defenceRollAll", "ep2e.chat.defence.resistRest", { uuid: remaining[0].uuid, primary: true })] : [];
   if (entries.length === 1) return [defenceButton("defenceYield", "ep2e.chat.defence.soak", { target: remaining[0].uuid })];
   const first = remaining[0].uuid;
   return [
@@ -448,7 +484,7 @@ export async function postDefenceCards(attack, targets, { gmOnly = false, detail
   const origin = attack.messageId ? game.messages.get(attack.messageId) ?? null : null;
   const cards = [];
   for (const group of defenceGroups(targets)) {
-    const state = { attack, entries: group.targets.map(target => {
+    const state = { attack, ...(gmOnly ? { secret: true } : {}), entries: group.targets.map(target => {
       const helpless = helplessReason(target, attack);
       return { uuid: target.uuid, name: target.name, outcome: null, ...(details.get(target.uuid) ?? {}), ...(helpless ? { helpless } : {}) };
     }) };
@@ -636,8 +672,8 @@ export async function rollDefence(message, targetUuid, kind = "dodge", systemOpt
   const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) ?? null : null;
   const dataset = {
     ...defenceDataset(actor, state.attack, kind),
-    visibility: { whisper: followUpVisibility(origin ?? message, [actor]).whisper, blind: false },
-    contextFlags: { attackDefence: { messageId: message.id, targetUuid, attackId: state.attack.id, defenceId: foundry.utils.randomID(), behindCover: false, kind } }
+    ...(state.secret ? {} : { visibility: { whisper: followUpVisibility(origin ?? message, [actor]).whisper, blind: false } }),
+    contextFlags: { attackDefence: { messageId: message.id, targetUuid, attackId: state.attack.id, defenceId: foundry.utils.randomID(), behindCover: false, kind }, ...(state.secret ? { privateRoll: true } : {}) }
   };
   return RollCheck(dataset, actor.system, actor, systemOptions, null, "skill");
 }
@@ -650,7 +686,7 @@ export async function rollDefence(message, targetUuid, kind = "dodge", systemOpt
  */
 export async function rollRemainingDefences(message) {
   const state = message?.getFlag?.("eclipsephase", "attackDefence");
-  const presetOptions = { rangedFray: state?.attack?.defence === "ranged", behindCover: false, fullDefense: false, rollMode: "public", usePool: "", globalMod: 0 };
+  const presetOptions = { rangedFray: state?.attack?.defence === "ranged", behindCover: false, fullDefense: false, rollMode: state?.secret ? "private" : "public", usePool: "", globalMod: 0 };
   const remaining = (state?.entries ?? []).filter(entry => !entry.outcome);
   const kind = state?.attack?.defence === "will" ? "will" : "dodge";
   await Promise.all(remaining.map(entry => rollDefence(message, entry.uuid, kind, { skipDialog: true, presetOptions })));
@@ -772,10 +808,11 @@ export async function yieldDefence(message, targetUuid) {
   if (!entry || entry.outcome) return false;
   const target = await fromUuid(targetUuid);
   if (!target?.isOwner) return false;
-  const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) : null;
-  const outcome = sleightMissed(origin ? { ...state.attack, roll: attackRoll(origin) } : state.attack) ? "none" : "hit";
+  const measured = measuredAttack(state, target);
+  const outcome = sleightMissed(measured) ? "none" : "hit";
   await markDefenceRolled(message, targetUuid, outcome, { yielded: true });
-  await EFFECTS.get(state.attack.effect)?.resolve?.(state.attack, target, outcome, { kind: "yield" });
+  await EFFECTS.get(state.attack.effect)?.resolve?.(state.attack, target, outcome, { kind: "yield", roll: measured.roll });
+  if (entry.npc) await countSensed(state.attack.messageId);
   return true;
 }
 
@@ -889,6 +926,7 @@ export function registerTargetedAttackHooks() {
     if (context?.flags?.targetedAttack?.id) return;
     const attack = attackFor(context);
     if (attack) context.flags.targetedAttack = attack;
+    if (attack?.sweep) context.flags.acceptResult = true;
   });
 
   Hooks.on("createChatMessage", message => yieldHelpless(message));
@@ -904,7 +942,7 @@ export function registerTargetedAttackHooks() {
     const message = context?.messageId ? game.messages.get(context.messageId) : null;
     const attack = message?.getFlag?.("eclipsephase", "roll")?.targetedAttack;
     if (attack?.blast?.origin) return detonateBlast(message);
-    if (attack?.preTargets?.length) return deliverToChosen(message);
+    if (attack?.preTargets?.length) return deliverToChosen(message, { byPool: true });
   });
 
   settleOnRoll(IDENTIFY_KEY, async (check, passed) => {
@@ -916,17 +954,17 @@ export function registerTargetedAttackHooks() {
     const card = game.messages.get(defence.messageId);
     const state = card?.getFlag?.("eclipsephase", "attackDefence");
     if (!state) return;
-    const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) : null;
-    const attack = origin ? { ...state.attack, roll: attackRoll(origin) } : state.attack;
     const entry = state.entries.find(candidate => candidate.uuid === defence.targetUuid);
+    const target = await fromUuid(defence.targetUuid);
+    const attack = measuredAttack(state, target);
     const outcome = defenceOutcome(attack, { passed, result, value, behindCover: defence.behindCover || entry?.nearEdge === true || entry?.shadow === true });
     const lockedOut = attack.defence === "will" && outcome === "none" && isCriticalSuccess(result);
     const awareness = attack.defence === "will" ? await targetAwareness(attack, passed) : {};
-    const target = await fromUuid(defence.targetUuid);
     const identify = mayIdentify(attack, awareness, target) ? "open" : null;
     await markDefenceRolled(card, defence.targetUuid, outcome, { lockedOut, ...awareness, identify });
     if (attack.defence === "will") await setLockOut({ actorUuid: state.attack.actorUuid, targetUuid: defence.targetUuid, attackId: state.attack.id, locked: lockedOut });
-    if (target) await EFFECTS.get(state.attack.effect)?.resolve?.(state.attack, target, outcome, { byPool, defenceId: defence.defenceId, kind: defence.kind ?? "dodge" });
+    if (target) await EFFECTS.get(state.attack.effect)?.resolve?.(state.attack, target, outcome, { byPool, defenceId: defence.defenceId, kind: defence.kind ?? "dodge", roll: attack.roll });
+    if (entry?.npc) await countSensed(state.attack.messageId);
   });
 }
 

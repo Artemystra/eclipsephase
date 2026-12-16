@@ -1450,11 +1450,13 @@ export function escapeText(value) {
 /**
  * Creator for recipient lists. This function is the basis for
  * GMs whispering rolls to players instead of the other way around.
- * It is also usable for simple blind and gmrolls.
+ * It is also usable for simple blind and gmrolls. A private roll also reaches the players who own
+ * the actor it is about, so a GM's private roll for a character still shows to its player.
  * @param {*} rollMode - The roll mode of the roll (e.g. blind, gmroll, private)
+ * @param {Actor} [actor] - The actor the roll is about
  * @returns - A list of recipients
  */
-export function prepareRecipients(rollMode){
+export function prepareRecipients(rollMode, actor = null){
   let recipientList = []
   
   if(rollMode === "blind" || rollMode === "blindroll")
@@ -1465,6 +1467,10 @@ export function prepareRecipients(rollMode){
     let owner = game.user._id
     if(!recipientList.includes(owner))
         recipientList.push(owner)
+    const owners = actor ? game.users?.filter?.(user => !user.isGM && actor.testUserPermission?.(user, "OWNER")) ?? [] : []
+    for (const user of owners) {
+      if (!recipientList.includes(user.id)) recipientList.push(user.id)
+    }
   }
 
   return recipientList

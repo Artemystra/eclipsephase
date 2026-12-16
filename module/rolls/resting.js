@@ -136,7 +136,7 @@ export async function takeRecharge(actorWhole, restType, { rollMode = "public" }
   const restReset = game.settings.get("eclipsephase", "restReset");
   const actorModel = actorWhole.system;
   const blind = rollMode === "blind";
-  const recipientList = prepareRecipients(rollMode);
+  const recipientList = prepareRecipients(rollMode, actorWhole);
   const curInsight = actorModel.pools.insight.value;
   const curVigor = actorModel.pools.vigor.value;
   const curMoxie = actorModel.pools.moxie.value;

@@ -1,5 +1,5 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
-import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, lampLight, lampOff, markFromAfar, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesByItself, seesPlainly, sharedTokenShown, sightChoices, tokenSeenFromAfar } from "./senses.js";
+import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, lampLight, lampOff, markFromAfar, markLabel, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesByItself, seesPlainly, sharedTokenShown, sightChoices, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
 
@@ -230,6 +230,8 @@ export default class EPtoken extends Token {
   #blipped = false;
   // The token shows an aura.
   #aura = false;
+  // Found by an opposed sense: what its nameplate shows on hover, empty for nothing; otherwise undefined.
+  #label = undefined;
 
   _refreshVisibility() {
     super._refreshVisibility();
@@ -237,11 +239,15 @@ export default class EPtoken extends Token {
     const blipped = this.visible && !!this.detectionFilter?.alone;
     const aura = this.visible && !!this.detectionFilter?.aura;
     const filterOnly = this.visible && filtersToken(this.detectionFilter) && (blipped || !groundSeen({ ...this.center, elevation: this.document.elevation ?? 0 }));
-    if (nameless === this.#nameless && filterOnly === this.#filterOnly && blipped === this.#blipped && aura === this.#aura) return;
+    const label = blipped ? markLabel(this) : undefined;
+    if (nameless === this.#nameless && filterOnly === this.#filterOnly && blipped === this.#blipped && aura === this.#aura && label === this.#label) return;
+    const relabel = label !== this.#label;
     this.#nameless = nameless;
     this.#filterOnly = filterOnly;
     this.#blipped = blipped;
     this.#aura = aura;
+    this.#label = label;
+    if (relabel) this._refreshNameplate();
     this._refreshState();
     this.renderFlags.set({ refreshState: true });
   }
@@ -249,6 +255,10 @@ export default class EPtoken extends Token {
   _refreshState() {
     super._refreshState();
     if (this.#nameless) this.nameplate.visible = this.bars.visible = false;
+    if (this.#label !== undefined) {
+      this.bars.visible = false;
+      this.nameplate.visible = !!this.#label && this.hover;
+    }
     if (this.#filterOnly && this.mesh) this.mesh.alpha = 0;
     if (!this.#blipped) {
       this.border.alpha = 1;
@@ -263,6 +273,12 @@ export default class EPtoken extends Token {
   _refreshTooltip() {
     super._refreshTooltip();
     this.tooltip.visible = !!this.tooltip.text && !this.document.isSecret;
+  }
+
+  // A token an opposed sense found shows what the sense knows of it, not its name.
+  _refreshNameplate() {
+    super._refreshNameplate();
+    if (this.#label) this.nameplate.text = this.#label;
   }
 
   _getBorderColor() {

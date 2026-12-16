@@ -2420,6 +2420,8 @@
         "applyDose": "Apply dose to selected targets",
         "applyTargets": "Apply to selected targets",
         "targets": "Targets: {names}",
+        "sweepPending": "All affected targets must resist the sleight. The results are still pending.",
+        "sweepFound": "{name} senses {count} living beings.",
         "chooseTarget": "Choose target",
         "rollDamage": "Roll damage",
         "damageWithoutTarget": "Damage without target",
@@ -2531,6 +2533,7 @@
         "dodge": "Dodge",
         "parry": "Parry",
         "rollAll": "Dodge Rest",
+        "resistRest": "Resist Rest",
         "outcome": {
           "hit": "Hit",
           "half": "Partly dodged: half",
@@ -2856,6 +2859,11 @@
       }
     },
     "senses": {
+      "sensedKind": {
+        "biomorph": "Biomorph",
+        "animal": "Animal",
+        "cyberbrain": "Biomorph with cyberbrain"
+      },
       "infrared": "Infrared",
       "lidar": "Lidar",
       "tRay": "T-Ray",

@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { CALM, SIGHT, AWARENESS, ENHANCED_VISION, ENHANCED_RANGE, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
+import { CALM, SIGHT, AWARENESS, ENHANCED_VISION, ENHANCED_RANGE, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, SENSED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, markLabel, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -250,7 +250,7 @@ export function registerSightBatch(quench) {
               other.control({ releaseOthers: false });
               const both = () => ({ ...places(), others: shown(8, 180), othersLooked: looked(8, 180), heardLooked: looked(4, 180), heardShown: shown(4, 180), aheadLooked: looked(12, 0) });
               const sides = ({ ahead, side, past, close }) => ahead > 0.9 && between(side, 0.2, 0.8) && past < 0.15 && close > 0.9;
-              await waitUntil(() => other.vision?.active && eye.vision?.active && both().others > 0.9 && sides(places()), 5000, both);
+              await waitUntil(() => other.vision?.active && eye.vision?.active && both().others > 0.9 && both().othersLooked > 0.9 && sides(places()), 5000, both);
               assert.isTrue(sides(places()), "the first figure's field of view ends as softly at its side as alone");
               assert.isAbove(both().othersLooked, 0.9, "the second figure looks at what lies before it, on its side of the wall");
               assert.isAbove(both().aheadLooked, 0.9, "the first at what lies before it");
@@ -482,7 +482,7 @@ export function registerSightBatch(quench) {
             await waitUntil(() => !seen(standing(-40)) && eye.vision.data.lightRadius === eye.getLightRadius(SIGHT.clear), 5000);
             assert.deepEqual(all(), [false, false, false], "plain sight again, and nobody in the dark");
 
-            const [ego] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Ego Sense", `${SENSE_KEY}egoSense`, 45)], quiet);
+            const [ego] = await watcher.createEmbeddedDocuments("ActiveEffect", [{ ...effect("Ego Sense", `${SENSE_KEY}egoSense`, 45), flags: { eclipsephase: { [SENSED_FLAG]: [{ uuid: other.uuid, superior: 0 }] } } }], quiet);
             await waitUntil(() => seen(standing(-40)), 5000);
             assert.deepEqual(all(), [true, false, true], "a sense works beside plain sight, all round");
             await lookWith("infrared");
@@ -668,10 +668,32 @@ export function registerSightBatch(quench) {
             assert.deepEqual(behind(), [false, false], "nobody behind the watcher's back by plain sight");
 
             const [ego] = await watcher.createEmbeddedDocuments("ActiveEffect", [effect("Ego Sense", "egoSense", 45)], quiet);
+            await new Promise(resolve => setTimeout(resolve, 500));
+            assert.deepEqual(behind(), [false, false], "ego sense finds nobody its opposed tests have not found");
+            const sense = superior => ego.setFlag("eclipsephase", SENSED_FLAG, [{ uuid: living.uuid, superior }, { uuid: machine.uuid, superior }]);
+            await sense(0);
             await waitUntil(() => seen(standing(-20)), 5000);
-            assert.deepEqual(behind(), [true, false], "ego sense finds the living body, not the machine");
+            assert.deepEqual(behind(), [true, false], "ego sense finds the living body it found, not the machine");
             const waves = blipMark(SENSES.egoSense.colour);
             await waitUntil(() => drawnAs(-20) === waves && standing(-20).mesh.alpha === 0 && standing(-20).blip?.visible, 5000, () => [drawnAs(-20) === waves, standing(-20).mesh.alpha, standing(-20).blip?.visible]);
+            // On hover the blip shows what the sense knows of the body: nothing, its kind with a superior success, its morph's name with two; never its bars.
+            const hovered = async () => {
+              const token = standing(-20);
+              token._onHoverIn({ buttons: 0 });
+              await new Promise(resolve => canvas.app.ticker.addOnce(resolve, null, PIXI.UPDATE_PRIORITY.LOW));
+              const shown = [token.nameplate.visible && token.nameplate.text, token.bars.visible];
+              token._onHoverOut({});
+              await new Promise(resolve => canvas.app.ticker.addOnce(resolve, null, PIXI.UPDATE_PRIORITY.LOW));
+              return shown.concat(token.nameplate.visible);
+            };
+            assert.deepEqual(await hovered(), [false, false, false], "without a superior success nothing shows on hover");
+            await sense(1);
+            await waitUntil(() => markLabel(standing(-20)) === game.i18n.localize("ep2e.senses.sensedKind.biomorph"), 5000);
+            assert.deepEqual(await hovered(), [game.i18n.localize("ep2e.senses.sensedKind.biomorph"), false, false], "with one the kind of body, on hover only");
+            await sense(2);
+            const morph = living.items.get(living.system.activeMorph).name;
+            await waitUntil(() => markLabel(standing(-20)) === morph, 5000);
+            assert.deepEqual(await hovered(), [morph, false, false], "with two the morph's name");
             // The blip is waves in their own colours, and the frame around it has the colour they start in.
             assert.deepEqual([standing(-20).blip.tint, standing(-20).border.tint], [0xffffff, waves.tint], "as a blip of waves in place of the token");
             const wave = standing(-20).blip.texture;

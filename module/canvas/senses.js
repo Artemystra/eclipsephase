@@ -159,6 +159,10 @@ const ENHANCED = Object.freeze([ENHANCED_VISION]);
  * - colour: colour of outline or blip, white by default
  * - names: found tokens within clear sight show name and bars
  * - hides: the sense to be hidden from to escape it, where not itself
+ * - opposed: a sleight's sense that finds a body only once the body lost an opposed test against
+ *   the async's roll; hiding from it costs that roll -30 instead of hiding the body. It shows
+ *   only those bodies, without name or bars: with a superior success animals and bodies with a
+ *   cyberbrain show smaller and the kind of body shows on hover, with two the morph's name
  */
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 30, extra: 70, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
@@ -168,7 +172,7 @@ export const SENSES = Object.freeze({
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", highlightedBy: Object.freeze(["xRay"]), outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", highlightedBy: Object.freeze(["radar"]), blips: true, faintly: "living", colour: Object.freeze([0.85, 0.02, 0.18]) }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", highlightedBy: Object.freeze(["sonar"]), outline: true, colour: PULSE.lines }),
-  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: "ego", fades: true, colour: WAVES.colours.ego.inner, targets: "living" }),
+  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: "ego", fades: true, colour: WAVES.colours.ego.inner, targets: "living", opposed: true }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
 });
 
@@ -198,6 +202,9 @@ export const BODY_KINDS = Object.freeze([...LIVING, ...MACHINES]);
 
 // The wall flag that stops every sense that otherwise loses only half its reach at a wall.
 export const SHIELDED_FLAG = "shielded";
+
+// The flag on an effect that lists the bodies an opposed sense found, with superior successes.
+export const SENSED_FLAG = "sensed";
 
 // Walls closer together than this, in metres, count as one wall: its two faces, or a corner.
 const WALL_DEPTH = 1;
@@ -528,10 +535,42 @@ export function senseShows(sense, kinds) {
   const { targets, faintly } = sense ?? {};
   if (!targets) return faintly === "living" && LIVING.includes(kinds[0]) ? "dimmed" : "full";
   if (LIVING.includes(kinds[0])) {
-    if (kinds.includes("cyberbrain")) return "dimmed";
-    return targets === "living" ? "full" : null;
+    if (targets === "living") return "full";
+    return kinds.includes("cyberbrain") ? "dimmed" : null;
   }
   return targets === "electric" && MACHINES.includes(kinds[0]) ? "full" : null;
+}
+
+/**
+ * The bodies an actor's opposed senses found, as its active effects list them.
+ * @param {Actor} actor - The actor
+ * @returns {Map<String, Number>} Per body's actor uuid the most superior successes against it
+ */
+export function sensedBy(actor) {
+  const found = new Map();
+  for (const effect of actor?.effects ?? []) {
+    if (effect.disabled) continue;
+    for (const entry of effect.getFlag?.("eclipsephase", SENSED_FLAG) ?? []) {
+      found.set(entry.uuid, Math.max(found.get(entry.uuid) ?? 0, Number(entry.superior) || 0));
+    }
+  }
+  return found;
+}
+
+/**
+ * How an opposed sense shows a body it found: with a superior success animals and bodies with a
+ * cyberbrain smaller and the kind of body as a label, with two the morph's name.
+ * @param {Actor} actor - The body
+ * @param {Number} superior - The superior successes against it
+ * @returns {{small: Boolean, label: String}} label is empty when nothing shows on hover
+ */
+export function sensedMark(actor, superior) {
+  if (!(superior >= 1)) return { small: false, label: "" };
+  const kinds = targetKinds(actor);
+  const kind = kinds[0] === "animal" ? "animal" : kinds.includes("cyberbrain") ? "cyberbrain" : "biomorph";
+  const named = kindName => game.i18n.localize(`ep2e.senses.sensedKind.${kindName}`);
+  const morph = superior >= 2 ? actor?.items?.get?.(actor.system?.activeMorph)?.name : "";
+  return { small: kind !== "biomorph", label: morph || named(kind) };
 }
 
 /**
@@ -1619,6 +1658,15 @@ function markSprite(token, name, texture) {
 const marked = new WeakMap();
 
 /**
+ * What shows on hover over a token an opposed sense found.
+ * @param {Object} token - The token placeable
+ * @returns {String|undefined} The label, empty for none; undefined when no such sense found it
+ */
+export function markLabel(token) {
+  return marked.get(token)?.label;
+}
+
+/**
  * How strongly a token's outline or blip shows: it fades with the sight's picture, with a
  * wiper or pulse, for a faintly found body and with a flicker. In the calm state it shows in full.
  * @param {Object} token - The token placeable
@@ -1760,6 +1808,7 @@ function shownTo(id, visionSource, target) {
   const sense = senseOf(visionSource.object?.actor, id);
   const shows = sense.targets || sense.faintly ? senseShows(sense, targetKinds(target?.actor)) : "full";
   if (!shows) return null;
+  if (sense.opposed) return sensedBy(visionSource.object?.actor).has(target?.actor?.uuid) ? shows : null;
   const blind = !!visionSource.object?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND);
   const invisible = !!target?.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.INVISIBLE);
   return senseFinds(sense, { blind }, { invisible, hidden: hiddenFrom(target?.actor, sense.hides ?? id) }) ? shows : null;
@@ -1855,7 +1904,8 @@ function senseModes(DetectionMode) {
       const shown = given ? sensed() : sense.kind === "sight" ? shownAtBest(visionSource, id, config.tests) : sense.fades ? sensed() : 1;
       const { blips, faint } = this.constructor;
       const reach = TIMED[sense.look] ? token.getLightRadius(senseRange(token, id)) : 0;
-      marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: sense.waves, look: sense.look, source: visionSource, reach });
+      const known = sense.opposed && !given ? sensedMark(config.object.actor, sensedBy(token.actor).get(config.object.actor?.uuid)) : {};
+      marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: sense.waves, look: sense.look, source: visionSource, reach, ...known });
     }
 
     _canDetect(visionSource, target) {

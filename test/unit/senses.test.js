@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, sightIsCalm, sightDisplayChanged, markFromAfar, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, sightIsCalm, sightDisplayChanged, markFromAfar, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, SENSED_FLAG, sensedBy, sensedMark, markLabel, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, fieldStamp, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
 
@@ -1377,8 +1377,8 @@ describe("where an echo turns round corners", () => {
 describe("whom a sense finds by the body", () => {
   const bodies = [["biomorph"], ["biomorph", "cyberbrain"], ["animal"], ["synthmorph"], ["synthmorph", "cyberbrain"], ["bot"], ["vehicle"], ["infomorph"]];
 
-  test("ego sense finds living bodies, and one that runs a cyberbrain only faintly", () => {
-    expect(bodies.map(kinds => senseShows(SENSES.egoSense, kinds))).toEqual(["full", "dimmed", "full", null, null, null, null, null]);
+  test("ego sense finds living bodies, one that runs a cyberbrain in full as well", () => {
+    expect(bodies.map(kinds => senseShows(SENSES.egoSense, kinds))).toEqual(["full", "full", "full", null, null, null, null, null]);
   });
 
   test("electrical sense finds machines, and a living body that runs a cyberbrain only faintly", () => {
@@ -1468,11 +1468,13 @@ describe("recognising others by a sense", () => {
    * @param {String[]} [options.statuses] - The conditions on it
    * @param {String} [options.active] - The sight chosen on it
    * @param {Object} [options.body] - The body its actor is in; a biomorph without one
+   * @param {String} [options.uuid] - Its actor's uuid
+   * @param {Object[]} [options.sensed] - Whom its actor's opposed senses found, uuid and superior each
    * @returns {Object} The token
    */
-  const token = ({ senses, hidden, statuses = [], active, body: inBody } = {}) => ({
+  const token = ({ senses, hidden, statuses = [], active, body: inBody, uuid, sensed } = {}) => ({
     getLightRadius: metres => metres * 10,
-    actor: { ...inBody, system: { ...inBody?.system, additionalSystems: { senses, hiddenFrom: hidden } } },
+    actor: { ...inBody, uuid, effects: sensed ? [{ disabled: false, getFlag: (scope, key) => scope === "eclipsephase" && key === SENSED_FLAG ? sensed : undefined }] : [], system: { ...inBody?.system, additionalSystems: { senses, hiddenFrom: hidden } } },
     document: { flags: { eclipsephase: { sight: active } }, hasStatusEffect: id => statuses.includes(id) }
   });
   /**
@@ -1646,26 +1648,31 @@ describe("recognising others by a sense", () => {
     expect(flashed(BLIP.glow * 0.8)).toBeGreaterThan(at(BLIP.glow * 0.8));
   });
 
-  test("ego sense recognises living bodies and electrical sense machines, a living body with a cyberbrain only faintly, and what hides a body still hides it", () => {
+  test("ego sense recognises the living bodies it found and electrical sense machines, a living body with a cyberbrain faintly only to electrical sense, and hiding does not escape ego sense", () => {
     const bodies = {
       bio: body("bio"), pod: body("bio", { cyberbrain: true }), beast: body("bio", { chassis: "animal" }),
       synth: body("synth"), shell: body("synth", { cyberbrain: true }), bot: body("synth", { chassis: "robot" }), car: body("synth", { chassis: "vehicle" }), info: body("info")
     };
+    const sensed = Object.keys(bodies).map(name => ({ uuid: name, superior: 0 }));
     const found = id => Object.fromEntries(Object.entries(bodies).map(([name, inBody]) => {
-      const finds = modes[id]._canDetect(source(), token({ body: inBody }));
+      const finds = modes[id]._canDetect(source({ sensed }), token({ body: inBody, uuid: name }));
       return [name, finds && (modes[id].constructor.faint ? "dimmed" : "full")];
     }));
 
-    expect(found("egoSense")).toEqual({ bio: "full", pod: "dimmed", beast: "full", synth: false, shell: false, bot: false, car: false, info: false });
+    expect(found("egoSense")).toEqual({ bio: "full", pod: "full", beast: "full", synth: false, shell: false, bot: false, car: false, info: false });
     expect(found("electricalSense")).toEqual({ bio: false, pod: "dimmed", beast: false, synth: "full", shell: "full", bot: "full", car: "full", info: false });
 
-    expect(modes.egoSense._canDetect(source(), token({ body: bodies.pod, hidden: { egoSense: true } }))).toBe(false);
+    // Ego sense finds only the bodies its opposed tests found; hiding from it cost the async's roll instead.
+    expect(modes.egoSense._canDetect(source(), token({ body: bodies.bio, uuid: "bio" }))).toBe(false);
+    expect(modes.egoSense._canDetect(source({ sensed: [{ uuid: "beast", superior: 1 }] }), token({ body: bodies.bio, uuid: "bio" }))).toBe(false);
+    expect(modes.egoSense._canDetect(source({ sensed }), token({ body: bodies.pod, uuid: "pod", hidden: { egoSense: true } }))).toBe(true);
+    expect(modes.electricalSense._canDetect(source(), token({ body: bodies.pod, uuid: "pod", hidden: { electricalSense: true } }))).toBe(false);
     // Both find a living body with a cyberbrain; the token is asked ego sense first, so its waves show.
     const order = Object.keys(ruleDetection({}));
     expect(order.indexOf("egoSense")).toBeLessThan(order.indexOf("electricalSense"));
     expect(order.indexOf("egoSense")).toBeGreaterThan(order.indexOf("sonar"));
 
-    modes.egoSense._canDetect(source(), token({ body: bodies.pod }));
+    modes.egoSense._canDetect(source({ sensed }), token({ body: bodies.pod, uuid: "pod" }));
     modes.xRay._canDetect(source(), token({ body: bodies.pod }));
     expect(modes.xRay.constructor.getDetectionFilter()).toBe(sensedFilter());
   });
@@ -1730,13 +1737,13 @@ describe("recognising others by a sense", () => {
     // A living body with a cyberbrain is recognised only faintly: its blip is weaker by the fixed part.
     const pod = { ...token({ body: body("bio", { cyberbrain: true }) }), center: { x: 0, y: -60 } };
     expect(strength(from({ electricalSense: 10 }), "electricalSense", [at(20)], pod)).toBeCloseTo(BLIP.faint * left, 10);
-    // Ego sense reaches 100 here whatever walls stand in its way, fades over its last quarter and does not flicker.
+    // Ego sense reaches 100 here whatever walls stand in its way, fades over its last quarter, does not flicker, and a cyberbrain does not weaken it.
     const living = { ...token({ body: body("bio") }), center: { x: 0, y: -60 } };
     const felt = (tests, target = living) => strength(from({ egoSense: 10 }), "egoSense", tests, target);
     expect([felt([at(20)]), felt([at(70)]), felt([at(-70)])]).toEqual([1, 1, 1]);
     expect(felt([at(90)])).toBeCloseTo(shownAlong(90, { reach: 100, fade: 25 }), 10);
     expect(felt([at(99)])).toBeLessThan(0.05);
-    expect(felt([at(20)], pod)).toBe(BLIP.faint);
+    expect(felt([at(20)], pod)).toBe(1);
     // Hearing reaches 100 here and fades over its last quarter; walls it does not pass are Foundry's to test.
     const heard = tests => strength(from(), AWARENESS, tests, living);
     expect([heard([at(20)]), heard([at(70)]), heard([at(-75)])]).toEqual([1, 1, 1]);
@@ -2039,6 +2046,49 @@ describe("recognising others by a sense", () => {
     blipped.blip.destroyed = true;
     readyMark(blipped);
     expect(blipped.addChild).toHaveBeenCalledTimes(2);
+  });
+
+  test("ego sense shows of a body it found only the blip, with a superior success animals and bodies with a cyberbrain smaller and the kind on hover, with two the morph's name", () => {
+    global.canvas = { dimensions: { distancePixels: 10 }, environment: DAY, app: { ticker: { lastTime: 0 } } };
+    global.PIXI = {
+      ...global.PIXI, SCALE_MODES: { LINEAR: 1 }, ALPHA_MODES: { PMA: 2 },
+      Texture: { fromBuffer: jest.fn((bytes, width, height, options) => ({ bytes, width, height, options })) },
+      Sprite: class Sprite { constructor(texture) { Object.assign(this, { texture, anchor: { set: jest.fn() }, position: { set: jest.fn() } }); } }
+    };
+    const named = (inBody, name) => ({ ...inBody, items: { ...inBody.items, get: id => (id === "body" ? { ...inBody.items.get(id), name } : inBody.items.get(id)) } });
+    const bodies = { bio: named(body("bio"), "Splicer"), pod: named(body("bio", { cyberbrain: true }), "Pod"), beast: named(body("bio", { chassis: "animal" }), "Smart Dog"), plain: body("bio") };
+
+    expect(Object.fromEntries(Object.entries(bodies).map(([name, inBody]) => [name, [0, 1, 2].map(superior => sensedMark(inBody, superior))]))).toEqual({
+      bio: [{ small: false, label: "" }, { small: false, label: "ep2e.senses.sensedKind.biomorph" }, { small: false, label: "Splicer" }],
+      pod: [{ small: false, label: "" }, { small: true, label: "ep2e.senses.sensedKind.cyberbrain" }, { small: true, label: "Pod" }],
+      beast: [{ small: false, label: "" }, { small: true, label: "ep2e.senses.sensedKind.animal" }, { small: true, label: "Smart Dog" }],
+      // A body whose morph has no name shows its kind.
+      plain: [{ small: false, label: "" }, { small: false, label: "ep2e.senses.sensedKind.biomorph" }, { small: false, label: "ep2e.senses.sensedKind.biomorph" }]
+    });
+
+    // Of several effects the active ones count, each body with its most superior successes.
+    const flagged = (sensed, disabled = false) => ({ disabled, getFlag: (scope, key) => (scope === "eclipsephase" && key === SENSED_FLAG ? sensed : undefined) });
+    const async = { effects: [flagged([{ uuid: "a", superior: 0 }, { uuid: "b", superior: 2 }]), flagged([{ uuid: "a", superior: 1 }]), flagged([{ uuid: "c", superior: 2 }], true), { getFlag: () => undefined }] };
+    expect(Array.from(sensedBy(async))).toEqual([["a", 1], ["b", 2]]);
+    expect([sensedBy(null).size, sensedBy({}).size]).toEqual([0, 0]);
+
+    // On the map: the blip is the small one for an animal found with a superior success, and the label waits on hover.
+    const feeling = (superior, uuid) => ({ ...source({ senses: { egoSense: 10 }, sensed: [{ uuid, superior }] }), x: 0, y: 0, origin: { x: 0, y: 0 }, updateId: 1, level: levelOf([]), los: { config: { radius: 5000 } }, data: { angle: 180, rotation: 0 } });
+    const placed = (inBody, uuid) => ({ ...token({ body: inBody, uuid }), detectionFilter: blipMark(SENSES.egoSense.colour), w: 40, h: 40, externalRadius: 20, center: { x: 0, y: -20 }, border: { alpha: 1 }, addChild: jest.fn(child => child) });
+    const shown = (inBody, superior) => {
+      const target = placed(inBody, "t");
+      const viewer = feeling(superior, "t");
+      expect(modes.egoSense._canDetect(viewer, target)).toBe(true);
+      modes.egoSense.testVisibility(viewer, { enabled: true, range: 0 }, { object: target, tests: [{ point: { x: 0, y: -20 } }] });
+      readyMark(target);
+      return [target.blip.width, markLabel(target)];
+    };
+    expect(shown(bodies.beast, 0)).toEqual([40 * BLIP.glow * BLIP.full, ""]);
+    expect(shown(bodies.beast, 1)).toEqual([40 * BLIP.glow, "ep2e.senses.sensedKind.animal"]);
+    expect(shown(bodies.bio, 1)).toEqual([40 * BLIP.glow * BLIP.full, "ep2e.senses.sensedKind.biomorph"]);
+    expect(shown(bodies.pod, 2)).toEqual([40 * BLIP.glow, "Pod"]);
+    // A token no opposed sense found carries no label.
+    expect(markLabel(placed(bodies.bio, "u"))).toBeUndefined();
   });
 
   test("the wiper of a sweep turns once in its time, clockwise from straight up, at an even pace", () => {

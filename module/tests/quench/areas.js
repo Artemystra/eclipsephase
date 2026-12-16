@@ -2,7 +2,9 @@ import { areaPolygon, tokensInArea, scatterPoint, wallBetween, createAreaRegion,
 import { waitUntil, withTempActor, seedDice, restoreDice, uniformForFace, suppressDice3d, restoreDice3d } from "./helpers.js";
 import { RollCheck } from "../../rolls/dice.js";
 import { weaponPreparation, grenadePreparation } from "../../common/weapon-functions.js";
-import { SUPPRESSIVE_BEHAVIOR, strikeUnderSuppression, scatterBlast, trapOwnership, rollDefence } from "../../rolls/attacks.js";
+import { SUPPRESSIVE_BEHAVIOR, strikeUnderSuppression, scatterBlast, trapOwnership, rollDefence, rollRemainingDefences, acceptSweep } from "../../rolls/attacks.js";
+import { sensedBodies, sweepNewcomers, SWEPT_FLAG } from "../../rolls/psi.js";
+import { isActiveGM } from "../../common/socket.js";
 import { rollAttackDamage } from "../../rolls/damage.js";
 import { activeDoseFor } from "../../common/doses.js";
 import { TARGET_COLOR, cellShapes } from "../../common/targeting.js";
@@ -498,6 +500,192 @@ export function registerAreasBatch(quench) {
             if (scene.tokens.get(token.id)) await token.delete();
           }
         });
+      });
+    });
+
+    describe("Ego Sense around the async", function () {
+      it("reaches the living bodies within 10 metres through the wall; the GM's card rolls them privately, and a card of the async's own, seen like its private roll, counts those it found", async function () {
+        this.timeout(40000);
+        const pack = game.packs.get("eclipsephase.psi-sleights");
+        const ego = (await pack.getDocument(pack.index.find(entry => entry.name === "Ego Sense")._id)).toObject();
+        delete ego._id;
+        const player = game.users.find(user => !user.isGM);
+        const posted = new Set(game.messages.contents.map(message => message.id));
+        const mine = key => game.messages.contents.filter(message => !posted.has(message.id) && message.getFlag("eclipsephase", key));
+        const body = (name, ownership = {}) => ({ type: "character", name, ownership, system: { aptitudes: { wil: { value: 15 } } } });
+        let tokens = [];
+        suppressDice3d();
+        try {
+          await withTempActor({ type: "goon", name: "Quench Async", ownership: player ? { [player.id]: 3 } : {}, system: { aptitudes: { wil: { value: 20 } } }, items: [ego] }, caster => withTempActor(body("Quench Behind"), behind => withTempActor(body("Quench Far"), far => withTempActor(body("Quench Ana", player ? { [player.id]: 3 } : {}), async ana => {
+            await waitUntil(() => [behind, far, ana].every(actor => actor.getFlag("eclipsephase", "defaultMorphAdded")), 5000);
+            tokens = await scene.createEmbeddedDocuments("Token", [
+              { actorId: caster.id, actorLink: true, name: caster.name, x: 1300, y: 1400 },
+              { actorId: behind.id, actorLink: true, name: behind.name, x: 1600, y: 1400 },
+              { actorId: ana.id, actorLink: true, name: ana.name, x: 1300, y: 1700 },
+              { actorId: far.id, actorLink: true, name: far.name, x: 2900, y: 1400 }
+            ]);
+            const ids = tokens.map(token => token.id);
+            await waitUntil(() => canvas.tokens.placeables.filter(placeable => ids.includes(placeable.document.id)).length === 4, 5000);
+
+            seedDice([uniformForFace(50, 100)]);
+            await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === "Ego Sense").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "private", usePool: "", globalMod: 0 } }, null, "psiSleight");
+            const card = () => game.messages.get(mine("taskCard").find(message => message.getFlag("eclipsephase", "roll")?.targetedAttack).id);
+            const sense = () => mine("psiSense")[0];
+            await waitUntil(() => sense() && mine("attackDefence").length === (player ? 2 : 1), 10000);
+
+            const secret = mine("attackDefence").find(message => message.getFlag("eclipsephase", "attackDefence").secret);
+            const names = message => message.getFlag("eclipsephase", "attackDefence").entries.map(entry => entry.name);
+            assert.deepEqual(names(secret), player ? ["Quench Behind"] : ["Quench Behind", "Quench Ana"], "behind the wall, and not the far one");
+            assert.isTrue(secret.whisper.length > 0 && secret.whisper.every(id => game.users.get(id)?.isGM), "only the GM sees the collective card");
+            if (player) assert.deepEqual(names(mine("attackDefence").find(message => message !== secret)), ["Quench Ana"]);
+            assert.include(sense().content, game.i18n.localize("ep2e.chat.attack.sweepPending"));
+            assert.include(sense().content, "Ego Sense");
+            assert.sameMembers(sense().whisper, card().whisper, "the sense's card is seen like the roll");
+            if (player) assert.include(sense().whisper, player.id, "a private roll reaches the async's player");
+            assert.notInclude(card().content, "Quench Behind");
+            assert.notInclude(card().content, game.i18n.localize("ep2e.chat.attack.sweepPending"));
+
+            const rolled = new Set(game.messages.contents.map(message => message.id));
+            seedDice([uniformForFace(95, 100), uniformForFace(95, 100)]);
+            await rollRemainingDefences(secret);
+            await waitUntil(() => Number.isFinite(sense().getFlag("eclipsephase", "psiSense").count), 10000);
+            const rolls = game.messages.contents.filter(message => !rolled.has(message.id) && message.getFlag("eclipsephase", "roll")?.attackDefence);
+
+            const count = names(secret).length;
+            assert.strictEqual(sense().getFlag("eclipsephase", "psiSense").count, count);
+            assert.include(sense().content, game.i18n.format("ep2e.chat.attack.sweepFound", { name: "Quench Async", count }));
+            assert.isTrue(rolls.length === count && rolls.every(message => message.whisper.length > 0 && message.whisper.every(id => game.users.get(id)?.isGM)), "the bodies' WIL Checks are private to the GM");
+            const attackId = card().getFlag("eclipsephase", "roll").targetedAttack.id;
+            await waitUntil(() => sensedBodies(caster, attackId).length === count, 8000);
+            assert.includeMembers(sensedBodies(caster, attackId).map(entry => entry.uuid), [behind.uuid]);
+            assert.notInclude(sensedBodies(caster, attackId).map(entry => entry.uuid), far.uuid);
+          }))));
+        } finally {
+          restoreDice3d();
+          restoreDice();
+          const left = tokens.map(token => token.id).filter(id => scene.tokens.has(id));
+          if (left.length) await scene.deleteEmbeddedDocuments("Token", left);
+          const all = game.messages.contents.filter(message => !posted.has(message.id)).map(message => message.id);
+          if (all.length) await ChatMessage.deleteDocuments(all);
+        }
+      });
+
+      it("waits while a pool point could still change the roll: the card offers to accept it, and the cards come once it is accepted", async function () {
+        this.timeout(40000);
+        const pack = game.packs.get("eclipsephase.psi-sleights");
+        const ego = (await pack.getDocument(pack.index.find(entry => entry.name === "Ego Sense")._id)).toObject();
+        delete ego._id;
+        const posted = new Set(game.messages.contents.map(message => message.id));
+        const mine = key => game.messages.contents.filter(message => !posted.has(message.id) && message.getFlag("eclipsephase", key));
+        let tokens = [];
+        suppressDice3d();
+        try {
+          await withTempActor({ type: "goon", name: "Quench Async", system: { aptitudes: { wil: { value: 20 } }, threatLevel: { current: 2 } }, items: [ego] }, caster => withTempActor({ type: "character", name: "Quench Near", system: { aptitudes: { wil: { value: 15 } } } }, async near => {
+            await waitUntil(() => near.getFlag("eclipsephase", "defaultMorphAdded"), 5000);
+            tokens = await scene.createEmbeddedDocuments("Token", [
+              { actorId: caster.id, actorLink: true, name: caster.name, x: 1300, y: 1400 },
+              { actorId: near.id, actorLink: true, name: near.name, x: 1300, y: 1700 }
+            ]);
+            const ids = tokens.map(token => token.id);
+            await waitUntil(() => canvas.tokens.placeables.filter(placeable => ids.includes(placeable.document.id)).length === 2, 5000);
+
+            seedDice([uniformForFace(41, 100)]);
+            await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === "Ego Sense").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0 } }, null, "psiSleight");
+            const card = () => game.messages.get(mine("taskCard").find(message => message.getFlag("eclipsephase", "roll")?.targetedAttack).id);
+            await waitUntil(() => card(), 8000);
+            await new Promise(resolve => setTimeout(resolve, 500));
+
+            assert.isTrue(card().getFlag("eclipsephase", "taskCard").data.alternatives.options.available, "a pool point could still change it");
+            assert.include(card().content, "acceptResult");
+            assert.lengthOf(mine("psiSense"), 0, "no sense card yet");
+            assert.lengthOf(mine("attackDefence"), 0, "no defence card yet");
+
+            await acceptSweep(card());
+            await waitUntil(() => mine("psiSense").length === 1 && mine("attackDefence").length === 1, 8000);
+            assert.notInclude(card().content, "acceptResult");
+            assert.strictEqual(mine("psiSense")[0].speaker.alias, game.i18n.localize("ep2e.chat.defence.severalTargets"));
+          }));
+        } finally {
+          restoreDice3d();
+          restoreDice();
+          const left = tokens.map(token => token.id).filter(id => scene.tokens.has(id));
+          if (left.length) await scene.deleteEmbeddedDocuments("Token", left);
+          const all = game.messages.contents.filter(message => !posted.has(message.id)).map(message => message.id);
+          if (all.length) await ChatMessage.deleteDocuments(all);
+        }
+      });
+
+      it("tests a body that comes within reach while the sense lasts on a card of its own, once, and counts it with the rest", async function () {
+        this.timeout(40000);
+        const pack = game.packs.get("eclipsephase.psi-sleights");
+        const ego = (await pack.getDocument(pack.index.find(entry => entry.name === "Ego Sense")._id)).toObject();
+        delete ego._id;
+        const posted = new Set(game.messages.contents.map(message => message.id));
+        const mine = key => game.messages.contents.filter(message => !posted.has(message.id) && message.getFlag("eclipsephase", key));
+        const names = message => message.getFlag("eclipsephase", "attackDefence").entries.map(entry => entry.name);
+        const body = name => ({ type: "character", name, system: { aptitudes: { wil: { value: 15 } } } });
+        let tokens = [];
+        suppressDice3d();
+        try {
+          await withTempActor({ type: "goon", name: "Quench Async", system: { aptitudes: { wil: { value: 20 } } }, items: [ego] }, caster => withTempActor(body("Quench Near"), near => withTempActor(body("Quench Late"), async late => {
+            await waitUntil(() => [near, late].every(actor => actor.getFlag("eclipsephase", "defaultMorphAdded")), 5000);
+            tokens = await scene.createEmbeddedDocuments("Token", [
+              { actorId: caster.id, actorLink: true, name: caster.name, x: 1300, y: 1400 },
+              { actorId: near.id, actorLink: true, name: near.name, x: 1300, y: 1700 },
+              { actorId: late.id, actorLink: true, name: late.name, x: 100, y: 2900 }
+            ]);
+            const ids = tokens.map(token => token.id);
+            await waitUntil(() => canvas.tokens.placeables.filter(placeable => ids.includes(placeable.document.id)).length === 3, 5000);
+            // The newcomer stays on the async's side of the wall: a token moved by an update stops at walls.
+            const lateToken = scene.tokens.get(tokens[2].id);
+
+            seedDice([uniformForFace(50, 100)]);
+            await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === "Ego Sense").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0 } }, null, "psiSleight");
+            await waitUntil(() => mine("psiSense").length === 1 && mine("attackDefence").length === 1, 10000);
+            assert.deepEqual(names(mine("attackDefence")[0]), ["Quench Near"], "only the body within reach at first");
+
+            const swept = () => Array.from(caster.effects).map(effect => effect.getFlag("eclipsephase", SWEPT_FLAG)).find(Boolean);
+            const state = () => ({ late: [lateToken.x, lateToken.y], tested: swept()?.tested ?? null, sweep: swept()?.attack?.sweep ?? null, activeGM: isActiveGM(), cards: mine("attackDefence").length, effects: Array.from(caster.effects).map(effect => [effect.name, effect.disabled, !!effect.getFlag("eclipsephase", SWEPT_FLAG)]), on: scene.tokens.map(token => [token.name, token._source.x, token._source.y, token.actor?.uuid]) });
+            assert.deepEqual(swept()?.tested, [near.uuid], "the sense remembers whom it tested");
+            const errors = [];
+            const logged = console.error;
+            console.error = (...parts) => { errors.push(parts.map(part => part?.stack ?? String(part)).join(" ")); logged(...parts); };
+            try {
+              await lateToken.update({ x: 1300, y: 1100 });
+              await waitUntil(() => mine("attackDefence").length === 2, 8000, state);
+            } catch (error) {
+              const direct = await Promise.race([sweepNewcomers(scene), new Promise(resolve => setTimeout(() => resolve("no answer"), 3000))]);
+              throw new Error(`${error.message} - asked directly: ${JSON.stringify(direct)}, then ${JSON.stringify(state())}, errors: ${JSON.stringify(errors)}`);
+            } finally {
+              console.error = logged;
+            }
+            const newcomer = mine("attackDefence").find(message => names(message).includes("Quench Late"));
+            assert.deepEqual(names(newcomer), ["Quench Late"], "the newcomer on a card of its own");
+            assert.isTrue(newcomer.getFlag("eclipsephase", "attackDefence").secret, "which only the GM sees");
+
+            await lateToken.update({ x: 100, y: 2900 });
+            await lateToken.update({ x: 1300, y: 1100 });
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            assert.lengthOf(mine("attackDefence"), 2, "coming back brings no second test");
+
+            const sense = () => mine("psiSense")[0];
+            seedDice([uniformForFace(95, 100)]);
+            await rollRemainingDefences(mine("attackDefence").find(message => message !== newcomer));
+            seedDice([uniformForFace(95, 100)]);
+            await rollRemainingDefences(game.messages.get(newcomer.id));
+            await waitUntil(() => sense().getFlag("eclipsephase", "psiSense").count === 2, 10000);
+            const attackId = newcomer.getFlag("eclipsephase", "attackDefence").attack.id;
+            await waitUntil(() => sensedBodies(caster, attackId).length === 2, 8000);
+            assert.sameMembers(sensedBodies(caster, attackId).map(entry => entry.uuid), [near.uuid, late.uuid], "the sense found both");
+          })));
+        } finally {
+          restoreDice3d();
+          restoreDice();
+          const left = tokens.map(token => token.id).filter(id => scene.tokens.has(id));
+          if (left.length) await scene.deleteEmbeddedDocuments("Token", left);
+          const all = game.messages.contents.filter(message => !posted.has(message.id)).map(message => message.id);
+          if (all.length) await ChatMessage.deleteDocuments(all);
+        }
       });
     });
   }, { displayName: "Eclipse Phase: Areas" });
