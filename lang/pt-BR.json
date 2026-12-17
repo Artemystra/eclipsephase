@@ -877,6 +877,9 @@
         "physicalDamage": "Dano Físico:",
         "takeDamage": "Receba 1d6 de dano",
         "physicalDamageButton": "1d6 de Dano Físico",
+        "stressDamage": "Estresse:",
+        "takeStress": "Receba 1d6 de estresse",
+        "stressDamageButton": "1d6 de Estresse",
         "frenzy": "Frenesi",
         "hallucination": "Alucinação",
         "other": "Outro",
@@ -1745,6 +1748,10 @@
           "effectReceived": "Efeito recebido",
           "influenceChoice": "O Mestre escolhe a influência",
           "chosenByGm": "Escolhida pelo Mestre",
+          "controlledChoice": "Escolha a influência por 1 Moxie ou deixe que seja rolada",
+          "controlledRoll": "Rolar a influência",
+          "controlledRolled": "A influência é rolada.",
+          "chosenForMoxie": "Escolhida por 1 Moxie",
           "critExtra": "A Infecção também escolhe:",
           "checkoutTime": "Checkout Time",
           "checkoutTimeRule": "A infecção espera sua vez. Na próxima recarga longa ou perda de consciência do assíncrono, ela pode assumir o controle do corpo. O que ela faz nesse tempo cabe ao Mestre, e o personagem pode não perceber de imediato.",
@@ -2034,6 +2041,7 @@
           "psiVulnerability": "Psi Vulnerability",
           "touch": "Toque",
           "cyberbrain": "Alvo com cibercérebro",
+          "animal": "O alvo é um animal",
           "range": "Alcance psi: {band} ({distance} m)"
         },
         "weapon": { "equipped": "Meu {morph} agora carrega uma arma." },
@@ -2561,6 +2569,7 @@
       "psi": {
         "effect": {
           "takeDamage": "O vírus se volta contra o hospedeiro: a infecção causa 1d6 de dano, ou 2d6 se o sleight foi forçado.",
+          "takeStress": "O vírus se volta contra a mente do hospedeiro: a infecção causa 1d6 de estresse, ou 2d6 se o sleight foi forçado.",
           "frenzy": "Você perde o controle e ataca o que estiver mais perto até o acesso passar.",
           "hallucination": "A infecção lhe apresenta imagens, sons ou presenças que não existem.",
           "enhancedBehaviour": {

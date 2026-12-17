@@ -200,6 +200,13 @@ export async function addChatListeners(html) {
       return;
     }
 
+    const influenceControl = event.target.closest("button.influenceControl");
+    if (influenceControl) {
+      const message = game.messages.get(influenceControl.closest("[data-message-id]")?.dataset.messageId);
+      if (message) psiFunctions.controlInfluence(message, influenceControl.dataset.slot ? Number(influenceControl.dataset.slot) : null);
+      return;
+    }
+
     const influenceChoice = event.target.closest("button.influenceChoice");
     if (influenceChoice) {
       const message = game.messages.get(influenceChoice.closest("[data-message-id]")?.dataset.messageId);

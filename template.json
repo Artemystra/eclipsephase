@@ -91,6 +91,8 @@
           "mentalArmorMod": null,
           "psiArmor": false,
           "psiDefenseMod": null,
+          "psiCamouflageMod": null,
+          "psiDefaultMod": null,
           "meleeDamageMod": null
         },
         "additionalSystems": {

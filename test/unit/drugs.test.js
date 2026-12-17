@@ -161,6 +161,7 @@ describe("the shipped drug compendium", () => {
 describe("the blueprint effects authored from the book", () => {
   const ACTOR_BASE = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../template.json"), "utf8")).Actor.templates.base;
   const RAW_INT_TARGETS = ["system.mods.woundMod", "system.mods.traumaMod"];
+  const RAW_NUMBER_TARGETS = [...RAW_INT_TARGETS, "system.mods.psiDefaultMod"];
   const DEAD_OR_DERIVED = [
     "system.physical.wt", "system.physical.dr", "system.mental.tt", "system.mental.ir",
     "system.health.physical.max", "system.health.mental.max"
@@ -198,7 +199,7 @@ describe("the blueprint effects authored from the book", () => {
     const withEffects = packDrugs().filter(drug => drug.effects.length > 0).map(drug => drug.name).sort();
     expect(withEffects).toEqual([
       "Blab", "Brutalitea", "CR Gas", "Comfurt", "DDR", "Drive", "Grin", "Kick", "Klar",
-      "MRDR", "Nervex", "Neuropath", "Nofux", "Orbital Hash", "Phlo", "Psike-Out", "TGS", "Tongzhi", "Twitch"
+      "MRDR", "Nervex", "Neuropath", "Nofux", "Orbital Hash", "Phlo", "Psi-Kick", "Psike-Out", "TGS", "Tongzhi", "Twitch"
     ]);
   });
 
@@ -223,7 +224,7 @@ describe("the blueprint effects authored from the book", () => {
 
   test("the targets the actor reads raw carry ints, the ones it evals carry strings", () => {
     for (const { drug, key, value } of allChanges()) {
-      const expectedType = RAW_INT_TARGETS.includes(key) ? "number" : "string";
+      const expectedType = RAW_NUMBER_TARGETS.includes(key) ? "number" : "string";
       expect({ drug, key, type: typeof value }).toEqual({ drug, key, type: expectedType });
     }
   });

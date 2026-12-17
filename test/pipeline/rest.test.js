@@ -70,6 +70,23 @@ describe("postRest", () => {
     expect(actor.system.psiStrain.infection).toEqual(before - 10);
   });
 
+  test("Thorough Infection eases the Infection Rating by 5 on a short rest and by 20 on a long one", async () => {
+    const thorough = async () => {
+      const actor = makeRester();
+      await actor.createEmbeddedDocuments("Item", [{ type: "traits", name: "Thorough Infection" }]);
+      await actor.update({ "system.psiStrain.infection": actor.system.psiStrain.minimumInfection + 40 });
+      return actor;
+    };
+    const short = await thorough();
+    const long = await thorough();
+    const start = short.system.psiStrain.infection;
+
+    await rest(short, "short");
+    await rest(long, "long");
+
+    expect([short.system.psiStrain.infection, long.system.psiStrain.infection]).toEqual([start - 5, start - 20]);
+  });
+
   test("a listener that throws does not stop the rest from being written", async () => {
     Hooks.on("eclipsephase.postRest", () => { throw new Error("broken rest listener"); });
 

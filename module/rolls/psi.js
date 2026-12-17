@@ -2,7 +2,7 @@ import { eclipsephase } from "../config.js";
 import { TaskRollModifier, TaskRoll, TASK_RESULT, TASK_RESULT_TEXT, rollCalc, TASK_RESULT_OUTPUT, PSI_INFLUENCE_OUTPUT, WEAPON_DAMAGE_OUTPUT, rollToChat, RollCheck, isHit, isCriticalSuccess, superiorResults } from "./dice.js";
 import * as pools from "./pools.js";
 import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE } from "../common/general-sheet-functions.js";
-import { registerSocketActions, relayToActiveGM, isActiveGM, madeHere } from "../common/socket.js";
+import { registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere } from "../common/socket.js";
 import { effectRuleKey } from "../common/general-helper-functions.js";
 import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
@@ -257,7 +257,7 @@ let psiEffectSocketRegistered = false;
 export function registerPsiEffectSocket(){
     if (psiEffectSocketRegistered) return;
     psiEffectSocketRegistered = true;
-    registerSocketActions({ psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
+    registerSocketActions({ psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), controlInfluence: payload => inOrder(payload.messageId, () => settleControlledInfluence(payload)), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
     game.socket.on(PSI_SOCKET_NAME, async payload => {
         if (!game.user.isGM || payload?.action !== "rollPsiEffect") return;
         const primaryGM = game.users.activeGM;
@@ -310,7 +310,6 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
 
     let infectionMod = actorModel.psiStrain.infection;
     const manualPush = chiPushItemId ? false : !!push;
-    let d6 = {}
 
     if (influenceImmune(actorWhole)) {
         await sufferFeedback(actorWhole, { manualPush, influenceIsDamage: false, recipientList, blind });
@@ -349,47 +348,95 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
         }
     }
 
-    //Effect in case virus was successful
-    if(outputData.resultClass === "success"){
-        let virusMod = "";
-        if(outputData.result === 3){
-            virusMod = "";
-        }
-        else if(outputData.result === 4){
-            virusMod = " + 1"
-        }
-        else {
-            virusMod = " + 2"
-        }
-
-        let rollFormula = "1d6"
-
-        d6 = await new Roll(rollFormula+virusMod).evaluate();
-
-        let message = {};
-        let result = d6.total > 6 ? 6 : d6.total;
-
-        const strainFamily = actorStrainFamily(actorWhole);
-        const family = getStrainFamily(strainFamily);
-        const strainLabel = actorModel.subStrain.label;
-        const archetypeData = foundry.utils.getProperty(actorWhole, family.dataPath)?.[strainLabel];
-
-        const influence = family.influence?.(result, { strainLabel, archetypeData, actorModel }) ?? null;
-        if (influence) {
-            message.influenceLabel = influence.label;
-            message.influenceCopy = influence.copy;
-            if (influence.withRule) message.influenceRule = effectRuleKey(influence.copy);
-        }
-
-        message.auraNote = unusualAuraNote(actorWhole);
-
-        let actingPerson = game.i18n.localize("ep2e.roll.dialog.push.infectionInfluence");
-    
-        await rollToChat(null, message, PSI_INFLUENCE_OUTPUT, d6, actingPerson, recipientList, blind)
-
+    if (outputData.resultClass !== "success") {
+        await sufferFeedback(actorWhole, { manualPush, influenceIsDamage: false, recipientList, blind });
+        return;
     }
-    
+
+    const bonus = outputData.result === 3 ? 0 : outputData.result === 4 ? 1 : 2;
+    if (controlsInfection(actorWhole)) {
+        const choices = influenceChoices(actorWhole);
+        if (choices.length) {
+            await postInfluenceChoice(actorWhole, { choices, manualPush, recipientList, blind, controlled: true, bonus });
+            return;
+        }
+    }
+    await rollInfluence(actorWhole, { bonus, manualPush, recipientList, blind });
+}
+
+/**
+ * Rolls which influence a successful Infection Test brings, shows it and deals the feedback.
+ * @param {Actor} actorWhole - The async
+ * @param {Object} options - bonus (what the test's superior successes add to the d6), manualPush, recipientList and blind of the cards
+ * @returns {Promise<void>} Resolves once the feedback is dealt
+ */
+async function rollInfluence(actorWhole, { bonus = 0, manualPush, recipientList, blind }) {
+    const actorModel = actorWhole.system;
+    const d6 = await new Roll(bonus ? `1d6 + ${bonus}` : "1d6").evaluate();
+    const result = Math.min(d6.total, 6);
+    const family = getStrainFamily(actorStrainFamily(actorWhole));
+    const strainLabel = actorModel.subStrain.label;
+    const archetypeData = foundry.utils.getProperty(actorWhole, family.dataPath)?.[strainLabel];
+    const influence = family.influence?.(result, { strainLabel, archetypeData, actorModel, stress: feedsOnStress(actorWhole) }) ?? null;
+    const message = { auraNote: unusualAuraNote(actorWhole) };
+    if (influence) {
+        message.influenceLabel = influence.label;
+        message.influenceCopy = influence.copy;
+        if (influence.withRule) message.influenceRule = effectRuleKey(influence.copy);
+    }
+    await rollToChat(null, message, PSI_INFLUENCE_OUTPUT, d6, game.i18n.localize("ep2e.roll.dialog.push.infectionInfluence"), recipientList, blind);
     await sufferFeedback(actorWhole, { manualPush, influenceIsDamage: d6.total === 1, recipientList, blind });
+}
+
+// The traits that change how an async's infection, attacks and senses work (Core p.75-76,
+// Character Options p.134-141), by the name they carry.
+export const PSI_TRAITS = Object.freeze({ viciousMind: "Vicious Mind", brittlePsyche: "Brittle Psyche", thoroughInfection: "Thorough Infection", controlledInfection: "Controlled Infection", zoosemiotics: "Zoosemiotics" });
+const STRESS_FEEDBACK = { target: "mental", copyKey: "ep2e.psi.effect.takeStress" };
+const THOROUGH_EASE = { short: 5, long: 20 };
+const SHORT_EASE = 10;
+
+/**
+ * Whether an async's infection stresses it instead of hurting its body: Brittle Psyche, for a
+ * strain family whose feedback is physical.
+ * @param {Actor} actor - The async
+ * @returns {Boolean} True when feedback and the first influence deal stress
+ */
+export function feedsOnStress(actor) {
+    return getStrainFamily(actorStrainFamily(actor)).feedback.target === "physical" && hasTraitNamed(actor, PSI_TRAITS.brittlePsyche);
+}
+
+/**
+ * Where an async's feedback goes and what its card says.
+ * @param {Actor} actor - The async
+ * @returns {Object} target ("physical" or "mental") and copyKey
+ */
+export function feedbackOf(actor) {
+    return feedsOnStress(actor) ? STRESS_FEEDBACK : getStrainFamily(actorStrainFamily(actor)).feedback;
+}
+
+/**
+ * The Infection Rating a recharge leaves: 10 less after a short one and the minimum after a long
+ * one, or with Thorough Infection 5 and 20 less, never below the minimum.
+ * @param {Actor} actor - The async
+ * @param {String} restType - "short" or "long"
+ * @returns {Number} The new Infection Rating
+ */
+export function easedInfection(actor, restType) {
+    const strain = actor.system.psiStrain ?? {};
+    const minimum = Number(strain.minimumInfection) || 0;
+    const infection = Number(strain.infection) || 0;
+    if (hasTraitNamed(actor, PSI_TRAITS.thoroughInfection)) return Math.max(minimum, infection - THOROUGH_EASE[restType === "long" ? "long" : "short"]);
+    return restType === "long" ? minimum : Math.max(minimum, infection - SHORT_EASE);
+}
+
+/**
+ * Whether an async may choose its influence on a successful Infection Test: Controlled Infection
+ * and a point of Moxie to pay for it.
+ * @param {Actor} actor - The async
+ * @returns {Boolean} True when the choice is offered
+ */
+export function controlsInfection(actor) {
+    return hasTraitNamed(actor, PSI_TRAITS.controlledInfection) && Number(actor?.system?.pools?.moxie?.value) >= 1;
 }
 
 /**
@@ -401,7 +448,7 @@ export async function rollPsiEffect(actorWhole, psiOwner, push, systemOptions, c
  */
 async function sufferFeedback(actorWhole, { manualPush, influenceIsDamage, recipientList, blind }) {
     const formula = resolvePhysicalDamageFormula(manualPush, influenceIsDamage);
-    const feedback = getStrainFamily(actorStrainFamily(actorWhole)).feedback;
+    const feedback = feedbackOf(actorWhole);
     if (!formula || !keepsTrack(actorWhole, feedback.target)) return;
 
     const physicalDamage = await new Roll(formula).evaluate();
@@ -426,22 +473,24 @@ export function influenceChoices(actorWhole) {
     if (!family.influence) return [];
     const strainLabel = actorModel.subStrain?.label;
     const archetypeData = foundry.utils.getProperty(actorWhole, family.dataPath)?.[strainLabel];
+    const stress = feedsOnStress(actorWhole);
     return [1, 2, 3, 4, 5, 6].map(slot => {
-        const influence = family.influence(slot, { strainLabel, archetypeData, actorModel });
+        const influence = family.influence(slot, { strainLabel, archetypeData, actorModel, stress });
         if (!influence?.copy) return null;
         return { slot, label: influence.label ?? "", copy: influence.copy, button: influence.button ?? "", rule: influence.withRule ? effectRuleKey(influence.copy) : "" };
     }).filter(Boolean);
 }
 
 /**
- * Posts the card of a critical Infection Test: the GM picks the influence from the sub-strain's
- * six instead of a roll, and the feedback waits for that choice.
+ * Posts the card on which an influence is picked from the sub-strain's six instead of rolled, the
+ * feedback waiting for that choice: by the GM on a critical Infection Test, or by an async with
+ * Controlled Infection for a point of Moxie, who may also have it rolled after all.
  * @param {Actor} actorWhole - The async
- * @param {Object} options - choices, manualPush, recipientList and blind of the card
+ * @param {Object} options - choices, manualPush, recipientList and blind of the card; controlled and bonus (added to the d6 if it is rolled) for the async's own choice
  * @returns {Promise<ChatMessage>} The card
  */
-async function postInfluenceChoice(actorWhole, { choices, manualPush, recipientList, blind }) {
-    const state = { actorUuid: actorWhole.uuid, choices, manualPush, recipients: recipientList ?? [], blind: !!blind, chosen: null, extra: null, aura: unusualAuraNote(actorWhole) };
+async function postInfluenceChoice(actorWhole, { choices, manualPush, recipientList, blind, controlled = false, bonus = 0 }) {
+    const state = { actorUuid: actorWhole.uuid, choices, manualPush, recipients: recipientList ?? [], blind: !!blind, chosen: null, extra: null, aura: unusualAuraNote(actorWhole), controlled, bonus, rolled: false };
     return ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("ep2e.roll.dialog.push.infectionInfluence") }),
         content: await renderCard("psiInfluence", state),
@@ -720,10 +769,50 @@ export async function strikeWithInterference(messageId) {
  */
 export async function chooseInfluence(message, slot) {
     const state = message?.getFlag?.("eclipsephase", "psiInfluence");
-    if (!game.user.isGM || !state || state.chosen || !state.choices.some(choice => choice.slot === slot)) return false;
+    if (!game.user.isGM || !state || state.controlled || state.chosen || !state.choices.some(choice => choice.slot === slot)) return false;
     await updateCard(message, "psiInfluence", "choose", { slot });
     const actorWhole = await fromUuid(state.actorUuid);
     if (actorWhole) await sufferFeedback(actorWhole, { manualPush: state.manualPush, influenceIsDamage: slot === 1, recipientList: state.recipients, blind: state.blind });
+    return true;
+}
+
+/**
+ * Takes the pick of an async with Controlled Infection on its card: an influence for a point of
+ * Moxie, or the roll after all. Settled where the card may be changed, as the Infection Test is.
+ * @param {ChatMessage} message - The card
+ * @param {Number|null} slot - The chosen influence, 1-6, or null to roll it
+ * @returns {Promise<Boolean>} True when the pick was taken or passed on
+ */
+export async function controlInfluence(message, slot) {
+    const state = message?.getFlag?.("eclipsephase", "psiInfluence");
+    if (!state?.controlled || state.chosen || state.rolled || !fromUuidSync(state.actorUuid)?.isOwner) return false;
+    const payload = { messageId: message.id, slot };
+    await runOrRelay(message, "controlInfluence", () => inOrder(message.id, () => settleControlledInfluence(payload)), { payload });
+    return true;
+}
+
+/**
+ * Settles the pick on a Controlled Infection card: a chosen influence costs a point of Moxie and
+ * shows on the card, a declined one is rolled as usual; either way the feedback follows.
+ * @param {Object} payload - messageId and slot (null to roll)
+ * @returns {Promise<Boolean>} True when the pick was settled
+ */
+export async function settleControlledInfluence({ messageId, slot = null }) {
+    const message = game.messages.get(messageId);
+    const state = message?.getFlag?.("eclipsephase", "psiInfluence");
+    if (!state?.controlled || state.chosen || state.rolled) return false;
+    const actorWhole = await fromUuid(state.actorUuid);
+    if (!actorWhole) return false;
+    const feedback = { manualPush: state.manualPush, recipientList: state.recipients, blind: state.blind };
+    if (slot === null) {
+        await updateCard(message, "psiInfluence", "roll", {});
+        await rollInfluence(actorWhole, { bonus: state.bonus, ...feedback });
+        return true;
+    }
+    if (!controlsInfection(actorWhole) || !state.choices.some(choice => choice.slot === slot)) return false;
+    await actorWhole.update({ "system.pools.moxie.value": Number(actorWhole.system.pools.moxie.value) - 1 });
+    await updateCard(message, "psiInfluence", "choose", { slot });
+    await sufferFeedback(actorWhole, { ...feedback, influenceIsDamage: slot === 1 });
     return true;
 }
 
@@ -731,27 +820,32 @@ registerCard("psiInfluence", {
     render: renderInfluenceCard,
     mutations: {
         choose: (state, { slot }) => ({ ...state, chosen: slot }),
+        roll: state => ({ ...state, rolled: true }),
         extra: (state, { extra }) => ({ ...state, extra })
     }
 });
 
 /**
- * Draws a critical Infection Test's card: the GM's choice of influences, then the one chosen with,
- * for the GM alone, the choice of Checkout Time or Interference and then which one waits.
+ * Draws the card of an influence that is picked: the choice of influences - the GM's on a critical
+ * Infection Test, the async's own with Controlled Infection - then the one chosen. On a critical
+ * test the GM alone then gets the choice of Checkout Time or Interference and which one waits.
  * @param {Object} state - The card's psiInfluence flag
  * @returns {Promise<String>} The markup
  */
 export function renderInfluenceCard(state) {
     const chosen = state.choices.find(choice => choice.slot === state.chosen);
-    if (!chosen) return foundry.applications.handlebars.renderTemplate(PSI_INFLUENCE_OUTPUT, { choices: state.choices });
+    const controlled = !!state.controlled;
+    if (state.rolled) return foundry.applications.handlebars.renderTemplate(PSI_INFLUENCE_OUTPUT, { rolledInstead: true });
+    if (!chosen) return foundry.applications.handlebars.renderTemplate(PSI_INFLUENCE_OUTPUT, { choices: state.choices, controlled, actorUuid: state.actorUuid, choiceTitle: `ep2e.roll.dialog.push.${controlled ? "controlledChoice" : "influenceChoice"}` });
     return foundry.applications.handlebars.renderTemplate(PSI_INFLUENCE_OUTPUT, {
         influenceLabel: chosen.label,
         influenceCopy: chosen.copy,
         influenceRule: chosen.rule,
-        chosenByGm: true,
+        chosenByGm: !controlled,
+        chosenForMoxie: controlled,
         auraNote: state.aura ?? "",
-        extras: state.extra ? null : CRITICAL_EXTRAS.map(id => ({ id, label: `ep2e.roll.dialog.push.${id}`, rule: `ep2e.roll.dialog.push.${id}Rule` })),
-        extraPending: state.extra ? `ep2e.roll.dialog.push.${state.extra}Pending` : ""
+        extras: controlled || state.extra ? null : CRITICAL_EXTRAS.map(id => ({ id, label: `ep2e.roll.dialog.push.${id}`, rule: `ep2e.roll.dialog.push.${id}Rule` })),
+        extraPending: !controlled && state.extra ? `ep2e.roll.dialog.push.${state.extra}Pending` : ""
     });
 }
 // A psi-gamma sleight used on someone else is an attack (Core p.276): opposed by the target's WIL,
@@ -776,17 +870,31 @@ const AFFECTS = ["target", "async", "both"];
 const SUPERIOR_RESULTS = [4, 5, 7];
 export const PSI_UNSUITABLE = ["synthmorph", "infomorph", "bot", "vehicle"];
 const PSI_CYBERBRAIN_MODIFIER = -30;
+const PSI_ANIMAL_MODIFIER = -30;
 const PSI_TOUCH_MODIFIER = 20;
 const SLEIGHT_ARMOR = ["mental", "energy", "kinetic"];
 const SKILL_BOOST = 10;
 // House rule: Core p.276 doubles a critical's effect. Damage still does, in the damage formula.
 const CRITICAL_EFFECT_FACTOR = 4;
 
-// Who psi works on (Core p.276-277): biological brains, a cyberbrain being harder to reach, and
-// farther when the target is an async of the same family.
+/**
+ * What an animal costs an async's roll against it: -30, nothing with Zoosemiotics (Core p.76, p.276).
+ * @param {Actor|null} async - The async
+ * @param {String[]} kinds - What the target counts as
+ * @returns {Number} The modifier
+ */
+export function animalModifier(async, kinds) {
+    return kinds.includes("animal") && !hasTraitNamed(async, PSI_TRAITS.zoosemiotics) ? PSI_ANIMAL_MODIFIER : 0;
+}
+
+// Who psi works on (Core p.276-277): biological brains, a cyberbrain or an animal being harder to
+// reach, and farther when the target is an async of the same family.
 export const PSI_TARGETING = {
     refuses: (actor, kinds) => kinds.find(kind => PSI_UNSUITABLE.includes(kind)) ?? null,
-    modifiers: (actor, kinds) => kinds.includes("cyberbrain") ? [{ text: "ep2e.roll.announce.psi.cyberbrain", value: PSI_CYBERBRAIN_MODIFIER }] : [],
+    modifiers: (actor, kinds, async = null) => [
+        ...(kinds.includes("cyberbrain") ? [{ text: "ep2e.roll.announce.psi.cyberbrain", value: PSI_CYBERBRAIN_MODIFIER }] : []),
+        ...(animalModifier(async, kinds) ? [{ text: "ep2e.roll.announce.psi.animal", value: PSI_ANIMAL_MODIFIER }] : [])
+    ],
     doublesRange: actor => isAsync(actor) && actorStrainFamily(actor) === DEFAULT_STRAIN_FAMILY
 };
 
@@ -1862,6 +1970,37 @@ export function isAsync(actor) {
     return Number(actor?.system?.additionalSystems?.hasPsi) > 0 || Array.from(actor?.items ?? []).some(item => item.type === "aspect");
 }
 
+// The value a Psi or Ki trait raises to give its bearer a tier.
+const PSI_TIER_KEY = "system.additionalSystems.hasPsi";
+
+/**
+ * The Psi tier an actor has of its own: what its traits give, less what a running dose lends.
+ * @param {Actor} actor - The actor
+ * @returns {Number} The tier, 0 for none
+ */
+export function ownPsiTier(actor) {
+    const lent = Array.from(actor?.items ?? [])
+        .filter(item => item.getFlag?.("eclipsephase", "grantedBy"))
+        .flatMap(item => Array.from(item.effects ?? []))
+        .flatMap(effect => effect.changes ?? [])
+        .filter(change => change.key === PSI_TIER_KEY)
+        .reduce((sum, change) => sum + (Number(change.value) || 0), 0);
+    return (Number(actor?.system?.additionalSystems?.hasPsi) || 0) - lent;
+}
+
+/**
+ * How often WIL counts in the Psi skill when that differs from the skill's own: as often as an
+ * effect such as Psi-Kick's sets, for someone with neither a Psi trait of their own nor points in
+ * the skill (Core p.334).
+ * @param {Actor} actor - The actor
+ * @returns {Number|null} The multiple, or null for the skill's own
+ */
+export function psiDefaultMultiplier(actor) {
+    const multiple = Number(actor?.system?.mods?.psiDefaultMod) || 0;
+    if (multiple <= 0 || ownPsiTier(actor) > 0 || Number(actor?.system?.skillsMox?.psi?.value) > 0) return null;
+    return multiple;
+}
+
 // The source of the Psi Test an async takes to identify an influence it noticed (Core p.276).
 export const IDENTIFY_ROLL = "psiIdentify";
 
@@ -1911,7 +2050,7 @@ export function sleightModifiers(context, kindsOf) {
             .reduce((low, entry) => entry.modifier < low.modifier ? entry : low);
         modifiers.push({ text: game.i18n.format("ep2e.roll.announce.psi.range", { band: game.i18n.localize(`ep2e.targeting.band.${worst.band}`), distance: Math.round(worst.distance) }), value: worst.modifier });
     }
-    for (const modifier of targets.flatMap(target => targeting.modifiers(target, kindsOf(target)))) {
+    for (const modifier of targets.flatMap(target => targeting.modifiers(target, kindsOf(target), context.actor))) {
         if (!modifiers.some(entry => entry.text === modifier.text)) modifiers.push(modifier);
     }
     return modifiers;
@@ -1972,7 +2111,7 @@ function superiorFailure(result) {
  * @param {String} name - The trait's name
  * @returns {Boolean} True when it does
  */
-function hasTraitNamed(actor, name) {
+export function hasTraitNamed(actor, name) {
     return !!actor?.items?.some(item => item.type === "traits" && item.name === name);
 }
 
@@ -2142,16 +2281,20 @@ export function sweepSize(actor) {
 }
 
 /**
- * What the async's roll loses or gains against one body: a cyberbrain and hiding from the sense
- * cost -30 each, and the body's size counts as against a ranged attack.
+ * What the async's roll loses or gains against one body: a cyberbrain, an animal and hiding from
+ * the sense cost -30 each, Psi Camouflage -10 per level, and the body's size counts as against a
+ * ranged attack.
  * @param {Object} sweep - sense and range
  * @param {Actor} target - The body
+ * @param {Actor|null} [async] - The async, whose Zoosemiotics spares the animal's cost
  * @returns {Number} The modifier
  */
-export function sweepModifier(sweep, target) {
-    const cyberbrain = targetKinds(target).includes("cyberbrain") ? PSI_CYBERBRAIN_MODIFIER : 0;
+export function sweepModifier(sweep, target, async = null) {
+    const kinds = targetKinds(target);
+    const cyberbrain = kinds.includes("cyberbrain") ? PSI_CYBERBRAIN_MODIFIER : 0;
     const hidden = hiddenFrom(target, sweep?.sense) ? SWEEP_SCRAMBLE_MODIFIER : 0;
-    return cyberbrain + hidden + (SWEEP_SIZE_MODIFIERS[sweepSize(target)] ?? 0);
+    const camouflage = Number(target?.system?.mods?.psiCamouflageMod) || 0;
+    return cyberbrain + animalModifier(async, kinds) + hidden + camouflage + (SWEEP_SIZE_MODIFIERS[sweepSize(target)] ?? 0);
 }
 
 /**

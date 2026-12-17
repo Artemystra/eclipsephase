@@ -439,6 +439,8 @@ api.registry.registerStrainFamily("myFamily", {
     // the family has nothing for that result; never throw. On a critical Infection Test it is
     // asked for all six, and the GM picks one of them on the card instead of a roll. An optional
     // `button` key gives that card's button a shorter text than label and copy together.
+    // The second argument also carries `stress` (3.0): true when the async's feedback is stress
+    // instead of damage, as with Brittle Psyche in a family whose feedback target is physical.
     return { label: "my-module.effect.label", copy: "my-module.effect.copy", withRule: true };
   },
 
@@ -469,8 +471,8 @@ Four things are worth knowing before you build one:
 - **`tierTraits` carries the pack**, so the trait can live in your module's own compendium.
 
 `targeting` says who the family's sleights work on (2.8.5). `refuses(actor, kinds)` names the kind
-refused, or null; `modifiers(actor, kinds)` lists `{ text, value }` for the test; `doublesRange(actor)`
-doubles the range categories against that target. `kinds` are what `api.actors.targetKinds` lists.
+refused, or null; `modifiers(actor, kinds, async)` lists `{ text, value }` for the test of `async` (3.0)
+against the target `actor`; `doublesRange(actor)` doubles the range categories against that target. `kinds` are what `api.actors.targetKinds` lists.
 `resist` is the `{ aptitude, pool }` a target resists with (default `wil`, `Moxie`) and
 `durationAptitude` what a sleight's span and a chi push count in (default `wil`). `labels` holds the
 keys of the family's own wording: `spendRez` and `infection`. The family's `label` also names its

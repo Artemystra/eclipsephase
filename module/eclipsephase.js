@@ -464,6 +464,8 @@ Hooks.once("ready", async function() {
   const before30 = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.VISION_MIGRATION, gameVersion);
   const beforeTacnet = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.TACNET_MIGRATION, gameVersion);
   const beforePsiDefense = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_DEFENSE_MIGRATION, gameVersion);
+  const beforePsiCamouflage = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_CAMOUFLAGE_MIGRATION, gameVersion);
+  const beforePsiKick = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_KICK_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -797,6 +799,10 @@ Hooks.once("ready", async function() {
   if (beforeTacnet && (!before29 || startMigration)) await update.migrationPre30Tacnet();
   // Psi Defense and Psi Vulnerability traits change the defence against psi.
   if (beforePsiDefense && (!before29 || startMigration)) await update.migrationPre30PsiDefense();
+  // Psi Camouflage traits make their bearer harder to find with psi.
+  if (beforePsiCamouflage && (!before29 || startMigration)) await update.migrationPre30PsiCamouflage();
+  // Psi-Kick lets someone without Psi default the Psi skill.
+  if (beforePsiKick && (!before29 || startMigration)) await update.migrationPre30PsiKick();
 
     if(endMigration){
       await migrationEnd(endMigration)

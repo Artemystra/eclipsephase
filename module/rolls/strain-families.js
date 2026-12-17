@@ -27,12 +27,13 @@ function reject(what, reason) {
  * entry instead of branched on by id. Only the differences belong here - infection rate, push
  * economy, the Chi and Gamma mechanics and the aspect item type are shared by every family.
  * @param {String} id - The value a sleight carries in system.strainFamily
- * influence(result, {strainLabel, archetypeData, actorModel}) returns what the infection card should
- * say - {label, copy, withRule} - or null when the family has nothing for that result. Every family
- * resolves its own, so no family is ever routed into another's rules.
+ * influence(result, {strainLabel, archetypeData, actorModel, stress}) returns what the infection card
+ * should say - {label, copy, withRule} - or null when the family has nothing for that result; stress
+ * is true when the async's feedback is stress. Every family resolves its own, so no family is ever
+ * routed into another's rules.
  * @param {String} id - The value a sleight carries in system.strainFamily
  * targeting says who a family's sleights work on: refuses(actor, kinds) names the kind refused, or null;
- * modifiers(actor, kinds) lists { text, value } for the test; doublesRange(actor) doubles the range categories;
+ * modifiers(actor, kinds, async) lists { text, value } for the async's test against that target; doublesRange(actor) doubles the range categories;
  * resist names the aptitude and pool a target resists with; durationAptitude what a sleight's span counts in.
  * labels holds the keys of the family's own wording: spendRez and infection.
  * @param {Object} definition - May hold label, tabLabel, substrate, subStrains, influence, tierTraits, feedback, mismatchKey, dataPath, detailsPartial, targeting and labels
@@ -125,7 +126,7 @@ export function registerCoreStrainFamilies() {
       };
     },
     subStrains: CONFIG.eclipsephase.strains,
-    influence(result, { strainLabel, archetypeData, actorModel }) {
+    influence(result, { strainLabel, archetypeData, actorModel, stress = false }) {
       const labels = CONFIG.eclipsephase.psiStrainLabels;
 
       if (strainLabel === "custom") {
@@ -134,6 +135,7 @@ export function registerCoreStrainFamilies() {
         return { label: CONFIG.eclipsephase.otherPsiLabels[custom.label], copy: custom.description, withRule: false };
       }
 
+      if (result === 1 && stress) return { label: "ep2e.psi.effect.stressDamage", copy: "ep2e.psi.effect.takeStress", button: "ep2e.psi.effect.stressDamageButton", withRule: true };
       if (result === 1) return { label: "ep2e.psi.effect.physicalDamage", copy: "ep2e.psi.effect.takeDamage", button: "ep2e.psi.effect.physicalDamageButton", withRule: true };
 
       const slot = archetypeData?.["influence" + result];

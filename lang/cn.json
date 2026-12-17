@@ -876,6 +876,9 @@
         "physicalDamage": "实体伤害:",
         "takeDamage": "造成1d6伤害",
         "physicalDamageButton": "1d6实体伤害",
+        "stressDamage": "压力:",
+        "takeStress": "承受1d6压力",
+        "stressDamageButton": "1d6压力",
         "frenzy": "狂怒",
         "hallucination": "幻觉",
         "other": "其他",
@@ -1738,6 +1741,10 @@
           "effectReceived": "获得效果",
           "influenceChoice": "由GM选择影响",
           "chosenByGm": "由GM选择",
+          "controlledChoice": "花费1点Moxie选择影响，或掷骰决定",
+          "controlledRoll": "掷骰决定影响",
+          "controlledRolled": "影响由掷骰决定。",
+          "chosenForMoxie": "花费1点Moxie选择",
           "critExtra": "感染另外选择:",
           "checkoutTime": "Checkout Time",
           "checkoutTimeRule": "感染暂时蛰伏。异能者下一次长充能或失去意识时，它可能控制身体。它在此期间做什么由GM决定，角色可能不会立即察觉。",
@@ -2027,6 +2034,7 @@
           "psiVulnerability": "Psi Vulnerability",
           "touch": "接触",
           "cyberbrain": "目标装有电子脑",
+          "animal": "目标是动物",
           "range": "灵能距离：{band}（{distance} 米）"
         },
         "weapon": { "equipped": "我的{morph}现在携带着一把武器。" },
@@ -2554,6 +2562,7 @@
       "psi": {
         "effect": {
           "takeDamage": "病毒转而攻击宿主：感染造成1d6伤害；若该灵术被推进，则为2d6。",
+          "takeStress": "病毒转而攻击宿主的心智：感染造成1d6压力；若该灵术被推进，则为2d6。",
           "frenzy": "你失去控制，向最近的一切扑击，直到这阵狂乱过去。",
           "hallucination": "感染让你看见、听见或感到并不存在的事物。",
           "enhancedBehaviour": {

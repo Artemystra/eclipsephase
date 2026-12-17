@@ -4,7 +4,7 @@ import { WEAPON_DAMAGE_OUTPUT, DAMAGE_STATUS_OUTPUT, TASK_RESULT, rollToChat, is
 import { targetKinds } from "../common/morp-functions.js";
 import { inflictCondition, inflictConditions, conditionEntry, activeConditions, isUnder } from "../common/conditions.js";
 import { postCheckCard, requestCardCheck, settleOnRoll, modifiersOnRoll, registerCheckCard } from "./cards.js";
-import { gammaAutoPushDamageMultiplier, GAMMA_PUSH_EFFECTS, detectSleightAttack } from "./psi.js";
+import { gammaAutoPushDamageMultiplier, GAMMA_PUSH_EFFECTS, detectSleightAttack, sleightDamages, hasTraitNamed, PSI_TRAITS } from "./psi.js";
 import { damageFormula } from "./damage-formula.js";
 import { registerAttackEffect, attackEffect, followUpVisibility, outcomeLabel, gmWhisper, clearBlast, postDefenceCards, rollOnTable } from "./attacks.js";
 import { MELEE_CURSOR } from "../common/targeting.js";
@@ -133,9 +133,12 @@ export async function dealPsiDamage(actorWhole, sleightItem, rollResult, blind, 
   await rollToChat(null, message, WEAPON_DAMAGE_OUTPUT, roll, actorWhole.name, recipientList, blind, "rollOutput");
 }
 
+const VICIOUS_MIND_DAMAGE = "+1d6";
+
 /**
- * A sleight's damage, rolled but not posted: its damage value, multiplied by an Effect push - a
- * gamma-boosted async's free one or the one chosen - and doubled on a critical.
+ * A sleight's damage, rolled but not posted: its damage value, 1d6 more from an async with Vicious
+ * Mind, multiplied by an Effect push - a gamma-boosted async's free one or the one chosen - and
+ * doubled on a critical.
  * @param {Actor} actorWhole - The async
  * @param {Item} sleightItem - The sleight
  * @param {Number} rollResult - The psi test's result tier
@@ -146,7 +149,8 @@ export async function sleightDamage(actorWhole, sleightItem, rollResult, manualP
   const baseDamage = (await damageValueCalc(sleightItem, sleightItem.system.damage, null, "ammo")).dv;
   const manualPushMultiplier = GAMMA_PUSH_EFFECTS[manualPush]?.damageMultiplier ?? 1;
   const pushMultiplier = sleightItem.system.psiType !== "chi" ? Math.max(gammaAutoPushDamageMultiplier(actorWhole), manualPushMultiplier) : 1;
-  const rollFormula = damageFormula({ base: baseDamage, multiplier: pushMultiplier }, rollResult);
+  const extras = sleightDamages(sleightItem) && hasTraitNamed(actorWhole, PSI_TRAITS.viciousMind) ? [VICIOUS_MIND_DAMAGE] : [];
+  const rollFormula = damageFormula({ base: baseDamage, extras, multiplier: pushMultiplier }, rollResult);
   const message = { type: "psiDamage", sleightName: sleightItem.name, rollTitle: "ep2e.roll.announce.damageDone" };
   return { message, roll: await new Roll(rollFormula).evaluate() };
 }

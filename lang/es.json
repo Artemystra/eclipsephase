@@ -877,6 +877,9 @@
         "physicalDamage": "Physical Damage:",
         "takeDamage": "Take 1d6 damage",
         "physicalDamageButton": "1d6 de daño físico",
+        "stressDamage": "Estrés:",
+        "takeStress": "Sufre 1d6 de estrés",
+        "stressDamageButton": "1d6 de estrés",
         "frenzy": "Frenzy",
         "hallucination": "Hallucination",
         "other": "Other",
@@ -1731,6 +1734,10 @@
           "effectReceived": "Effect received",
           "influenceChoice": "El DJ elige la influencia",
           "chosenByGm": "Elegida por el DJ",
+          "controlledChoice": "Elige la influencia por 1 Moxie o deja que se tire",
+          "controlledRoll": "Tirar la influencia",
+          "controlledRolled": "La influencia se tira.",
+          "chosenForMoxie": "Elegida por 1 Moxie",
           "critExtra": "La Infección también elige:",
           "checkoutTime": "Checkout Time",
           "checkoutTimeRule": "La infección espera su momento. La próxima vez que el async haga una recarga larga o quede inconsciente, puede tomar el control del cuerpo. Lo que haga mientras tanto lo decide el DJ, y puede que el personaje no lo note enseguida.",
@@ -2020,6 +2027,7 @@
           "psiVulnerability": "Psi Vulnerability",
           "touch": "Contacto",
           "cyberbrain": "Objetivo con cibercerebro",
+          "animal": "El objetivo es un animal",
           "range": "Alcance psi: {band} ({distance} m)"
         },
         "weapon": { "equipped": "Mi {morph} ahora lleva un arma." },
@@ -2547,6 +2555,7 @@
       "psi": {
         "effect": {
           "takeDamage": "El virus se vuelve contra su anfitrión: la infección inflige 1d6 de daño, o 2d6 si se forzó el sleight.",
+          "takeStress": "El virus se vuelve contra la mente de su anfitrión: la infección inflige 1d6 de estrés, o 2d6 si se forzó el sleight.",
           "frenzy": "Pierdes el control y arremetes contra lo que tengas más cerca hasta que pase el ataque.",
           "hallucination": "La infección te muestra imágenes, sonidos o presencias que no existen.",
           "enhancedBehaviour": {

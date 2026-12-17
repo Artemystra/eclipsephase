@@ -1,14 +1,15 @@
 import { registerTargetedAttackHooks, applyTargetedAttack, rollDefence, rollRemainingDefences, yieldDefence, defenceDataset, attackPicking, defenceHeadline, defenceOutcome, sleightMissed, mayIdentify, rollIdentify, acceptSweep } from "../../module/rolls/attacks.js";
 import { usePoolFromChat } from "../../module/rolls/pools.js";
 import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/doses.js";
-import { registerWeaponAttacks, rollAttackDamage } from "../../module/rolls/damage.js";
-import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAfterTouch, detectSleightAttack, sleightModifiers, psiRangeBand, isAsync, pushesRange, lockedOutOf, setLockOut, LOCK_OUT_FLAG, PSI_CURSOR, PSI_UNSUITABLE, psiDefenseModifiers, targetAwareness, raisesInfection, IDENTIFY_ROLL, sweptSense, sweepModifier, sweptRoll, sweepTargets, sensedBodies, sweepNewcomers, SWEEP_EFFECT, SWEPT_FLAG, SENSE_CARD } from "../../module/rolls/psi.js";
+import { registerWeaponAttacks, rollAttackDamage, sleightDamage } from "../../module/rolls/damage.js";
+import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAfterTouch, detectSleightAttack, sleightModifiers, psiRangeBand, isAsync, pushesRange, lockedOutOf, setLockOut, LOCK_OUT_FLAG, PSI_CURSOR, PSI_UNSUITABLE, psiDefenseModifiers, targetAwareness, raisesInfection, IDENTIFY_ROLL, sweptSense, sweepModifier, sweptRoll, sweepTargets, sensedBodies, sweepNewcomers, SWEEP_EFFECT, SWEPT_FLAG, SENSE_CARD, animalModifier, psiDefaultMultiplier, easedInfection, feedsOnStress, feedbackOf, controlsInfection, PSI_TRAITS, ownPsiTier } from "../../module/rolls/psi.js";
 import { targetKinds, CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { _ep28_missingPsiArmorMarker, _ep30_missingPsiDefense } from "../../module/common/migration.js";
+import { _ep28_missingPsiArmorMarker, _ep30_missingPsiDefense, _ep30_missingPsiCamouflage, _ep30_missingPsiKick } from "../../module/common/migration.js";
 import { RollCheck } from "../../module/rolls/dice.js";
 import { resetStrainFamilies, registerCoreStrainFamilies } from "../../module/rolls/strain-families.js";
 import { isRunningEffect } from "../../module/common/time.js";
-import { makeActor, resetWorld, seedRolls, seedDialogs, loadPackItem } from "../setup/factories.js";
+import { makeActor, makeItem, resetWorld, seedRolls, seedDialogs, loadPackItem } from "../setup/factories.js";
+import { doseEffectData, defendedDoseData } from "../../module/common/doses.js";
 
 const { createdMessages } = global.__ep;
 const PUBLIC = { rollMode: "public", usePool: "", globalMod: 0 };
@@ -976,6 +977,147 @@ describe("Psi Defense and Psi Vulnerability on the defence against a sleight (Co
   });
 });
 
+
+describe("the traits that change what an async's psi does (Core p.75-76, Character Options p.134-141)", () => {
+  const SWEEP = { sense: "egoSense", range: 10 };
+  const CAMOUFLAGE = { "Psi Camouflage I": "traits/Psi_Camouflage_I_rBLVmhHdkPkCqskt.json", "Psi Camouflage II": "traits/Psi_Camouflage_II_yUuCoJkR9lpsxy1K.json" };
+
+  /**
+   * An animal as the GM's NPC.
+   * @returns {Actor} The animal
+   */
+  function animal() {
+    return makeActor({ type: "npc", name: "Dog", system: { activeMorph: "dog1" }, items: [{ _id: "dog1", name: "Dog", type: "vehicle", system: { chassisType: "animal" } }] });
+  }
+
+  /**
+   * A body carrying the compendium's trait of that name.
+   * @param {String} trait - The trait's name
+   * @returns {Actor} The body
+   */
+  function camouflaged(trait) {
+    return makeActor({ type: "character", name: "Ana", system: { activeMorph: "morph1" }, items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }, { ...loadPackItem(CAMOUFLAGE[trait]), _id: "trait1" }] });
+  }
+
+  const PSI_KICK = "drugs-and-toxins/Psi_Kick_xTStgV9zQ6zW071Z.json";
+
+  /**
+   * Someone of WIL 15 with a dose of the compendium's Psi-Kick running, or none.
+   * @param {Object} [options] - dose: whether the dose runs; halved: defensive ware weakened it; system: further actor data; items: further items
+   * @returns {Actor} The actor
+   */
+  function dosed({ dose = true, halved = false, system = {}, items = [] } = {}) {
+    const data = doseEffectData(makeItem(loadPackItem(PSI_KICK)));
+    const running = halved ? defendedDoseData(data, { halve: true, by: [] }) : data;
+    const effects = dose ? [{ ...running, _id: "dose1", changes: running.system?.changes ?? running.changes }] : [];
+    return makeActor({ type: "character", name: "Taker", system: { activeMorph: "morph1", aptitudes: { wil: { value: 15 } }, ...system }, items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }, ...items], effects });
+  }
+
+  test("an animal costs the sleight's test -30, and nothing with Zoosemiotics", () => {
+    const dog = animal();
+    const against = actor => sleightModifiers({ rolledFrom: "psiSleight", actor, dataset: { itemid: "stab1" }, options: { psiTouch: true, preTargets: dog.uuid } }, targetKinds);
+
+    expect(against(async())).toEqual([{ text: "ep2e.roll.announce.psi.touch", value: 20 }, { text: "ep2e.roll.announce.psi.animal", value: -30 }]);
+    expect(against(async([PSI_TRAITS.zoosemiotics])).map(modifier => modifier.value)).toEqual([20]);
+    expect(animalModifier(async(), ["biomorph"])).toBe(0);
+  });
+
+  test("an animal costs Ego Sense -30 against it, and nothing with Zoosemiotics", () => {
+    expect(sweepModifier(SWEEP, animal())).toBe(-30);
+    expect(sweepModifier(SWEEP, animal(), async())).toBe(-30);
+    expect(sweepModifier(SWEEP, animal(), async([PSI_TRAITS.zoosemiotics]))).toBe(0);
+  });
+
+  test.each([["Psi Camouflage I", -10], ["Psi Camouflage II", -20]])("the compendium's %s costs Ego Sense %i against its bearer", (trait, value) => {
+    const body = camouflaged(trait);
+
+    expect(body.system.mods.psiCamouflageMod).toBe(value);
+    expect(sweepModifier(SWEEP, body, async())).toBe(value);
+  });
+
+  test("a Psi Camouflage trait placed before 3.0 gets its effect, one that has it and any other item do not", () => {
+    const old = name => ({ type: "traits", name, effects: [] });
+    const current = loadPackItem(CAMOUFLAGE["Psi Camouflage II"]);
+
+    expect(_ep30_missingPsiCamouflage(old("Psi Camouflage II")).changes).toEqual([{ key: "system.mods.psiCamouflageMod", value: -20, priority: null, type: "add" }]);
+    expect(_ep30_missingPsiCamouflage(old("Psi Camouflage I")).changes[0].value).toBe(-10);
+    expect(_ep30_missingPsiCamouflage({ ...current, effects: current.effects.map(effect => ({ ...effect, changes: effect.system.changes })) })).toBeNull();
+    expect(_ep30_missingPsiCamouflage(old("Psi Defense I"))).toBeNull();
+    expect(_ep30_missingPsiCamouflage({ type: "ware", name: "Psi Camouflage I", effects: [] })).toBeNull();
+  });
+
+  test("Vicious Mind adds 1d6 to a sleight's damage, before a critical doubles it", async () => {
+    const formula = async (actor, result) => (await sleightDamage(actor, actor.items.get("stab1"), result)).roll.formula;
+    const plain = await formula(async(), 3);
+    const vicious = await formula(async([PSI_TRAITS.viciousMind]), 3);
+
+    expect(plain).not.toContain("+1d6");
+    expect(vicious).toBe(plain.replace("2d10", "2d10+1d6"));
+    expect(await formula(async([PSI_TRAITS.viciousMind]), 7)).toContain("2*(2d10+1d6)");
+  });
+
+  test("Brittle Psyche turns Psi's feedback into stress, and leaves a family alone whose feedback is not physical", () => {
+    const brittle = async([PSI_TRAITS.brittlePsyche]);
+
+    expect([feedsOnStress(async()), feedsOnStress(brittle)]).toEqual([false, true]);
+    expect(feedbackOf(async())).toEqual({ target: "physical", copyKey: "ep2e.psi.effect.takeDamage" });
+    expect(feedbackOf(brittle)).toEqual({ target: "mental", copyKey: "ep2e.psi.effect.takeStress" });
+  });
+
+  test.each([
+    ["short", [], 40, 20, 30], ["long", [], 40, 20, 20], ["short", [], 25, 20, 20],
+    ["short", ["Thorough Infection"], 40, 20, 35], ["long", ["Thorough Infection"], 60, 20, 40], ["long", ["Thorough Infection"], 30, 20, 20], ["short", ["Thorough Infection"], 22, 20, 20]
+  ])("a %s recharge with %j eases an Infection Rating of %i (minimum %i) to %i", (restType, traits, infection, minimumInfection, eased) => {
+    const actor = { system: { psiStrain: { infection, minimumInfection } }, items: traits.map(name => ({ type: "traits", name })) };
+    expect(easedInfection(actor, restType)).toBe(eased);
+  });
+
+  test("Controlled Infection offers the choice only while a point of Moxie is left", () => {
+    const actor = moxie => ({ system: { pools: { moxie: { value: moxie } } }, items: [{ type: "traits", name: PSI_TRAITS.controlledInfection }] });
+
+    expect([controlsInfection(actor(1)), controlsInfection(actor(0)), controlsInfection(actor(null))]).toEqual([true, false, false]);
+    expect(controlsInfection({ system: { pools: { moxie: { value: 3 } } }, items: [] })).toBe(false);
+  });
+
+  test("the compendium's Psi-Kick lets someone without Psi default the Psi skill to WIL x 2 while its dose runs", () => {
+    expect(dosed().system.mods.psiDefaultMod).toBe(2);
+    expect(dosed().system.skillsMox.psi.roll).toBe(30);
+    expect(dosed({ dose: false }).system.skillsMox.psi.roll).toBe(15);
+    expect(dosed({ halved: true }).system.skillsMox.psi.roll).toBe(15);
+  });
+
+  test("Psi-Kick does nothing while it is only carried", () => {
+    const carried = dosed({ dose: false, items: [loadPackItem(PSI_KICK)] });
+
+    expect(Array.from(carried.items.find(item => item.type === "drug").effects)).toHaveLength(1);
+    expect(carried.system.skillsMox.psi.roll).toBe(15);
+  });
+
+  test("Psi-Kick changes nothing for an async or for someone with points in the Psi skill", () => {
+    expect(dosed({ system: { additionalSystems: { hasPsi: 1 } } }).system.skillsMox.psi.roll).toBe(15);
+    expect(dosed({ system: { skillsMox: { psi: { value: 20 } } } }).system.skillsMox.psi.roll).toBe(35);
+    expect(psiDefaultMultiplier(dosed())).toBe(2);
+    expect(psiDefaultMultiplier(dosed({ dose: false }))).toBeNull();
+  });
+
+  test("Psi-Kick still works when its dose lends the Psi trait a granted sleight needs", () => {
+    const trait = loadPackItem("traits/Psi_II_TY0Nu1Aat61Vz1qK.json");
+    const lent = dosed({ items: [{ ...trait, flags: { eclipsephase: { grantedBy: "dose1" } } }] });
+    const own = dosed({ items: [trait] });
+
+    expect([lent.system.additionalSystems.hasPsi, ownPsiTier(lent), lent.system.skillsMox.psi.roll]).toEqual([2, 0, 30]);
+    expect([own.system.additionalSystems.hasPsi, ownPsiTier(own), own.system.skillsMox.psi.roll]).toEqual([2, 2, 15]);
+  });
+
+  test("a Psi-Kick placed before 3.0 gets its effect, one that has it and any other item do not", () => {
+    const current = loadPackItem(PSI_KICK);
+
+    expect(_ep30_missingPsiKick({ type: "drug", name: "Psi-Kick", effects: [] }).changes).toEqual([{ key: "system.mods.psiDefaultMod", value: 2, priority: null, type: "override" }]);
+    expect(_ep30_missingPsiKick({ ...current, effects: current.effects.map(effect => ({ ...effect, changes: effect.system.changes })) })).toBeNull();
+    expect(_ep30_missingPsiKick({ type: "drug", name: "Psike-Out", effects: [] })).toBeNull();
+    expect(_ep30_missingPsiKick({ type: "traits", name: "Psi-Kick", effects: [] })).toBeNull();
+  });
+});
 
 describe("a sleight used by touch on someone unwilling (Core p.276)", () => {
   beforeEach(() => registerPsiTouch());

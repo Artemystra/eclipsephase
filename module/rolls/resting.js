@@ -1,6 +1,6 @@
 import { tempEffectDeletion, prepareRecipients } from "../common/general-sheet-functions.js";
 import * as DICE from "./dice.js";
-import { endAllChiPushes } from "./psi.js";
+import { endAllChiPushes, easedInfection } from "./psi.js";
 import { rechargeDurationKey } from "../common/recharge.js";
 
 const REST_DISTRIBUTION_TEMPLATE = "systems/eclipsephase/templates/chat/rest-distribution.html";
@@ -145,8 +145,8 @@ export async function takeRecharge(actorWhole, restType, { rollMode = "public" }
   const maxVigor = actorModel.pools.vigor.totalVigor;
   const maxMoxie = actorModel.pools.moxie.totalMoxie;
   const maxFlex = actorModel.pools.flex.totalFlex;
-  const easeInfection = actorModel.psiStrain.infection - 10;
-  const resetInfection = actorModel.psiStrain.minimumInfection;
+  const easeInfection = easedInfection(actorWhole, "short");
+  const resetInfection = easedInfection(actorWhole, "long");
   const used = { [`system.rest.${slot}`]: true };
 
   await endAllChiPushes(actorWhole);

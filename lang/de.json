@@ -887,6 +887,9 @@
         "physicalDamage": "Physischer Schaden:",
         "takeDamage": "Nimm 1d6 Schaden",
         "physicalDamageButton": "1d6 Physischer Schaden",
+        "stressDamage": "Stress:",
+        "takeStress": "Nimm 1d6 Stress",
+        "stressDamageButton": "1d6 Stress",
         "frenzy": "Raserei",
         "hallucination": "Halluzinationen",
         "other": "Andere",
@@ -1758,6 +1761,10 @@
           "effectReceived": "Effekt erhalten",
           "influenceChoice": "Die Spielleitung wählt den Einfluss",
           "chosenByGm": "Von der Spielleitung gewählt",
+          "controlledChoice": "Wähle den Einfluss für 1 Moxie oder lass ihn würfeln",
+          "controlledRoll": "Einfluss würfeln",
+          "controlledRolled": "Der Einfluss wird gewürfelt.",
+          "chosenForMoxie": "Für 1 Moxie gewählt",
           "critExtra": "Die Infektion wählt dazu:",
           "checkoutTime": "Checkout Time",
           "checkoutTimeRule": "Die Infektion wartet ab. Bei der nächsten langen Aufladung oder Bewusstlosigkeit kann sie die Kontrolle über den Körper übernehmen. Was sie in dieser Zeit tut, bestimmt die Spielleitung, und die Figur merkt es womöglich nicht sofort.",
@@ -2052,6 +2059,7 @@
           "psiVulnerability": "Psi Vulnerability",
           "touch": "Berührung",
           "cyberbrain": "Ziel mit Cyberbrain",
+          "animal": "Ziel ist ein Tier",
           "range": "Psi-Reichweite: {band} ({distance} m)"
         },
         "weapon": { "equipped": "Mein {morph} trägt jetzt eine Waffe." },
@@ -2587,6 +2595,7 @@
       "psi": {
         "effect": {
           "takeDamage": "Der Virus wendet sich gegen seinen Wirt: Die Infektion verursacht 1W6 Schaden, bei einer gepushten Fertigkeit 2W6.",
+          "takeStress": "Der Virus wendet sich gegen den Geist seines Wirts: Die Infektion verursacht 1W6 Stress, bei einer gepushten Fertigkeit 2W6.",
           "frenzy": "Du verlierst die Kontrolle und schlägst auf alles ein, was in Reichweite ist, bis der Anfall vorbei ist.",
           "hallucination": "Die Infektion zeigt dir Bilder, Geräusche oder Anwesenheiten, die es nicht gibt.",
           "enhancedBehaviour": {

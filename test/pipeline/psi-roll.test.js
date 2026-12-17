@@ -1,5 +1,5 @@
 import { RollCheck } from "../../module/rolls/dice.js";
-import { rollPsiEffect, confirmChiPush, chiPushPrompt, chooseInfluence, renderInfluenceCard, chooseCriticalExtra, interferenceFailures, pendingCount, wakeCheckoutTime, registerSleightAttacks, infectionWins, requestInterferenceCheck, acceptInterference, influenceImmune, immunityNoteKey, immunityRiseKey, rechargeInfection } from "../../module/rolls/psi.js";
+import { rollPsiEffect, confirmChiPush, chiPushPrompt, chooseInfluence, renderInfluenceCard, chooseCriticalExtra, interferenceFailures, pendingCount, wakeCheckoutTime, registerSleightAttacks, infectionWins, requestInterferenceCheck, acceptInterference, influenceImmune, immunityNoteKey, immunityRiseKey, rechargeInfection, controlInfluence, settleControlledInfluence } from "../../module/rolls/psi.js";
 import { cardFailures, failCard } from "../../module/rolls/cards.js";
 import { resetStrainFamilies, registerCoreStrainFamilies, registerStrainFamily } from "../../module/rolls/strain-families.js";
 import { resetRegistry } from "../../module/api/registry.js";
@@ -379,6 +379,205 @@ describe("a critical Infection Test lets the GM choose the influence (Core p.276
     expect(whispers.every(whisper => whisper.includes("player-one") === shown)).toBe(true);
     expect(whispers.some(whisper => whisper.includes("player-two"))).toBe(false);
     expect(choiceCard().getFlag("eclipsephase", "psiInfluence").recipients.includes("player-one")).toBe(shown);
+  });
+});
+
+describe("Brittle Psyche: the infection stresses instead of hurting (Character Options p.138)", () => {
+  /**
+   * An async with Brittle Psyche and an Infection Rating of 50.
+   * @returns {Object} The prepared actor
+   */
+  function brittle() {
+    const actor = makeSleightUser({ traits: ["Brittle Psyche"] });
+    actor.system.psiStrain.infection = 50;
+    return actor;
+  }
+
+  test("a pushed sleight's feedback is stress", async () => {
+    const actor = brittle();
+    seedRolls([80, 4]);
+    await rollPsiEffect(actor, game.user._id, true, {}, null, "public");
+
+    expect([actor.system.health.mental.value, actor.system.health.physical.value]).toEqual([4, 0]);
+  });
+
+  test("the first influence is 1d6 stress, and its card says so", async () => {
+    const actor = brittle();
+    seedRolls([34, 1, 5]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+
+    const contents = global.__ep.createdMessages.map(message => String(message.content));
+    expect(contents.some(content => content.includes("ep2e.psi.effect.stressDamage") && content.includes("ep2e.rule.psi.effect.takeStress"))).toBe(true);
+    expect(contents.some(content => content.includes("ep2e.psi.effect.physicalDamage"))).toBe(false);
+    expect([actor.system.health.mental.value, actor.system.health.physical.value]).toEqual([5, 0]);
+  });
+
+  test("the GM's choice on a critical test offers stress as the first influence", async () => {
+    const actor = brittle();
+    seedRolls([33]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+
+    const card = global.__ep.createdMessages.find(message => message.getFlag("eclipsephase", "psiInfluence"));
+    expect(card.getFlag("eclipsephase", "psiInfluence").choices[0]).toEqual(expect.objectContaining({ slot: 1, copy: "ep2e.psi.effect.takeStress", button: "ep2e.psi.effect.stressDamageButton" }));
+    seedRolls([3]);
+    await chooseInfluence(card, 1);
+    expect([actor.system.health.mental.value, actor.system.health.physical.value]).toEqual([3, 0]);
+  });
+
+  test("an async without the trait still takes it on the body", async () => {
+    const actor = makeSleightUser();
+    actor.system.psiStrain.infection = 50;
+    seedRolls([34, 1, 5]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+
+    expect([actor.system.health.mental.value, actor.system.health.physical.value]).toEqual([0, 5]);
+  });
+});
+
+describe("Controlled Infection: the async chooses its influence for a point of Moxie (Character Options p.134)", () => {
+  /**
+   * An async with Controlled Infection, an Infection Rating of 50 and Moxie left, or none.
+   * @param {Number} [moxie] - Its Moxie points
+   * @returns {Object} The prepared actor
+   */
+  function controlling(moxie = 2) {
+    const actor = makeSleightUser({ traits: ["Controlled Infection"] });
+    actor.system.psiStrain.infection = 50;
+    actor.system.pools.moxie.value = moxie;
+    return actor;
+  }
+
+  /**
+   * The card of the influence choice, once posted.
+   * @returns {Object} The message carrying the psiInfluence flag
+   */
+  function choiceCard() {
+    return global.__ep.createdMessages.find(message => message.getFlag("eclipsephase", "psiInfluence"));
+  }
+
+  /**
+   * Whether an influence was rolled and shown.
+   * @returns {Boolean} True when an influence card of a roll is in the log
+   */
+  function influenceRolled() {
+    return global.__ep.createdMessages.some(message => String(message.content).includes("ep2e.roll.dialog.push.effectReceived") && !message.getFlag("eclipsephase", "psiInfluence"));
+  }
+
+  test("a success rolls no influence: the async's owners get the six on a card, with the roll as the way out", async () => {
+    const actor = controlling();
+    seedRolls([21, 6]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+
+    const card = choiceCard();
+    expect(card.getFlag("eclipsephase", "psiInfluence")).toEqual(expect.objectContaining({ controlled: true, bonus: 0, chosen: null, rolled: false }));
+    expect(card.content).toContain("ep2e.roll.dialog.push.controlledChoice");
+    expect(card.content).toContain(`ownerOnlyControl" data-actor-uuid="${actor.uuid}"`);
+    expect(card.content).not.toContain("gmOnlyControl");
+    expect([...card.content.matchAll(/data-action="influenceControl" data-slot="(\d?)"/g)].map(match => match[1])).toEqual(["1", "2", "3", "4", "5", "6", ""]);
+    expect(influenceRolled()).toBe(false);
+  });
+
+  test("choosing costs a point of Moxie, shows the influence without the GM's extras, and deals the push's feedback", async () => {
+    const actor = controlling();
+    seedRolls([34]);
+    await rollPsiEffect(actor, game.user._id, true, {}, null, "public");
+    seedRolls([4]);
+
+    expect(await controlInfluence(choiceCard(), 3)).toBe(true);
+
+    expect(actor.system.pools.moxie.value).toBe(1);
+    expect(choiceCard().getFlag("eclipsephase", "psiInfluence").chosen).toBe(3);
+    expect(choiceCard().content).toContain("ep2e.roll.dialog.push.chosenForMoxie");
+    expect(choiceCard().content).not.toContain("chosenByGm");
+    expect(choiceCard().content).not.toContain("influenceExtra");
+    expect(actor.system.health.physical.value).toBe(4);
+    expect(influenceRolled()).toBe(false);
+  });
+
+  test("choosing the first influence deals its damage", async () => {
+    const actor = controlling();
+    seedRolls([34]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+    seedRolls([5]);
+    await controlInfluence(choiceCard(), 1);
+
+    expect(actor.system.health.physical.value).toBe(5);
+  });
+
+  test("having it rolled costs nothing and rolls with what the test's superior successes add", async () => {
+    const actor = controlling();
+    actor.system.psiStrain.infection = 90;
+    seedRolls([74]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+    expect(choiceCard().getFlag("eclipsephase", "psiInfluence").bonus).toBe(2);
+    seedRolls([3]);
+
+    expect(await controlInfluence(choiceCard(), null)).toBe(true);
+
+    expect(actor.system.pools.moxie.value).toBe(2);
+    expect(choiceCard().getFlag("eclipsephase", "psiInfluence")).toEqual(expect.objectContaining({ rolled: true, chosen: null }));
+    expect(choiceCard().content).toContain("ep2e.roll.dialog.push.controlledRolled");
+    expect(choiceCard().content).not.toContain("influenceControl");
+    expect(influenceRolled()).toBe(true);
+  });
+
+  test("it is settled once: a second pick, the GM's pick and a pick without Moxie do nothing", async () => {
+    const actor = controlling(1);
+    seedRolls([34]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+    const card = choiceCard();
+
+    expect(await chooseInfluence(card, 2)).toBe(false);
+    actor.system.pools.moxie.value = 0;
+    expect(await settleControlledInfluence({ messageId: card.id, slot: 2 })).toBe(false);
+    actor.system.pools.moxie.value = 1;
+    expect(await controlInfluence(card, 2)).toBe(true);
+    expect(await controlInfluence(card, 4)).toBe(false);
+    expect(await controlInfluence(card, null)).toBe(false);
+    expect(card.getFlag("eclipsephase", "psiInfluence").chosen).toBe(2);
+    expect(actor.system.pools.moxie.value).toBe(0);
+  });
+
+  test("someone who does not own the async cannot pick", async () => {
+    const actor = controlling();
+    seedRolls([34]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+    actor.ownership = { default: 0 };
+    game.user.isGM = false;
+    try {
+      expect(await controlInfluence(choiceCard(), 2)).toBe(false);
+    } finally {
+      game.user.isGM = true;
+    }
+    expect(choiceCard().getFlag("eclipsephase", "psiInfluence").chosen).toBeNull();
+  });
+
+  test("without Moxie the influence is rolled as for anyone", async () => {
+    const actor = controlling(0);
+    seedRolls([34, 2]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+
+    expect(choiceCard()).toBeUndefined();
+    expect(influenceRolled()).toBe(true);
+  });
+
+  test("a critical test stays the GM's choice", async () => {
+    const actor = controlling();
+    seedRolls([33]);
+    await rollPsiEffect(actor, game.user._id, false, {}, null, "public");
+
+    expect(choiceCard().getFlag("eclipsephase", "psiInfluence").controlled).toBe(false);
+    expect(choiceCard().content).toContain("gmOnlyControl");
+  });
+
+  test("a failed test asks nothing and only deals the push's feedback", async () => {
+    const actor = controlling();
+    seedRolls([80, 4]);
+    await rollPsiEffect(actor, game.user._id, true, {}, null, "public");
+
+    expect(choiceCard()).toBeUndefined();
+    expect(influenceRolled()).toBe(false);
+    expect(actor.system.health.physical.value).toBe(4);
   });
 });
 

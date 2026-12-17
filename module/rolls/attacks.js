@@ -96,7 +96,7 @@ export function attackRoll(message) {
 function measuredAttack(state, target) {
   const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) : null;
   const attack = origin ? { ...state.attack, roll: attackRoll(origin) } : state.attack;
-  return attack.sweep && target ? { ...attack, roll: sweptRoll(attack.roll, sweepModifier(attack.sweep, target)) } : attack;
+  return attack.sweep && target ? { ...attack, roll: sweptRoll(attack.roll, sweepModifier(attack.sweep, target, attack.actorUuid ? fromUuidSync(attack.actorUuid) : null)) } : attack;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { eclipsephase } from "../config.js"
 import { applyDamage } from "../rolls/damage.js"
-import { endAllChiPushes, sustainSummary, actorStrainFamily } from "../rolls/psi.js"
+import { endAllChiPushes, sustainSummary, actorStrainFamily, psiDefaultMultiplier } from "../rolls/psi.js"
 import { getStrainFamily } from "../rolls/strain-families.js"
 import { chainHasWareMarker, CYBERBRAIN_MARKER, locationOf, bodyKind } from "../common/morp-functions.js"
 import { globalModifiers, modifierSummary, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../rolls/modifiers.js";
@@ -231,7 +231,7 @@ export default class EPactor extends Actor {
     if (familyLabel && actorModel.skillsMox.psi) actorModel.skillsMox.psi.name = familyLabel;
     for (let [key, skill] of Object.entries(actorModel.skillsMox)) {
       skill.mod = eval(skill.mod) + (skill.chiMod ? (eval(skill.chiMod)*chiMultiplier) : 0);
-      this._calculateSkillValue(key,skill,actorModel,this.type);
+      this._calculateSkillValue(key,skill,actorModel,this.type, key === "psi" ? psiDefaultMultiplier(actorWhole) : null);
     }
 
     // Vigor skills
@@ -778,11 +778,11 @@ export default class EPactor extends Actor {
     }
   }
 
-  _calculateSkillValue(key, skill, data, actorType) {
+  _calculateSkillValue(key, skill, data, actorType, multiplier = null) {
     let skillData = EPactor.SKILL_DATA.find(element => element.skill == key)
     let skillValue = data.aptitudes[skillData.aptitude].value
     let skillCap = 100 + Number(skill.capMod ? skill.capMod : 0)
-    skill.total = skill.value + skillValue * skillData.multiplier;
+    skill.total = skill.value + skillValue * (multiplier ?? skillData.multiplier);
 
     if(actorType === 'character' || actorType === 'npc')
       skill.derived =  (skill.total < skillCap ? skill.total : skillCap) + Number(skill.mod);

@@ -895,6 +895,9 @@
         "physicalDamage": "Physical Damage:",
         "takeDamage": "Take 1d6 damage",
         "physicalDamageButton": "1d6 Physical Damage",
+        "stressDamage": "Stress:",
+        "takeStress": "Take 1d6 stress",
+        "stressDamageButton": "1d6 Stress",
         "frenzy": "Frenzy",
         "hallucination": "Hallucination",
         "other": "Other",
@@ -1776,6 +1779,10 @@
           "effectReceived": "Effect received",
           "influenceChoice": "The GM chooses the influence",
           "chosenByGm": "Chosen by the GM",
+          "controlledChoice": "Choose the influence for 1 Moxie, or have it rolled",
+          "controlledRoll": "Roll the influence",
+          "controlledRolled": "The influence is rolled.",
+          "chosenForMoxie": "Chosen for 1 Moxie",
           "critExtra": "The Infection also chooses:",
           "checkoutTime": "Checkout Time",
           "checkoutTimeRule": "The infection bides its time. The next time the async takes a long recharge or falls unconscious, it may take control of the body. What it does meanwhile is up to the GM, and the character may not notice at once.",
@@ -2075,6 +2082,7 @@
           "psiVulnerability": "Psi Vulnerability",
           "touch": "Touch",
           "cyberbrain": "Target with a cyberbrain",
+          "animal": "Target is an animal",
           "range": "Psi range: {band} ({distance} m)"
         },
         "weapon": { "equipped": "My {morph} now carries a weapon." },
@@ -2611,6 +2619,7 @@
       "psi": {
         "effect": {
           "takeDamage": "The infection turns on its host and inflicts 1d6 damage, or 2d6 if the sleight was pushed.",
+          "takeStress": "The infection turns on its host's mind and inflicts 1d6 stress, or 2d6 if the sleight was pushed.",
           "frenzy": "You lose control and lash out at whatever is closest until the fit passes.",
           "hallucination": "The infection feeds you sights, sounds or presences that are not there.",
           "enhancedBehaviour": {

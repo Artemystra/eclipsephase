@@ -3764,10 +3764,33 @@ const _ep30_PSI_DEFENSE = { "Psi Defense I": 10, "Psi Defense II": 20, "Psi Vuln
  * @returns {Object|null} The effect data, or null when the item needs none
  */
 export function _ep30_missingPsiDefense(item) {
-  const value = item.type === "traits" ? _ep30_PSI_DEFENSE[item.name] : undefined;
+  return _ep30_missingTraitEffect(item, _ep30_PSI_DEFENSE_KEY, _ep30_PSI_DEFENSE);
+}
+
+/**
+ * The effect a trait placed before 3.0 is missing: one change of a value its name decides.
+ * @param {Item} item - The item
+ * @param {String} key - The change's key
+ * @param {Object} values - The change's value per trait name
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+function _ep30_missingTraitEffect(item, key, values) {
+  return _ep30_missingNamedEffect(item, key, values);
+}
+
+/**
+ * The effect an item placed before 3.0 is missing: one change of a value its name decides.
+ * @param {Item} item - The item
+ * @param {String} key - The change's key
+ * @param {Object} values - The change's value per item name
+ * @param {Object} [options] - type: the item type it holds for; changeType: how the change is applied
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+function _ep30_missingNamedEffect(item, key, values, { type = "traits", changeType = "add" } = {}) {
+  const value = item.type === type ? values[item.name] : undefined;
   if (value === undefined) return null;
-  if (Array.from(item.effects ?? []).some(effect => (effect.changes ?? effect.system?.changes ?? []).some(change => change.key === _ep30_PSI_DEFENSE_KEY))) return null;
-  const changes = [{ key: _ep30_PSI_DEFENSE_KEY, value, priority: null, type: "add" }];
+  if (Array.from(item.effects ?? []).some(effect => (effect.changes ?? effect.system?.changes ?? []).some(change => change.key === key))) return null;
+  const changes = [{ key, value, priority: null, type: changeType }];
   return { name: item.name, img: "/icons/svg/mystery-man.svg", disabled: false, transfer: true, changes, flags: {}, system: { changes } };
 }
 
@@ -3783,6 +3806,66 @@ export async function migrationPre30PsiDefense() {
     if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
   }, "Migration 3.0", true);
   await game.settings.set("eclipsephase", "migrationVersion", PSI_DEFENSE_MIGRATION);
+}
+
+// A world stamped with it has Psi Camouflage traits that make their bearer harder to find with psi.
+export const PSI_CAMOUFLAGE_MIGRATION = "2.9.0.8";
+
+// The change through which the trait Psi Camouflage counts, and its value per level.
+const _ep30_PSI_CAMOUFLAGE_KEY = "system.mods.psiCamouflageMod";
+const _ep30_PSI_CAMOUFLAGE = { "Psi Camouflage I": -10, "Psi Camouflage II": -20 };
+
+/**
+ * The effect a Psi Camouflage trait placed before 3.0 is missing, matched by name.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingPsiCamouflage(item) {
+  return _ep30_missingTraitEffect(item, _ep30_PSI_CAMOUFLAGE_KEY, _ep30_PSI_CAMOUFLAGE);
+}
+
+/**
+ * Gives the Psi Camouflage traits placed before 3.0 their effect: the world's own items, every
+ * actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30PsiCamouflage() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const effect = _ep30_missingPsiCamouflage(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", PSI_CAMOUFLAGE_MIGRATION);
+}
+
+// A world stamped with it has a Psi-Kick that lets someone without Psi default the Psi skill.
+export const PSI_KICK_MIGRATION = "2.9.0.9";
+
+// The change through which the drug Psi-Kick counts, and how often it lets WIL count.
+const _ep30_PSI_DEFAULT_KEY = "system.mods.psiDefaultMod";
+const _ep30_PSI_DEFAULT = { "Psi-Kick": 2 };
+
+/**
+ * The effect a Psi-Kick placed before 3.0 is missing, matched by name.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingPsiKick(item) {
+  return _ep30_missingNamedEffect(item, _ep30_PSI_DEFAULT_KEY, _ep30_PSI_DEFAULT, { type: "drug", changeType: "override" });
+}
+
+/**
+ * Gives the Psi-Kick drugs placed before 3.0 their effect: the world's own items, every actor's
+ * and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30PsiKick() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const effect = _ep30_missingPsiKick(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", PSI_KICK_MIGRATION);
 }
 
 /**

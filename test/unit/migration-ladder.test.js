@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.7";
+const LATEST_MIGRATION = "2.9.0.9";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -997,6 +997,40 @@ describe("the 3.0 Psi Defense and Psi Vulnerability traits", () => {
     try {
       expect(await runLadderFrom("2.9.0.6")).toEqual([]);
       expect(created).toEqual([["ActiveEffect", [expect.objectContaining({ name: "Psi Defense II", changes: [{ key: "system.mods.psiDefenseMod", value: 20, priority: null, type: "add" }] })]]]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect(created).toHaveLength(1);
+    } finally {
+      game.items.delete(item.id);
+    }
+  });
+});
+
+describe("the 3.0 Psi Camouflage traits", () => {
+  test("a world past the Psi Defense step gives an old trait its effect without a notice, once", async () => {
+    const created = [];
+    const item = { id: "camouflage", name: "Psi Camouflage I", type: "traits", effects: [], createEmbeddedDocuments: async (type, data) => created.push([type, data]) };
+    game.items.set(item.id, item);
+    try {
+      expect(await runLadderFrom("2.9.0.7")).toEqual([]);
+      expect(created).toEqual([["ActiveEffect", [expect.objectContaining({ name: "Psi Camouflage I", changes: [{ key: "system.mods.psiCamouflageMod", value: -10, priority: null, type: "add" }] })]]]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect(created).toHaveLength(1);
+    } finally {
+      game.items.delete(item.id);
+    }
+  });
+});
+
+describe("the 3.0 Psi-Kick", () => {
+  test("a world past the Psi Camouflage step gives an old Psi-Kick its effect without a notice, once", async () => {
+    const created = [];
+    const item = { id: "kick", name: "Psi-Kick", type: "drug", effects: [], createEmbeddedDocuments: async (type, data) => created.push([type, data]) };
+    game.items.set(item.id, item);
+    try {
+      expect(await runLadderFrom("2.9.0.8")).toEqual([]);
+      expect(created).toEqual([["ActiveEffect", [expect.objectContaining({ name: "Psi-Kick", changes: [{ key: "system.mods.psiDefaultMod", value: 2, priority: null, type: "override" }] })]]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
       expect(created).toHaveLength(1);

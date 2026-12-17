@@ -4,7 +4,7 @@ import { usePoolFromChat } from "../../rolls/pools.js";
 import { takeDose, offerDose, claimDose, requestUseCheck, rollWearOffStress, demandWillpower, requestAddictionCheck } from "../../common/doses.js";
 import { postDefenceCards, rollRemainingDefences, applyTargetedAttack, rollDefence, yieldDefence, rollIdentify } from "../../rolls/attacks.js";
 import { rollAttackDamage, postStrikeCheck, requestStrikeCheck, STRIKE_CHECK_KEY } from "../../rolls/damage.js";
-import { lockedOutOf } from "../../rolls/psi.js";
+import { lockedOutOf, rollPsiEffect, controlInfluence } from "../../rolls/psi.js";
 import { putFailure } from "../../rolls/cards.js";
 import { weaponPreparation } from "../../common/weapon-functions.js";
 import { wirePreRollTargets } from "../../common/targeting.js";
@@ -236,6 +236,48 @@ export function registerChatCardBatch(quench) {
           assert.deepInclude(shape, { root: true, icon: true, stray: 0, primaryLast: true });
           assert.isTrue(after.getFlag("eclipsephase", "wearOff").rolled);
           assert.strictEqual(cardShape(after).buttons, 0);
+          return after;
+        }));
+      });
+
+      it("the compendium's Psi-Kick lets someone without Psi default the Psi skill to WIL x 2, though it lends a sleight and the Psi trait", async function () {
+        this.timeout(20000);
+        const source = await fromUuid("Compendium.eclipsephase.drugs-and-toxins.Item.xTStgV9zQ6zW071Z");
+        await keepingOnly(() => withTempActor({ type: "character", name: "Quench Taker", system: { aptitudes: { wil: { value: 15 } } }, items: [source.toObject()] }, async actor => {
+          await waitUntil(() => actor.getFlag("eclipsephase", "defaultMorphAdded"));
+          const before = actor.system.skillsMox.psi.roll;
+
+          await takeDose(actor, actor.items.find(item => item.name === "Psi-Kick"));
+          await waitUntil(() => actor.items.some(item => item.type === "aspect" && item.getFlag("eclipsephase", "grantedBy")), 5000);
+          await waitUntil(() => actor.system.additionalSystems.hasPsi > 0);
+
+          assert.deepEqual([before, actor.system.skillsMox.psi.roll], [15, 30]);
+        }));
+      });
+
+      it("a Controlled Infection card offers its async the influences and the roll, then shows the one chosen for a point of Moxie", async function () {
+        this.timeout(20000);
+        const items = [{ name: "Controlled Infection", type: "traits" }, { name: "Quench Sleight", type: "aspect", system: { strainFamily: "psi", psiType: "chi" } }];
+        const system = { psiStrain: { infection: 50 }, subStrain: { label: "architect" } };
+        await keepingOnly(() => withTempActor({ type: "character", name: "Quench Async", system, items }, async actor => {
+          await waitUntil(() => actor.getFlag("eclipsephase", "defaultMorphAdded"));
+          await actor.update({ "system.pools.moxie.value": 2 });
+          seedDice([uniformForFace(21, 100)]);
+          await rollPsiEffect(actor, game.user.id, false, {}, null, "public");
+          await waitUntil(() => newestWith("psiInfluence"));
+          const card = newestWith("psiInfluence");
+          const offered = cardShape(card);
+          const body = new DOMParser().parseFromString(card.content, "text/html").body;
+
+          await controlInfluence(card, 1);
+          await waitUntil(() => game.messages.get(card.id).getFlag("eclipsephase", "psiInfluence").chosen === 1 && actor.system.health.physical.value > 0);
+
+          const after = game.messages.get(card.id);
+          assert.deepInclude(offered, { root: true, buttons: 7, stray: 0, primaryLast: true });
+          assert.strictEqual(body.querySelector(".ownerOnlyControl")?.dataset.actorUuid, actor.uuid);
+          assert.strictEqual(actor.system.pools.moxie.value, 1);
+          assert.strictEqual(cardShape(after).buttons, 0);
+          assert.include(after.content, game.i18n.localize("ep2e.roll.dialog.push.chosenForMoxie"));
           return after;
         }));
       });
