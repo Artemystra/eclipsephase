@@ -955,6 +955,9 @@ target carries of its own - a registered family of a module can be asked for as 
 names of traits, ware and doses from `CONFIG.compendiumList.names`; `queryFinds`, `queryRows` and
 `answerQuery` are in `module/rolls/psi.js`, and a GM's client posts the card.
 
+3.0 also adds `lendSkill` (the async chooses one of its own skills on a card and the target has it
+at half its value while the effect runs - Implant Skill), see "Lent skills" below.
+
 A module adds its own with `registerLandingRule(id, { label, onLand, instant, bindsSkill, onReland, choose })`,
 and it appears in the sheet's list (`listLandingRules()` returns them all). `onLand({ attack, target, async, landing, result })` runs on landing.
 `instant` leaves no timed effect, `bindsSkill` gives the effect a skill to be chosen, and
@@ -1077,6 +1080,23 @@ uses too.
 An effect on `system.mods.psiRangedMod` changes every sleight its bearer uses at range - not by
 touch, on itself or as a field. Static is authored this way: a field without a test whose effect row
 puts -30 on that value.
+
+**Lent skills (3.0).** Any effect can lend its bearer a skill. For a fixed skill it carries a row
+on the skill's floor - `system.skillsVig.guns.floor`, type `upgrade` (`skillFloorKey(group, key)`):
+the skill is rolled at least at that value, the highest floor counts, and the bearer's own value
+stays where it is higher. The prepared skill says `lent: true` while a floor raises it. A Know or
+special skill is an item, so the effect names it in `flags.eclipsephase.lentSkill =
+{ type, name, value }` instead, and `lentItemSkill(actor, item, own)` gives the value and what
+lends it where that is more than the bearer's own. A bearer without the item gets a copy through
+`lendItems(actor, effect, items)`, marked `flags.eclipsephase.grantedBy` with the effect's id like
+what a dose grants; it goes when the effect is removed (`takeBackLent`). The sheet puts a warning
+triangle before a skill raised this way, naming the drug, sleight or item behind the effect
+(`effectSourceName`). All of it lives in `module/common/general-helper-functions.js`.
+
+The landing rule `"lendSkill"` uses this for Implant Skill: its card asks the async which of its
+own skills to lend (`lendableSkills(async, target)`: those it has points in, at half their value,
+the Psi skill only for a target with Psi), and the async's specialization rides along as an
+optional bonus on tests of that skill.
 
 **Healing.** `damage.mode` is `"damage"`, `"heal"` or `"none"`; empty, it reads as damage when a
 damage value is set (`sleightDamageMode`). A sleight whose mode is `"heal"` heals instead of attacking: `damage.target`

@@ -739,6 +739,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           }
           item.roll = (Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100;
           item.specroll = ((Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100) + 10;
+          SHEET.raiseLentSkill(actor, item);
           special.push(item);
           }
           else if (item.type === 'knowSkill') {
@@ -751,6 +752,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
             }
             item.roll = (Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100;
             item.specroll = ((Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100) + 10;
+            SHEET.raiseLentSkill(actor, item);
             know.push(item);
           }
           else if (item.type === "id"){
@@ -1157,6 +1159,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
       await super._onRender(context, options);
 
+      SHEET.markLentSkills(this.element, actor);
       SHEET.markBlockedRolls(this.element, actor);
 
       if (game.user.isGM || actor.isOwner){

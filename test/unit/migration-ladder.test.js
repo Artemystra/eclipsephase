@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.14";
+const LATEST_MIGRATION = "2.9.0.15";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -1174,6 +1174,28 @@ describe("the 3.0 fields of sleights", () => {
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
       expect([updated.length, created.length]).toEqual([2, 1]);
+    } finally {
+      for (const item of items) game.items.delete(item.id);
+    }
+  });
+});
+
+describe("the 3.0 skill Implant Skill lends", () => {
+  test("a world past the field step lets an old Implant Skill lend a skill, leaves one set by hand alone, once", async () => {
+    const updated = [];
+    const sleight = (id, name, system = {}) => ({ id, name, type: "aspect", system, effects: [], update: async data => updated.push([id, data]) });
+    const items = [
+      sleight("implant", "Implant Skill", { psiType: "gamma", duration: "hours" }),
+      sleight("own", "Implant Skill", { psiType: "gamma", duration: "hours", landingRule: "blockSkill" }),
+      sleight("stab", "Psychic Stab", { psiType: "gamma", duration: "instant" })
+    ];
+    for (const item of items) game.items.set(item.id, item);
+    try {
+      expect(await runLadderFrom("2.9.0.14")).toEqual([]);
+      expect(updated).toEqual([["implant", { "system.landingRule": "lendSkill" }]]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect(updated.length).toBe(1);
     } finally {
       for (const item of items) game.items.delete(item.id);
     }

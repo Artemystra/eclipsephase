@@ -436,3 +436,131 @@ export function effectRuleKey(labelKey) {
   if (typeof labelKey !== "string" || !labelKey.startsWith("ep2e.") || labelKey.endsWith(".")) return "";
   return "ep2e.rule." + labelKey.slice("ep2e.".length);
 }
+
+// Skills an effect lends. A fixed skill is raised by an effect row on its floor: the skill is rolled
+// at least at that value, and the highest floor counts. A Know or special skill is an item, so the
+// effect names it in a flag instead, and a body without the skill gets a copy marked as lent by the
+// effect, which goes again with it.
+
+// The flag on an effect that lends a Know or special skill: type, name and value.
+export const LENT_SKILL_FLAG = "lentSkill";
+// The flag on an item an effect lent, holding the effect's id.
+export const GRANTED_BY_FLAG = "grantedBy";
+const SKILL_GROUPS = ["skillsIns", "skillsMox", "skillsVig"];
+
+/**
+ * The key of the effect row that sets the least value a fixed skill is rolled at.
+ * @param {String} group - "skillsIns", "skillsMox" or "skillsVig"
+ * @param {String} key - The skill's key
+ * @returns {String} The key, to be used with the type "upgrade"
+ */
+export function skillFloorKey(group, key) {
+  return `system.${group}.${key}.floor`;
+}
+
+/**
+ * The effects at work on an actor, its items' included.
+ * @param {Actor} actor - The actor
+ * @returns {ActiveEffect[]} The active effects
+ */
+function workingEffects(actor) {
+  const all = typeof actor?.allApplicableEffects === "function" ? Array.from(actor.allApplicableEffects()) : Array.from(actor?.effects ?? []);
+  return all.filter(effect => effect.active !== false && !effect.disabled);
+}
+
+/**
+ * What an effect is known by: its drug, its sleight, or its own name.
+ * @param {ActiveEffect} effect - The effect
+ * @returns {String} The name
+ */
+export function effectSourceName(effect) {
+  const flags = effect?.flags?.eclipsephase ?? {};
+  const parent = effect?.parent?.documentName === "Item" ? effect.parent.name : null;
+  return flags.dose?.name ?? flags.sleight?.sleightName ?? parent ?? effect?.name ?? "";
+}
+
+/**
+ * What raised a fixed skill to its floor: the effect with the highest floor row for it.
+ * @param {Actor} actor - The actor
+ * @param {String} key - The skill's key
+ * @returns {String|null} The effect's source, or null when the skill stands at its own value
+ */
+export function skillFloorSource(actor, key) {
+  const group = SKILL_GROUPS.find(name => actor?.system?.[name]?.[key]);
+  if (!group || actor.system[group][key].lent !== true) return null;
+  const row = skillFloorKey(group, key);
+  let best = null;
+  for (const effect of workingEffects(actor)) {
+    for (const change of effect.changes ?? effect.system?.changes ?? []) {
+      if (change.key === row && (!best || Number(change.value) > best.value)) best = { value: Number(change.value), source: effectSourceName(effect) };
+    }
+  }
+  return best?.source ?? null;
+}
+
+/**
+ * The value an actor's Know or special skill is rolled at where an effect lends it higher than the
+ * actor's own.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The skill
+ * @param {Number} own - What the actor rolls it at by itself
+ * @returns {Object|null} value and source, or null when the actor's own value counts
+ */
+export function lentItemSkill(actor, item, own) {
+  let best = null;
+  for (const effect of workingEffects(actor)) {
+    const lent = effect.flags?.eclipsephase?.[LENT_SKILL_FLAG];
+    if (!lent || lent.type !== item.type || String(lent.name).toLowerCase() !== String(item.name).toLowerCase()) continue;
+    if (Number(lent.value) > (best?.value ?? own)) best = { value: Number(lent.value), source: effectSourceName(effect) };
+  }
+  return best;
+}
+
+/**
+ * What lent an item to an actor.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The item
+ * @returns {String|null} The lending effect's source, or null for an item of the actor's own
+ */
+export function lenderOf(actor, item) {
+  const id = item.getFlag?.("eclipsephase", GRANTED_BY_FLAG);
+  const effect = id ? Array.from(actor?.effects ?? []).find(candidate => candidate.id === id) : null;
+  return effect ? effectSourceName(effect) : null;
+}
+
+/**
+ * What an actor rolls a Know or special skill at by itself: its points and its aptitude, up to
+ * 100; a Threat rolls on the points alone.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The skill
+ * @returns {Number} The value
+ */
+export function ownItemSkill(actor, item) {
+  const points = Number(item.system?.value) || 0;
+  if (actor?.type === "goon") return points;
+  return Math.min(100, points + (Number(actor?.system?.aptitudes?.[item.system?.aptitude]?.value) || 0));
+}
+
+/**
+ * Puts items on an actor as lent by an effect.
+ * @param {Actor} actor - The actor
+ * @param {ActiveEffect} effect - The effect that lends them
+ * @param {Object[]} items - The items' data
+ * @returns {Promise<Item[]>} The items created
+ */
+export async function lendItems(actor, effect, items) {
+  if (!items.length) return [];
+  return actor.createEmbeddedDocuments("Item", items.map(data => foundry.utils.mergeObject(data, { flags: { eclipsephase: { [GRANTED_BY_FLAG]: effect.id } } }, { inplace: false })));
+}
+
+/**
+ * Takes the items an effect lent off the actor again.
+ * @param {Actor} actor - The actor
+ * @param {ActiveEffect} effect - The effect, as it was when removed
+ * @returns {Promise<Number>} How many items went
+ */
+export async function takeBackLent(actor, effect) {
+  const items = Array.from(actor?.items ?? []).filter(item => item.getFlag?.("eclipsephase", GRANTED_BY_FLAG) === effect.id);
+  if (items.length) await actor.deleteEmbeddedDocuments("Item", items.map(item => item.id));
+  return items.length;
+}

@@ -537,6 +537,11 @@ function applyChange(target, change, model) {
     if (delta !== current) setProperty(target, change.key, delta);
     return;
   }
+  if (change.type === "upgrade" || change.type === "downgrade") {
+    if (!["number", "boolean"].includes(getType(current))) return;
+    if (change.type === "upgrade" ? delta > current : delta < current) setProperty(target, change.key, delta);
+    return;
+  }
   if (change.type !== "add") return;
 
   let update;

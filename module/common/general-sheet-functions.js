@@ -681,6 +681,8 @@ function inducedChangeText({ key, value }) {
   if (INDUCED_FLAGS[key]) return label(INDUCED_FLAGS[key]);
   const skill = key.match(/^system\.(skillsIns|skillsMox|skillsVig)\.(.+)\.(?:mod|chiMod)$/);
   if (skill) return `${amount} ${game.i18n.localize(`ep2e.skills.${SKILL_GROUPS[skill[1]]}.${skill[2]}`)}`;
+  const floor = key.match(/^system\.(skillsIns|skillsMox|skillsVig)\.(.+)\.floor$/);
+  if (floor) return game.i18n.format("ep2e.item.inducedChanges.atLeast", { skill: game.i18n.localize(`ep2e.skills.${SKILL_GROUPS[floor[1]]}.${floor[2]}`), value });
   const pool = key.match(/^system\.pools\.(insight|moxie|vigor|flex)\.(?:mod|chiMod)$/);
   if (pool) return `${amount} ${game.i18n.localize(`ep2e.morph.currentMorph.${pool[1]}Label`)}`;
   const aptitude = key.match(/^system\.aptitudes\.(\w+)\.(?:mod|chiMod)$/);
@@ -1080,6 +1082,55 @@ export function itemToggle(html, item) {
     return result?.selection || null;
   }
 
+
+/**
+ * Raises a Know or special skill's row to what an effect lends, where that is more than the
+ * actor's own value, and notes what lends it. A lent copy names its lender even where the actor's
+ * aptitude alone reaches further than the lent value.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The skill, with the roll its row shows
+ * @returns {void}
+ */
+export function raiseLentSkill(actor, item) {
+  const lent = HELPER.lentItemSkill(actor, item, HELPER.ownItemSkill(actor, item));
+  item.lentBy = lent?.source ?? HELPER.lenderOf(actor, item);
+  if (!lent) return;
+  item.roll = lent.value;
+  item.specroll = lent.value + 10;
+}
+
+/**
+ * Puts a warning triangle after the name of every skill an effect raised to a value it lends, with
+ * what lends it. A name too long for its place beside the triangle ends in an ellipsis and shows
+ * whole in a tooltip, where the row has none for it already. A row that carries a triangle is left
+ * alone.
+ * @param {HTMLElement} root - The rendered sheet
+ * @param {Actor} actor - The actor
+ * @returns {void}
+ */
+export function markLentSkills(root, actor) {
+  for (const row of root.querySelectorAll(".skill")) {
+    const item = row.dataset.itemId ? actor.items.get(row.dataset.itemId) : null;
+    const key = row.querySelector("[data-type='skill'][data-key]")?.dataset.key;
+    const source = item ? item.lentBy ?? null : key ? HELPER.skillFloorSource(actor, key) : null;
+    const label = row.querySelector(".resource-label");
+    if (!source || !label || label.querySelector(".ep-skill-lent")) continue;
+    const name = document.createElement("span");
+    name.className = "ep-skill-lent-name";
+    name.append(...label.childNodes);
+    const triangle = document.createElement("i");
+    triangle.className = "fa-solid fa-triangle-exclamation ep-skill-lent";
+    triangle.dataset.tooltip = game.i18n.format("ep2e.skills.modifiedBy", { source });
+    label.classList.add("ep-skill-lent-label");
+    label.append(name, triangle);
+    if (row.querySelector(".tooltipText")) continue;
+    const whole = name.textContent.trim();
+    row.addEventListener("pointerenter", () => {
+      if (name.scrollWidth > name.clientWidth) name.dataset.tooltip = whole;
+      else delete name.dataset.tooltip;
+    });
+  }
+}
 
 /**
  * Turns the die of every test the actor cannot make into a warning triangle that says why. It stays

@@ -6,6 +6,11 @@ import { sleightRollOptions } from "../../module/rolls/modifiers.js";
 import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQueryRow, familyTier, QUERY_KINDS } from "../../module/rolls/psi.js";
 import { sleightOverTime, scaledOverTime, settleSleightOverTime, registerSleightOverTime, wearsWare, overTimeHalvers } from "../../module/rolls/psi.js";
 import { sleightField, fieldTracked, bodiesWithin, fieldTargets, fieldPass, FIELD_FLAG, FIELD_EFFECT } from "../../module/rolls/psi.js";
+import { lendableSkills } from "../../module/rolls/psi.js";
+import { registerGrantHooks } from "../../module/common/doses.js";
+import { skillFloorSource, lentItemSkill, ownItemSkill, LENT_SKILL_FLAG, GRANTED_BY_FLAG } from "../../module/common/general-helper-functions.js";
+import { inducedChanges, raiseLentSkill } from "../../module/common/general-sheet-functions.js";
+import { _ep30_missingLentSkill } from "../../module/common/migration.js";
 import { registerLandingRule, listLandingRules, registerFailOption } from "../../module/api/registry.js";
 import { cardFailures } from "../../module/rolls/cards.js";
 import { refuseForFamily, defenceDataset } from "../../module/rolls/attacks.js";
@@ -60,6 +65,7 @@ function async(additionalSystems = {}) {
     pack("Pyrokinesis_YNjVvxjSsKLIwJpe.json", "pyro1"),
     pack("Cryokinesis_Jwh6T8ZTxpNoc2lE.json", "cryo1"),
     pack("Basilisk_Aura_lgZD6BnKptQcO1qn.json", "aura1"),
+    pack("Implant_Skill_FMEamuDRcTN6LrGm.json", "implant1"),
     { _id: "probe1", name: "Probe", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "instant", landingRule: "query", query: { recipient: "gm", rows: [{ kind: "trait", name: "exsurgent" }, { kind: "ware", name: "Cyberbrain" }] }, infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "link1", name: "Mindlink", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "sustained", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "aphasia1", name: "Aphasia", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "minutes", description: "No words.", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
@@ -1420,5 +1426,147 @@ describe("a sleight that works as a field around the async", () => {
     expect(_ep30_missingStaticEffect(placed("Basilisk Aura"))).toBeNull();
     const row = loadPackItem("psi-sleights/Static_mwDrlNGwSPPK0ktO.json").effects[0].system.changes[0];
     expect([row.key, row.value, row.type]).toEqual([RANGED, -30, "add"]);
+  });
+});
+
+describe("a sleight that lends one of the async's skills", () => {
+  const choiceCards = () => createdMessages.filter(message => message.getFlag?.("eclipsephase", "sleightChoice"));
+  const lentCopies = actor => Array.from(actor.items).filter(item => item.getFlag("eclipsephase", GRANTED_BY_FLAG));
+  const FLOOR = "system.skillsVig.guns.floor";
+
+  /**
+   * An async with Guns 60 specialized in Railguns, Melee without points, the Psi skill, a Know
+   * skill at 51 and a special skill specialized in Shuttles.
+   * @returns {Promise<Actor>} The async
+   */
+  async function teacher() {
+    const caster = async();
+    await caster.update({ "system.skillsVig.guns.value": 60, "system.skillsVig.guns.specname": "Railguns", "system.skillsVig.melee.value": 0, "system.skillsMox.psi.value": 70 });
+    return caster;
+  }
+
+  /**
+   * Lands Implant Skill on a target and takes what the async may choose from.
+   * @param {Actor} caster - The async
+   * @param {Actor} target - The target
+   * @returns {Promise<Object>} request (the card's flag) and entries (what lendableSkills offers)
+   */
+  async function implant(caster, target) {
+    await landOn(caster, "implant1", target, 30);
+    const request = choiceCards().at(-1).getFlag("eclipsephase", "sleightChoice");
+    return { request, entries: lendableSkills(caster, target) };
+  }
+
+  const pick = (entries, id) => entries.find(entry => entry.id === id);
+  const choose = (request, entry) => applySleightChoice({ ...request, skillKey: entry.id, skillName: entry.label, lent: entry.lent });
+
+  beforeEach(async () => {
+    registerGrantHooks();
+  });
+
+  test("the async lends the skills it has points in at half their value, the Psi skill only to a target with Psi, and none it has on loan", async () => {
+    const caster = await teacher();
+    await caster.createEmbeddedDocuments("Item", [
+      { name: "Physics", type: "knowSkill", system: { value: 51, aptitude: "cog" } },
+      { name: "Pilot", type: "specialSkill", system: { value: 40, aptitude: "ref", specname: "Shuttles" } },
+      { name: "Untrained", type: "knowSkill", system: { value: 0, aptitude: "cog" } },
+      { name: "Borrowed", type: "knowSkill", system: { value: 30, aptitude: "cog" }, flags: { eclipsephase: { [GRANTED_BY_FLAG]: "effect1" } } }
+    ]);
+    const ana = mind("Ana");
+    const psychic = makeActor({ type: "character", name: "Psychic", items: [{ name: "Psi I", type: "traits", system: {} }, { name: "Spam", type: "aspect", system: { psiType: "gamma" } }] });
+
+    const offered = lendableSkills(caster, ana);
+    expect(offered.map(entry => [entry.id, entry.lent.value])).toEqual([["guns", 30], ["physics", 25], ["pilot", 20]]);
+    expect(pick(offered, "guns").lent).toEqual({ group: "skillsVig", key: "guns", value: 30, spec: "Railguns" });
+    expect(pick(offered, "pilot").lent).toMatchObject({ type: "specialSkill", name: "Pilot", spec: "Shuttles", item: { name: "Pilot", type: "specialSkill", system: { value: 0, specname: "", aptitude: "ref" } } });
+    expect(lendableSkills(caster, psychic).map(entry => entry.id)).toContain("psi");
+  });
+
+  test("the compendium's Implant Skill asks the async, raises a fixed skill of the target to half the async's, and offers the async's specialization", async () => {
+    const caster = await teacher();
+    const ana = mind("Ana");
+    const { request, entries } = await implant(caster, ana);
+
+    expect(request).toMatchObject({ rule: "lendSkill", asyncUuid: caster.uuid, targetUuid: ana.uuid });
+    expect(ana.system.skillsVig.guns.lent).toBe(false);
+    await choose(request, pick(entries, "guns"));
+
+    const [effect] = sleightEffects(ana);
+    expect(effect.name).toContain("ep2e.skills.vigorSkills.guns");
+    expect(effect.changes).toEqual([{ key: FLOOR, type: "upgrade", value: "30" }]);
+    expect([ana.system.skillsVig.guns.roll, ana.system.skillsVig.guns.lent, skillFloorSource(ana, "guns")]).toEqual([30, true, "Implant Skill"]);
+    expect([ana.system.skillsVig.melee.lent, skillFloorSource(ana, "melee")]).toEqual([false, null]);
+    expect(sleightRollOptions(ana, { key: "guns" }).map(entry => [entry.name, entry.shown])).toEqual([["Railguns", "+10"]]);
+    expect(sleightRollOptions(ana, { key: "melee" })).toEqual([]);
+    expect(inducedChanges({ effects: [effect] })).toEqual([game.i18n.format("ep2e.item.inducedChanges.atLeast", { skill: game.i18n.localize("ep2e.skills.vigorSkills.guns"), value: "30" })]);
+  });
+
+  test("a target better at the skill than half the async keeps its own value", async () => {
+    const caster = await teacher();
+    const ana = mind("Ana");
+    await ana.update({ "system.skillsVig.guns.value": 45 });
+    const own = ana.system.skillsVig.guns.roll;
+    const { request, entries } = await implant(caster, ana);
+    await choose(request, pick(entries, "guns"));
+
+    expect(own).toBeGreaterThan(30);
+    expect([ana.system.skillsVig.guns.roll, ana.system.skillsVig.guns.lent, skillFloorSource(ana, "guns")]).toEqual([own, false, null]);
+  });
+
+  test("a Know skill the target lacks comes as a lent copy rolled at half the async's value, and goes with the sleight", async () => {
+    const caster = await teacher();
+    await caster.createEmbeddedDocuments("Item", [{ name: "Physics", type: "knowSkill", system: { value: 51, aptitude: "cog" } }]);
+    const ana = mind("Ana");
+    const { request, entries } = await implant(caster, ana);
+    await choose(request, pick(entries, "physics"));
+
+    const [effect] = sleightEffects(ana);
+    const [copy] = lentCopies(ana);
+    expect(effect.getFlag("eclipsephase", LENT_SKILL_FLAG)).toEqual({ type: "knowSkill", name: "Physics", value: 25 });
+    expect([copy.name, copy.type, copy.system.value, copy.getFlag("eclipsephase", GRANTED_BY_FLAG)]).toEqual(["Physics", "knowSkill", 0, effect.id]);
+    expect(lentItemSkill(ana, copy, ownItemSkill(ana, copy))).toEqual({ value: 25, source: "Implant Skill" });
+    raiseLentSkill(ana, copy);
+    expect([copy.roll, copy.specroll, copy.lentBy]).toEqual([25, 35, "Implant Skill"]);
+
+    await ana.update({ "system.aptitudes.cog.value": 30 });
+    const able = lentCopies(ana)[0];
+    able.roll = ownItemSkill(ana, able);
+    raiseLentSkill(ana, able);
+    expect([ownItemSkill(ana, able), lentItemSkill(ana, able, 30), able.roll, able.lentBy]).toEqual([30, null, 30, "Implant Skill"]);
+
+    await ana.deleteEmbeddedDocuments("ActiveEffect", [effect.id]);
+    await until(() => !lentCopies(ana).length);
+    expect(lentCopies(ana)).toEqual([]);
+  });
+
+  test("a target with the Know skill keeps its item and rolls the higher value; the same skill lent again passes the copy on", async () => {
+    const caster = await teacher();
+    await caster.createEmbeddedDocuments("Item", [{ name: "Physics", type: "knowSkill", system: { value: 51, aptitude: "cog" } }]);
+    const ana = mind("Ana");
+    const [own] = await ana.createEmbeddedDocuments("Item", [{ name: "physics", type: "knowSkill", system: { value: 10, aptitude: "cog" } }]);
+    const bo = mind("Bo");
+    const first = await implant(caster, ana);
+    await choose(first.request, pick(first.entries, "physics"));
+
+    expect(lentCopies(ana)).toEqual([]);
+    expect(lentItemSkill(ana, own, 10)).toEqual({ value: 25, source: "Implant Skill" });
+    expect(lentItemSkill(ana, own, 40)).toBeNull();
+
+    const second = await implant(caster, bo);
+    await choose(second.request, pick(second.entries, "physics"));
+    const earlier = sleightEffects(bo)[0].id;
+    const third = await implant(caster, bo);
+    await choose(third.request, pick(third.entries, "physics"));
+    await until(() => sleightEffects(bo).length === 1);
+
+    expect(sleightEffects(bo)[0].id).not.toBe(earlier);
+    expect(lentCopies(bo).map(item => item.getFlag("eclipsephase", GRANTED_BY_FLAG))).toEqual([sleightEffects(bo)[0].id]);
+  });
+
+  test("an Implant Skill placed before 3.0 gets its special effect, one set by hand does not", () => {
+    expect(_ep30_missingLentSkill({ name: "Implant Skill", type: "aspect", system: {} })).toEqual({ "system.landingRule": "lendSkill" });
+    expect(_ep30_missingLentSkill({ name: "Implant Skill", type: "aspect", system: { landingRule: "blockSkill" } })).toBeNull();
+    expect(_ep30_missingLentSkill({ name: "Block Skill", type: "aspect", system: {} })).toBeNull();
+    expect(loadPackItem("psi-sleights/Implant_Skill_FMEamuDRcTN6LrGm.json").system.landingRule).toBe("lendSkill");
   });
 });

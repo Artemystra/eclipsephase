@@ -517,6 +517,7 @@
       "museOf": "Muse of:"
     },
     "skills": {
+      "modifiedBy": "Modified by '{source}'",
       "placeholders": {
         "specialization": "Specialization",
         "additionalSpec": "No Spec"
@@ -1020,6 +1021,10 @@
         "boostSkill": "{sleight} landed on {target}. Choose the physical skill to raise.",
         "boostSkillButton": "Choose Skill",
         "boostCopy": "Which physical skill does the sleight raise?",
+        "lendSkill": "{sleight} landed on {target}. Choose the skill {target} gets at half its value.",
+        "lendSkillButton": "Choose Skill",
+        "lendCopy": "Which of your skills does the sleight lend, at half its value?",
+        "noSkill": "{async} has no skill to lend.",
         "failSkill": "{sleight} landed on {target} with a superior success. Choose how the error strikes.",
         "failSkillButton": "Choose",
         "alterDuration": "{sleight} landed on {target}. Choose a running drug or toxin.",
@@ -1220,6 +1225,7 @@
         "rest": "on rest recovery",
         "ignoreWounds": "Ignores {count} wound(s)",
         "ignoreTrauma": "Ignores {count} trauma(s)",
+        "atLeast": "{skill} at least {value}",
         "psiArmor": "Grants Mental Armor"
       },
       "general": {
@@ -1361,6 +1367,7 @@
             "tip": "Add special effect on successful hit",
             "select": "- Select -",
             "boostSkill": "Raise a physical skill",
+            "lendSkill": "Lend one of the async's skills",
             "blockSkill": "Block a skill",
             "failSkill": "Induce an error",
             "recharge": "Quick recharge",

@@ -503,6 +503,7 @@
       "museOf": "Muse of:"
     },
     "skills": {
+      "modifiedBy": "Modificado por '{source}'",
       "placeholders": {
         "specialization": "Especialização",
         "additionalSpec": "Sem Esp"
@@ -1002,6 +1003,10 @@
         "boostSkill": "{sleight} atingiu {target}. Escolha a perícia física a aumentar.",
         "boostSkillButton": "Escolher perícia",
         "boostCopy": "Qual perícia física o sleight aumenta?",
+        "lendSkill": "{sleight} atingiu {target}. Escolha a perícia que {target} recebe pela metade do valor.",
+        "lendSkillButton": "Escolher perícia",
+        "lendCopy": "Qual das suas perícias o sleight empresta, pela metade do valor?",
+        "noSkill": "{async} não tem nenhuma perícia para emprestar.",
         "failSkill": "{sleight} atingiu {target} com sucesso superior. Escolha como o erro age.",
         "failSkillButton": "Escolher",
         "alterDuration": "{sleight} atingiu {target}. Escolha uma droga ou toxina ativa.",
@@ -1201,6 +1206,7 @@
         "rest": "na recuperação",
         "ignoreWounds": "Ignora {count} ferimento(s)",
         "ignoreTrauma": "Ignora {count} trauma(s)",
+        "atLeast": "{skill} pelo menos {value}",
         "psiArmor": "Concede armadura mental"
       },
       "general": {
@@ -1339,6 +1345,7 @@
             "tip": "Adicionar efeito especial em acerto bem-sucedido",
             "select": "- Selecionar -",
             "boostSkill": "Aumentar uma perícia física",
+            "lendSkill": "Emprestar uma perícia do async",
             "blockSkill": "Bloquear perícia",
             "failSkill": "Induzir erro",
             "recharge": "Recarga rápida",

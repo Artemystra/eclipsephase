@@ -2602,6 +2602,28 @@ h3.subheaderBlank {
   cursor: help;
 }
 
+/* A skill an effect lends: its name gives way to the triangle after it. */
+.eclipsephase .ep-skill-lent-label {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.eclipsephase .ep-skill-lent-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eclipsephase .ep-skill-lent {
+  flex: none;
+  color: var(--warning);
+  margin-left: 4px;
+  cursor: help;
+}
+
 .noShow {
   display: none;
 }

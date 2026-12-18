@@ -503,6 +503,7 @@
       "museOf": "Muse of:"
     },
     "skills": {
+      "modifiedBy": "Modificado por '{source}'",
       "placeholders": {
         "specialization": "Specialization",
         "additionalSpec": "No Spec"
@@ -1002,6 +1003,10 @@
         "boostSkill": "{sleight} ha alcanzado a {target}. Elige la habilidad física que aumenta.",
         "boostSkillButton": "Elegir habilidad",
         "boostCopy": "¿Qué habilidad física aumenta el sleight?",
+        "lendSkill": "{sleight} ha alcanzado a {target}. Elige la habilidad que {target} recibe a la mitad de su valor.",
+        "lendSkillButton": "Elegir habilidad",
+        "lendCopy": "¿Cuál de tus habilidades presta el sleight, a la mitad de su valor?",
+        "noSkill": "{async} no tiene ninguna habilidad que prestar.",
         "failSkill": "{sleight} afecta a {target} con un éxito superior. Elige cómo actúa el error.",
         "failSkillButton": "Elegir",
         "alterDuration": "{sleight} afecta a {target}. Elige una droga o toxina activa.",
@@ -1201,6 +1206,7 @@
         "rest": "a la recuperación",
         "ignoreWounds": "Ignora {count} herida(s)",
         "ignoreTrauma": "Ignora {count} trauma(s)",
+        "atLeast": "{skill} al menos {value}",
         "psiArmor": "Otorga armadura mental"
       },
       "general": {
@@ -1339,6 +1345,7 @@
             "tip": "Añadir efecto especial al acertar",
             "select": "- Seleccionar -",
             "boostSkill": "Aumentar una habilidad física",
+            "lendSkill": "Prestar una habilidad del async",
             "blockSkill": "Bloquear habilidad",
             "failSkill": "Inducir error",
             "recharge": "Recarga rápida",

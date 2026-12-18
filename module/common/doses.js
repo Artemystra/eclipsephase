@@ -1,7 +1,7 @@
 import { drugVector, doseOnset, dosesRemaining, isAmmoPack, consumeDose, parseAddictionMod } from "./drugs.js";
 import { durationRunOut, isTimedSpan, SECONDS_PER } from "./time.js";
 import { diceFormula, actorAudience, postCard, CARD_TEMPLATE, selectedTokenActor, pickActorFromList, timedEffectData, deleteRunOutEffects, cloneCompendiumItem, findCompendiumItem } from "./general-sheet-functions.js";
-import { SYSTEM_SOCKET, registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere } from "./general-helper-functions.js";
+import { SYSTEM_SOCKET, registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere, takeBackLent, GRANTED_BY_FLAG } from "./general-helper-functions.js";
 import { RollCheck, rollToChat, WEAPON_DAMAGE_OUTPUT, TaskRollModifier, signed, DEFAULT_ROLL } from "../rolls/dice.js";
 import { settleOnRoll, postCheckCard, requestCardCheck, modifiersOnRoll, registerCheckCard } from "../rolls/cards.js";
 import { GLOBAL_MOD_KEY } from "../rolls/modifiers.js";
@@ -276,9 +276,8 @@ export function registerDoseHooks() {
  */
 async function endDoseRemnants(actor, effect) {
   const conditions = Array.from(actor.effects ?? []).filter(entry => entry.getFlag?.("eclipsephase", "incapacitatedBy") === effect.id);
-  const items = Array.from(actor.items ?? []).filter(item => item.getFlag?.("eclipsephase", "grantedBy") === effect.id);
   if (conditions.length) await actor.deleteEmbeddedDocuments("ActiveEffect", conditions.map(entry => entry.id));
-  if (items.length) await actor.deleteEmbeddedDocuments("Item", items.map(item => item.id));
+  await takeBackLent(actor, effect);
 }
 
 /**
@@ -1751,7 +1750,7 @@ export async function grantTemporaryItems(actor, effect, random = Math.random) {
   const rows = pick(packages, random);
   const incoming = [];
   const lend = data => {
-    foundry.utils.setProperty(data, "flags.eclipsephase.grantedBy", effect.id);
+    foundry.utils.setProperty(data, `flags.eclipsephase.${GRANTED_BY_FLAG}`, effect.id);
     incoming.push(placeGrant(actor, data));
   };
   for (const row of rows) {
@@ -1774,6 +1773,7 @@ export async function grantTemporaryItems(actor, effect, random = Math.random) {
 /**
  * Hangs the grants on the dose: granted on the active GM's client when a dose takes hold - a
  * renewal keeps what was granted - and taken off again, by whoever removed it, when the dose ends.
+ * What any other effect lent goes with that effect in the same way.
  * @returns {void}
  */
 export function registerGrantHooks() {
@@ -1782,6 +1782,10 @@ export function registerGrantHooks() {
     const dose = effect.getFlag?.("eclipsephase", "dose");
     const actor = effect.parent;
     if (dose?.grants?.length && actor instanceof Actor) grantTemporaryItems(actor, effect);
+  });
+  Hooks.on("deleteActiveEffect", (effect, options, userId) => {
+    if (!madeHere(userId, options) || !(effect.parent instanceof Actor)) return;
+    if (effect.getFlag?.("eclipsephase", "dose") === undefined) takeBackLent(effect.parent, effect);
   });
 }
 

@@ -4086,6 +4086,33 @@ export async function migrationPre30Fields() {
   await game.settings.set("eclipsephase", "migrationVersion", FIELD_MIGRATION);
 }
 
+export const LENT_SKILL_MIGRATION = "2.9.0.15";
+
+/**
+ * The special effect an Implant Skill placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingLentSkill(item) {
+  if (item.type !== "aspect" || item.name !== "Implant Skill") return null;
+  if (item.system?.landingRule && item.system.landingRule !== "none") return null;
+  return { "system.landingRule": "lendSkill" };
+}
+
+/**
+ * Lets every Implant Skill placed before 3.0 lend a skill: the world's own items, every actor's and
+ * every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30LentSkill() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const lent = _ep30_missingLentSkill(item);
+    if (lent) await item.update(lent);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", LENT_SKILL_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

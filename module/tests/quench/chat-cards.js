@@ -4,7 +4,7 @@ import { usePoolFromChat } from "../../rolls/pools.js";
 import { takeDose, offerDose, claimDose, requestUseCheck, rollWearOffStress, demandWillpower, requestAddictionCheck } from "../../common/doses.js";
 import { postDefenceCards, rollRemainingDefences, applyTargetedAttack, rollDefence, yieldDefence, rollIdentify } from "../../rolls/attacks.js";
 import { rollAttackDamage, postStrikeCheck, requestStrikeCheck, STRIKE_CHECK_KEY } from "../../rolls/damage.js";
-import { lockedOutOf, rollPsiEffect, controlInfluence, settleSleightOverTime, endSustaining } from "../../rolls/psi.js";
+import { lockedOutOf, rollPsiEffect, controlInfluence, settleSleightOverTime, endSustaining, lendableSkills, applySleightChoice } from "../../rolls/psi.js";
 import { putFailure } from "../../rolls/cards.js";
 import { weaponPreparation } from "../../common/weapon-functions.js";
 import { wirePreRollTargets } from "../../common/targeting.js";
@@ -822,6 +822,7 @@ export function registerChatCardBatch(quench) {
       const NEGATIVE_REFRACTION = `${SLEIGHTS}klDn4H47RMHvriV1`;
       const SENSE_INFECTION = `${SLEIGHTS}6ETxnRvXgGwpAIaY`;
       const PYROKINESIS = `${SLEIGHTS}YNjVvxjSsKLIwJpe`;
+      const IMPLANT_SKILL = `${SLEIGHTS}FMEamuDRcTN6LrGm`;
       const EXSURGENT = "Compendium.eclipsephase.traits.Item.HY8psWOkZhTUwhLW";
 
       /**
@@ -1122,6 +1123,63 @@ export function registerChatCardBatch(quench) {
             await item.sheet.close();
           }
         });
+      });
+
+      it("the compendium's Implant Skill raises the target's Guns to half the async's and lends a Know skill it lacks, each marked on the sheet, until the sleight ends", async function () {
+        this.timeout(40000);
+        const data = await carrying([IMPLANT_SKILL]);
+        data.system.skillsVig = { guns: { value: 60, specname: "Railguns" } };
+        data.items.push({ type: "knowSkill", name: "Quench Lore", system: { value: 50, aptitude: "cog" } });
+        const choice = () => newestWith("sleightChoice");
+        const lend = async (caster, target, id) => {
+          const before = choice()?.id;
+          const defended = newestWith("attackDefence")?.id;
+          await castAt(caster, "Implant Skill", [target]);
+          await waitUntil(() => newestWith("attackDefence") && newestWith("attackDefence").id !== defended, 8000);
+          await yieldDefence(newestWith("attackDefence"), target.uuid);
+          await waitUntil(() => choice() && choice().id !== before, 8000);
+          const entry = lendableSkills(caster, target).find(candidate => candidate.id === id);
+          await applySleightChoice({ ...choice().getFlag("eclipsephase", "sleightChoice"), messageId: choice().id, skillKey: entry.id, skillName: entry.label, lent: entry.lent });
+        };
+        await keepingOnly(() => withTempActor(data, caster => withTempActor({ type: "character", name: "Quench Ana", system: { aptitudes: { wil: { value: 15 }, ref: { value: 10 }, cog: { value: 10 } } } }, async ana => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded") && caster.getFlag("eclipsephase", "defaultMorphAdded"));
+          assert.strictEqual(ana.system.skillsVig.guns.floor, 0, "an actor made before this version has the value too");
+          const own = ana.system.skillsVig.guns.roll;
+
+          await lend(caster, ana, "guns");
+          await waitUntil(() => ana.system.skillsVig.guns.lent === true, 8000);
+          assert.isBelow(own, 30);
+          assert.strictEqual(ana.system.skillsVig.guns.roll, 30, "half the async's 60");
+          assert.deepEqual(sleightRollOptions(ana, { key: "guns" }).map(entry => [entry.name, entry.shown]), [["Railguns", "+10"]]);
+
+          await lend(caster, ana, "quench lore");
+          const copy = () => ana.items.find(item => item.type === "knowSkill" && item.name === "Quench Lore");
+          await waitUntil(() => copy(), 8000);
+          assert.isOk(copy().getFlag("eclipsephase", "grantedBy"), "the copy is marked as lent");
+
+          await ana.sheet.render(true);
+          try {
+            const marks = () => Array.from(ana.sheet.element?.querySelectorAll(".skill .ep-skill-lent") ?? []);
+            await waitUntil(() => marks().length >= 2, 8000);
+            const tooltip = game.i18n.format("ep2e.skills.modifiedBy", { source: "Implant Skill" });
+            assert.isTrue(marks().every(mark => mark.dataset.tooltip === tooltip), "each mark names the sleight");
+            assert.isNotNull(ana.sheet.element.querySelector(`.skill[data-item-id="${copy().id}"] .ep-skill-lent`), "the lent copy is marked");
+            assert.isTrue(marks().every(mark => mark.parentElement.lastElementChild === mark && mark.previousElementSibling?.classList.contains("ep-skill-lent-name")), "the mark follows the skill's name");
+            assert.include(marks().map(mark => mark.previousElementSibling.textContent.trim()), "Quench Lore");
+            const row = ana.sheet.element.querySelector(`.skill[data-item-id="${copy().id}"]`);
+            assert.strictEqual(Number(row.querySelector("[data-rollvalue]").dataset.rollvalue), 25, "half the async's 50, more than the target's own COG");
+            assert.strictEqual(Number(ana.sheet.element.querySelector(".skill [data-key='guns']").dataset.rollvalue), 30);
+          } finally {
+            await ana.sheet.close();
+          }
+
+          const effects = Array.from(ana.effects).filter(effect => effect.getFlag("eclipsephase", "sleight"));
+          assert.lengthOf(effects, 2, "each use lends its own skill");
+          await ana.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
+          await waitUntil(() => !copy() && ana.system.skillsVig.guns.lent === false, 8000);
+          assert.strictEqual(ana.system.skillsVig.guns.roll, own);
+          return null;
+        })));
       });
 
       it("Configure on Skinflex asks which of its bearer's special skills are disguise skills and keeps the ticked one", async function () {

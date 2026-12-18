@@ -510,6 +510,7 @@
       "museOf": "Muse von:"
     },
     "skills": {
+      "modifiedBy": "Verändert durch '{source}'",
       "placeholders": {
         "specialization": "Spezialisierung",
         "additionalSpec": "No Spec"
@@ -1012,6 +1013,10 @@
         "boostSkill": "{sleight} ist auf {target} gelandet. Wähle den physischen Skill, der steigt.",
         "boostSkillButton": "Skill wählen",
         "boostCopy": "Welchen physischen Skill erhöht der Sleight?",
+        "lendSkill": "{sleight} ist auf {target} gelandet. Wähle den Skill, den {target} zum halben Wert erhält.",
+        "lendSkillButton": "Skill wählen",
+        "lendCopy": "Welchen deiner Skills verleiht der Sleight zum halben Wert?",
+        "noSkill": "{async} hat keinen Skill zum Verleihen.",
         "failSkill": "{sleight} ist mit einem überragenden Erfolg auf {target} gelandet. Wähle, wie der Fehler wirkt.",
         "failSkillButton": "Wählen",
         "alterDuration": "{sleight} ist auf {target} gelandet. Wähle eine laufende Droge oder ein Toxin.",
@@ -1211,6 +1216,7 @@
         "rest": "auf Erholung",
         "ignoreWounds": "Ignoriert {count} Wunde(n)",
         "ignoreTrauma": "Ignoriert {count} Trauma(ta)",
+        "atLeast": "{skill} mindestens {value}",
         "psiArmor": "Gewährt mentale Rüstung"
       },
       "general": {
@@ -1352,6 +1358,7 @@
             "tip": "Spezialeffekt bei erfolgreichem Treffer hinzufügen",
             "select": "- Auswählen -",
             "boostSkill": "Physischen Skill erhöhen",
+            "lendSkill": "Einen Skill des Async verleihen",
             "blockSkill": "Fertigkeit sperren",
             "failSkill": "Fehler auslösen",
             "recharge": "Schnelle Erholung",

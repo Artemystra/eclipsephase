@@ -789,6 +789,10 @@ export default class EPactor extends Actor {
     else
       skill.derived = skill.value + Number(skill.mod)
 
+    const floor = Number(skill.floor) || 0
+    skill.lent = floor > Number(skill.derived)
+    if (skill.lent) skill.derived = floor
+
     skill.roll = Number(skill.derived)
     skill.specialized = skill.roll + 10
   }

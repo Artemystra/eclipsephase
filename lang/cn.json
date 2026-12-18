@@ -502,6 +502,7 @@
       "museOf": "Muse of:"
     },
     "skills": {
+      "modifiedBy": "由 '{source}' 修改",
       "placeholders": {
         "specialization": "专精",
         "additionalSpec": "无专精"
@@ -1001,6 +1002,10 @@
         "boostSkill": "{sleight} 已作用于 {target}。选择要提升的身体技能。",
         "boostSkillButton": "选择技能",
         "boostCopy": "该异能提升哪项身体技能？",
+        "lendSkill": "{sleight} 已作用于 {target}。选择 {target} 以半值获得的技能。",
+        "lendSkillButton": "选择技能",
+        "lendCopy": "该异能以半值借出你的哪项技能？",
+        "noSkill": "{async} 没有可借出的技能。",
         "failSkill": "{sleight} 以卓越成功命中 {target}。请选择失误的方式。",
         "failSkillButton": "选择",
         "alterDuration": "{sleight} 命中 {target}。请选择一种生效中的药物或毒素。",
@@ -1200,6 +1205,7 @@
         "rest": "休息恢复",
         "ignoreWounds": "忽略 {count} 处创伤",
         "ignoreTrauma": "忽略 {count} 次精神创伤",
+        "atLeast": "{skill} 至少 {value}",
         "psiArmor": "获得精神护甲"
       },
       "general": {
@@ -1338,6 +1344,7 @@
             "tip": "命中成功时添加特殊效果",
             "select": "- 选择 -",
             "boostSkill": "提升一项身体技能",
+            "lendSkill": "借出异能者的一项技能",
             "blockSkill": "封锁技能",
             "failSkill": "诱发失误",
             "recharge": "快速恢复",

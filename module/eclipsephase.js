@@ -473,6 +473,7 @@ Hooks.once("ready", async function() {
   const beforeQuery = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.QUERY_MIGRATION, gameVersion);
   const beforeSleightOverTime = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SLEIGHT_OVER_TIME_MIGRATION, gameVersion);
   const beforeFields = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.FIELD_MIGRATION, gameVersion);
+  const beforeLentSkill = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.LENT_SKILL_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -824,6 +825,9 @@ Hooks.once("ready", async function() {
 
   // Static and the epsilon fields work around the async.
   if (beforeFields && (!before29 || startMigration)) await update.migrationPre30Fields();
+
+  // Implant Skill lends a skill.
+  if (beforeLentSkill && (!before29 || startMigration)) await update.migrationPre30LentSkill();
 
     if(endMigration){
       await migrationEnd(endMigration)

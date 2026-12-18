@@ -3,7 +3,7 @@ import { TaskRollModifier, TaskRoll, TASK_RESULT, TASK_RESULT_TEXT, rollCalc, TA
 import * as pools from "./pools.js";
 import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE, diceFormula } from "../common/general-sheet-functions.js";
 import { registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere } from "../common/socket.js";
-import { effectRuleKey } from "../common/general-helper-functions.js";
+import { effectRuleKey, skillFloorKey, ownItemSkill, lendItems, LENT_SKILL_FLAG, GRANTED_BY_FLAG } from "../common/general-helper-functions.js";
 import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
 import { durationRunOut } from "../common/time.js";
@@ -890,6 +890,8 @@ const PSI_ANIMAL_MODIFIER = -30;
 const PSI_TOUCH_MODIFIER = 20;
 const SLEIGHT_ARMOR = ["mental", "energy", "kinetic"];
 const SKILL_BOOST = 10;
+// The id of the bonus a lent skill offers for the async's specialization.
+const LENT_SPEC = "lentSpec";
 // House rule: Core p.276 doubles a critical's effect. Damage still does, in the damage formula.
 const CRITICAL_EFFECT_FACTOR = 4;
 
@@ -1400,7 +1402,7 @@ export async function landSleight(attack, target, outcome, options = {}) {
  */
 async function offerLandingChoice(attack, target, async, landing, result) {
     const potency = sleightPotency(landing, result);
-    const extra = landing.rule === "boostSkill" ? { bonus: SKILL_BOOST * potency.count * potency.factor } : {};
+    const extra = landing.rule === "boostSkill" ? { bonus: SKILL_BOOST * potency.count * potency.factor } : landing.rule === "lendSkill" ? { asyncUuid: async?.uuid ?? null } : {};
     const names = { target: target.name, async: async?.name ?? "", sleight: landing.name };
     const card = { icon: "fa-brain", color: "--iconBlue" };
     if (landing.rule === "recharge") {
@@ -1502,14 +1504,85 @@ async function chooseBoostedSkill({ target, request }) {
 }
 
 /**
+ * The skills an async can lend a target: its own, at half their value, rounded down. Skills it has
+ * no points in are left out, as are those it only has on loan, and the Psi skill goes only to a
+ * target with Psi.
+ * @param {Actor} async - The async
+ * @param {Actor} target - The target
+ * @returns {Object[]} id, label and lent per skill, by label; lent holds the value, the async's
+ *   specialization, and group with key for a fixed skill or type, name and item for an item
+ */
+export function lendableSkills(async, target) {
+    const system = async?.system ?? {};
+    const psiFits = isAsync(target);
+    const fixed = ["skillsIns", "skillsMox", "skillsVig"].flatMap(group => Object.entries(system[group] ?? {})
+        .filter(([key, skill]) => Number(skill.value) > 0 && (key !== "psi" || psiFits))
+        .map(([key, skill]) => ({ id: key.toLowerCase(), label: game.i18n.localize(skill.name), lent: { group, key, value: Math.floor((Number(skill.roll) || 0) / 2), spec: String(skill.specname ?? "").trim() } })));
+    const own = Array.from(async?.items ?? [])
+        .filter(item => ["specialSkill", "knowSkill"].includes(item.type) && Number(item.system?.value) > 0 && !item.getFlag?.("eclipsephase", GRANTED_BY_FLAG))
+        .map(item => ({ id: item.name.toLowerCase(), label: item.name, lent: { type: item.type, name: item.name, value: Math.floor(ownItemSkill(async, item) / 2), spec: String(item.system?.specname ?? "").trim(), item: { name: item.name, type: item.type, img: item.img, system: { ...foundry.utils.deepClone(item.system), value: 0, specname: "" } } } }));
+    return [...fixed, ...own].filter(entry => entry.lent.value > 0).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * Asks which of the async's skills a sleight lends its target.
+ * @param {Object} context - target and request, with the async's uuid
+ * @returns {Promise<Boolean>} True when something was chosen
+ */
+async function chooseLentSkill({ target, request }) {
+    const async = request.asyncUuid ? await fromUuid(request.asyncUuid) : null;
+    const entries = async ? lendableSkills(async, target) : [];
+    if (!entries.length) {
+        ui.notifications.warn(game.i18n.format("ep2e.psi.choice.noSkill", { async: async?.name ?? "" }));
+        return false;
+    }
+    const skillKey = await selectFromSearchableList(entries.map(({ id, label, lent }) => ({ id, label: `${label} (${lent.value})` })), "ep2e.psi.choice.skillHeader", "ep2e.psi.choice.lendCopy");
+    if (!skillKey) return false;
+    const entry = entries.find(candidate => candidate.id === skillKey);
+    return applySleightChoice({ ...request, skillKey, skillName: entry.label, lent: entry.lent });
+}
+
+/**
+ * What a lent skill writes on the sleight's effect: the floor row of a fixed skill or the note of an
+ * item skill, and the async's specialization as a bonus offered on tests of that skill.
+ * @param {Object} lent - What lendableSkills gave for the skill
+ * @param {String} skillKey - The key a roll of the skill carries
+ * @param {Object[]} rollOptions - The bonuses the effect offers already
+ * @returns {Object} The update
+ */
+function lentSkillUpdate(lent, skillKey, rollOptions) {
+    const spec = lent.spec ? { [`flags.eclipsephase.${SLEIGHT_FLAG}.rollOptions`]: [...rollOptions.filter(option => option.id !== LENT_SPEC), { id: LENT_SPEC, label: lent.spec, value: 10, appliesTo: [skillKey] }] } : {};
+    if (lent.group) return { ...spec, "system.changes": [{ key: skillFloorKey(lent.group, lent.key), type: "upgrade", value: String(lent.value) }] };
+    return { ...spec, [`flags.eclipsephase.${LENT_SKILL_FLAG}`]: { type: lent.type, name: lent.name, value: lent.value } };
+}
+
+/**
+ * Gives the target a copy of a lent item skill it does not have, lent by the sleight's effect. A
+ * copy an effect being renewed had lent passes on to the new effect.
+ * @param {Actor} target - The target
+ * @param {ActiveEffect} effect - The sleight's effect
+ * @param {Object} lent - What lendableSkills gave for the skill
+ * @param {ActiveEffect[]} renewed - The effects this one replaces
+ * @returns {Promise<void>} Resolves once the target has the skill
+ */
+async function lendMissingSkill(target, effect, lent, renewed) {
+    const earlier = renewed.map(other => other.id);
+    const passed = Array.from(target.items).filter(item => earlier.includes(item.getFlag?.("eclipsephase", GRANTED_BY_FLAG)));
+    for (const item of passed) await item.update({ [`flags.eclipsephase.${GRANTED_BY_FLAG}`]: effect.id });
+    if (!lent.item || Array.from(target.items).some(item => item.type === lent.type && item.name.toLowerCase() === lent.name.toLowerCase())) return;
+    await lendItems(target, effect, [lent.item]);
+}
+
+/**
  * Carries out a choice made on a landing rule's card, and closes the card with what was chosen. The
  * active GM does it where this user may not.
  * @param {Object} request - rule, targetUuid, attackId, sleightName, messageId, and skillKey with
- *   skillName, or superiorFailure, or effectId with factor; bonus on a skill it raises
+ *   skillName, or superiorFailure, or effectId with factor; bonus on a skill it raises, lent for a
+ *   skill it lends
  * @returns {Promise<Boolean>} True when done or handed to the GM
  */
 export async function applySleightChoice(request) {
-    const { rule, targetUuid, attackId, sleightName, messageId, skillKey = null, skillName = null, superiorFailure = false, effectId = null, factor = 1, bonus = 0 } = request;
+    const { rule, targetUuid, attackId, sleightName, messageId, skillKey = null, skillName = null, superiorFailure = false, effectId = null, factor = 1, bonus = 0, lent = null } = request;
     const target = targetUuid ? await fromUuid(targetUuid) : null;
     if (!target) return false;
     const message = messageId ? game.messages.get(messageId) : null;
@@ -1539,11 +1612,12 @@ export async function applySleightChoice(request) {
             chosen = game.i18n.format("ep2e.psi.choice.superiorChosen", { sleight: sleightName, target: target.name });
         } else {
             const name = game.i18n.format("ep2e.psi.choice.effectName", { sleight: sleightName, skill: skillName });
-            await effect.update({ name, [`flags.eclipsephase.${SLEIGHT_FLAG}.name`]: name, [`flags.eclipsephase.${SLEIGHT_FLAG}.choice`]: { rule, skillKey, skillName }, ...(bonus ? { "system.changes": [{ key: `system.skillsVig.${skillKey}.mod`, type: "add", value: String(bonus) }] } : {}) });
+            await effect.update({ name, [`flags.eclipsephase.${SLEIGHT_FLAG}.name`]: name, [`flags.eclipsephase.${SLEIGHT_FLAG}.choice`]: { rule, skillKey, skillName }, ...(bonus ? { "system.changes": [{ key: `system.skillsVig.${skillKey}.mod`, type: "add", value: String(bonus) }] } : {}), ...(lent ? lentSkillUpdate(lent, skillKey, effect.getFlag("eclipsephase", SLEIGHT_FLAG).rollOptions ?? []) : {}) });
             const renewed = Array.from(target.effects).filter(other => {
                 const earlier = other.getFlag?.("eclipsephase", SLEIGHT_FLAG)?.choice;
                 return other.id !== effect.id && earlier?.rule === rule && earlier.skillKey === skillKey;
             });
+            if (lent) await lendMissingSkill(target, effect, lent, renewed);
             if (renewed.length) await target.deleteEmbeddedDocuments("ActiveEffect", renewed.map(other => other.id), { [CASCADE_OPTION]: false });
             chosen = game.i18n.format("ep2e.psi.choice.skillChosen", { sleight: sleightName, target: target.name, skill: skillName });
         }
@@ -1560,6 +1634,7 @@ registerLandingRule("eyeContact", { label: "ep2e.item.aspect.table.landingRule.e
 registerLandingRule("blockSkill", { label: "ep2e.item.aspect.table.landingRule.blockSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseBlockedSkill });
 registerLandingRule("failSkill", { label: "ep2e.item.aspect.table.landingRule.failSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseError, onReland: context => SUPERIOR_RESULTS.includes(context.result) ? postLandingCard(context) : undefined });
 registerLandingRule("boostSkill", { label: "ep2e.item.aspect.table.landingRule.boostSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseBoostedSkill });
+registerLandingRule("lendSkill", { label: "ep2e.item.aspect.table.landingRule.lendSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseLentSkill });
 registerLandingRule("recharge", { label: "ep2e.item.aspect.table.landingRule.recharge", instant: true, onLand: postLandingCard });
 registerLandingRule("query", { label: "ep2e.item.aspect.table.landingRule.query", instant: true, onLand: landQuery });
 registerLandingRule("alterDuration", { label: "ep2e.item.aspect.table.landingRule.alterDuration", instant: true, onLand: postLandingCard, choose: chooseSubstance });
