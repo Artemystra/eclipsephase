@@ -335,6 +335,7 @@ Hooks.once('init', async function() {
     "systems/eclipsephase/templates/item/partials/field-dice.hbs",
     "systems/eclipsephase/templates/item/partials/field-cost.hbs",
     "systems/eclipsephase/templates/item/partials/induced-changes.hbs",
+    "systems/eclipsephase/templates/item/partials/roll-options.hbs",
     "systems/eclipsephase/templates/item/partials/aspect-mechanics.hbs",
     "systems/eclipsephase/templates/item/partials/weapon-choice-pills.hbs",
     "systems/eclipsephase/templates/item/partials/grenade-details.hbs",
@@ -468,6 +469,7 @@ Hooks.once("ready", async function() {
   const beforePsiCamouflage = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_CAMOUFLAGE_MIGRATION, gameVersion);
   const beforePsiKick = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_KICK_MIGRATION, gameVersion);
   const beforeEpsilon = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.EPSILON_MIGRATION, gameVersion);
+  const beforeOptionalBonuses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.OPTIONAL_BONUS_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -807,6 +809,9 @@ Hooks.once("ready", async function() {
   if (beforePsiKick && (!before29 || startMigration)) await update.migrationPre30PsiKick();
   // Epsilon sleights are for NPCs and Threats only, and Strip Memory lasts days.
   if (beforeEpsilon && (!before29 || startMigration)) await update.migrationPre30Epsilon();
+
+  // Sleights carry their optional bonuses, and Negative Refraction its invisibility.
+  if (beforeOptionalBonuses && (!before29 || startMigration)) await update.migrationPre30OptionalBonuses();
 
     if(endMigration){
       await migrationEnd(endMigration)

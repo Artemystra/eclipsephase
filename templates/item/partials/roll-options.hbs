@@ -1,0 +1,35 @@
+{{!-- The bonuses an item offers as tick boxes in a roll dialog: one row per bonus, in the columns of the item's sheet,
+     and an empty row to write the next one into. The name takes all columns but the last, which holds the value and,
+     beside the tests, the row's controls. The inputs carry ids so a re-render keeps the keyboard where it was. --}}
+{{#if showRollOptions}}
+<div class="effect-section roll-options">
+    <div class="flexrow subheader" data-tooltip="{{localize 'ep2e.item.rollOptions.tip'}}">
+        <h3 class="subheader dialog">{{localize "ep2e.item.rollOptions.headline"}}</h3>
+    </div>
+    {{#each rollOptionRows as |row|}}
+    <div class="roll-option-row ep-sheet-grid ep-sheet-grid-{{@root.effectTab.columns}}" data-option-index="{{row.index}}">
+        <label class="ep-field roll-option-name-field">
+            <span class="resource-label">{{localize "ep2e.item.rollOptions.name"}}</span>
+            <input type="text" class="roll-option-name" id="roll-option-{{row.index}}-name" onFocus="this.select()" value="{{row.name}}" placeholder="{{localize 'ep2e.item.rollOptions.newName'}}"{{#if row.name}} data-tooltip="{{row.name}}"{{/if}}{{#unless @root.editable}} disabled{{/unless}}/>
+        </label>
+        <label class="ep-field">
+            <span class="resource-label">{{localize "ep2e.item.rollOptions.value"}}</span>
+            <input type="number" class="roll-option-value" id="roll-option-{{row.index}}-value" onFocus="this.select()" value="{{row.value}}" placeholder="0"{{#unless @root.editable}} disabled{{/unless}}/>
+        </label>
+        {{!-- Always there, so the empty row is as high as the others. --}}
+        <p class="footnote roll-option-footnote {{#if row.open}}roll-option-footnote-off{{/if}}">{{localize "ep2e.item.rollOptions.offered" tests=row.tests}}</p>
+        {{#if @root.editable}}
+        <div class="roll-option-controls-row">
+            {{#if row.open}}
+            <button type="button" class="roll-option-tests" disabled>{{localize "ep2e.item.rollOptions.tests"}}</button>
+            <span class="ep-control-disabled"><i class="far fa-times-circle awesomeIcon"></i></span>
+            {{else}}
+            <button type="button" class="roll-option-tests">{{localize "ep2e.item.rollOptions.tests"}}</button>
+            <a class="roll-option-delete" data-tooltip="{{localize 'ep2e.item.rollOptions.remove'}}"><i class="far fa-times-circle awesomeIcon"></i></a>
+            {{/if}}
+        </div>
+        {{/if}}
+    </div>
+    {{/each}}
+</div>
+{{/if}}

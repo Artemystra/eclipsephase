@@ -984,18 +984,20 @@ export function sleightSpan(system, actor, pushes = new Set()) {
 /**
  * What a sleight leaves when it lands, read off the sleight at its roll: its blueprint effects'
  * changes, its situational options, who gets them and for how long, the healing it does, or its landing
- * rule. An instant sleight with neither healing nor a rule leaves nothing behind.
+ * rule. An instant sleight with options leaves them for good (Core p.276: its effect is permanent
+ * and lasts without effort); one with neither healing, a rule nor options leaves nothing behind.
  * @param {Item} sleight - The sleight
  * @param {Actor} actor - The async
  * @param {Set<String>} pushes - What gammaPushes reported
- * @returns {Object|null} The landing data, or null for an instant sleight
+ * @returns {Object|null} The landing data, or null for an instant sleight that leaves nothing
  */
 export function sleightLanding(sleight, actor, pushes = new Set()) {
     const system = sleight?.system ?? {};
     const duration = sleightDurationKey(system);
     const heal = sleightHealing(sleight);
     const rule = getLandingRule(system.landingRule) ? system.landingRule : null;
-    if (!heal && !rule && !LASTING_DURATIONS.includes(duration)) return null;
+    const rollOptions = Array.isArray(system.rollOptions) ? foundry.utils.deepClone(system.rollOptions) : [];
+    if (!heal && !rule && !LASTING_DURATIONS.includes(duration) && !rollOptions.length) return null;
     return {
         rule,
         strainFamily: system.strainFamily ?? "psi",
@@ -1009,7 +1011,7 @@ export function sleightLanding(sleight, actor, pushes = new Set()) {
         duration,
         span: sleightSpan(system, actor, pushes),
         changes: Array.from(sleight.effects ?? []).flatMap(effect => foundry.utils.deepClone(effect.changes ?? [])).filter(change => change.key !== NPC_ONLY_MARKER),
-        rollOptions: Array.isArray(system.rollOptions) ? foundry.utils.deepClone(system.rollOptions) : [],
+        rollOptions,
         affects: AFFECTS.includes(system.affects) ? system.affects : "target",
         repeat: system.repeatPerSuperior === true,
         multiplier: pushes.has("effect") ? 2 : 1,
@@ -1109,6 +1111,7 @@ export async function sleightEffectData(landing, potency, { target, onAsync = fa
                 key: choosing && attackId ? `${landing.name}:${attackId}` : sleightKey(landing, named ? target : null),
                 name,
                 sleightName: landing.name,
+                against: named ? target.name : null,
                 targetUuid: target?.uuid ?? null,
                 asyncUuid: landing.asyncUuid ?? null,
                 sustained: landing.duration === "sustained",

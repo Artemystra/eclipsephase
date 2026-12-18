@@ -3913,6 +3913,60 @@ export async function migrationPre30Epsilon() {
   await game.settings.set("eclipsephase", "migrationVersion", EPSILON_MIGRATION);
 }
 
+// A world stamped with it has sleights that carry their optional bonuses and their invisibility.
+export const OPTIONAL_BONUS_MIGRATION = "2.9.0.11";
+
+// The optional bonuses the sleights of 3.0 carry, and what else each needs to hand them on.
+const _ep30_SLEIGHT_BONUSES = {
+  "Mimic": { "system.rollOptions": [{ id: "impersonate", label: "ep2e.psi.option.impersonate", value: 10, appliesTo: ["deceive"] }], "system.repeatPerSuperior": true, "system.affects": "async" },
+  "Enhanced Creativity": { "system.rollOptions": [{ id: "creativity", label: "ep2e.psi.option.creativity", value: 10, appliesTo: ["know", "special", "infosec", "interface", "program", "research"] }] },
+  "Pattern Recognition": { "system.rollOptions": [{ id: "patterns", label: "ep2e.psi.option.patterns", value: 10, appliesTo: ["infosec", "perceive", "research"] }] }
+};
+
+// The sights Negative Refraction hides its target from, as an invisibility cloak does.
+const _ep30_HIDDEN_KEY = "system.additionalSystems.hiddenFrom.";
+const _ep30_REFRACTED_SIGHTS = ["sight", "infrared", "lidar", "tRay"];
+
+/**
+ * The optional bonus a sleight placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingSleightBonus(item) {
+  const update = item.type === "aspect" ? _ep30_SLEIGHT_BONUSES[item.name] : null;
+  if (!update || (item.system?.rollOptions ?? []).length) return null;
+  return foundry.utils.deepClone(update);
+}
+
+/**
+ * The invisibility a Negative Refraction placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingRefraction(item) {
+  if (item.type !== "aspect" || item.name !== "Negative Refraction") return null;
+  if (Array.from(item.effects ?? []).some(effect => [...(effect.changes ?? []), ...(effect.system?.changes ?? [])].some(change => String(change?.key ?? "").startsWith(_ep30_HIDDEN_KEY)))) return null;
+  const changes = _ep30_REFRACTED_SIGHTS.map(sight => ({ key: `${_ep30_HIDDEN_KEY}${sight}`, value: true, priority: null, type: "override" }));
+  return { name: "Visual Modifier", img: item.img, disabled: false, transfer: true, changes, flags: { eclipsephase: { visualModifier: true } }, system: { changes } };
+}
+
+/**
+ * Gives the sleights placed before 3.0 their optional bonuses, and Negative Refraction its
+ * invisibility: the world's own items, every actor's and every unlinked token's, and the world's
+ * item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30OptionalBonuses() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const bonus = _ep30_missingSleightBonus(item);
+    if (bonus) await item.update(bonus);
+    const refraction = _ep30_missingRefraction(item);
+    if (refraction) await item.createEmbeddedDocuments("ActiveEffect", [refraction]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", OPTIONAL_BONUS_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

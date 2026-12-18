@@ -979,10 +979,13 @@
         "against": "{sleight} ({target})"
       },
       "option": {
-        "socialTests": "Soziale Fertigkeitstests gegen das Ziel",
-        "basiliskHacks": "Widerstand gegen Basilisk-Hacks",
+        "socialTests": "Empathic Scan",
+        "basiliskHacks": "Neural Hardening",
         "lostSense": "Braucht {sense}",
-        "visualCoordination": "Visuelle Koordination während des Starrens"
+        "visualCoordination": "Basilisk Stare",
+        "impersonate": "Nachahmen",
+        "creativity": "Enhanced Creativity",
+        "patterns": "Pattern Recognition"
       },
       "sustain": {
         "name": "Hält: {sleight} ({targets})",
@@ -1142,6 +1145,28 @@
     "item": {
 "morph": {
 "poolsHeadline": "Pools", "morphImage": "Morph-Bild", "morphImageInfo": "Das Bild dieses Morphs im Morph-Tab des Charakterbogens und in Listen wie dem Kompendium. Es ändert das Token nicht.", "tokenImage": "Token-Bild", "tokenImageInfo": "Das Bild, das das Token des Charakters zeigt, solange der Charakter in diesem Morph steckt: Beim Sleeven wechseln der Prototyp-Token und die Tokens des Charakters auf der aktiven Szene. Ohne Bild zeigt das Token das eigene Bild des Charakters."},
+      "rollOptions": {
+        "headline": "Optionale Boni",
+        "tip": "Wird im Würfeldialog der gewählten Proben als Häkchen angeboten, solange der Gegenstand wirkt.",
+        "name": "Name",
+        "value": "Wert",
+        "tests": "Konfigurieren",
+        "everyTest": "Jede Probe",
+        "knowSkills": "Wissens-Skills",
+        "specialSkills": "Spezialfertigkeiten",
+        "testsHeader": "{name}: Proben",
+        "testsHint": "Hake die Proben an, bei denen dieser Bonus angeboten wird. Ist keine angehakt, wird er bei jeder Probe angeboten.",
+        "other": "Weitere Skills",
+        "otherHint": "Namen weiterer Skills, durch Kommas getrennt.",
+        "newName": "Neuer Bonus",
+        "remove": "Diesen Bonus entfernen",
+        "offered": "Angeboten bei: {tests}",
+        "group": {
+          "aptitudes": "Aptitude Checks",
+          "skills": "Skills",
+          "kinds": "Skills nach Art"
+        }
+      },
       "inducedChanges": {
         "headline": "Ausgelöste Änderungen",
         "allActions": "auf alle Aktionen",
@@ -1732,8 +1757,7 @@
         },
         "skillSetup": {
           "headline": "Spezialfertigkeiten",
-          "none": "Keine gewählt",
-          "button": "Wählen"
+          "none": "Keine gewählt"
         }
       }
     },

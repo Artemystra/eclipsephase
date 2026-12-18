@@ -969,10 +969,13 @@
         "against": "{sleight} ({target})"
       },
       "option": {
-        "socialTests": "Tiradas de habilidades sociales contra el objetivo",
-        "basiliskHacks": "Resistir hackeos basilisco",
+        "socialTests": "Empathic Scan",
+        "basiliskHacks": "Neural Hardening",
         "lostSense": "Depende de {sense}",
-        "visualCoordination": "Coordinación visual mientras mira fijamente"
+        "visualCoordination": "Basilisk Stare",
+        "impersonate": "Suplantar",
+        "creativity": "Enhanced Creativity",
+        "patterns": "Pattern Recognition"
       },
       "sustain": {
         "name": "Manteniendo: {sleight} ({targets})",
@@ -1132,6 +1135,28 @@
     "item": {
 "morph": {
 "poolsHeadline": "Reservas", "morphImage": "Imagen del morfo", "morphImageInfo": "La imagen de este morfo en la pestaña de morfo de la hoja de personaje y en listas como el compendio. No cambia el token.", "tokenImage": "Imagen del token", "tokenImageInfo": "La imagen que muestra el token del personaje mientras está enfundado en este morfo: al enfundarse cambian el token prototipo y los tokens del personaje en la escena activa. Sin imagen, el token muestra la imagen propia del personaje."},
+      "rollOptions": {
+        "headline": "Bonificaciones opcionales",
+        "tip": "Se ofrece como casilla en el diálogo de tirada de las pruebas elegidas, mientras el objeto actúe.",
+        "name": "Nombre",
+        "value": "Valor",
+        "tests": "Configurar",
+        "everyTest": "Todas las pruebas",
+        "knowSkills": "Know Skills",
+        "specialSkills": "Habilidades especiales",
+        "testsHeader": "{name}: pruebas",
+        "testsHint": "Marca las pruebas en las que se ofrece esta bonificación. Si no marcas ninguna, se ofrece en todas.",
+        "other": "Otras habilidades",
+        "otherHint": "Nombres de otras habilidades, separados por comas.",
+        "newName": "Nueva bonificación",
+        "remove": "Quitar esta bonificación",
+        "offered": "Se ofrece en: {tests}",
+        "group": {
+          "aptitudes": "Aptitude Checks",
+          "skills": "Habilidades",
+          "kinds": "Habilidades por tipo"
+        }
+      },
       "inducedChanges": {
         "headline": "Cambios inducidos",
         "allActions": "a todas las acciones",
@@ -1705,8 +1730,7 @@
         },
         "skillSetup": {
           "headline": "Habilidades especiales",
-          "none": "Ninguna elegida",
-          "button": "Elegir"
+          "none": "Ninguna elegida"
         }
       }
     },

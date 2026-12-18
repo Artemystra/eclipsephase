@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.10";
+const LATEST_MIGRATION = "2.9.0.11";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -1061,6 +1061,41 @@ describe("the 3.0 epsilon sleights", () => {
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
       expect([created.length, updated.length]).toEqual([2, 1]);
+    } finally {
+      for (const item of items) game.items.delete(item.id);
+    }
+  });
+});
+
+describe("the 3.0 optional bonuses of sleights", () => {
+  test("a world past the epsilon step gives old sleights their bonus and Negative Refraction its invisibility, without a notice, once", async () => {
+    const created = [];
+    const updated = [];
+    const sleight = (id, name, system = {}, effects = []) => ({
+      id, name, type: "aspect", img: `${id}.png`, system, effects,
+      createEmbeddedDocuments: async (type, data) => created.push([id, type, data]),
+      update: async data => updated.push([id, data])
+    });
+    const items = [
+      sleight("mimic", "Mimic", { psiType: "gamma", duration: "instant" }),
+      sleight("pattern", "Pattern Recognition", { psiType: "chi" }),
+      sleight("own", "Enhanced Creativity", { psiType: "chi", rollOptions: [{ id: "mine", label: "Mine", value: 5, appliesTo: [] }] }),
+      sleight("refraction", "Negative Refraction", { psiType: "epsilon", duration: "sustained" }),
+      sleight("stab", "Psychic Stab", { psiType: "gamma", duration: "instant" })
+    ];
+    for (const item of items) game.items.set(item.id, item);
+    try {
+      expect(await runLadderFrom("2.9.0.10")).toEqual([]);
+      expect(updated).toEqual([
+        ["mimic", { "system.rollOptions": [{ id: "impersonate", label: "ep2e.psi.option.impersonate", value: 10, appliesTo: ["deceive"] }], "system.repeatPerSuperior": true, "system.affects": "async" }],
+        ["pattern", { "system.rollOptions": [{ id: "patterns", label: "ep2e.psi.option.patterns", value: 10, appliesTo: ["infosec", "perceive", "research"] }] }]
+      ]);
+      expect(created.map(([id, type, data]) => [id, type, data[0].name, data[0].disabled, data[0].flags, data[0].changes.map(change => change.key)])).toEqual([
+        ["refraction", "ActiveEffect", "Visual Modifier", false, { eclipsephase: { visualModifier: true } }, ["sight", "infrared", "lidar", "tRay"].map(sight => `system.additionalSystems.hiddenFrom.${sight}`)]
+      ]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect([created.length, updated.length]).toEqual([1, 2]);
     } finally {
       for (const item of items) game.items.delete(item.id);
     }

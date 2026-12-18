@@ -969,10 +969,13 @@
         "against": "{sleight} ({target})"
       },
       "option": {
-        "socialTests": "Testes de perícias sociais contra o alvo",
-        "basiliskHacks": "Resistir a hacks basilisco",
+        "socialTests": "Empathic Scan",
+        "basiliskHacks": "Neural Hardening",
         "lostSense": "Depende de {sense}",
-        "visualCoordination": "Coordenação visual enquanto encara"
+        "visualCoordination": "Basilisk Stare",
+        "impersonate": "Personificar",
+        "creativity": "Enhanced Creativity",
+        "patterns": "Pattern Recognition"
       },
       "sustain": {
         "name": "Sustentando: {sleight} ({targets})",
@@ -1132,6 +1135,28 @@
     "item": {
 "morph": {
 "poolsHeadline": "Reservas", "morphImage": "Imagem do morfo", "morphImageInfo": "A imagem deste morfo na aba de morfo da ficha do personagem e em listas como o compêndio. Ela não muda o token.", "tokenImage": "Imagem do token", "tokenImageInfo": "A imagem que o token do personagem mostra enquanto ele ocupa este morfo: ao encapar, mudam o token protótipo e os tokens do personagem na cena ativa. Sem imagem, o token mostra a imagem própria do personagem."},
+      "rollOptions": {
+        "headline": "Bônus opcionais",
+        "tip": "Oferecido como caixa de seleção no diálogo de rolagem dos testes escolhidos, enquanto o item estiver em efeito.",
+        "name": "Nome",
+        "value": "Valor",
+        "tests": "Configurar",
+        "everyTest": "Todos os testes",
+        "knowSkills": "Perícias de Saber",
+        "specialSkills": "Perícias especiais",
+        "testsHeader": "{name}: testes",
+        "testsHint": "Marque os testes em que este bônus é oferecido. Sem nenhum marcado, ele é oferecido em todos.",
+        "other": "Outras perícias",
+        "otherHint": "Nomes de outras perícias, separados por vírgulas.",
+        "newName": "Novo bônus",
+        "remove": "Remover este bônus",
+        "offered": "Oferecido em: {tests}",
+        "group": {
+          "aptitudes": "Aptitude Checks",
+          "skills": "Perícias",
+          "kinds": "Perícias por tipo"
+        }
+      },
       "inducedChanges": {
         "headline": "Mudanças induzidas",
         "allActions": "em todas as ações",
@@ -1719,8 +1744,7 @@
         },
         "skillSetup": {
           "headline": "Perícias especiais",
-          "none": "Nenhuma escolhida",
-          "button": "Escolher"
+          "none": "Nenhuma escolhida"
         }
       }
     },

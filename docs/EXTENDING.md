@@ -566,8 +566,14 @@ applies:
 }
 ```
 
-`appliesTo` lists skill keys, aptitude keys, or `"know"` for any Know skill; an empty list matches
-every check. `label` is a localization key or plain text. `random` rolls the sign - plus or minus
+`appliesTo` lists skill keys, aptitude keys, `"know"` for any Know skill or `"special"` for any
+special skill (3.0); an empty list matches every check. `label` is a localization key or plain text.
+The sheets of ware, drugs and sleights edit these rows under "Optional Bonuses" (3.0): each row
+holds name, value and the tests picked in a dialog, an empty row starts the next (`rollOptionRows`, `editRollOption`,
+`removeRollOption`, `pickOptionTests` in `module/rolls/modifiers.js`); whatever else an option carries
+is kept. For an option with `specialSkill` the dialog also asks which of the bearer's special skills
+are of that kind. A sleight's option shows in the roll dialog by its own `label` alone, followed by
+the target's name where the sleight's effect lies on the async. `random` rolls the sign - plus or minus
 `value`, even odds. `automatic` applies the option on every matching check without offering it.
 `replacesGlobal` stands in for the drug's own penalty to all actions on that roll, for a drug whose
 penalty is stronger in one situation.
@@ -969,7 +975,7 @@ defence takes it back. The sleight's fields:
 | `targetRule` | `"any"` (default), `"self"` (no target is picked; it goes to the async) or `"others"` (the async's own token is refused) |
 | `affects` | `"target"` (default), `"async"` (the effect goes to the async, named after the target - Empathic Scan) or `"both"` |
 | `repeatPerSuperior` | Each superior success applies the effect once more |
-| `rollOptions` | Conditional modifiers as a drug authors them; the roll dialog offers them under "Sleights" while the effect runs (`sleightRollOptions` in `module/rolls/modifiers.js`) |
+| `rollOptions` | Conditional modifiers as a drug authors them; the roll dialog offers them under "Sleights" while the effect runs (`sleightRollOptions` in `module/rolls/modifiers.js`). A chi sleight offers its own to its bearer for as long as it works (3.0). An instant sleight that carries any leaves its effect without an end, as Mimic does (3.0; Core p.276: an instant sleight's effect is permanent) |
 | `condition` | A condition of Core p.226 the effect on the target carries as its status, with the condition's icon and modifiers (2.9); `"impaired"` goes a level deeper, -10 a level, per time the sleight applies (`SLEIGHT_CONDITIONS`) |
 
 Added changes and option values scale: a number is multiplied, a dice formula such as `"1d6"` is

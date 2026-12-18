@@ -52,6 +52,7 @@ function async(additionalSystems = {}) {
     pack("Short_Circuit_aH5xFkIr9iCM6SkR.json", "circuit1"),
     pack("Pain_Ok2NLRCJ0fhGs5pl.json", "pain1"),
     pack("Block_Sense_ReUtU29tn1QhRGUF.json", "sense1"),
+    pack("Mimic_O7O01Og1uuu7GZwm.json", "mimic1"),
     { _id: "link1", name: "Mindlink", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "sustained", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "aphasia1", name: "Aphasia", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "minutes", description: "No words.", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "quick1", name: "Quick", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "instant", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } }
@@ -237,14 +238,77 @@ describe("what a sleight leaves where it lands (Core p.276)", () => {
     const [scan] = sleightEffects(caster);
     expect(sleightEffects(ana)).toHaveLength(0);
     expect(scan.name).toBe('ep2e.psi.sleightEffect.against {"sleight":"Empathic Scan","target":"Ana"}');
-    expect(sleightRollOptions(caster, { key: "kinesics" }).map(entry => entry.option.value)).toEqual([20]);
+    expect(sleightRollOptions(caster, { key: "kinesics" }).map(entry => [entry.name, entry.option.value])).toEqual([["ep2e.psi.option.socialTests: Ana", 20]]);
     expect(sleightRollOptions(caster, { key: "wil", apttype: "wil" })).toEqual([]);
+  });
+
+  test("Mimic, an instant sleight, leaves its option on the async for good: named after the target, offered on Deceive only", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    expect(sleightRollOptions(caster, { key: "deceive" })).toEqual([]);
+    await landOn(caster, "mimic1", ana, 50);
+    await until(() => sleightEffects(caster).length);
+
+    const [mimic] = sleightEffects(caster);
+    expect(sleightEffects(ana)).toHaveLength(0);
+    expect(mimic.name).toBe('ep2e.psi.sleightEffect.against {"sleight":"Mimic","target":"Ana"}');
+    expect(mimic.duration?.value ?? null).toBeNull();
+    expect(mimic.getFlag("eclipsephase", SLEIGHT_FLAG).sustained).toBe(false);
+    expect(mimic.getFlag("eclipsephase", SLEIGHT_FLAG).against).toBe("Ana");
+    expect(sleightRollOptions(caster, { key: "deceive" }).map(entry => [entry.name, entry.option.value])).toEqual([["ep2e.psi.option.impersonate: Ana", 20]]);
+    expect(sleightRollOptions(caster, { key: "persuade" })).toEqual([]);
+  });
+
+  test("an instant sleight without options, healing or a rule still leaves nothing behind", () => {
+    const ana = mind("Ana");
+
+    expect(sleightLanding({ name: "S", system: { duration: "instant" } }, ana)).toBeNull();
+    expect(sleightLanding({ name: "S", system: { duration: "instant", rollOptions: [] } }, ana)).toBeNull();
+    expect(sleightLanding({ name: "S", system: { duration: "instant", rollOptions: [{ id: "a", label: "x", value: 10 }] } }, ana)).toMatchObject({ duration: "instant", span: null, rollOptions: [{ id: "a", label: "x", value: 10 }] });
   });
 
   test("a gamma sleight's own effects are a blueprint, a chi sleight's are not", () => {
     expect(isEffectBlueprint({ type: "aspect", system: { psiType: "gamma" } })).toBe(true);
     expect(isEffectBlueprint({ type: "aspect", system: { psiType: "epsilon" } })).toBe(true);
     expect(isEffectBlueprint({ type: "aspect", system: { psiType: "chi" } })).toBe(false);
+  });
+});
+
+describe("the optional bonuses of chi sleights", () => {
+  const pack = (file, id) => ({ ...loadPackItem(`psi-sleights/${file}`), _id: id });
+  const chi = () => [pack("Pattern_Recognition_fJzHKzhrFvpzgRIJ.json", "pattern1"), pack("Enhanced_Creativity_OgniLDo0kNJizNT1.json", "creative1")];
+  const skills = [{ name: "Know: Art", type: "knowSkill", system: { aptitude: "int" } }, { name: "HW: Robotics", type: "specialSkill", system: { aptitude: "cog" } }];
+  const offered = (actor, key) => sleightRollOptions(actor, { key }).map(entry => [entry.drug, entry.field, entry.shown]);
+
+  test("the compendium's Pattern Recognition and Enhanced Creativity offer their bonus to their bearer in the tests they name", () => {
+    const actor = makeActor({ type: "character", items: [...chi(), ...skills] });
+
+    expect(offered(actor, "perceive")).toEqual([["Pattern Recognition", "sleightOption-pattern1-patterns", "+10"]]);
+    expect(offered(actor, "Know: Art")).toEqual([["Enhanced Creativity", "sleightOption-creative1-creativity", "+10"]]);
+    expect(offered(actor, "HW: Robotics")).toEqual([["Enhanced Creativity", "sleightOption-creative1-creativity", "+10"]]);
+    expect(offered(actor, "research").map(entry => entry[0])).toEqual(["Pattern Recognition", "Enhanced Creativity"]);
+    expect(offered(actor, "deceive")).toEqual([]);
+  });
+
+  test("a sleight's bonus is shown by its own name, and by the sleight's when it has none", () => {
+    const nameless = { ...pack("Pattern_Recognition_fJzHKzhrFvpzgRIJ.json", "pattern2"), name: "Second Sight" };
+    nameless.system = { ...nameless.system, rollOptions: [{ id: "plain", label: " ", value: 20, appliesTo: ["perceive"] }] };
+    const actor = makeActor({ type: "character", items: [...chi(), nameless] });
+
+    expect(sleightRollOptions(actor, { key: "perceive" }).map(entry => entry.name)).toEqual(["ep2e.psi.option.patterns", "Second Sight"]);
+  });
+
+  test("a gamma sleight's bonus is not its bearer's until it lands", () => {
+    const actor = makeActor({ type: "character", items: [pack("Empathic_Scan_XCVbOodAkn3RO8UI.json", "scan1")] });
+
+    expect(offered(actor, "kinesics")).toEqual([]);
+  });
+
+  test("a chi sleight offers nothing while psi does not work for its bearer", () => {
+    const inhibitor = { _id: "inh1", name: "Inhibitor", duration: { value: 1, units: "hours" }, flags: { eclipsephase: { dose: { name: "Inhibitor", blocksPsi: true } } } };
+    const actor = makeActor({ type: "character", items: chi(), effects: [inhibitor] });
+
+    expect(offered(actor, "perceive")).toEqual([]);
   });
 });
 

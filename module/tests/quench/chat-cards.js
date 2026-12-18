@@ -8,7 +8,9 @@ import { lockedOutOf, rollPsiEffect, controlInfluence } from "../../rolls/psi.js
 import { putFailure } from "../../rolls/cards.js";
 import { weaponPreparation } from "../../common/weapon-functions.js";
 import { wirePreRollTargets } from "../../common/targeting.js";
-import { withTempActor, seedDice, restoreDice, uniformForFace, waitUntil, suppressDice3d, restoreDice3d } from "./helpers.js";
+import { sleightRollOptions } from "../../rolls/modifiers.js";
+import { hiddenFrom } from "../../canvas/senses.js";
+import { withTempActor, withTempItem, seedDice, restoreDice, uniformForFace, waitUntil, suppressDice3d, restoreDice3d } from "./helpers.js";
 
 // Every chat card that changes after it is posted, driven once through its change in a live world:
 // the change lands on the same card, and every card keeps the system's shape. The last state of
@@ -809,6 +811,163 @@ export function registerChatCardBatch(quench) {
           assert.strictEqual(actor.items.size, count);
           return null;
         }));
+      });
+    });
+
+    describe("optional bonuses: Mimic, a chi sleight's, Negative Refraction and the rows on a sheet", function () {
+      const PUBLIC = { rollMode: "public", usePool: "", globalMod: 0 };
+      const SLEIGHTS = "Compendium.eclipsephase.psi-sleights.Item.";
+      const MIMIC = `${SLEIGHTS}O7O01Og1uuu7GZwm`;
+      const PATTERN_RECOGNITION = `${SLEIGHTS}fJzHKzhrFvpzgRIJ`;
+      const NEGATIVE_REFRACTION = `${SLEIGHTS}klDn4H47RMHvriV1`;
+      const EXSURGENT = "Compendium.eclipsephase.traits.Item.HY8psWOkZhTUwhLW";
+
+      /**
+       * A Threat carrying compendium items.
+       * @param {String[]} uuids - The items
+       * @returns {Promise<Object>} The actor's data
+       */
+      async function carrying(uuids) {
+        const items = await Promise.all(uuids.map(async uuid => (await fromUuid(uuid)).toObject()));
+        return { type: "goon", name: "Quench Async", system: { aptitudes: { wil: { value: 15 } } }, items };
+      }
+
+      /**
+       * Uses a sleight on targets picked in the dialog, the async's Psi 70 meeting a 50.
+       * @param {Actor} caster - The async
+       * @param {String} name - The sleight
+       * @param {Actor[]} targets - The targets
+       * @returns {Promise<void>} Resolves once the roll is posted
+       */
+      async function castAt(caster, name, targets) {
+        seedDice([uniformForFace(50, 100)]);
+        await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === name).id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { ...PUBLIC, preTargets: targets.map(target => target.uuid).join(",") } }, null, "psiSleight");
+      }
+
+      const sleightEffect = actor => Array.from(actor.effects).find(effect => effect.getFlag("eclipsephase", "sleight"));
+
+      it("the compendium's Mimic leaves the async a bonus without an end, offered on Deceive only, and a ticked one counts", async function () {
+        this.timeout(30000);
+        const data = await carrying([MIMIC]);
+        await keepingOnly(() => withTempActor(data, caster => withTempActor({ type: "character", name: "Quench Ana", system: { aptitudes: { wil: { value: 15 } } } }, async ana => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded") && caster.getFlag("eclipsephase", "defaultMorphAdded"));
+          await castAt(caster, "Mimic", [ana]);
+          await waitUntil(() => newestWith("attackDefence"), 8000);
+          await yieldDefence(newestWith("attackDefence"), ana.uuid);
+          await waitUntil(() => sleightEffect(caster), 8000);
+
+          const effect = sleightEffect(caster);
+          assert.include(effect.name, "Mimic");
+          assert.include(effect.name, "Quench Ana");
+          assert.isFalse(Number.isFinite(effect.duration.value), "an instant sleight's effect has no end");
+          assert.isUndefined(sleightEffect(ana));
+          const offered = sleightRollOptions(caster, { key: "deceive" });
+          assert.deepEqual(offered.map(entry => [entry.name, entry.shown]), [[`${game.i18n.localize("ep2e.psi.option.impersonate")}: Quench Ana`, "+20"]]);
+          assert.deepEqual(sleightRollOptions(caster, { key: "persuade" }), []);
+
+          const before = new Set(game.messages.contents.map(message => message.id));
+          seedDice([uniformForFace(30, 100)]);
+          await RollCheck({ name: "Deceive", key: "deceive", type: "skill", rollvalue: 40, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { ...PUBLIC, [offered[0].field]: true } }, null, null);
+          const card = game.messages.contents.filter(message => !before.has(message.id)).at(-1);
+          assert.include(card.content, offered[0].name, "the roll names the bonus among its modifiers");
+          assert.notInclude(card.content, effect.name);
+          return card;
+        })));
+      });
+
+      it("the compendium's Pattern Recognition offers its bearer the bonus on Perceive, not on Deceive", async function () {
+        this.timeout(20000);
+        const data = await carrying([PATTERN_RECOGNITION]);
+        await keepingOnly(() => withTempActor(data, async actor => {
+          await waitUntil(() => actor.getFlag("eclipsephase", "defaultMorphAdded"));
+
+          assert.deepEqual(sleightRollOptions(actor, { key: "perceive" }).map(entry => [entry.name, entry.shown]), [["Pattern Recognition", "+10"]]);
+          assert.deepEqual(sleightRollOptions(actor, { key: "deceive" }), []);
+          return null;
+        }));
+      });
+
+      it("the compendium's Negative Refraction hides the one it is used on from plain sight while it is sustained", async function () {
+        this.timeout(30000);
+        const data = await carrying([EXSURGENT, NEGATIVE_REFRACTION]);
+        await keepingOnly(() => withTempActor(data, async caster => {
+          await waitUntil(() => caster.getFlag("eclipsephase", "defaultMorphAdded"));
+          assert.isFalse(hiddenFrom(caster, "sight"), "owning the sleight hides nobody");
+          await castAt(caster, "Negative Refraction", [caster]);
+          await waitUntil(() => sleightEffect(caster), 8000);
+
+          assert.isTrue(hiddenFrom(caster, "sight"));
+          assert.isTrue(hiddenFrom(caster, "infrared"));
+          return null;
+        }));
+      });
+
+      it("a ware sheet starts a bonus in its empty row, opens the next once name and value are in, keeps a cleared name, and drops the row", async function () {
+        this.timeout(20000);
+        await withTempItem({ type: "ware", name: "Quench Ware" }, async item => {
+          const change = async (selector, index, value) => {
+            const input = item.sheet.element.querySelector(`[data-option-index="${index}"] ${selector}`);
+            input.value = value;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+          };
+          await item.sheet.render(true);
+          try {
+            const row = () => item.sheet.element?.querySelector('[data-option-index="0"]');
+            const rows = () => item.sheet.element.querySelectorAll("[data-option-index]").length;
+            await waitUntil(() => row(), 5000);
+            assert.strictEqual(rows(), 1, "an item without bonuses shows the empty row alone");
+            assert.isNull(row().querySelector(".roll-option-delete"), "the empty row has nothing to drop");
+            const columns = item.sheet.element.querySelector(".ep-sheet-grid").className.match(/ep-sheet-grid-\d/)[0];
+            assert.isTrue(row().classList.contains("ep-sheet-grid") && row().classList.contains(columns), "the row lies in the columns of the sheet");
+            assert.strictEqual(row().querySelectorAll(".ep-field > .resource-label").length, 2, "both fields of the row have their label above them");
+
+            await change(".roll-option-name", 0, "Quench Bonus");
+            await waitUntil(() => item.system.rollOptions[0]?.label === "Quench Bonus", 5000);
+            await waitUntil(() => row()?.querySelector(".roll-option-name")?.value === "Quench Bonus", 5000);
+            assert.deepInclude(item.system.rollOptions[0], { value: 0, appliesTo: [] });
+            assert.strictEqual(rows(), 1, "a bonus without a value does not open the next row yet");
+            await change(".roll-option-value", 0, "30");
+            await waitUntil(() => item.system.rollOptions[0].value === 30, 5000);
+            await waitUntil(() => row()?.querySelector(".roll-option-value")?.value === "30" && rows() === 2, 5000);
+            assert.include(row().querySelector(".roll-option-footnote").textContent, game.i18n.localize("ep2e.item.rollOptions.everyTest"));
+
+            await change(".roll-option-name", 0, "");
+            await waitUntil(() => row()?.querySelector(".roll-option-name")?.value === "Quench Bonus", 5000);
+            assert.strictEqual(item.system.rollOptions[0].label, "Quench Bonus", "a cleared name is not taken");
+
+            row().querySelector(".roll-option-delete").click();
+            await waitUntil(() => item.system.rollOptions.length === 0 && rows() === 1 && !row().querySelector(".roll-option-delete"), 5000);
+          } finally {
+            await item.sheet.close();
+          }
+        });
+      });
+
+      it("Configure on Skinflex asks which of its bearer's special skills are disguise skills and keeps the ticked one", async function () {
+        this.timeout(20000);
+        const skinflex = (await fromUuid("Compendium.eclipsephase.ware.Item.ZYlVBGIU2q6YqpjK")).toObject();
+        const data = { type: "character", name: "Quench Bearer", items: [skinflex, { type: "specialSkill", name: "Quench Disguise" }] };
+        await withTempActor(data, async actor => {
+          const ware = actor.items.find(item => item.type === "ware" && item.name === skinflex.name);
+          const index = ware.system.rollOptions.findIndex(option => option.specialSkill);
+          const row = () => ware.sheet.element?.querySelector(`[data-option-index="${index}"]`);
+          const box = () => document.querySelector('.application.dialog input[name="specialSkill"][value="Quench Disguise"]');
+          await ware.sheet.render(true);
+          try {
+            await waitUntil(() => row(), 5000);
+            assert.isNull(ware.sheet.element.querySelector(".ware-skill-setup"), "the sheet has no section of its own for the choice");
+            row().querySelector("button.roll-option-tests").click();
+            await waitUntil(() => box(), 5000);
+            box().checked = true;
+            box().closest(".application").querySelector('button[data-action="confirm"]').click();
+            await waitUntil(() => ware.system.rollOptions[index].specialSkills?.includes("Quench Disguise"), 5000);
+            assert.isTrue(ware.getFlag("eclipsephase", "specialSkillsSet"));
+            assert.deepEqual(ware.system.rollOptions[index].appliesTo, skinflex.system.rollOptions[index].appliesTo, "the fixed tests stay as they were");
+            await waitUntil(() => row()?.querySelector(".roll-option-footnote")?.textContent.includes("Quench Disguise"), 5000);
+          } finally {
+            await ware.sheet.close();
+          }
+        });
       });
     });
 

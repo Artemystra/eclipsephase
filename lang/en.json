@@ -987,10 +987,13 @@
         "against": "{sleight} ({target})"
       },
       "option": {
-        "socialTests": "Social skill tests against them",
-        "basiliskHacks": "Resisting basilisk hacks",
+        "socialTests": "Empathic Scan",
+        "basiliskHacks": "Neural Hardening",
         "lostSense": "Relies on {sense}",
-        "visualCoordination": "Visual coordination while staring"
+        "visualCoordination": "Basilisk Stare",
+        "impersonate": "Impersonate",
+        "creativity": "Enhanced Creativity",
+        "patterns": "Pattern Recognition"
       },
       "sustain": {
         "name": "Sustaining: {sleight} ({targets})",
@@ -1151,6 +1154,28 @@
     "item": {
 "morph": {
 "poolsHeadline": "Pools", "morphImage": "Morph Image", "morphImageInfo": "The picture of this morph on the character sheet's morph tab and in lists such as the compendium. It does not change the token.", "tokenImage": "Token Image", "tokenImageInfo": "The image the character's token shows while sleeved in this morph: sleeving in changes the prototype token and the character's tokens on the active scene. Without one, the token shows the character's own image."},
+      "rollOptions": {
+        "headline": "Optional Bonuses",
+        "tip": "Offered as a tick box in the roll dialog of the chosen tests, for as long as the item works.",
+        "name": "Name",
+        "value": "Value",
+        "tests": "Configure",
+        "everyTest": "Every test",
+        "knowSkills": "Know Skills",
+        "specialSkills": "Special Skills",
+        "testsHeader": "{name}: Tests",
+        "testsHint": "Tick the tests this bonus is offered in. With none ticked it is offered in every test.",
+        "other": "Other skills",
+        "otherHint": "Names of further skills, separated by commas.",
+        "newName": "New bonus",
+        "remove": "Remove this bonus",
+        "offered": "Offered in: {tests}",
+        "group": {
+          "aptitudes": "Aptitude Checks",
+          "skills": "Skills",
+          "kinds": "Skills by Kind"
+        }
+      },
       "inducedChanges": {
         "headline": "Induced Changes",
         "allActions": "to all actions",
@@ -1749,8 +1774,7 @@
         },
         "skillSetup": {
           "headline": "Special Skills",
-          "none": "None picked",
-          "button": "Choose"
+          "none": "None picked"
         }
       }
     },

@@ -1,5 +1,5 @@
 import { signed } from "./dice.js";
-import { boundToActiveBody } from "../common/morp-functions.js";
+import { boundToActiveBody, strainSubstrate } from "../common/morp-functions.js";
 import { isChecked, escapeText } from "../common/general-sheet-functions.js";
 import { registerCard, renderCard, updateCard } from "../common/chat-cards.js";
 
@@ -9,7 +9,8 @@ import { registerCard, renderCard, updateCard } from "../common/chat-cards.js";
 //   drug's Juice +30 against fear, a ware's Grip Pads +30 when climbing. Authored as { id, label,
 //   value, appliesTo, replacesGlobal?, replacesFlat?, random?, automatic?, specialSkill? }; on a
 //   drug they travel on the dose's flag while it runs, on ware they are read off the ware while it
-//   sits in the active body;
+//   sits in the active body, a chi sleight offers its own to its bearer, and a sleight that lands
+//   leaves them on the effect it puts on whoever it works on;
 // - standing modifiers "to all actions" - Twitch's -20 - summed into one intoxicated line;
 // - what running doses do beyond their changes - a drug blocking psi, a psi penalty, a healing
 //   addition.
@@ -18,9 +19,13 @@ import { registerCard, renderCard, updateCard } from "../common/chat-cards.js";
 const FALLBACK_LABEL = "ep2e.roll.announce.globalEffects";
 const INTOXICATED_LABEL = "ep2e.roll.announce.intoxicated";
 
+// The keys that stand for a whole kind of skill: any Know skill, any special skill.
+export const KNOW_KEY = "know";
+export const SPECIAL_KEY = "special";
+
 /**
  * What a check is, for matching options against it: the skill key, the aptitude it is made with,
- * and "know" for a Know skill.
+ * "know" for a Know skill and "special" for a special skill.
  * @param {Actor} actor - The rolling actor
  * @param {Object} dataset - The roll's dataset as the sheet hands it to RollCheck
  * @returns {Set<String>} Lower-case keys the check answers to
@@ -29,8 +34,9 @@ export function checkKeys(actor, dataset = {}) {
   const keys = new Set();
   if (dataset.apttype) keys.add(String(dataset.apttype).toLowerCase());
   if (dataset.key) keys.add(String(dataset.key).toLowerCase());
-  const isKnow = actor?.items?.some?.(item => item.type === "knowSkill" && item.name === dataset.key);
-  if (isKnow) keys.add("know");
+  const isSkillItem = type => actor?.items?.some?.(item => item.type === type && item.name === dataset.key);
+  if (isSkillItem("knowSkill")) keys.add(KNOW_KEY);
+  if (isSkillItem("specialSkill")) keys.add(SPECIAL_KEY);
   return keys;
 }
 
@@ -69,11 +75,40 @@ export function doseRollOptions(actor, dataset) {
 }
 
 /**
- * The conditional modifiers the sleights working on the actor offer for this check - Empathic Scan's
- * bonus to social tests against the one it was used on.
+ * Whether a chi sleight works for its bearer right now: its strain family reaches the body the ego
+ * acts through, and nothing else suppresses it - the rule its effects go by.
+ * @param {Actor} actor - The bearer
+ * @param {Item} item - The item
+ * @returns {Boolean} True for a chi sleight that works
+ */
+function chiWorks(actor, item) {
+  if (item.type !== "aspect" || item.system?.psiType !== "chi") return false;
+  const result = { suppressed: strainSubstrate(actor, item.system.strainFamily ?? "psi").blocked };
+  Hooks.callAll("eclipsephase.effectSuppression", item, actor, result);
+  return !result.suppressed;
+}
+
+/**
+ * What the roll dialog and the roll's card call a sleight's option: the option's own name, and
+ * whom it is against where the sleight's effect is about another body.
+ * @param {Object} option - The option
+ * @param {String} source - The sleight or its effect, which names an option without a name
+ * @param {String} [against] - The body the effect is about
+ * @returns {String} e.g. "Pattern Recognition" or "Impersonate: Ana"
+ */
+function sleightOptionName(option, source, against = "") {
+  const name = game.i18n.localize(option.label ?? "").trim() || source;
+  return against ? `${name}: ${against}` : name;
+}
+
+/**
+ * The conditional modifiers sleights offer the actor for this check: those of the sleights working
+ * on the actor - Empathic Scan's bonus to social tests against the one it was used on - and those
+ * of the actor's own chi sleights, such as Pattern Recognition's.
  * @param {Actor} actor - The rolling actor
  * @param {Object} dataset - The roll's dataset
  * @returns {Object[]} One entry per option, as doseRollOptions gives them, with source "sleight"
+ *   and the name it is shown by
  */
 export function sleightRollOptions(actor, dataset) {
   const keys = checkKeys(actor, dataset);
@@ -83,7 +118,15 @@ export function sleightRollOptions(actor, dataset) {
     if (!sleight || !effect.active) continue;
     for (const option of sleight.rollOptions ?? []) {
       if (!optionFits(option, keys, dataset)) continue;
-      offered.push({ field: `sleightOption-${effect.id}-${option.id}`, drug: sleight.name ?? effect.name, option, shown: shownValue(option), source: "sleight" });
+      const drug = sleight.name ?? effect.name;
+      offered.push({ field: `sleightOption-${effect.id}-${option.id}`, drug, name: sleightOptionName(option, drug, sleight.against), option, shown: shownValue(option), source: "sleight" });
+    }
+  }
+  for (const item of actor?.items ?? []) {
+    if (!Array.isArray(item.system?.rollOptions) || !chiWorks(actor, item)) continue;
+    for (const option of item.system.rollOptions) {
+      if (!optionFits(option, keys, dataset)) continue;
+      offered.push({ field: `sleightOption-${item.id}-${option.id}`, drug: item.name, name: sleightOptionName(option, item.name), option, shown: shownValue(option), source: "sleight" });
     }
   }
   return offered;
@@ -421,6 +464,181 @@ export function drugPsiPenalties(actor) {
     .map(dose => ({ name: dose.name, modifier: Number(dose.psiPenalty) }));
 }
 
+// The editor for optional bonuses on the sheet of a ware, a drug or a sleight: rows of a name, a
+// value and the tests the bonus is offered in, kept in the item's rollOptions.
+
+const OPTION_APTITUDES = ["cog", "int", "ref", "sav", "som", "wil"];
+const OPTION_SKILLS = {
+  insight: ["infosec", "interface", "perceive", "program", "research", "survival"],
+  moxie: ["deceive", "kinesics", "persuade", "provoke", "psi"],
+  vigor: ["athletics", "fray", "free fall", "guns", "infiltrate", "melee"]
+};
+const OPTION_KINDS = { [KNOW_KEY]: "ep2e.item.rollOptions.knowSkills", [SPECIAL_KEY]: "ep2e.item.rollOptions.specialSkills" };
+
+/**
+ * The tests an optional bonus can be set to: the aptitude checks, the fixed skills, and the two
+ * kinds of skill a character names freely.
+ * @returns {Object[]} key, label (a localization key) and group ("aptitudes", "skills" or "kinds")
+ */
+export function rollOptionTests() {
+  const tests = OPTION_APTITUDES.map(key => ({ key, label: `ep2e.actorSheet.aptitudes.${key}`, group: "aptitudes" }));
+  for (const [pool, skills] of Object.entries(OPTION_SKILLS)) {
+    tests.push(...skills.map(key => ({ key, label: `ep2e.skills.${pool}Skills.${key}`, group: "skills" })));
+  }
+  tests.push(...Object.entries(OPTION_KINDS).map(([key, label]) => ({ key, label, group: "kinds" })));
+  return tests;
+}
+
+/**
+ * The tests an option is offered in, as readable text. An option for special skills the player
+ * picks reads as those skills.
+ * @param {Object} option - The option
+ * @returns {String} e.g. "Deceive, Kinesics", or "Every test" for an option without a list
+ */
+export function rollOptionTestsText(option = {}) {
+  const known = new Map(rollOptionTests().map(test => [test.key, test.label]));
+  const named = (option.appliesTo ?? []).map(key => {
+    const label = known.get(String(key).toLowerCase());
+    return label ? game.i18n.localize(label) : String(key);
+  });
+  if (option.specialSkill) named.push(...(option.specialSkills ?? []));
+  if (named.length) return named.join(", ");
+  return game.i18n.localize(option.specialSkill ? "ep2e.item.ware.skillSetup.none" : "ep2e.item.rollOptions.everyTest");
+}
+
+/**
+ * The rows the editor shows: one per option, and an empty one to write the next into once every
+ * option has its name and its value.
+ * @param {Object[]} options - The item's rollOptions
+ * @param {Boolean} [editable] - Whether the sheet can be edited; without it no empty row is shown
+ * @returns {Object[]} index, name, value, tests (as text) and open (true for the empty row)
+ */
+export function rollOptionRows(options = [], editable = true) {
+  const rows = (Array.isArray(options) ? options : []).map((option, index) => ({
+    index,
+    open: false,
+    name: game.i18n.localize(option.label ?? ""),
+    value: Number(option.value) || 0,
+    tests: rollOptionTestsText(option)
+  }));
+  if (editable && rows.every(row => row.name.trim() && row.value)) rows.push({ index: rows.length, open: true, name: "", value: "", tests: "" });
+  return rows;
+}
+
+/**
+ * The options after one row was edited. An index past the last row starts a new option.
+ * Whatever else an option carries is kept.
+ * @param {Object[]} options - The item's rollOptions
+ * @param {Number} index - The row
+ * @param {Object} changes - The fields to set: label, value or appliesTo
+ * @param {String} [newId] - The id a new option gets
+ * @returns {Object[]} The options to store
+ */
+export function editRollOption(options = [], index, changes = {}, newId = null) {
+  const edited = foundry.utils.deepClone(Array.isArray(options) ? options : []);
+  if (index >= edited.length) edited.push({ id: newId ?? foundry.utils.randomID(8), label: "", value: 0, appliesTo: [] });
+  Object.assign(edited[Math.min(index, edited.length - 1)], changes);
+  return edited;
+}
+
+/**
+ * The options without one row.
+ * @param {Object[]} options - The item's rollOptions
+ * @param {Number} index - The row to drop
+ * @returns {Object[]} The options to store
+ */
+export function removeRollOption(options = [], index) {
+  return foundry.utils.deepClone(Array.isArray(options) ? options : []).filter((option, at) => at !== index);
+}
+
+/**
+ * The part of the dialog for a bonus to a kind of special skill - Hardware, Exotic Skill: Disguise:
+ * a line saying which kind is meant and a tick box per special skill of the item's bearer.
+ * @param {Object} option - The option
+ * @param {Item} item - The item
+ * @returns {String} The markup, empty for any other bonus or an item nobody bears
+ */
+export function specialSkillsContent(option, item) {
+  const actor = item?.parent;
+  if (!option.specialSkill || !actor?.items) return "";
+  const skills = Array.from(actor.items).filter(entry => entry.type === "specialSkill").map(entry => entry.name).sort();
+  const chosen = new Set(option.specialSkills ?? []);
+  const boxes = skills.map((name, index) => {
+    const field = `option-special-${index}`;
+    return `<div class="form-group"><input type="checkbox" class="sheet" id="${field}" name="specialSkill" value="${escapeText(name)}"${chosen.has(name) ? " checked" : ""}/><label class="resource-label" for="${field}">${escapeText(name)}</label></div>`;
+  }).join("");
+  const kind = game.i18n.format(`ep2e.dialog.wareSkills.kind.${option.specialSkill}`, { ware: escapeText(item.name), bonus: escapeText(game.i18n.localize(option.label ?? "")) });
+  const list = skills.length ? `<div class="ep-option-tests">${boxes}</div>` : `<p>${game.i18n.localize("ep2e.dialog.wareSkills.noSkills")}</p>`;
+  return `<h3 class="subheader dialog">${game.i18n.localize("ep2e.item.ware.skillSetup.headline")}</h3><p class="hint">${kind}</p>${list}`;
+}
+
+/**
+ * The dialog's content: a tick box per test, grouped, a field for skills the list does not name,
+ * and for a bonus to a kind of special skill the bearer's special skills.
+ * @param {Object} option - The option
+ * @param {Item} [item] - The item the option is on
+ * @returns {HTMLElement} The content
+ */
+function testsContent(option, item = null) {
+  const tests = rollOptionTests();
+  const chosen = new Set((option.appliesTo ?? []).map(key => String(key).toLowerCase()));
+  const other = [...chosen].filter(key => !tests.some(test => test.key === key));
+  const group = id => {
+    const boxes = tests.filter(test => test.group === id)
+      .map(test => ({ ...test, name: game.i18n.localize(test.label) }))
+      .sort((a, b) => (id === "skills" ? a.name.localeCompare(b.name) : 0))
+      .map(test => {
+        const field = `option-test-${test.key.replace(/\s+/g, "-")}`;
+        return `<div class="form-group"><input type="checkbox" class="sheet" id="${field}" name="test" value="${escapeText(test.key)}"${chosen.has(test.key) ? " checked" : ""}/><label class="resource-label" for="${field}">${escapeText(test.name)}</label></div>`;
+      }).join("");
+    return `<h3 class="subheader dialog">${game.i18n.localize(`ep2e.item.rollOptions.group.${id}`)}</h3><div class="ep-option-tests">${boxes}</div>`;
+  };
+  const element = document.createElement("div");
+  element.innerHTML = `<p class="hint">${game.i18n.localize("ep2e.item.rollOptions.testsHint")}</p>
+    ${group("aptitudes")}${group("skills")}${group("kinds")}
+    <div class="form-group">
+      <input type="text" name="otherTests" onFocus="this.select()" value="${escapeText(other.join(", "))}" placeholder="${game.i18n.localize("ep2e.item.rollOptions.other")}" style="min-width: 100%;"/>
+    </div>
+    <p class="hint">${game.i18n.localize("ep2e.item.rollOptions.otherHint")}</p>
+    ${specialSkillsContent(option, item)}`;
+  return element;
+}
+
+/**
+ * Asks which tests an optional bonus is offered in, and for a bonus to a kind of special skill
+ * which of the bearer's special skills are of that kind.
+ * @param {Object} option - The option
+ * @param {Item} [item] - The item the option is on
+ * @returns {Promise<Object|null>} What to set on the option: appliesTo (empty for every test) and,
+ *   where the bearer was asked, specialSkills; null when cancelled
+ */
+export async function pickOptionTests(option, item = null) {
+  const result = await foundry.applications.api.DialogV2.wait({
+    window: { title: game.i18n.format("ep2e.item.rollOptions.testsHeader", { name: game.i18n.localize(option.label ?? "") }) },
+    classes: ["ep2e-primary-right"],
+    content: testsContent(option, item),
+    buttons: [
+      {
+        action: "confirm",
+        label: game.i18n.localize("ep2e.actorSheet.button.confirm"),
+        default: true,
+        callback: (event, button) => {
+          const ticked = Array.from(button.form.querySelectorAll("input[name=test]:checked")).map(box => box.value);
+          const other = String(button.form.elements.otherTests.value ?? "").split(",").map(name => name.trim().toLowerCase()).filter(Boolean);
+          const changes = { appliesTo: [...new Set([...ticked, ...other])] };
+          if (option.specialSkill && item?.parent?.items) changes.specialSkills = Array.from(button.form.querySelectorAll("input[name=specialSkill]:checked")).map(box => box.value);
+          return { changes };
+        }
+      },
+      { action: "cancel", label: game.i18n.localize("ep2e.roll.dialog.button.cancel"), callback: () => ({ cancelled: true }) }
+    ],
+    position: { width: 420 },
+    modal: true,
+    rejectClose: false
+  });
+  return result?.changes ?? null;
+}
+
 // Ware whose bonus applies to a special skill - Fractal Digits to Hardware, Skinflex to Exotic
 // Skill: Disguise. Special skills are named freely ("HW: Robotics"), so the player says once, per
 // ware, which of their special skills are meant; the choice is kept on the ware's options.
@@ -493,7 +711,7 @@ function setupContent(actor, item) {
 /**
  * Asks which of the actor's special skills a ware's bonus applies to, and keeps the answer on the
  * ware. An actor without special skills is not asked; the ware is still marked, and the choice can
- * be made later from its sheet.
+ * be made later from the ware's sheet, where the bonus is configured.
  * @param {Actor} actor - The actor
  * @param {Item} item - The ware
  * @returns {Promise<Boolean>} True once the choice is kept, false when cancelled

@@ -1485,7 +1485,7 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
         for (const { label, modifier } of conditionSkillModifiers(actorWhole, rollType))
             task.addModifier(new TaskRollModifier(label, modifier))
         for (const choice of options.doseChoices ?? [])
-            task.addModifier(new TaskRollModifier(choice.drug, choice.value, choice.option.label))
+            task.addModifier(choice.name ? new TaskRollModifier(choice.name, choice.value) : new TaskRollModifier(choice.drug, choice.value, choice.option.label))
     }
 
     if (rolledFrom === "integration"){

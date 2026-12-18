@@ -4478,6 +4478,40 @@ li:has(.ep-system-notice) .message-header {
   color: var(--highlight);
 }
 
+/* The Optional Bonuses of a ware, drug or sleight sheet: each bonus a row in the columns of the sheet. */
+.eclipsephase .roll-option-name-field,
+.eclipsephase .roll-option-footnote {
+  grid-column: 1 / -2;
+}
+
+.eclipsephase .roll-option-footnote {
+  margin: 0;
+  text-align: left;
+}
+
+.eclipsephase .roll-option-footnote-off {
+  visibility: hidden;
+}
+
+.eclipsephase .roll-option-controls-row {
+  grid-column: -2 / -1;
+}
+
+.eclipsephase .roll-option-controls-row .roll-option-tests {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  margin: 0;
+}
+
+/* The tick boxes of the dialog that picks an optional bonus's tests. */
+body.system-eclipsephase .application.dialog .ep-option-tests {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px 10px;
+  margin-bottom: 8px;
+}
+
 /* What an immunizer has learned, listed on its ware sheet. */
 .eclipsephase .ware-immunities {
   margin-top: 10px;
@@ -4507,7 +4541,8 @@ li:has(.ep-system-notice) .message-header {
 }
 
 .eclipsephase .effect-row,
-.eclipsephase .visual-row {
+.eclipsephase .visual-row,
+.eclipsephase .roll-option-row {
   align-items: center;
   margin-bottom: 4px;
   padding: 8px 10px;
@@ -4519,7 +4554,8 @@ li:has(.ep-system-notice) .message-header {
 }
 
 .eclipsephase .effect-row-controls,
-.eclipsephase .visual-controls-row {
+.eclipsephase .visual-controls-row,
+.eclipsephase .roll-option-controls-row {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -4618,18 +4654,6 @@ li:has(.ep-system-notice) .message-header {
 .visual-details-form .visual-pills {
   flex: 1;
   min-width: 0;
-}
-
-/* The special skills a ware's bonus is set to, and the button to change them. */
-.eclipsephase .ware-skill-picks {
-  margin-top: 10px;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px;
-}
-
-.eclipsephase .ware-skill-picks button {
-  flex: 0 0 auto;
 }
 
 /* A ware setup button keeps Foundry's button height as its least, so a long name can wrap. */
