@@ -629,6 +629,11 @@
   color: var(--inactive);
 }
 
+/* On a chat card a footnote is as large as the card's other notes. */
+.chat-message .footnote {
+  font-size: 12px;
+}
+
 .eclipsephase .footnote {
   margin-left: -7px;
 }

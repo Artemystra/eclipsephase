@@ -161,6 +161,7 @@
         "offerPackEmpty": "提供这一剂的药包已空或已不存在。",
         "ammoPackNotTaken": "{name} 是弹药包：请将其装入武器，而不是服用。",
         "noPlacedToken": "该角色当前没有已放置的指令牌。",
+        "npcOnly": "{name}不可用于玩家角色。",
         "attackDelivered": "此攻击已应用于其目标。",
         "attackNoPayload": "武器不知道装填的是哪种药物。请先重新装填。",
         "needsGM": "需要GM在线才能转移效果。"
@@ -850,6 +851,7 @@
       "strainPlaceholder": "亚株名",
       "descriptionPlaceholder": "描述你心中的怪物",
       "gammaHeadline": "伽马灵术",
+      "epsilonHeadline": "艾普西隆灵术",
       "chiHeadline": "希灵术",
       "popUp": {
         "chiPushEndCopy": "这将结束该灵术的临时强化效果。",
@@ -1220,6 +1222,7 @@
             "action": "动作回合",
             "minutes": "分钟",
             "hours": "小时",
+            "days": "天",
             "sustained": "维持"
           },
           "modifierLabel": "感染调整值",
@@ -1734,6 +1737,9 @@
           "penetration": "穿透力",
           "duration": "持续时间",
           "target": "额外目标",
+          "exsurgentHeadline": "Exsurgent Psi",
+          "costMoxie": "增幅消耗1点Moxie。",
+          "costThreat": "增幅消耗1点Threat Pool。",
           "infectionDamage": "感染伤害了你",
           "infectionInfluence": "感染影响了你",
           "infectionTries": "感染收紧了它的掌控",
@@ -1938,6 +1944,8 @@
           "exoticMorphology": "Exotic Morphology"
         },
         "augmentations": "增强",
+        "traitOptions": "特质",
+        "resistInfection": "抵抗Exsurgent感染",
         "dodgeCoverLabel": "在掩体后闪避",
         "fullDefenseLabel": "全力防御（+30）",
         "psi": {
@@ -2023,6 +2031,7 @@
           "pushingSleight": "正在推送{name}",
           "pushedSleightFeedback": "被推送的灵术",
           "pushedLabel": "已推送",
+          "epsilonWitness": "目睹Psi-Epsilon灵术者需进行Stress Test（SV 1d10，成功则减半）。",
           "autoLabel": "自动",
           "autoPushTooltip": "自动推送",
           "actorGone": "此感染检定所属的角色已不存在。",

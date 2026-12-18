@@ -136,7 +136,7 @@
    </div>
   {{/unless}}{{/if}}
 
-  {{#if (and (eq skillKey "psi")(ne rolledFrom "psiIdentify")(or (eq alternatives.options.available true) poolSpent)(ne options.usePool "ignoreInfection")(ne actor.type "goon")(not infectionImmuneNote))}}
+  {{#if (and (eq skillKey "psi")(ne rolledFrom "psiIdentify")(or (eq alternatives.options.available true) poolSpent)(ne options.usePool "ignoreInfection")(ne actor.type "goon")(not exsurgent)(not infectionImmuneNote))}}
       <div class="chatControls">
         <button type="button" class="chatButton psiEffect privateChatButton" data-action="psiEffect">{{#if infectionLabel}}{{localize infectionLabel}}{{else}}{{localize "ep2e.chat.buttonLabel.psiInfection"}}{{/if}}</button>
       </div>
@@ -146,6 +146,7 @@
   {{#if scatterNote}}<p class="footnote">{{scatterNote}}</p>{{/if}}
   {{#if immuneNote}}<p class="footnote">{{immuneNote}}</p>{{/if}}
   {{#if infectionImmuneNote}}<p class="footnote">{{localize infectionImmuneNote}}</p>{{/if}}
+  {{#if itemdata.epsilon}}<p class="footnote">{{localize "ep2e.roll.announce.psi.epsilonWitness"}}</p>{{/if}}
   {{#if (and rollContext.targetedAttack targetNames)}}
    <p class="ep-attack-targets">{{targetNames}}</p>
   {{else if rollContext.targetedAttack.suppressive}}

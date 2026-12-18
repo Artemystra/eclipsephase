@@ -5,7 +5,7 @@ import { strainSubstrate } from "../common/morp-functions.js";
 import { getStrainFamily } from "./strain-families.js";
 import { getRollSource, applicablePoolOptions, getTaskResultText, rollBlockReason } from "../api/registry.js";
 import { rollBlockContext, conditionSkillModifiers, isUnder, targetsUnder } from "../common/conditions.js";
-import { doseRollOptions, wareRollOptions, sleightRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, drugPsiPenalties, globalModifiers, rollScope, scopeModKey } from "./modifiers.js";
+import { doseRollOptions, wareRollOptions, sleightRollOptions, traitRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, drugPsiPenalties, globalModifiers, rollScope, scopeModKey } from "./modifiers.js";
 import { TASK_RESULT_TEMPLATE, taskCardState, damageCardState } from "./cards.js";
 import { wirePreRollTargets, measuredDistances } from "../common/targeting.js";
 import { attackPicking, chosenTargets, blindAttacker, rollBlindPerceive, rollBlindAttack } from "./attacks.js";
@@ -220,7 +220,8 @@ async function defineRoll(dataset, actorWhole, rolledFrom){
             sleight.duration = sleightItem.system.durationName
             sleight.infection = sleightItem.system.infection
             sleight.sleightID = dataset.itemid
-            sleight.gamma = sleightItem.system.psiType === "gamma"
+            sleight.gamma = ["gamma", "epsilon"].includes(sleightItem.system.psiType)
+            sleight.epsilon = sleightItem.system.psiType === "epsilon"
             if (sleightItem.system.damage?.d10 || sleightItem.system.damage?.d6 || sleightItem.system.damage?.bonus) {
                 sleight.damage = (await damageValueCalc(sleightItem, sleightItem.system.damage, null, "ammo")).dv
                 sleight.damageTarget = sleightItem.system.damage.target
@@ -759,7 +760,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
         options[entry] = values[entry] || false
     }
 
-    const doseChoices = chosenRollOptions([...doseRollOptions(actorWhole, dataset), ...wareRollOptions(actorWhole, dataset), ...sleightRollOptions(actorWhole, dataset)], values)
+    const doseChoices = chosenRollOptions([...doseRollOptions(actorWhole, dataset), ...wareRollOptions(actorWhole, dataset), ...sleightRollOptions(actorWhole, dataset), ...traitRollOptions(actorWhole, dataset)], values)
     options.doseChoices = await Promise.all(doseChoices.map(async entry => ({ ...entry, value: await optionValue(entry.option) })))
 
     // A caller may pre-compute the favor difficulty and lock the dropdown (general-modifiers.html
@@ -819,7 +820,10 @@ async function finishRollCheck(prepared, values, systemOptions) {
             }
         }
 
-        if(psi.raisesInfection(roll.type, rolledFrom) && actorWhole.type != "goon")
+        if(psi.raisesInfection(roll.type, rolledFrom) && options.push && psi.exsurgentPush(actorWhole) && !await psi.spendExsurgentPush(actorWhole))
+            options.push = false
+
+        if(psi.raisesInfection(roll.type, rolledFrom) && psi.catchesInfection(actorWhole))
             options.totalInfection = await psi.infectionUpdate(actorWhole, options)
 
         if(activePoolChoice != "poolIgnore" && activePoolChoice != "flexIgnore")
@@ -851,7 +855,8 @@ async function finishRollCheck(prepared, values, systemOptions) {
 
         outputData.skillKey = roll.type
         if (roll.type === "psi") outputData.infectionLabel = getStrainFamily(psi.actorStrainFamily(actorWhole)).labels?.infection ?? null
-        if (psi.raisesInfection(roll.type, rolledFrom) && actorWhole.type != "goon") outputData.infectionImmuneNote = psi.immunityRiseKey(actorWhole)
+        if (psi.raisesInfection(roll.type, rolledFrom) && psi.catchesInfection(actorWhole)) outputData.infectionImmuneNote = psi.immunityRiseKey(actorWhole)
+        if (roll.type === "psi") outputData.exsurgent = psi.isExsurgent(actorWhole)
         outputData.alternatives = await pools.outcomeAlternatives(outputData, activePool, systemOptions, actorWhole)
         if(rollContext.forcedResult != null) outputData.alternatives.options = {swap: false, upgrade: false, mitigate: false}
         outputData.rollContext = buildRollContext(outputData, actorWhole, options, itemData)
@@ -882,7 +887,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
         Hooks.callAll("eclipsephase.postRoll", rollContext)
 
 
-        if ((!outputData.alternatives.options.available || outputData.infectionImmuneNote) && psi.raisesInfection(outputData.skillKey, rolledFrom) && actorWhole.type != "goon" && activePoolChoice != "ignoreInfection")
+        if ((!outputData.alternatives.options.available || outputData.infectionImmuneNote) && psi.raisesInfection(outputData.skillKey, rolledFrom) && psi.catchesInfection(actorWhole) && activePoolChoice != "ignoreInfection")
             await psi.rollPsiEffect(actorWhole, game.user._id, options.push, systemOptions, undefined, options.rollMode)
     }
 
@@ -977,7 +982,8 @@ const poolOptions = applicablePoolOptions({rollType, rolledFrom, actor: actorWho
 const doseOptions = tickableRollOptions(doseRollOptions(actorWhole, dataset));
 const wareOptions = tickableRollOptions(wareRollOptions(actorWhole, dataset));
 const sleightOptions = tickableRollOptions(sleightRollOptions(actorWhole, dataset));
-rollData.names.push(...doseOptions.map(entry => entry.field), ...wareOptions.map(entry => entry.field), ...sleightOptions.map(entry => entry.field));
+const traitOptions = tickableRollOptions(traitRollOptions(actorWhole, dataset));
+rollData.names.push(...doseOptions.map(entry => entry.field), ...wareOptions.map(entry => entry.field), ...sleightOptions.map(entry => entry.field), ...traitOptions.map(entry => entry.field));
 
 const attackModes = firingAttackModes(rollContext?.weapon);
 const content = await foundry.applications.handlebars.renderTemplate(rollData.template, {
@@ -997,10 +1003,12 @@ const content = await foundry.applications.handlebars.renderTemplate(rollData.te
     doseOptions,
     wareOptions,
     sleightOptions,
+    traitOptions,
     rollContext,
     sightBlind: isUnder(actorWhole, "blinded"),
-    infectionImmuneNote: psi.raisesInfection(rollType, rolledFrom) ? psi.immunityRiseKey(actorWhole) : null,
+    infectionImmuneNote: psi.raisesInfection(rollType, rolledFrom) && psi.catchesInfection(actorWhole) ? psi.immunityRiseKey(actorWhole) : null,
     psiInfection: psi.raisesInfection(rollType, rolledFrom),
+    exsurgentPush: psi.raisesInfection(rollType, rolledFrom) ? psi.exsurgentPush(actorWhole) : null,
     ...extra
 });
 return content;
@@ -1037,6 +1045,26 @@ function wireOptionsDialog(root, dialog, picking) {
     wirePreRollTargets(root, dialog, picking);
     wireSuppressiveFields(root);
     wireTriggerFields(root);
+    wireExsurgentPush(root);
+}
+
+/**
+ * Lets an exsurgent's push and a pool option exclude each other: each spends a pool point, and a
+ * test takes only one (Core p.35). Choosing one greys out the other until it is unchosen.
+ * @param {HTMLElement} root - The dialog's element, or one column of it
+ * @returns {void}
+ */
+export function wireExsurgentPush(root) {
+    const push = root?.querySelector?.('select[name="push"].ep-exsurgent-push')
+    const pool = root?.querySelector?.('select[name="usePool"]')
+    if (!push || !pool || push.disabled || pool.disabled) return
+    const sync = () => {
+        pool.disabled = !!push.value
+        push.disabled = !!pool.value
+    }
+    push.addEventListener("change", sync)
+    pool.addEventListener("change", sync)
+    sync()
 }
 
 /**

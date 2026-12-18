@@ -161,6 +161,7 @@
         "offerPackEmpty": "O pacote do qual esta dose foi oferecida está vazio ou não existe mais.",
         "ammoPackNotTaken": "{name} é um pacote de munição: carregue-o numa arma em vez de tomá-lo.",
         "noPlacedToken": "Este ator não está representado por um token posicionado no momento.",
+        "npcOnly": "{name} não está disponível para personagens jogadores.",
         "attackDelivered": "Este ataque já foi aplicado aos seus alvos.",
         "attackNoPayload": "A arma não sabe com qual droga está carregada. Recarregue-a primeiro.",
         "needsGM": "Um GM precisa estar conectado para transferir o efeito."
@@ -851,6 +852,7 @@
       "strainPlaceholder": "Nome da Subcepa",
       "descriptionPlaceholder": "Descreva seu monstro interior",
       "gammaHeadline": "Truques Gama",
+      "epsilonHeadline": "Truques Épsilon",
       "chiHeadline": "Truques Chi",
       "popUp": {
         "chiPushEndCopy": "Isso encerrará o efeito potencializado temporário do sleight.",
@@ -1221,6 +1223,7 @@
             "action": "Turnos de Ação",
             "minutes": "Minutos",
             "hours": "Horas",
+            "days": "Dias",
             "sustained": "Sustentada"
           },
           "modifierLabel": "Modificador de Infecção",
@@ -1741,6 +1744,9 @@
           "penetration": "Penetração",
           "duration": "Duração",
           "target": "Alvo Adicional",
+          "exsurgentHeadline": "Psi Exsurgent",
+          "costMoxie": "Forçar custa 1 Moxie.",
+          "costThreat": "Forçar custa 1 ponto de Threat Pool.",
           "infectionDamage": "A Infecção te causa dano de",
           "infectionInfluence": "A Infecção te influencia",
           "infectionTries": "A Infecção amplia o controle",
@@ -1945,6 +1951,8 @@
           "exoticMorphology": "Exotic Morphology"
         },
         "augmentations": "Aumentos",
+        "traitOptions": "Traços",
+        "resistInfection": "contra a infecção exsurgent",
         "dodgeCoverLabel": "Esquivar atrás de cobertura",
         "fullDefenseLabel": "Defesa total (+30)",
         "psi": {
@@ -2030,6 +2038,7 @@
           "pushingSleight": "Empurrando {name}",
           "pushedSleightFeedback": "Truque Empurrado",
           "pushedLabel": "Empurrado",
+          "epsilonWitness": "Quem testemunha um truque psi-épsilon faz um Stress Test (SV 1d10, metade com um sucesso).",
           "autoLabel": "Auto",
           "autoPushTooltip": "Push Automático",
           "actorGone": "O personagem ao qual este teste de infecção pertence não existe mais.",

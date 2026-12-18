@@ -161,6 +161,7 @@
         "offerPackEmpty": "El paquete del que se ofreció esta dosis está vacío o ya no existe.",
         "ammoPackNotTaken": "{name} es un paquete de munición: cárgalo en un arma en lugar de tomarlo.",
         "noPlacedToken": "Este actor no está representado por un token colocado en este momento.",
+        "npcOnly": "{name} no está disponible para personajes jugadores.",
         "attackDelivered": "Este ataque ya se ha aplicado a sus objetivos.",
         "attackNoPayload": "El arma no sabe con qué droga está cargada. Recárgala primero.",
         "needsGM": "Un GM debe estar conectado para transferir el efecto."
@@ -851,6 +852,7 @@
       "strainPlaceholder": "Sub-Strain Name",
       "descriptionPlaceholder": "Describe your inner monster",
       "gammaHeadline": "Gamma Sleights",
+      "epsilonHeadline": "Sleights Epsilon",
       "chiHeadline": "Chi Sleights",
       "popUp": {
         "chiPushEndCopy": "Esto terminará el efecto potenciado temporal del sleight.",
@@ -1221,6 +1223,7 @@
             "action": "Action Turns",
             "minutes": "Minutes",
             "hours": "Hours",
+            "days": "Días",
             "sustained": "Sustained"
           },
           "modifierLabel": "Infection Modifier",
@@ -1727,6 +1730,9 @@
           "penetration": "Penetration",
           "duration": "Duration",
           "target": "Additional Target",
+          "exsurgentHeadline": "Psi Exsurgent",
+          "costMoxie": "Forzar el sleight cuesta 1 Moxie.",
+          "costThreat": "Forzar el sleight cuesta 1 punto de Threat Pool.",
           "infectionDamage": "The Infection damages you for",
           "infectionInfluence": "The Infection influences you",
           "infectionTries": "The Infection fastens it's grip",
@@ -1931,6 +1937,8 @@
           "exoticMorphology": "Exotic Morphology"
         },
         "augmentations": "Aumentos",
+        "traitOptions": "Rasgos",
+        "resistInfection": "contra la infección exsurgent",
         "dodgeCoverLabel": "Esquivar tras cobertura",
         "fullDefenseLabel": "Defensa total (+30)",
         "psi": {
@@ -2016,6 +2024,7 @@
           "pushingSleight": "Empujando {name}",
           "pushedSleightFeedback": "Sleight Empujado",
           "pushedLabel": "Empujado",
+          "epsilonWitness": "Quien presencia un sleight psi-épsilon hace un Stress Test (SV 1d10, la mitad con un éxito).",
           "autoLabel": "Auto",
           "autoPushTooltip": "Empuje Automático",
           "actorGone": "El personaje al que pertenece esta prueba de infección ya no existe.",

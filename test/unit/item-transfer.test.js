@@ -2,7 +2,7 @@ import { transferItemBetweenActors, registerItemReceivedSocket } from "../../mod
 import { registerItemTransferSocket } from "../../module/common/general-helper-functions.js";
 import { SYSTEM_SOCKET } from "../../module/common/socket.js";
 import { locationOf } from "../../module/common/morp-functions.js";
-import { makeActor, resetWorld, seedDialogs } from "../setup/factories.js";
+import { makeActor, makeItem, resetWorld, seedDialogs, loadPackItem } from "../setup/factories.js";
 import EPactorSheet from "../../module/actor/EPactorSheet.js";
 
 let listeners;
@@ -286,5 +286,59 @@ describe("a GM with two tabs open", () => {
     expect(socket.isActingTab()).toBe(false);
     expect(giver.items.get("medkit")).toBeDefined();
     expect(taker.items.find(item => item.name === "Medkit")).toBeUndefined();
+  });
+});
+
+describe("items for NPCs and Threats only: the epsilon sleights, Psi III and Exsurgent", () => {
+  const STRIP_MEMORY = "psi-sleights/Strip_Memory_9l1keE60R75uLBwb.json";
+  const PSI_III = "traits/Psi_III_76L2ilXZtABhZ6yD.json";
+  const EXSURGENT = "traits/Exsurgent_HY8psWOkZhTUwhLW.json";
+
+  /**
+   * Drops an item onto an actor's sheet.
+   * @param {Actor} actor - The actor whose sheet it lands on
+   * @param {Item} item - The item
+   * @returns {Promise<Item|null>} The item created, or null
+   */
+  function drop(actor, item) {
+    return EPactorSheet.prototype._onDropItem.call({ actor }, {}, item);
+  }
+
+  /**
+   * An NPC or Threat in one biomorph, carrying compendium items.
+   * @param {String} type - "npc" or "goon"
+   * @param {String[]} [packItems] - Their sources
+   * @returns {Actor} The actor
+   */
+  function nonPlayer(type, packItems = []) {
+    return makeActor({ type, name: "Exsurgent", system: { activeMorph: "body" }, items: [{ _id: "body", name: "Body", type: "morph", system: { type: "bio" } }], packItems });
+  }
+
+  test.each([STRIP_MEMORY, PSI_III, EXSURGENT])("%s from a compendium is refused on a player character with a toast", async source => {
+    const taker = character("Taker");
+    const item = makeItem(loadPackItem(source));
+
+    expect(await drop(taker, item)).toBeNull();
+    expect(global.__ep.notifications.warn).toContain(`ep2e.actorSheet.warnings.npcOnly {"name":"${item.name}"}`);
+    expect(taker.items.find(owned => owned.name === item.name)).toBeUndefined();
+    expect(global.__ep.createdMessages).toEqual([]);
+  });
+
+  test("dragged from an NPC's sheet onto a player character it stays with the NPC", async () => {
+    const giver = nonPlayer("npc", [PSI_III, STRIP_MEMORY]);
+    const taker = character("Taker");
+    const sleight = giver.items.find(item => item.name === "Strip Memory");
+
+    expect(await drop(taker, sleight)).toBeNull();
+    expect(giver.items.get(sleight.id)).toBeDefined();
+    expect(taker.items.find(item => item.name === "Strip Memory")).toBeUndefined();
+  });
+
+  test.each(["npc", "goon"])("a %s takes them", async type => {
+    const taker = nonPlayer(type, [PSI_III]);
+
+    expect((await drop(taker, makeItem(loadPackItem(STRIP_MEMORY))))?.name).toBe("Strip Memory");
+    expect((await drop(taker, makeItem(loadPackItem(EXSURGENT))))?.name).toBe("Exsurgent");
+    expect(global.__ep.notifications.warn).toEqual([]);
   });
 });

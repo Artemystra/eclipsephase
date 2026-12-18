@@ -123,6 +123,55 @@ export function wareRollOptions(actor, dataset) {
   return offered;
 }
 
+// The traits that offer an option against exsurgent infection (Core p.73, p.78, p.385), by name:
+// the aptitude checks it fits and its value; Dominant Strain grows with its bearer's Infection Rating.
+const TRAIT_ROLL_OPTIONS = {
+  "Dominant Strain": { aptitudes: ["int", "som"], value: actor => dominantStrainValue(Number(actor?.system?.psiStrain?.infection) || 0) },
+  "Infection Risk I": { aptitudes: ["som"], value: () => -10 },
+  "Infection Risk II": { aptitudes: ["som"], value: () => -20 }
+};
+
+/**
+ * What Dominant Strain adds to resist exsurgent infection: +10, +20 from an Infection Rating of 33,
+ * +30 from 66 (Core p.73).
+ * @param {Number} infection - The bearer's own Infection Rating
+ * @returns {Number} The modifier
+ */
+export function dominantStrainValue(infection) {
+  if (infection >= 66) return 30;
+  return infection >= 33 ? 20 : 10;
+}
+
+/**
+ * The aptitude a check is made with when it is a plain aptitude check, as the health bar and the
+ * defence cards roll it.
+ * @param {Object} dataset - The roll's dataset
+ * @returns {String|null} The aptitude key, or null for any other roll
+ */
+function aptitudeCheck(dataset) {
+  return /^system\.aptitudes\.(\w+)\.value$/.exec(String(dataset?.key ?? ""))?.[1] ?? null;
+}
+
+/**
+ * The conditional modifiers the actor's traits offer for this check: Dominant Strain on INT and SOM
+ * checks and Infection Risk on SOM checks, for when the GM calls for a test against exsurgent infection.
+ * @param {Actor} actor - The rolling actor
+ * @param {Object} dataset - The roll's dataset
+ * @returns {Object[]} One entry per option, as doseRollOptions gives them, with source "trait"
+ */
+export function traitRollOptions(actor, dataset) {
+  const aptitude = aptitudeCheck(dataset);
+  if (!aptitude) return [];
+  const offered = [];
+  for (const item of actor?.items ?? []) {
+    const rule = item.type === "traits" ? TRAIT_ROLL_OPTIONS[item.name] : null;
+    if (!rule || !rule.aptitudes.includes(aptitude) || !boundToActiveBody(actor, item)) continue;
+    const option = { id: "resistInfection", label: "ep2e.roll.dialog.resistInfection", value: rule.value(actor) };
+    offered.push({ field: `traitOption-${item.id}-${option.id}`, drug: item.name, option, shown: shownValue(option), source: "trait" });
+  }
+  return offered;
+}
+
 /**
  * The options the dialog came back with ticked, plus those that apply on their own whenever they
  * fit - Randomizer's coin flip on every social test - which the dialog never offers.

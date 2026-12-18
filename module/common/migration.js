@@ -3868,6 +3868,51 @@ export async function migrationPre30PsiKick() {
   await game.settings.set("eclipsephase", "migrationVersion", PSI_KICK_MIGRATION);
 }
 
+// A world stamped with it has epsilon sleights that player characters cannot take.
+export const EPSILON_MIGRATION = "2.9.0.10";
+
+// The change through which an item marks itself as not for player characters.
+const _ep30_NPC_ONLY_KEY = "flags.eclipsephase.npcOnly";
+
+/**
+ * The marker an epsilon sleight placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingNpcOnlyMarker(item) {
+  if (item.type !== "aspect" || item.system?.psiType !== "epsilon") return null;
+  if (Array.from(item.effects ?? []).some(effect => [...(effect.changes ?? []), ...(effect.system?.changes ?? [])].some(change => change?.key === _ep30_NPC_ONLY_KEY))) return null;
+  const changes = [{ key: _ep30_NPC_ONLY_KEY, value: "true", priority: null, type: "override" }];
+  return { name: "NPC only", img: "/icons/svg/mystery-man.svg", disabled: true, transfer: true, changes, flags: {}, system: { changes } };
+}
+
+/**
+ * The duration a Strip Memory placed before 3.0 needs: days instead of sustained (Core p.387).
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_stripMemoryDuration(item) {
+  if (item.type !== "aspect" || item.name !== "Strip Memory" || item.system?.psiType !== "epsilon" || item.system?.duration !== "sustained") return null;
+  return { "system.duration": "days" };
+}
+
+/**
+ * Gives the epsilon sleights placed before 3.0 the marker that keeps them from player characters,
+ * and Strip Memory its duration: the world's own items, every actor's and every unlinked token's,
+ * and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Epsilon() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const marker = _ep30_missingNpcOnlyMarker(item);
+    if (marker) await item.createEmbeddedDocuments("ActiveEffect", [marker]);
+    const duration = _ep30_stripMemoryDuration(item);
+    if (duration) await item.update(duration);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", EPSILON_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

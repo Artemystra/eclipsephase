@@ -1,5 +1,5 @@
 <div class="grid grid-2col noMargin" style="gap: 0 10px;">
-    {{#each actor.aspect.gamma as |item id|}}
+    {{#each sleights as |item id|}}
         <div class="item" style="margin-bottom: 10px;" data-item-id="{{item._id}}">
             <div class="flexrow subheader">
                 <!--Name & Dice Roller-->
@@ -33,10 +33,12 @@
                         <span class="tooltipText" style="font-size: 13px;">{{localize "ep2e.roll.announce.psi.autoPushTooltip"}}: {{../autoPushLabel}}</span>
                     </div>
                     {{/if}}
+                    {{#if @root.infectionShown}}
                     <div class="flexrow" style="flex: 0 0 auto; align-items: center; gap: 10px;">
                         <i class="fa-regular fa-virus-covid awesomeIcon"></i>
                         <h4 class="item-image input-xs noMargin"><strong>{{item.system.infection}}</strong></h4>
                     </div>
+                    {{/if}}
                 </div>
             </div>
             <!--Psi Details-->

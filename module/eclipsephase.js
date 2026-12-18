@@ -14,7 +14,7 @@ import  * as sheetFunction from "./common/general-sheet-functions.js"
 import  * as helperFunction from "./common/general-helper-functions.js"
 import { electActingTab, registerTabMarks, whenTabElected } from "./common/socket.js";
 import { registerSleevingSocket } from "./rolls/resleeving.js";
-import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch, isAsync, influenceImmune, raisesInfection } from "./rolls/psi.js"
+import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch, registerExsurgentTraits, isAsync, influenceImmune, raisesInfection, catchesInfection } from "./rolls/psi.js"
 import { HOMEBREW_TASK_RESULT_TEXT, initiativeRollClass, combatantClass } from "./rolls/dice.js";
 import  * as update from "./common/migration.js";
 import EPtoken, { EPtokenDocument, registerDrawBuffers, registerSightSwitch, registerTacnetVision } from "./canvas/EPtoken.js";
@@ -262,6 +262,7 @@ Hooks.once('init', async function() {
   registerSuppressiveFire();
   registerArmedBlasts();
   registerPsiTouch();
+  registerExsurgentTraits();
   CONFIG.Item.documentClass = EPitem;
   CONFIG.Token.objectClass = EPtoken;
   CONFIG.Token.documentClass = EPtokenDocument;
@@ -384,8 +385,8 @@ Hooks.once("ready", () => {
 /**
  * Registers the roll sources and pool options the core system owns, so the roll pipeline resolves
  * them through the same registry an external module would use. Ignore Infection is offered on a
- * psi roll only to an actor that has Psi and is no goon, as a goon rolls no Infection Test, and is
- * greyed out while the actor is immune to influence effects.
+ * psi roll only to an actor that has Psi and is neither a goon nor an exsurgent, as neither rolls an
+ * Infection Test, and is greyed out while the actor is immune to influence effects.
  * @returns {void}
  */
 export function registerCoreRollSources() {
@@ -413,7 +414,7 @@ export function registerCoreRollSources() {
   registerPoolOption({
     value: "ignoreInfection",
     label: "ep2e.roll.dialog.ignoreInfection",
-    when: context => raisesInfection(context.rollType, context.rolledFrom) && context.actor?.type !== "goon" && isAsync(context.actor),
+    when: context => raisesInfection(context.rollType, context.rolledFrom) && catchesInfection(context.actor) && isAsync(context.actor),
     disabled: context => influenceImmune(context.actor)
   });
 }
@@ -466,6 +467,7 @@ Hooks.once("ready", async function() {
   const beforePsiDefense = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_DEFENSE_MIGRATION, gameVersion);
   const beforePsiCamouflage = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_CAMOUFLAGE_MIGRATION, gameVersion);
   const beforePsiKick = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_KICK_MIGRATION, gameVersion);
+  const beforeEpsilon = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.EPSILON_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -803,6 +805,8 @@ Hooks.once("ready", async function() {
   if (beforePsiCamouflage && (!before29 || startMigration)) await update.migrationPre30PsiCamouflage();
   // Psi-Kick lets someone without Psi default the Psi skill.
   if (beforePsiKick && (!before29 || startMigration)) await update.migrationPre30PsiKick();
+  // Epsilon sleights are for NPCs and Threats only, and Strip Memory lasts days.
+  if (beforeEpsilon && (!before29 || startMigration)) await update.migrationPre30Epsilon();
 
     if(endMigration){
       await migrationEnd(endMigration)

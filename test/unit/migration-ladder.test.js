@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.9";
+const LATEST_MIGRATION = "2.9.0.10";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -1036,6 +1036,33 @@ describe("the 3.0 Psi-Kick", () => {
       expect(created).toHaveLength(1);
     } finally {
       game.items.delete(item.id);
+    }
+  });
+});
+
+describe("the 3.0 epsilon sleights", () => {
+  test("a world past the Psi-Kick step marks its epsilon sleights for NPCs only and gives Strip Memory its days, without a notice, once", async () => {
+    const created = [];
+    const updated = [];
+    const sleight = (id, name, psiType, duration) => ({
+      id, name, type: "aspect", system: { psiType, duration }, effects: [],
+      createEmbeddedDocuments: async (type, data) => created.push([id, type, data]),
+      update: async data => updated.push([id, data])
+    });
+    const items = [sleight("strip", "Strip Memory", "epsilon", "sustained"), sleight("puppet", "Puppeteer", "epsilon", "sustained"), sleight("stab", "Psychic Stab", "gamma", "instant")];
+    for (const item of items) game.items.set(item.id, item);
+    try {
+      expect(await runLadderFrom("2.9.0.9")).toEqual([]);
+      expect(created.map(([id, type, data]) => [id, type, data[0].disabled, data[0].changes])).toEqual([
+        ["strip", "ActiveEffect", true, [{ key: "flags.eclipsephase.npcOnly", value: "true", priority: null, type: "override" }]],
+        ["puppet", "ActiveEffect", true, [{ key: "flags.eclipsephase.npcOnly", value: "true", priority: null, type: "override" }]]
+      ]);
+      expect(updated).toEqual([["strip", { "system.duration": "days" }]]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect([created.length, updated.length]).toEqual([2, 1]);
+    } finally {
+      for (const item of items) game.items.delete(item.id);
     }
   });
 });

@@ -14,7 +14,7 @@ import * as MORPHFUNCTION from "../common/morp-functions.js"
 import { slideToggleVisibility } from "../common/general-helper-functions.js";
 import itemRoll from "../item/EPitem.js";
 import { restingListeners, rechargeSegments } from "../rolls/resting.js";
-import { endChiPush, confirmChiPush, chiPushPrompt, actorStrainFamily, isAsync, sustainedSleights, endSustaining, sustainedTargets, pickSustainedTargets, endSustainingOn } from "../rolls/psi.js";
+import { endChiPush, confirmChiPush, chiPushPrompt, actorStrainFamily, isAsync, sustainedSleights, endSustaining, sustainedTargets, pickSustainedTargets, endSustainingOn, catchesInfection, exsurgentPush, npcOnly } from "../rolls/psi.js";
 import { getStrainFamily } from "../rolls/strain-families.js";
 import { needsSkillSetup, pickSpecialSkills } from "../rolls/modifiers.js";
 import { checkSleightPrerequisite } from "../common/sleight-prerequisite.js";
@@ -390,6 +390,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     context.autoPushLabel = autoPushSelection && autoPushSelection !== "none" ? game.i18n.localize("ep2e.roll.dialog.push." + autoPushSelection) : "";
     context.sustaining = sustainedSleights(actor);
     context.showPsiSkill = isAsync(actor);
+    context.infectionShown = catchesInfection(actor);
+    context.exsurgentPushBlocked = exsurgentPush(actor)?.available === false;
 
     const strainFamily = getStrainFamily(actorStrainFamily(actor));
     const substrate = strainFamily.substrate(actor);
@@ -896,6 +898,9 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
               case 'hours':
                 itemModel.durationName = "ep2e.item.aspect.table.duration.hours"
                 break;
+              case 'days':
+                itemModel.durationName = "ep2e.item.aspect.table.duration.days"
+                break;
               case 'sustained':
                 itemModel.durationName = "ep2e.item.aspect.table.duration.sustained"
                 break;
@@ -1266,6 +1271,11 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
     // Dropped back onto the same actor sheet: do nothing
     if (sourceActor && sourceActor.id === targetActor.id) {
+      return null;
+    }
+
+    if (targetActor.type === "character" && npcOnly(item)) {
+      ui.notifications.warn(game.i18n.format("ep2e.actorSheet.warnings.npcOnly", { name: item.name }));
       return null;
     }
 

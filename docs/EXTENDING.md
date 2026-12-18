@@ -468,7 +468,11 @@ Four things are worth knowing before you build one:
 - **`influence` is a function, not a table.** Psi's results depend on the player's own per-slot
   choices and on the archetype; a table cannot express that. Yours may ignore the arguments and
   return a constant if it is simpler.
-- **`tierTraits` carries the pack**, so the trait can live in your module's own compendium.
+- **`tierTraits` carries the pack**, so the trait can live in your module's own compendium. A chi
+  sleight asks for tier 1, a gamma one for tier 2 and an epsilon one for tier 3 (3.0); a tier the
+  family does not register is never asked for, so a family with two tiers stays as it is. A higher
+  tier includes the lower ones, and taking it replaces the highest lower tier the actor owns. The
+  core's psi family registers `3: Psi III`, a morph trait for NPCs and Threats.
 
 `targeting` says who the family's sleights work on (2.8.5). `refuses(actor, kinds)` names the kind
 refused, or null; `modifiers(actor, kinds, async)` lists `{ text, value }` for the test of `async` (3.0)
@@ -949,13 +953,15 @@ such as `inflictCondition(actor, id, options)` in `module/common/conditions.js`.
 
 A gamma or epsilon sleight's own effects are a blueprint, as a drug's are: they never apply on the
 item (`isEffectBlueprint` in `module/effects.js`). When the sleight lasts - action turns, minutes,
-hours or sustained - and lands on a target (a lost or yielded defence, a willing target, or the
+hours, days or sustained - and lands on a target (a lost or yielded defence, a willing target, or the
 async itself), the system copies them into one ActiveEffect on the side the sleight works on, named
 after the sleight and carrying its description, flagged `effectKey: "sleight"` and
 `sleight: { key, name, sleightName, targetUuid, sustained, attackId, defenceId, rollOptions }`. It
 is listed in the time panel and runs for the async's WIL / 5 in the sleight's unit (at least 1,
 doubled by Increased Duration); a sustained sleight has no end. A sleight without effects still
-leaves this timer. The same sleight landing again replaces it, and a pool point that turns the
+leaves this timer. A change keyed `flags.eclipsephase.npcOnly` is never copied (3.0): on a disabled
+effect of any item it marks the item as one a player character's sheet refuses on a drop, as the
+epsilon sleights, Psi III and Exsurgent carry it. The same sleight landing again replaces it, and a pool point that turns the
 defence takes it back. The sleight's fields:
 
 | Field | Meaning |

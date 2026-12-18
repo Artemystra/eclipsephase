@@ -736,6 +736,82 @@ export function registerChatCardBatch(quench) {
       });
     });
 
+    describe("exsurgents: an epsilon sleight's card and a push for a point of the pool", function () {
+      const PUBLIC = { rollMode: "public", usePool: "", globalMod: 0 };
+      const PSI_III = "Compendium.eclipsephase.traits.Item.76L2ilXZtABhZ6yD";
+      const EXSURGENT = "Compendium.eclipsephase.traits.Item.HY8psWOkZhTUwhLW";
+      const STRIP_MEMORY = "Compendium.eclipsephase.psi-sleights.Item.9l1keE60R75uLBwb";
+
+      /**
+       * An exsurgent of the given type carrying the compendium's trait and Strip Memory.
+       * @param {String} type - "npc" or "goon"
+       * @param {String} trait - The trait's compendium uuid
+       * @returns {Promise<Object>} The actor's data
+       */
+      async function exsurgent(type, trait) {
+        const items = await Promise.all([trait, STRIP_MEMORY].map(async uuid => (await fromUuid(uuid)).toObject()));
+        const system = { aptitudes: { wil: { value: 15 } }, psiStrain: { infection: 10 }, pools: { moxie: { value: 2 } }, threatLevel: { current: 2 } };
+        return { type, name: "Quench Exsurgent", system, items };
+      }
+
+      /**
+       * Pushes Strip Memory, the async's Psi 70 meeting a 40.
+       * @param {Actor} actor - The exsurgent
+       * @returns {Promise<ChatMessage[]>} Every message the roll posted
+       */
+      async function pushedStrip(actor) {
+        const before = new Set(game.messages.contents.map(message => message.id));
+        seedDice([uniformForFace(40, 100)]);
+        await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: actor.items.find(item => item.name === "Strip Memory").id, pooltype: "Moxie" }, actor.system, actor, { skipDialog: true, presetOptions: { ...PUBLIC, raiseInfection: 3, push: "range" } }, null, "psiSleight");
+        await new Promise(resolve => setTimeout(resolve, 500));
+        return game.messages.contents.filter(message => !before.has(message.id));
+      }
+
+      it("a Threat's epsilon card tells witnesses to make a Stress Test, and its push costs a point of Threat Pool and raises no Infection", async function () {
+        this.timeout(20000);
+        const data = await exsurgent("goon", EXSURGENT);
+        await keepingOnly(() => withTempActor(data, async actor => {
+          await waitUntil(() => actor.getFlag("eclipsephase", "defaultMorphAdded"));
+          const posted = await pushedStrip(actor);
+
+          assert.strictEqual(posted.length, 1, "only the roll card, no Infection Test");
+          assert.strictEqual(actor.system.threatLevel.current, 1);
+          assert.strictEqual(actor.system.psiStrain.infection, 10);
+          assert.include(posted[0].content, game.i18n.localize("ep2e.roll.announce.psi.epsilonWitness"));
+          assert.include(posted[0].content, game.i18n.localize("ep2e.roll.announce.psi.pushedLabel"));
+          assert.notInclude(posted[0].content, 'data-action="psiEffect"');
+          return posted[0];
+        }));
+      });
+
+      it("an NPC with Psi III pushes for a point of Moxie and its card carries the same footnote", async function () {
+        this.timeout(20000);
+        const data = await exsurgent("npc", PSI_III);
+        await keepingOnly(() => withTempActor(data, async actor => {
+          await waitUntil(() => actor.getFlag("eclipsephase", "defaultMorphAdded"));
+          const infection = actor.system.psiStrain.infection;
+          const posted = await pushedStrip(actor);
+
+          assert.strictEqual(posted.length, 1, "only the roll card, no Infection Test");
+          assert.deepEqual([actor.system.pools.moxie.value, actor.system.psiStrain.infection], [1, infection]);
+          assert.include(posted[0].content, game.i18n.localize("ep2e.roll.announce.psi.epsilonWitness"));
+          return posted[0];
+        }));
+      });
+
+      it("a player character's sheet refuses Psi III and an epsilon sleight from the compendium", async function () {
+        this.timeout(20000);
+        await keepingOnly(() => withTempActor({ type: "character", name: "Quench Player" }, async actor => {
+          await waitUntil(() => actor.getFlag("eclipsephase", "defaultMorphAdded"));
+          const count = actor.items.size;
+          for (const uuid of [PSI_III, STRIP_MEMORY]) assert.isNull(await actor.sheet._onDropItem({}, await fromUuid(uuid)));
+
+          assert.strictEqual(actor.items.size, count);
+          return null;
+        }));
+      });
+    });
+
     describe("the dice tray of a damage roll", function () {
       const CRITICAL = 7;
 

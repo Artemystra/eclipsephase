@@ -222,6 +222,7 @@ export async function infectionUpdate(actorWhole, options){
  * Executes a chi sleight push end-to-end: charges the flat RAW Infection cost, applies the
  * temporary boost, announces it, then rolls the mandatory Infection Test. No skill check is
  * involved - chi sleights are already-active/passive per RAW, unlike gamma's activation roll.
+ * An exsurgent pays a point of Moxie or Threat Pool instead and rolls no test.
  * @param {Actor} actorWhole
  * @param {string} itemId
  * @param {string} rollMode - "public", "private" (the default) or "blind"
@@ -232,6 +233,14 @@ export async function confirmChiPush(actorWhole, itemId, rollMode){
     const recipientList = prepareRecipients(rollMode, actorWhole);
     const pushedItem = actorWhole.items.get(itemId);
     const actingPerson = game.i18n.format("ep2e.roll.announce.psi.pushingSleight", { name: pushedItem?.name });
+
+    if (isExsurgent(actorWhole)) {
+        if (!await spendExsurgentPush(actorWhole)) return;
+        await pushChiSleight(actorWhole, itemId);
+        const chiPushMessage = game.i18n.format("ep2e.roll.announce.psi.chiPushActive", { minutes: chiPushMinutes(actorWhole) });
+        await rollToChat(null, { message: chiPushMessage }, CHI_PUSH_OUTPUT, null, actingPerson, recipientList, rollMode === "blind");
+        return;
+    }
 
     const raisedInfection = Math.min(actorWhole.system.psiStrain.infection + 5, 100);
     await actorWhole.update({ "system.psiStrain.infection": raisedInfection });
@@ -390,7 +399,7 @@ async function rollInfluence(actorWhole, { bonus = 0, manualPush, recipientList,
 
 // The traits that change how an async's infection, attacks and senses work (Core p.75-76,
 // Character Options p.134-141), by the name they carry.
-export const PSI_TRAITS = Object.freeze({ viciousMind: "Vicious Mind", brittlePsyche: "Brittle Psyche", thoroughInfection: "Thorough Infection", controlledInfection: "Controlled Infection", zoosemiotics: "Zoosemiotics" });
+export const PSI_TRAITS = Object.freeze({ viciousMind: "Vicious Mind", brittlePsyche: "Brittle Psyche", thoroughInfection: "Thorough Infection", controlledInfection: "Controlled Infection", zoosemiotics: "Zoosemiotics", psiThree: "Psi III", exsurgent: "Exsurgent" });
 const STRESS_FEEDBACK = { target: "mental", copyKey: "ep2e.psi.effect.takeStress" };
 const THOROUGH_EASE = { short: 5, long: 20 };
 const SHORT_EASE = 10;
@@ -560,11 +569,14 @@ export function immunityRiseKey(actor) {
 }
 
 /**
- * What the confirmation of a Chi push says: an immune async's push raises the Infection but rolls no test.
+ * What the confirmation of a Chi push says: an immune async's push raises the Infection but rolls
+ * no test, an exsurgent's costs a point of Moxie or Threat Pool.
  * @param {Actor} actor - The async
  * @returns {Object} copy and footnote, as localization keys
  */
 export function chiPushPrompt(actor) {
+    const exsurgent = exsurgentPush(actor);
+    if (exsurgent) return { copy: exsurgent.note, footnote: null };
     const footnote = immunityRiseKey(actor);
     return { copy: footnote ? "ep2e.psi.popUp.chiPushStartImmuneCopy" : "ep2e.psi.popUp.chiPushStartCopy", footnote };
 }
@@ -851,7 +863,7 @@ export function renderInfluenceCard(state) {
 // A psi-gamma sleight used on someone else is an attack (Core p.276): opposed by the target's WIL,
 // and unable to reach a body without a biological brain.
 export const PSI_CURSOR = { icon: "ep-lightning" };
-// The sleights that can be aimed and land (Core p.276, p.386: epsilon works as gamma does), what a
+// The sleights that can be aimed and land (Core p.276; epsilon is aimed as gamma is), what a
 // lasting one leaves, the units its WIL / 5 counts in, and who it may work on.
 const LANDING_TYPES = ["gamma", "epsilon"];
 export const SLEIGHT_FLAG = "sleight";
@@ -864,8 +876,8 @@ export const SLEIGHT_CONDITIONS = ["blinded", "confused", "dazed", "deafened", "
 export const SENSES = ["sight", "hearing", "touch", "smell", "taste", "hunger", "balance", "direction", "proprioception", "facialRecognition", "radar", "lidar", "tRay", "electricalSense", "radiationSense"];
 const SENSE_CONDITIONS = { sight: "blinded", hearing: "deafened" };
 const LOST_SENSE_MODIFIER = -30;
-const LASTING_DURATIONS = ["action", "minutes", "hours", "sustained"];
-const SLEIGHT_UNITS = { action: "rounds", minutes: "minutes", hours: "hours" };
+const LASTING_DURATIONS = ["action", "minutes", "hours", "days", "sustained"];
+const SLEIGHT_UNITS = { action: "rounds", minutes: "minutes", hours: "hours", days: "days" };
 const AFFECTS = ["target", "async", "both"];
 const SUPERIOR_RESULTS = [4, 5, 7];
 export const PSI_UNSUITABLE = ["synthmorph", "infomorph", "bot", "vehicle"];
@@ -895,7 +907,7 @@ export const PSI_TARGETING = {
         ...(kinds.includes("cyberbrain") ? [{ text: "ep2e.roll.announce.psi.cyberbrain", value: PSI_CYBERBRAIN_MODIFIER }] : []),
         ...(animalModifier(async, kinds) ? [{ text: "ep2e.roll.announce.psi.animal", value: PSI_ANIMAL_MODIFIER }] : [])
     ],
-    doublesRange: actor => isAsync(actor) && actorStrainFamily(actor) === DEFAULT_STRAIN_FAMILY
+    doublesRange: actor => (isAsync(actor) && actorStrainFamily(actor) === DEFAULT_STRAIN_FAMILY) || isExsurgent(actor)
 };
 
 /**
@@ -946,7 +958,7 @@ export function gammaPushes(actor, manualPush) {
 /**
  * A sleight's duration key. Older compendium data wrote "Actions Turns" for action turns.
  * @param {Object} system - The sleight's system data
- * @returns {String} "instant", "action", "minutes", "hours", "sustained" or ""
+ * @returns {String} "instant", "action", "minutes", "hours", "days", "sustained" or ""
  */
 export function sleightDurationKey(system) {
     const duration = system?.duration ?? "";
@@ -996,7 +1008,7 @@ export function sleightLanding(sleight, actor, pushes = new Set()) {
         description: system.description ?? "",
         duration,
         span: sleightSpan(system, actor, pushes),
-        changes: Array.from(sleight.effects ?? []).flatMap(effect => foundry.utils.deepClone(effect.changes ?? [])),
+        changes: Array.from(sleight.effects ?? []).flatMap(effect => foundry.utils.deepClone(effect.changes ?? [])).filter(change => change.key !== NPC_ONLY_MARKER),
         rollOptions: Array.isArray(system.rollOptions) ? foundry.utils.deepClone(system.rollOptions) : [],
         affects: AFFECTS.includes(system.affects) ? system.affects : "target",
         repeat: system.repeatPerSuperior === true,
@@ -1968,6 +1980,98 @@ export function psiRangeBand(distance, { async = false, pushRange = false } = {}
  */
 export function isAsync(actor) {
     return Number(actor?.system?.additionalSystems?.hasPsi) > 0 || Array.from(actor?.items ?? []).some(item => item.type === "aspect");
+}
+
+/**
+ * Whether an actor is an exsurgent (Core p.386): it carries Psi III or the Exsurgent trait.
+ * @param {Actor} actor - The actor
+ * @returns {Boolean} True for an exsurgent
+ */
+export function isExsurgent(actor) {
+    return hasTraitNamed(actor, PSI_TRAITS.psiThree) || hasTraitNamed(actor, PSI_TRAITS.exsurgent);
+}
+
+/**
+ * Whether an actor's psi deals with Infection at all: a Threat's never does, nor an exsurgent's.
+ * @param {Actor} actor - The actor
+ * @returns {Boolean} True when its psi raises Infection and rolls Infection Tests
+ */
+export function catchesInfection(actor) {
+    return actor?.type !== "goon" && !isExsurgent(actor);
+}
+
+// What an exsurgent spends to push a sleight: a point of Moxie, or of Threat Pool for a Threat.
+const EXSURGENT_PUSH = {
+    moxie: { path: "system.pools.moxie.value", note: "ep2e.roll.dialog.push.costMoxie" },
+    threat: { path: "system.threatLevel.current", note: "ep2e.roll.dialog.push.costThreat" }
+};
+
+/**
+ * The pool an exsurgent pushes a sleight with, and whether a point is left in it.
+ * @param {Actor} actor - The actor
+ * @returns {Object|null} path, note (localization key) and available, or null for anyone who is no exsurgent
+ */
+export function exsurgentPush(actor) {
+    if (!isExsurgent(actor)) return null;
+    const pool = EXSURGENT_PUSH[actor.type === "goon" ? "threat" : "moxie"];
+    return { ...pool, available: (Number(foundry.utils.getProperty(actor, pool.path)) || 0) >= 1 };
+}
+
+/**
+ * Spends the point an exsurgent's push costs.
+ * @param {Actor} actor - The exsurgent
+ * @returns {Promise<Boolean>} True when the point was spent, false when none was left
+ */
+export async function spendExsurgentPush(actor) {
+    const push = exsurgentPush(actor);
+    if (!push?.available) return false;
+    await actor.update({ [push.path]: (Number(foundry.utils.getProperty(actor, push.path)) || 0) - 1 });
+    return true;
+}
+
+// Where the Exsurgent trait comes from when Psi III brings it along.
+const EXSURGENT_PACK = "eclipsephase.traits";
+
+/**
+ * Gives the bearer of a new Psi III the Exsurgent trait as well, on the same body, unless it is
+ * there already (Core p.386: the third level of psi is an exsurgent's).
+ * @param {Item} item - The item just put on an actor
+ * @returns {Promise<Item|null>} The Exsurgent trait, or null when none was added
+ */
+export async function bringExsurgentTrait(item) {
+    const actor = item?.parent;
+    if (!(actor instanceof Actor) || item.type !== "traits" || item.name !== PSI_TRAITS.psiThree || hasTraitNamed(actor, PSI_TRAITS.exsurgent)) return null;
+    const pack = game.packs.get(EXSURGENT_PACK);
+    const entry = pack ? (await pack.getIndex()).find(each => each.name === PSI_TRAITS.exsurgent) : null;
+    if (!entry) return null;
+    const data = (await pack.getDocument(entry._id)).toObject();
+    delete data._id;
+    delete data.folder;
+    data.system.boundTo = item.system?.boundTo ?? data.system.boundTo;
+    const [created] = await actor.createEmbeddedDocuments("Item", [data]);
+    return created ?? null;
+}
+
+/**
+ * Has Psi III bring the Exsurgent trait, on the client that put Psi III on the actor.
+ * @returns {void}
+ */
+export function registerExsurgentTraits() {
+    Hooks.on("createItem", (item, options, userId) => {
+        if (madeHere(userId, options)) bringExsurgentTrait(item);
+    });
+}
+
+// The change through which an item marks itself as not for player characters; it never applies.
+export const NPC_ONLY_MARKER = "flags.eclipsephase.npcOnly";
+
+/**
+ * Whether an item is for NPCs and Threats only: one of its effects carries the marker.
+ * @param {Item|Object} item - The item, or its data
+ * @returns {Boolean} True when player characters may not take it
+ */
+export function npcOnly(item) {
+    return Array.from(item?.effects ?? []).some(effect => [...(effect.changes ?? []), ...(effect.system?.changes ?? [])].some(change => change?.key === NPC_ONLY_MARKER));
 }
 
 // The value a Psi or Ki trait raises to give its bearer a tier.

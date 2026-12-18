@@ -164,6 +164,7 @@
         "offerPackEmpty": "Das Pack, aus dem diese Dosis angeboten wurde, ist leer oder nicht mehr da.",
         "ammoPackNotTaken": "{name} ist ein Munitionspack: Lade es in eine Waffe, statt es einzunehmen.",
         "noPlacedToken": "Dieser Actor wird gerade von keinem platzierten Token repräsentiert.",
+        "npcOnly": "{name} steht Spielercharakteren nicht zur Verfügung.",
         "attackDelivered": "Dieser Angriff wurde bereits auf seine Ziele angewendet.",
         "attackNoPayload": "Die Waffe weiß nicht, mit welcher Droge sie geladen ist. Lade sie zuerst nach.",
         "needsGM": "Ein GM muss verbunden sein, um die Wirkung zu übertragen."
@@ -861,6 +862,7 @@
       "strainPlaceholder": "Name des Virenstamms",
       "descriptionPlaceholder": "Beschreibe dein inneres Monster",
       "gammaHeadline": "Gamma-Fertigkeiten",
+      "epsilonHeadline": "Epsilon-Fertigkeiten",
       "chiHeadline": "Chi-Fertigkeiten",
       "popUp": {
         "chiPushEndCopy": "Dies beendet den temporären, verstärkten Effekt der Fertigkeit.",
@@ -1234,6 +1236,7 @@
             "action": "Runden",
             "minutes": "Minuten",
             "hours": "Stunden",
+            "days": "Tage",
             "sustained": "Halten"
           },
           "modifierLabel": "Infektionsmod",
@@ -1754,6 +1757,9 @@
           "penetration": "Durchdringung",
           "duration": "Dauer",
           "target": "Zusätzliches Ziel",
+          "exsurgentHeadline": "Exsurgent-Psi",
+          "costMoxie": "Der Push kostet 1 Moxie.",
+          "costThreat": "Der Push kostet 1 Punkt Threat Pool.",
           "infectionDamage": "Die Infektion schadet dir",
           "infectionInfluence": "Die Infektion nimmt Einfluss",
           "infectionTries": "Die Infektion rebelliert",
@@ -1962,6 +1968,8 @@
           "exoticMorphology": "Exotische Morphologie"
         },
         "augmentations": "Augmentierungen",
+        "traitOptions": "Traits",
+        "resistInfection": "gegen eine Exsurgent-Infektion",
         "dodgeCoverLabel": "Hinter Deckung ausweichen",
         "fullDefenseLabel": "Volle Verteidigung (+30)",
         "psi": {
@@ -2048,6 +2056,7 @@
           "pushingSleight": "Pushe {name}",
           "pushedSleightFeedback": "Gepushte Fertigkeit",
           "pushedLabel": "Gepusht",
+          "epsilonWitness": "Wer eine Psi-Epsilon-Fertigkeit miterlebt, macht einen Stress Test (SV 1W10, halbiert bei Erfolg).",
           "autoLabel": "Auto",
           "autoPushTooltip": "Auto-Push",
           "actorGone": "Der Charakter, zu dem dieser Infektionstest gehört, existiert nicht mehr.",

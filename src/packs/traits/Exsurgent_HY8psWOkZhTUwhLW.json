@@ -1,0 +1,83 @@
+{
+  "folder": "bdXKYb3ps3j6A4zY",
+  "name": "Exsurgent",
+  "type": "traits",
+  "img": "systems/eclipsephase/resources/icons/add.png",
+  "system": {
+    "tags": [],
+    "additionalSystems": {},
+    "description": "<p>Marks its bearer as an exsurgent, for exsurgents with Psi I, Psi II or no psi at all; Psi III already makes its bearer one. The infection is in full control: an exsurgent makes no Infection Tests when it uses psi and pushes a sleight for 1 Moxie (NPC) or 1 point of Threat Pool (Threat). Psi used against an exsurgent reaches twice as far.</p><p>For NPCs and Threats only (Core p.386).</p>",
+    "active": true,
+    "displayCategory": "",
+    "updated": "",
+    "statChange": null,
+    "traitType": "trait",
+    "ego": false,
+    "morph": true
+  },
+  "effects": [
+    {
+      "name": "NPC only",
+      "img": "/icons/svg/mystery-man.svg",
+      "_id": "nSB1QfHPQLIPs5ON",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "flags.eclipsephase.npcOnly",
+            "value": "true",
+            "priority": null,
+            "type": "override"
+          }
+        ]
+      },
+      "disabled": true,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "Data-only marker, never applied: player characters cannot take this item.",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!HY8psWOkZhTUwhLW.nSB1QfHPQLIPs5ON"
+    }
+  ],
+  "flags": {},
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "coreVersion": "14.360",
+    "systemId": "eclipsephase",
+    "systemVersion": "3.0",
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null,
+    "exportSource": null
+  },
+  "_id": "HY8psWOkZhTUwhLW",
+  "sort": 200000,
+  "ownership": {
+    "default": 0
+  },
+  "_key": "!items!HY8psWOkZhTUwhLW"
+}

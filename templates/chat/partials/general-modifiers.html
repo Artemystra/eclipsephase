@@ -140,11 +140,12 @@
 </div>
 {{/if}}
 {{#if psiInfection}}
-    {{#if (ne actorType "goon")}}
+    {{#if (or exsurgentPush (ne actorType "goon"))}}
     <div class="contentBoxMargin">
         <div class="flexrow subheader">
-            <h3 class="subheader dialog">{{localize "ep2e.roll.dialog.infectionHeadline"}}</h3>
+            <h3 class="subheader dialog">{{#if exsurgentPush}}{{localize "ep2e.roll.dialog.push.exsurgentHeadline"}}{{else}}{{localize "ep2e.roll.dialog.infectionHeadline"}}{{/if}}</h3>
         </div>
+        {{#unless exsurgentPush}}
         {{#if (eq rolledFrom "psiSleight")}}
         <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.baseCostLabel"}}</label>
@@ -156,9 +157,10 @@
             <input type="number" name="raiseInfection" placeholder="0"/>
         </div>
         {{/if}}
+        {{/unless}}
         <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.push.label"}}</label>
-            <select name="push">
+            <select name="push"{{#if exsurgentPush}} class="ep-exsurgent-push"{{#unless exsurgentPush.available}} disabled{{/unless}}{{/if}}>
                 <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
                 {{#unless (eq actorWhole.system.additionalSystems.autoPushSelection "range")}}
                 <option value="range">{{localize "ep2e.roll.dialog.push.range"}}</option>
@@ -178,6 +180,7 @@
                 <option value="target">{{localize "ep2e.roll.dialog.push.target"}}</option>
             </select>
         </div>
+        {{#if exsurgentPush}}<p class="footnote">{{localize exsurgentPush.note}}</p>{{/if}}
         {{#if infectionImmuneNote}}<p class="footnote">{{localize infectionImmuneNote}}</p>{{/if}}
     </div>
     {{/if}}
@@ -228,6 +231,19 @@
         <h3 class="subheader dialog">{{localize "ep2e.roll.dialog.sleightOptions"}}</h3>
     </div>
     {{#each sleightOptions as |entry|}}
+    <div class="form-group listBackgroundMain">
+        <input type="checkbox" class="sheet" name="{{entry.field}}" id="{{entry.field}}">
+        <label class="resource-label" for="{{entry.field}}">{{entry.drug}}: {{localize entry.option.label}} ({{entry.shown}})</label>
+    </div>
+    {{/each}}
+</div>
+{{/if}}
+{{#if traitOptions.length}}
+<div class="contentBoxMargin">
+    <div class="flexrow subheader">
+        <h3 class="subheader dialog">{{localize "ep2e.roll.dialog.traitOptions"}}</h3>
+    </div>
+    {{#each traitOptions as |entry|}}
     <div class="form-group listBackgroundMain">
         <input type="checkbox" class="sheet" name="{{entry.field}}" id="{{entry.field}}">
         <label class="resource-label" for="{{entry.field}}">{{entry.drug}}: {{localize entry.option.label}} ({{entry.shown}})</label>

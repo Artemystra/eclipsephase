@@ -1,6 +1,7 @@
 import { RollCheck, TaskRollModifier, resolveSkillRollValue, DIALOG_FIELDS } from "../../module/rolls/dice.js";
 import { registerRollSource, registerPoolOption, resetRegistry } from "../../module/api/registry.js";
 import { makeActor, resetWorld, seedRolls, seedDialogs } from "../setup/factories.js";
+import { traitRollOptions, dominantStrainValue } from "../../module/rolls/modifiers.js";
 import { conditionStatusEffects } from "../../module/common/conditions.js";
 
 const SYSTEM_OPTIONS = { askForOptions: false, optionsSettings: false };
@@ -621,6 +622,71 @@ describe("ware options in the roll dialog", () => {
 
     expect(card.content).toContain("Grip Pads");
     expect(card.content).toContain("ep2e.item.ware.rollOptions.climbing");
+  });
+});
+
+describe("trait options against exsurgent infection in the roll dialog (Core p.73, p.78)", () => {
+  beforeEach(() => { resetWorld(); resetRegistry(); });
+
+  const DOMINANT_STRAIN = "traits/Dominant_Strain_U7dtpr9ElC9ym95p.json";
+  const INFECTION_RISK_I = "traits/Infection_Risk_I_vyQfPMEcxzGfSWoT.json";
+  const INFECTION_RISK_II = "traits/Infection_Risk_II_Kk47neByZ18s6vLL.json";
+
+  /**
+   * A character carrying compendium traits, its Infection Rating at the given value.
+   * @param {String[]} packItems - The traits' sources
+   * @param {Number} [infection] - Its Infection Rating
+   * @returns {Object} The prepared actor
+   */
+  function bearer(packItems, infection = 0) {
+    return makeActor({ type: "npc", name: "Bearer", system: { aptitudes: { int: { value: 15 }, som: { value: 15 }, cog: { value: 15 } }, psiStrain: { infection } }, packItems });
+  }
+
+  /**
+   * The dataset of an aptitude check, as the health bar hands it over.
+   * @param {String} aptitude - The aptitude key
+   * @returns {Object} The dataset
+   */
+  function aptitudeDataset(aptitude) {
+    return { name: aptitude.toUpperCase(), key: `system.aptitudes.${aptitude}.value`, apttype: aptitude, type: "skill", rollvalue: 45 };
+  }
+
+  test("Dominant Strain adds +10, +20 from an Infection Rating of 33 and +30 from 66", () => {
+    expect([0, 32, 33, 65, 66, 100].map(dominantStrainValue)).toEqual([10, 10, 20, 20, 30, 30]);
+    expect(traitRollOptions(bearer([DOMINANT_STRAIN], 40), aptitudeDataset("int")).map(entry => [entry.drug, entry.option.value, entry.option.label])).toEqual([["Dominant Strain", 20, "ep2e.roll.dialog.resistInfection"]]);
+  });
+
+  test("Dominant Strain fits INT and SOM checks, Infection Risk SOM checks alone, and neither a skill or another aptitude", () => {
+    const actor = bearer([DOMINANT_STRAIN, INFECTION_RISK_I, INFECTION_RISK_II]);
+    const offered = dataset => traitRollOptions(actor, dataset).map(entry => `${entry.drug} ${entry.shown}`);
+
+    expect(offered(aptitudeDataset("som"))).toEqual(["Dominant Strain +10", "Infection Risk I -10", "Infection Risk II -20"]);
+    expect(offered(aptitudeDataset("int"))).toEqual(["Dominant Strain +10"]);
+    expect(offered(aptitudeDataset("cog"))).toEqual([]);
+    expect(offered({ key: "athletics", apttype: "som" })).toEqual([]);
+  });
+
+  test("the dialog offers them unticked, and a ticked one lands on the roll under the trait's name", async () => {
+    const actor = bearer([DOMINANT_STRAIN], 70);
+    let dialogData = null;
+    const realRender = foundry.applications.handlebars.renderTemplate;
+    foundry.applications.handlebars.renderTemplate = async (template, data) => {
+      if (String(template).includes("test-dialog")) dialogData = data;
+      return realRender(template, data);
+    };
+    const field = traitRollOptions(actor, aptitudeDataset("som"))[0].field;
+    seedDialogs(plainDialogAnswer({ [field]: true }));
+    seedRolls([42]);
+    try {
+      await RollCheck(aptitudeDataset("som"), actor.system, actor, SYSTEM_OPTIONS, null, "skill");
+    } finally {
+      foundry.applications.handlebars.renderTemplate = realRender;
+    }
+    const card = global.__ep.createdMessages[0];
+
+    expect(dialogData.traitOptions.map(entry => entry.field)).toEqual([field]);
+    expect(card.content).toContain("Dominant Strain");
+    expect(card.content).toContain("+30");
   });
 });
 

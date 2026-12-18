@@ -114,6 +114,13 @@ describe("the core's pool options", () => {
     expect([await psiOptions(trait), await psiOptions(sleight)].map(values => values.includes("ignoreInfection"))).toEqual([false, false]);
   });
 
+  test("an exsurgent is not offered it, as it rolls no Infection Test (Core p.386)", async () => {
+    const withPsiThree = makeActor({ type: "npc", name: "Exsurgent", packItems: ["traits/Psi_III_76L2ilXZtABhZ6yD.json"] });
+    const withTrait = makeActor({ type: "npc", name: "Marked", items: [SLEIGHT], packItems: ["traits/Exsurgent_HY8psWOkZhTUwhLW.json"] });
+
+    expect([await psiOptions(withPsiThree), await psiOptions(withTrait)].map(values => values.includes("ignoreInfection"))).toEqual([false, false]);
+  });
+
   test("it is greyed out while the actor is immune to influences", async () => {
     const { registerCoreRollSources } = await import("../../module/eclipsephase.js");
     const { applicablePoolOptions, resetRegistry } = await import("../../module/api/registry.js");

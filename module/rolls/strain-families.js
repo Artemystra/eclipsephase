@@ -1,5 +1,5 @@
 import { drugBlockingPsi } from "./modifiers.js";
-import { PSI_TARGETING } from "./psi.js";
+import { PSI_TARGETING, PSI_TRAITS } from "./psi.js";
 const strainFamilies = new Map();
 
 const MISSING_FAMILY_KEY = "ep2e.roll.announce.strainFamilyMissing";
@@ -161,7 +161,8 @@ export function registerCoreStrainFamilies() {
     },
     tierTraits: {
       1: { name: "Psi I", pack: "eclipsephase.traits" },
-      2: { name: "Psi II", pack: "eclipsephase.traits" }
+      2: { name: "Psi II", pack: "eclipsephase.traits" },
+      3: { name: PSI_TRAITS.psiThree, pack: "eclipsephase.traits" }
     },
     feedback: { target: "physical", copyKey: "ep2e.psi.effect.takeDamage" },
     mismatchKey: "ep2e.roll.announce.psi.substrateMismatch",

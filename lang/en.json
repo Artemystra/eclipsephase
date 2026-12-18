@@ -165,6 +165,7 @@
         "offerPackEmpty": "The pack this dose was offered from is empty or gone.",
         "ammoPackNotTaken": "{name} is an ammunition pack: load it into a weapon instead.",
         "noPlacedToken": "This actor isn't represented by a placed token right now.",
+        "npcOnly": "{name} is not available to player characters.",
         "attackDelivered": "This attack has already been applied to its targets.",
         "attackNoPayload": "The weapon does not know which drug it is loaded with. Reload it first.",
         "needsGM": "A GM needs to be connected to carry the effect over."
@@ -869,6 +870,7 @@
       "strainPlaceholder": "Sub-Strain Name",
       "descriptionPlaceholder": "Describe your inner monster",
       "gammaHeadline": "Gamma Sleights",
+      "epsilonHeadline": "Epsilon Sleights",
       "chiHeadline": "Chi Sleights",
       "popUp": {
         "chiPushEndCopy": "This will end the sleight's temporary boosted effect.",
@@ -1243,6 +1245,7 @@
             "action": "Action Turns",
             "minutes": "Minutes",
             "hours": "Hours",
+            "days": "Days",
             "sustained": "Sustained"
           },
           "modifierLabel": "Infection Modifier",
@@ -1772,6 +1775,9 @@
           "penetration": "Penetration",
           "duration": "Duration",
           "target": "Additional Target",
+          "exsurgentHeadline": "Exsurgent Psi",
+          "costMoxie": "Pushing costs 1 Moxie.",
+          "costThreat": "Pushing costs 1 point of Threat Pool.",
           "infectionDamage": "The Infection damages you",
           "infectionInfluence": "The Infection influences you",
           "infectionTries": "The Infection tries to take over",
@@ -1984,6 +1990,8 @@
           "exoticMorphology": "Exotic Morphology"
         },
         "augmentations": "Augmentations",
+        "traitOptions": "Traits",
+        "resistInfection": "against exsurgent infection",
         "dodgeCoverLabel": "Dodge behind cover",
         "fullDefenseLabel": "Full defense (+30)",
         "psi": {
@@ -2071,6 +2079,7 @@
           "pushingSleight": "Pushing {name}",
           "pushedSleightFeedback": "Pushed Sleight",
           "pushedLabel": "Pushed",
+          "epsilonWitness": "Witnesses of a psi-epsilon sleight make a Stress Test (SV 1d10, half on a success).",
           "autoLabel": "Auto",
           "autoPushTooltip": "Auto-Push",
           "actorGone": "The character this Infection Test belongs to no longer exists.",

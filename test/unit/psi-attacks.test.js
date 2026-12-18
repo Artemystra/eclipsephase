@@ -1,10 +1,12 @@
+import fs from "fs";
+import path from "path";
 import { registerTargetedAttackHooks, applyTargetedAttack, rollDefence, rollRemainingDefences, yieldDefence, defenceDataset, attackPicking, defenceHeadline, defenceOutcome, sleightMissed, mayIdentify, rollIdentify, acceptSweep } from "../../module/rolls/attacks.js";
 import { usePoolFromChat } from "../../module/rolls/pools.js";
 import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/doses.js";
 import { registerWeaponAttacks, rollAttackDamage, sleightDamage } from "../../module/rolls/damage.js";
-import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAfterTouch, detectSleightAttack, sleightModifiers, psiRangeBand, isAsync, pushesRange, lockedOutOf, setLockOut, LOCK_OUT_FLAG, PSI_CURSOR, PSI_UNSUITABLE, psiDefenseModifiers, targetAwareness, raisesInfection, IDENTIFY_ROLL, sweptSense, sweepModifier, sweptRoll, sweepTargets, sensedBodies, sweepNewcomers, SWEEP_EFFECT, SWEPT_FLAG, SENSE_CARD, animalModifier, psiDefaultMultiplier, easedInfection, feedsOnStress, feedbackOf, controlsInfection, PSI_TRAITS, ownPsiTier } from "../../module/rolls/psi.js";
+import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAfterTouch, detectSleightAttack, sleightModifiers, psiRangeBand, isAsync, pushesRange, lockedOutOf, setLockOut, LOCK_OUT_FLAG, PSI_CURSOR, PSI_UNSUITABLE, psiDefenseModifiers, targetAwareness, raisesInfection, IDENTIFY_ROLL, sweptSense, sweepModifier, sweptRoll, sweepTargets, sensedBodies, sweepNewcomers, SWEEP_EFFECT, SWEPT_FLAG, SENSE_CARD, animalModifier, psiDefaultMultiplier, easedInfection, feedsOnStress, feedbackOf, controlsInfection, PSI_TRAITS, ownPsiTier, isExsurgent, catchesInfection, exsurgentPush, npcOnly, NPC_ONLY_MARKER, PSI_TARGETING, sleightLanding } from "../../module/rolls/psi.js";
 import { targetKinds, CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
-import { _ep28_missingPsiArmorMarker, _ep30_missingPsiDefense, _ep30_missingPsiCamouflage, _ep30_missingPsiKick } from "../../module/common/migration.js";
+import { _ep28_missingPsiArmorMarker, _ep30_missingPsiDefense, _ep30_missingPsiCamouflage, _ep30_missingPsiKick, _ep30_missingNpcOnlyMarker, _ep30_stripMemoryDuration } from "../../module/common/migration.js";
 import { RollCheck } from "../../module/rolls/dice.js";
 import { resetStrainFamilies, registerCoreStrainFamilies } from "../../module/rolls/strain-families.js";
 import { isRunningEffect } from "../../module/common/time.js";
@@ -1276,5 +1278,92 @@ describe("a sleight used by touch on someone unwilling (Core p.276)", () => {
 
     expect(touchCard()).toBeUndefined();
     expect(psiTests()).toHaveLength(1);
+  });
+});
+
+describe("exsurgents and their epsilon sleights (Core p.386-387)", () => {
+  const PSI_II = "traits/Psi_II_TY0Nu1Aat61Vz1qK.json";
+  const PSI_III = "traits/Psi_III_76L2ilXZtABhZ6yD.json";
+  const EXSURGENT = "traits/Exsurgent_HY8psWOkZhTUwhLW.json";
+  const DECEREBRATION = "psi-sleights/Decerebration_J54gxC4vx7lZDF0G.json";
+  const STRIP_MEMORY = "psi-sleights/Strip_Memory_9l1keE60R75uLBwb.json";
+
+  /**
+   * Every compendium source of a pack folder.
+   * @param {String} pack - The pack's folder under src/packs
+   * @returns {Object[]} The sources, without folders
+   */
+  function packSources(pack) {
+    const dir = path.resolve(__dirname, "..", "..", "src", "packs", pack);
+    return fs.readdirSync(dir).filter(file => file.endsWith(".json")).map(file => JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"))).filter(data => data._key.startsWith("!items!"));
+  }
+
+  /**
+   * An actor of a type carrying compendium items.
+   * @param {String} type - "character", "npc" or "goon"
+   * @param {String[]} packItems - Compendium sources
+   * @param {Object} [system] - System data to merge
+   * @returns {Actor} The actor
+   */
+  function bearer(type, packItems, system = {}) {
+    return makeActor({ type, name: "Bearer", system, packItems });
+  }
+
+  test("an exsurgent carries Psi III or the Exsurgent trait; Psi II alone makes none", () => {
+    expect([bearer("npc", [PSI_III]), bearer("goon", [EXSURGENT]), bearer("npc", [PSI_II, EXSURGENT]), bearer("npc", [PSI_II])].map(isExsurgent)).toEqual([true, true, true, false]);
+  });
+
+  test("no exsurgent and no Threat deals with Infection; an NPC that is a plain async does", () => {
+    expect([bearer("npc", [PSI_III]), bearer("goon", [PSI_II]), bearer("npc", [PSI_II]), bearer("character", [PSI_II])].map(catchesInfection)).toEqual([false, false, true, true]);
+  });
+
+  test("an NPC pushes with Moxie, a Threat with Threat Pool, and neither while its pool is empty", () => {
+    expect(exsurgentPush(bearer("npc", [EXSURGENT], { pools: { moxie: { value: 1 } } }))).toEqual({ path: "system.pools.moxie.value", note: "ep2e.roll.dialog.push.costMoxie", available: true });
+    expect(exsurgentPush(bearer("goon", [PSI_III], { threatLevel: { current: 2 } }))).toMatchObject({ path: "system.threatLevel.current", note: "ep2e.roll.dialog.push.costThreat", available: true });
+    expect(exsurgentPush(bearer("npc", [EXSURGENT], { pools: { moxie: { value: 0 } } })).available).toBe(false);
+    expect(exsurgentPush(bearer("goon", [PSI_III], { threatLevel: { current: 0 } })).available).toBe(false);
+    expect(exsurgentPush(bearer("npc", [PSI_II]))).toBeNull();
+  });
+
+  test("psi reaches twice as far against an exsurgent, even one without psi of its own", () => {
+    expect([bearer("npc", [EXSURGENT]), bearer("npc", []), bearer("npc", [PSI_II])].map(PSI_TARGETING.doublesRange)).toEqual([true, false, true]);
+  });
+
+  test("every compendium epsilon sleight, Psi III and Exsurgent are for NPCs only; no other sleight or trait is", () => {
+    const sleights = packSources("psi-sleights");
+    const traits = packSources("traits");
+    const marked = [...sleights, ...traits].filter(npcOnly).map(data => data.name).sort();
+    const epsilon = sleights.filter(data => data.system.psiType === "epsilon").map(data => data.name);
+
+    expect(epsilon.length).toBeGreaterThan(0);
+    expect(marked).toEqual([...epsilon, "Exsurgent", "Psi III"].sort());
+    expect([...sleights, ...traits].filter(npcOnly).flatMap(data => data.effects).filter(effect => effect.system.changes.some(change => change.key === NPC_ONLY_MARKER)).every(effect => effect.disabled === true)).toBe(true);
+  });
+
+  test("an epsilon sleight is aimed as a gamma one: its targets resist with WIL", async () => {
+    const actor = makeActor({ type: "goon", name: "Exsurgent", system: { aptitudes: { wil: { value: 20 } } }, items: [{ ...loadPackItem(DECEREBRATION), _id: "decer1" }], packItems: [PSI_III] });
+    const card = await cast(actor, "decer1", 30);
+
+    expect(card.getFlag("eclipsephase", "roll").targetedAttack).toMatchObject({ effect: "sleight", defence: "will" });
+  });
+
+  test("what an epsilon sleight leaves on its target never carries the marker; Strip Memory lasts WIL / 5 days", () => {
+    const actor = bearer("npc", [PSI_III], { aptitudes: { wil: { value: 20 } } });
+    const decerebration = makeItem(loadPackItem(DECEREBRATION));
+    const strip = makeItem(loadPackItem(STRIP_MEMORY));
+
+    expect(sleightLanding(decerebration, actor).changes.some(change => change.key === NPC_ONLY_MARKER)).toBe(false);
+    expect(sleightLanding(strip, actor)).toMatchObject({ duration: "days", span: { value: 4, units: "days" } });
+  });
+
+  test("an epsilon sleight placed before 3.0 gets the marker and Strip Memory its days; one that has them and a gamma sleight do not", () => {
+    const old = (name, psiType, duration, effects = []) => ({ name, type: "aspect", system: { psiType, duration }, effects });
+
+    expect(_ep30_missingNpcOnlyMarker(old("Puppeteer", "epsilon", "sustained"))).toMatchObject({ disabled: true, changes: [{ key: NPC_ONLY_MARKER, value: "true", type: "override" }] });
+    expect(_ep30_missingNpcOnlyMarker(makeItem(loadPackItem(DECEREBRATION)))).toBeNull();
+    expect(_ep30_missingNpcOnlyMarker(old("Psychic Stab", "gamma", "instant"))).toBeNull();
+    expect(_ep30_stripMemoryDuration(old("Strip Memory", "epsilon", "sustained"))).toEqual({ "system.duration": "days" });
+    expect(_ep30_stripMemoryDuration(old("Strip Memory", "epsilon", "days"))).toBeNull();
+    expect(_ep30_stripMemoryDuration(old("Puppeteer", "epsilon", "sustained"))).toBeNull();
   });
 });

@@ -161,6 +161,7 @@ eclipsephase.duration = {
     action: "ep2e.item.aspect.table.duration.action",
     minutes: "ep2e.item.aspect.table.duration.minutes",
     hours: "ep2e.item.aspect.table.duration.hours",
+    days: "ep2e.item.aspect.table.duration.days",
     sustained: "ep2e.item.aspect.table.duration.sustained"
 }
 

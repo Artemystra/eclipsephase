@@ -3,7 +3,7 @@ import { rollPsiEffect, confirmChiPush, chiPushPrompt, chooseInfluence, renderIn
 import { cardFailures, failCard } from "../../module/rolls/cards.js";
 import { resetStrainFamilies, registerCoreStrainFamilies, registerStrainFamily } from "../../module/rolls/strain-families.js";
 import { resetRegistry } from "../../module/api/registry.js";
-import { makeActor, resetWorld, seedRolls, seedDialogs } from "../setup/factories.js";
+import { makeActor, resetWorld, seedRolls, seedDialogs, loadPackItem } from "../setup/factories.js";
 
 const SYSTEM_OPTIONS = { askForOptions: false, optionsSettings: false };
 const CYBERBRAIN = "flags.eclipsephase.grantsCyberbrain";
@@ -1076,5 +1076,157 @@ describe("a third family's influence card", () => {
     const card = await influenceCardFor(thirdFamilyUser("ownlabel", "somethingElse"), 4);
 
     expect(card.influenceLabel).toEqual("own.4");
+  });
+});
+
+describe("an exsurgent's psi: no Infection, and a push for a point of its pool (Core p.386)", () => {
+  const PRESET = push => ({ ...SYSTEM_OPTIONS, skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0, raiseInfection: 3, push } });
+  const PSI_III = "traits/Psi_III_76L2ilXZtABhZ6yD.json";
+  const EXSURGENT = "traits/Exsurgent_HY8psWOkZhTUwhLW.json";
+  const STRIP_MEMORY = "psi-sleights/Strip_Memory_9l1keE60R75uLBwb.json";
+
+  /**
+   * An actor in one biomorph knowing a gamma sleight, a chi sleight and the compendium's Strip Memory.
+   * @param {Object} [options] - type, trait (a compendium trait source or null) and system data to merge
+   * @returns {Actor} The actor
+   */
+  function psiUser({ type = "npc", trait = PSI_III, system = {} } = {}) {
+    return makeActor({
+      type,
+      name: "Exsurgent",
+      system: foundry.utils.mergeObject({ activeMorph: "morph1", aptitudes: { wil: { value: 15 } }, psiStrain: { infection: 10 }, pools: { moxie: { value: 2 } }, threatLevel: { current: 2 } }, system),
+      items: [
+        { _id: "morph1", name: "Body", type: "morph", system: { type: "bio", dur: 30 } },
+        { _id: "sleight1", name: "Test Sleight", type: "aspect", system: { strainFamily: "psi", psiType: "gamma", infection: 3, description: "" } },
+        { _id: "chi1", name: "Chi Sleight", type: "aspect", system: { strainFamily: "psi", psiType: "chi" } },
+        { ...loadPackItem(STRIP_MEMORY), _id: "strip1" }
+      ],
+      packItems: trait ? [trait] : []
+    });
+  }
+
+  /**
+   * Whether any posted card carries the given text.
+   * @param {String} text - The text
+   * @returns {Boolean} Whether it is there
+   */
+  function posted(text) {
+    return global.__ep.createdMessages.some(message => String(message.content).includes(text));
+  }
+
+  /**
+   * The roll dialog a sleight's roll would show, rendered by the real pipeline and then cancelled.
+   * @param {Actor} actor - The actor
+   * @param {String} [itemid] - The sleight
+   * @returns {Promise<String>} The dialog's HTML
+   */
+  async function dialogFor(actor, itemid = "sleight1") {
+    let html = "";
+    const realRender = foundry.applications.handlebars.renderTemplate;
+    foundry.applications.handlebars.renderTemplate = async (template, data) => {
+      const out = await realRender(template, data);
+      if (String(template).includes("test-dialog")) html = out;
+      return out;
+    };
+    seedDialogs({ cancelled: true });
+    try {
+      await RollCheck({ ...sleightDataset(), itemid }, actor.system, actor, SYSTEM_OPTIONS, null, "psiSleight");
+    } finally {
+      foundry.applications.handlebars.renderTemplate = realRender;
+    }
+    return html;
+  }
+
+  test("its sleight raises no Infection and is followed by neither an Infection Test nor its button", async () => {
+    const actor = psiUser();
+    const before = actor.system.psiStrain.infection;
+    seedRolls([40]);
+    await RollCheck(sleightDataset(), actor.system, actor, PRESET(""), null, "psiSleight");
+
+    expect(actor.system.psiStrain.infection).toBe(before);
+    expect(global.__ep.createdMessages).toHaveLength(1);
+    expect(posted('data-action="psiEffect"')).toBe(false);
+  });
+
+  test("an NPC's push costs a point of Moxie and nothing else: no Infection, no test, no feedback", async () => {
+    const actor = psiUser({ trait: EXSURGENT });
+    const before = { infection: actor.system.psiStrain.infection, health: actor.system.health.physical.value };
+    seedRolls([40, 6]);
+    await RollCheck(sleightDataset(), actor.system, actor, PRESET("range"), null, "psiSleight");
+
+    expect(actor.system.pools.moxie.value).toBe(1);
+    expect({ infection: actor.system.psiStrain.infection, health: actor.system.health.physical.value }).toEqual(before);
+    expect(global.__ep.createdMessages).toHaveLength(1);
+    expect(posted("ep2e.roll.announce.psi.pushedLabel")).toBe(true);
+  });
+
+  test("a Threat's push costs a point of Threat Pool", async () => {
+    const actor = psiUser({ type: "goon" });
+    seedRolls([40]);
+    await RollCheck(sleightDataset(), actor.system, actor, PRESET("effect"), null, "psiSleight");
+
+    expect(actor.system.threatLevel.current).toBe(1);
+    expect(posted("ep2e.roll.announce.psi.pushedLabel")).toBe(true);
+  });
+
+  test("with its pool empty the push is not taken", async () => {
+    const actor = psiUser({ system: { pools: { moxie: { value: 0 } } } });
+    seedRolls([40]);
+    await RollCheck(sleightDataset(), actor.system, actor, PRESET("range"), null, "psiSleight");
+
+    expect(actor.system.pools.moxie.value).toBe(0);
+    expect(posted("ep2e.roll.announce.psi.pushedLabel")).toBe(false);
+  });
+
+  test("the dialog offers its push with the cost and no Infection, greyed out with an empty pool; a Threat that is a plain async gets no push", async () => {
+    const npc = await dialogFor(psiUser());
+    const threat = await dialogFor(psiUser({ type: "goon" }));
+    const empty = await dialogFor(psiUser({ system: { pools: { moxie: { value: 0 } } } }));
+    const plainThreat = await dialogFor(psiUser({ type: "goon", trait: "traits/Psi_II_TY0Nu1Aat61Vz1qK.json" }));
+
+    expect(npc).toContain('<select name="push" class="ep-exsurgent-push">');
+    expect(npc).toContain("ep2e.roll.dialog.push.costMoxie");
+    expect(npc).not.toContain('name="raiseInfection"');
+    expect(npc).not.toContain('value="ignoreInfection"');
+    expect(threat).toContain("ep2e.roll.dialog.push.costThreat");
+    expect(empty).toContain('<select name="push" class="ep-exsurgent-push" disabled>');
+    expect(plainThreat).not.toContain('name="push"');
+  });
+
+  test("an epsilon sleight is offered touch, willingness and picked targets in its dialog, and its card tells witnesses to make a Stress Test", async () => {
+    const actor = psiUser();
+    const dialog = await dialogFor(actor, "strip1");
+    seedRolls([40]);
+    await RollCheck({ ...sleightDataset(), itemid: "strip1" }, actor.system, actor, PRESET(""), null, "psiSleight");
+
+    expect(dialog).toContain('name="psiTouch"');
+    expect(dialog).toContain('name="preTargets"');
+    expect(posted("ep2e.roll.announce.psi.epsilonWitness")).toBe(true);
+  });
+
+  test("a gamma sleight's card has no such footnote", async () => {
+    const actor = psiUser();
+    seedRolls([40]);
+    await RollCheck(sleightDataset(), actor.system, actor, PRESET(""), null, "psiSleight");
+
+    expect(posted("ep2e.roll.announce.psi.epsilonWitness")).toBe(false);
+  });
+
+  test("a chi push costs a point of Moxie, raises no Infection and rolls no test; with no Moxie left nothing happens", async () => {
+    const actor = psiUser();
+    const before = actor.system.psiStrain.infection;
+    expect(chiPushPrompt(actor)).toEqual({ copy: "ep2e.roll.dialog.push.costMoxie", footnote: null });
+    seedRolls([3, 3]);
+    await confirmChiPush(actor, "chi1", "public");
+
+    expect(actor.system.pools.moxie.value).toBe(1);
+    expect(actor.system.psiStrain.infection).toBe(before);
+    expect(actor.items.get("chi1").system.pushed).toBe(true);
+    expect(global.__ep.createdMessages).toHaveLength(1);
+
+    const broke = psiUser({ system: { pools: { moxie: { value: 0 } } } });
+    await confirmChiPush(broke, "chi1", "public");
+    expect(broke.items.get("chi1").system.pushed).toBe(false);
+    expect(global.__ep.createdMessages).toHaveLength(1);
   });
 });
