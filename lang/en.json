@@ -1342,6 +1342,16 @@
             "pain": "Causes Pain",
             "painTip": "Every tick leaves the target with a pain effect"
           },
+          "field": {
+            "headline": "Field",
+            "tip": "The sleight works on everybody within a radius around the async instead of on picked targets",
+            "active": "Works as a Field",
+            "activeTip": "An instant sleight reaches those inside once. A lasting one works on a body while it is inside; a body coming inside resists once per use.",
+            "radius": "Radius (m)",
+            "radiusTip": "Close range is 10 metres; the Increased Range push doubles it",
+            "unresisted": "No Test to Resist",
+            "unresistedTip": "Everybody inside is affected without resisting"
+          },
           "repeatPerSuperior": {
             "label": "Multiply Effects",
             "tip": "Each superior success applies the effect once more"
@@ -2159,6 +2169,7 @@
           "substrateMismatch": "Biological brain in a synthetic body",
           "psiDefense": "Psi Defense",
           "psiVulnerability": "Psi Vulnerability",
+          "jammed": "Psi Jamming",
           "touch": "Touch",
           "cyberbrain": "Target with a cyberbrain",
           "animal": "Target is an animal",

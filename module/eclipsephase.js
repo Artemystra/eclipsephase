@@ -472,6 +472,7 @@ Hooks.once("ready", async function() {
   const beforeOptionalBonuses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.OPTIONAL_BONUS_MIGRATION, gameVersion);
   const beforeQuery = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.QUERY_MIGRATION, gameVersion);
   const beforeSleightOverTime = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SLEIGHT_OVER_TIME_MIGRATION, gameVersion);
+  const beforeFields = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.FIELD_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -820,6 +821,9 @@ Hooks.once("ready", async function() {
 
   // Pyrokinesis and Cryokinesis deal their damage over time.
   if (beforeSleightOverTime && (!before29 || startMigration)) await update.migrationPre30SleightOverTime();
+
+  // Static and the epsilon fields work around the async.
+  if (beforeFields && (!before29 || startMigration)) await update.migrationPre30Fields();
 
     if(endMigration){
       await migrationEnd(endMigration)

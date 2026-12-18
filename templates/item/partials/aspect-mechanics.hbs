@@ -33,6 +33,26 @@
         </select>
     </label>
 </div>
+{{!-- A sleight that works on everybody within a radius around the async instead of on picked targets. --}}
+<div class="flexrow subheader" data-tooltip="{{localize 'ep2e.item.aspect.table.field.tip'}}">
+    <h3 class="subheader dialog">{{localize "ep2e.item.aspect.table.field.headline"}}</h3>
+</div>
+<div class="ep-sheet-grid ep-sheet-grid-3 sleight-field">
+    <div class="ep-field" data-tooltip="{{localize 'ep2e.item.aspect.table.field.activeTip'}}">
+        <label class="resource-label" for="fieldActive-{{item._id}}">{{localize "ep2e.item.aspect.table.field.active"}}</label>
+        <input type="checkbox" class="sheet" name="system.field.active" id="fieldActive-{{item._id}}" {{checked item.system.field.active}}/>
+    </div>
+    {{#if field.active}}
+    <label class="ep-field" data-tooltip="{{localize 'ep2e.item.aspect.table.field.radiusTip'}}">
+        <span class="resource-label">{{localize "ep2e.item.aspect.table.field.radius"}}</span>
+        <input onFocus="this.select()" type="number" name="system.field.radius" id="fieldRadius-{{item._id}}" min="1" value="{{item.system.field.radius}}" placeholder="10"/>
+    </label>
+    <div class="ep-field" data-tooltip="{{localize 'ep2e.item.aspect.table.field.unresistedTip'}}">
+        <label class="resource-label" for="fieldUnresisted-{{item._id}}">{{localize "ep2e.item.aspect.table.field.unresisted"}}</label>
+        <input type="checkbox" class="sheet" name="system.field.unresisted" id="fieldUnresisted-{{item._id}}" {{checked item.system.field.unresisted}}/>
+    </div>
+    {{/if}}
+</div>
 {{#if query}}
 {{!-- What the sleight asks of its target: who gets the answer, then one row per thing looked for and an empty row
      to start the next. The controls carry ids so a re-render keeps the keyboard where it was. --}}

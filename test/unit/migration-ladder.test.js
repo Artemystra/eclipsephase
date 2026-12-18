@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.13";
+const LATEST_MIGRATION = "2.9.0.14";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -1146,6 +1146,34 @@ describe("the 3.0 damage over time of sleights", () => {
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
       expect(updated).toHaveLength(2);
+    } finally {
+      for (const item of items) game.items.delete(item.id);
+    }
+  });
+});
+
+describe("the 3.0 fields of sleights", () => {
+  test("a world past the damage over time step gives old field sleights their field and Static its effect, leaves one set by hand alone, once", async () => {
+    const updated = [];
+    const created = [];
+    const sleight = (id, name, system = {}) => ({ id, name, type: "aspect", system, effects: [], update: async data => updated.push([id, data]), createEmbeddedDocuments: async (type, data) => created.push([id, data[0].changes[0]]) });
+    const items = [
+      sleight("static", "Static", { psiType: "gamma", duration: "sustained", targetRule: "self" }),
+      sleight("aura", "Basilisk Aura", { psiType: "epsilon", duration: "sustained" }),
+      sleight("own", "Diffusion", { psiType: "epsilon", duration: "sustained", field: { active: true, radius: 30, unresisted: true } }),
+      sleight("stab", "Psychic Stab", { psiType: "gamma", duration: "instant" })
+    ];
+    for (const item of items) game.items.set(item.id, item);
+    try {
+      expect(await runLadderFrom("2.9.0.13")).toEqual([]);
+      expect(updated).toEqual([
+        ["static", { "system.field": { active: true, radius: 10, unresisted: true }, "system.affects": "both" }],
+        ["aura", { "system.field": { active: true, radius: 10, unresisted: false } }]
+      ]);
+      expect(created).toEqual([["static", { key: "system.mods.psiRangedMod", value: -30, priority: null, type: "add" }]]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect([updated.length, created.length]).toEqual([2, 1]);
     } finally {
       for (const item of items) game.items.delete(item.id);
     }

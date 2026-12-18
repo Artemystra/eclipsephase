@@ -2,8 +2,8 @@ import { areaPolygon, tokensInArea, scatterPoint, wallBetween, createAreaRegion,
 import { waitUntil, withTempActor, seedDice, restoreDice, uniformForFace, suppressDice3d, restoreDice3d } from "./helpers.js";
 import { RollCheck } from "../../rolls/dice.js";
 import { weaponPreparation, grenadePreparation } from "../../common/weapon-functions.js";
-import { SUPPRESSIVE_BEHAVIOR, strikeUnderSuppression, scatterBlast, trapOwnership, rollDefence, rollRemainingDefences, acceptSweep } from "../../rolls/attacks.js";
-import { sensedBodies, sweepNewcomers, SWEPT_FLAG } from "../../rolls/psi.js";
+import { SUPPRESSIVE_BEHAVIOR, strikeUnderSuppression, scatterBlast, trapOwnership, rollDefence, rollRemainingDefences, acceptSweep, yieldDefence } from "../../rolls/attacks.js";
+import { sensedBodies, sweepNewcomers, SWEPT_FLAG, FIELD_FLAG, endSustaining } from "../../rolls/psi.js";
 import { isActiveGM } from "../../common/socket.js";
 import { rollAttackDamage } from "../../rolls/damage.js";
 import { activeDoseFor } from "../../common/doses.js";
@@ -637,7 +637,7 @@ export function registerAreasBatch(quench) {
             const ids = tokens.map(token => token.id);
             await waitUntil(() => canvas.tokens.placeables.filter(placeable => ids.includes(placeable.document.id)).length === 3, 5000);
             // The newcomer stays on the async's side of the wall: a token moved by an update stops at walls.
-            const lateToken = scene.tokens.get(tokens[2].id);
+            const lateToken = scene.tokens.find(token => ids.includes(token.id) && token.actor?.id === late.id);
 
             seedDice([uniformForFace(50, 100)]);
             await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === "Ego Sense").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0 } }, null, "psiSleight");
@@ -686,6 +686,109 @@ export function registerAreasBatch(quench) {
           const all = game.messages.contents.filter(message => !posted.has(message.id)).map(message => message.id);
           if (all.length) await ChatMessage.deleteDocuments(all);
         }
+      });
+    });
+
+    describe("a sleight that works as a field around the async", function () {
+      const landed = actor => Array.from(actor.effects).find(effect => effect.getFlag("eclipsephase", "sleight")?.inField);
+      const jam = actor => Number(actor.system.mods.psiRangedMod) || 0;
+      const body = name => ({ type: "character", name, system: { aptitudes: { wil: { value: 15 } } } });
+
+      /**
+       * An async with compendium items on the scratch scene, a body 3 metres south of it and one far
+       * off on the same side of the wall. The tokens and every message go afterwards.
+       * @param {String[]} names - The sleights and traits the async carries
+       * @param {Function} fn - fn({ caster, near, late, nearToken, lateToken, mine, use })
+       * @returns {Promise<void>} Resolves once checked and cleaned up
+       */
+      async function aroundAsync(names, fn) {
+        const items = [];
+        for (const [packName, name] of names) {
+          const pack = game.packs.get(`eclipsephase.${packName}`);
+          const item = (await pack.getDocument(pack.index.find(entry => entry.name === name)._id)).toObject();
+          delete item._id;
+          items.push(item);
+        }
+        const posted = new Set(game.messages.contents.map(message => message.id));
+        const mine = key => game.messages.contents.filter(message => !posted.has(message.id) && message.getFlag("eclipsephase", key));
+        let tokens = [];
+        suppressDice3d();
+        try {
+          await withTempActor({ type: "goon", name: "Quench Async", system: { aptitudes: { wil: { value: 20 } } }, items }, caster => withTempActor(body("Quench Near"), near => withTempActor(body("Quench Late"), async late => {
+            await waitUntil(() => [near, late].every(actor => actor.getFlag("eclipsephase", "defaultMorphAdded")), 5000);
+            tokens = await scene.createEmbeddedDocuments("Token", [
+              { actorId: caster.id, actorLink: true, name: caster.name, x: 1300, y: 1400 },
+              { actorId: near.id, actorLink: true, name: near.name, x: 1300, y: 1700 },
+              { actorId: late.id, actorLink: true, name: late.name, x: 100, y: 2900 }
+            ]);
+            const ids = tokens.map(token => token.id);
+            await waitUntil(() => canvas.tokens.placeables.filter(placeable => ids.includes(placeable.document.id)).length === 3, 5000);
+            const use = async name => {
+              seedDice([uniformForFace(50, 100)]);
+              await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === name).id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0 } }, null, "psiSleight");
+            };
+            const tokenOf = actor => scene.tokens.find(token => ids.includes(token.id) && token.actor?.id === actor.id);
+            await fn({ caster, near, late, nearToken: tokenOf(near), lateToken: tokenOf(late), mine, use });
+          })));
+        } finally {
+          restoreDice3d();
+          restoreDice();
+          const left = tokens.map(token => token.id).filter(id => scene.tokens.has(id));
+          if (left.length) await scene.deleteEmbeddedDocuments("Token", left);
+          const all = game.messages.contents.filter(message => !posted.has(message.id)).map(message => message.id);
+          if (all.length) await ChatMessage.deleteDocuments(all);
+        }
+      }
+
+      it("the compendium's Static jams whoever stands inside without a test, a newcomer as it walks in, nobody outside, and nobody once it is let go", async function () {
+        this.timeout(40000);
+        await aroundAsync([["psi-sleights", "Static"]], async ({ caster, near, late, nearToken, lateToken, mine, use }) => {
+          await use("Static");
+          await waitUntil(() => jam(near) === -30 && jam(caster) === -30, 10000);
+          assert.strictEqual(jam(late), 0, "the one far off is not reached");
+          assert.lengthOf(mine("attackDefence"), 0, "nobody resists Static");
+          assert.isUndefined(landed(caster), "the async's own effect is the field itself");
+          assert.deepEqual(Array.from(caster.effects).map(effect => effect.getFlag("eclipsephase", FIELD_FLAG)?.tested).find(Boolean), [near.uuid]);
+
+          await lateToken.update({ x: 1300, y: 1100 });
+          await waitUntil(() => jam(late) === -30, 8000);
+
+          const first = landed(near).id;
+          await nearToken.update({ x: 100, y: 2900 });
+          await waitUntil(() => landed(near)?.disabled === true && jam(near) === 0, 8000);
+          await nearToken.update({ x: 1300, y: 1700 });
+          await waitUntil(() => landed(near)?.disabled === false && jam(near) === -30, 8000);
+          assert.strictEqual(landed(near).id, first, "coming back switches the same effect on again");
+          assert.lengthOf(mine("attackDefence"), 0);
+
+          assert.strictEqual(await endSustaining(caster, { itemId: caster.items.find(item => item.name === "Static").id }), 1);
+          await waitUntil(() => !landed(near) && !landed(late) && jam(caster) === 0, 8000);
+        });
+      });
+
+      it("the compendium's Basilisk Aura has a body inside resist once: who loses is incapacitated while inside, and coming back brings no second test", async function () {
+        this.timeout(40000);
+        await aroundAsync([["traits", "Exsurgent"], ["psi-sleights", "Basilisk Aura"]], async ({ caster, near, late, nearToken, mine, use }) => {
+          const names = message => message.getFlag("eclipsephase", "attackDefence").entries.map(entry => entry.name);
+          await use("Basilisk Aura");
+          await waitUntil(() => mine("attackDefence").length === 1, 10000);
+          assert.deepEqual(names(mine("attackDefence")[0]), ["Quench Near"], "only the body inside resists");
+          assert.isFalse(near.statuses.has("incapacitated"), "nothing lands before the test");
+          assert.isFalse(caster.statuses.has("incapacitated"), "the aura does not strike its exsurgent");
+
+          await yieldDefence(mine("attackDefence")[0], near.uuid);
+          await waitUntil(() => near.statuses.has("incapacitated"), 8000);
+
+          await nearToken.update({ x: 100, y: 2600 });
+          await waitUntil(() => landed(near)?.disabled === true && !near.statuses.has("incapacitated"), 8000);
+          await nearToken.update({ x: 1300, y: 1700 });
+          await waitUntil(() => near.statuses.has("incapacitated"), 8000);
+          assert.lengthOf(mine("attackDefence"), 1, "one test per body and casting");
+          assert.isUndefined(landed(late));
+
+          assert.strictEqual(await endSustaining(caster, { itemId: caster.items.find(item => item.name === "Basilisk Aura").id }), 1);
+          await waitUntil(() => !landed(near), 8000);
+        });
       });
     });
   }, { displayName: "Eclipse Phase: Areas" });

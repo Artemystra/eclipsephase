@@ -1100,6 +1100,30 @@ export function registerChatCardBatch(quench) {
         });
       });
 
+      it("a sleight's sheet opens the radius and the test once Field is ticked, each field under its label", async function () {
+        this.timeout(20000);
+        await withTempItem({ type: "aspect", name: "Quench Field", system: { psiType: "gamma", strainFamily: "psi", duration: "sustained" } }, async item => {
+          const section = () => item.sheet.element?.querySelector(".sleight-field");
+          const radius = () => section()?.querySelector('input[name="system.field.radius"]');
+          await item.sheet.render(true);
+          try {
+            await waitUntil(() => section(), 5000);
+            assert.isTrue(section().classList.contains("ep-sheet-grid"), "the fields lie in the columns of the sheet");
+            assert.isNull(radius(), "a sleight without a field shows the tick box alone");
+
+            const box = section().querySelector('input[name="system.field.active"]');
+            box.checked = true;
+            box.dispatchEvent(new Event("change", { bubbles: true }));
+            await waitUntil(() => item.system.field.active === true && radius(), 5000);
+            assert.strictEqual(Number(radius().value), 10);
+            assert.isNotNull(section().querySelector('input[name="system.field.unresisted"]'));
+            assert.strictEqual(section().querySelectorAll(".ep-field .resource-label").length, 3, "every field has its label above it");
+          } finally {
+            await item.sheet.close();
+          }
+        });
+      });
+
       it("Configure on Skinflex asks which of its bearer's special skills are disguise skills and keeps the ticked one", async function () {
         this.timeout(20000);
         const skinflex = (await fromUuid("Compendium.eclipsephase.ware.Item.ZYlVBGIU2q6YqpjK")).toObject();

@@ -5,11 +5,12 @@ import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, s
 import { sleightRollOptions } from "../../module/rolls/modifiers.js";
 import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQueryRow, familyTier, QUERY_KINDS } from "../../module/rolls/psi.js";
 import { sleightOverTime, scaledOverTime, settleSleightOverTime, registerSleightOverTime, wearsWare, overTimeHalvers } from "../../module/rolls/psi.js";
+import { sleightField, fieldTracked, bodiesWithin, fieldTargets, fieldPass, FIELD_FLAG, FIELD_EFFECT } from "../../module/rolls/psi.js";
 import { registerLandingRule, listLandingRules, registerFailOption } from "../../module/api/registry.js";
 import { cardFailures } from "../../module/rolls/cards.js";
 import { refuseForFamily, defenceDataset } from "../../module/rolls/attacks.js";
 import { isEffectBlueprint } from "../../module/effects.js";
-import { _ep285_sleightUpdate, _ep29_replacedBlueprints, _ep30_missingSleightOverTime } from "../../module/common/migration.js";
+import { _ep285_sleightUpdate, _ep29_replacedBlueprints, _ep30_missingSleightOverTime, _ep30_missingField, _ep30_missingStaticEffect } from "../../module/common/migration.js";
 import { markDefenceRolled } from "../../module/rolls/attacks.js";
 import { RollCheck } from "../../module/rolls/dice.js";
 import { resetStrainFamilies, registerCoreStrainFamilies, registerStrainFamily, getStrainFamily } from "../../module/rolls/strain-families.js";
@@ -58,6 +59,7 @@ function async(additionalSystems = {}) {
     pack("Sense_Infection_6ETxnRvXgGwpAIaY.json", "infection1"),
     pack("Pyrokinesis_YNjVvxjSsKLIwJpe.json", "pyro1"),
     pack("Cryokinesis_Jwh6T8ZTxpNoc2lE.json", "cryo1"),
+    pack("Basilisk_Aura_lgZD6BnKptQcO1qn.json", "aura1"),
     { _id: "probe1", name: "Probe", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "instant", landingRule: "query", query: { recipient: "gm", rows: [{ kind: "trait", name: "exsurgent" }, { kind: "ware", name: "Cyberbrain" }] }, infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "link1", name: "Mindlink", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "sustained", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "aphasia1", name: "Aphasia", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "minutes", description: "No words.", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
@@ -1234,5 +1236,189 @@ describe("a sleight that deals damage over time (Core p.386)", () => {
     expect(_ep30_missingSleightOverTime(placed("Pyrokinesis", { overTime: { damage: { d10: 2 } } }))).toBeNull();
     expect(_ep30_missingSleightOverTime(placed("Spam"))).toBeNull();
     expect(_ep30_missingSleightOverTime({ name: "Pyrokinesis", type: "ware", system: {} })).toBeNull();
+  });
+});
+
+describe("a sleight that works as a field around the async", () => {
+  const RANGED = "system.mods.psiRangedMod";
+  const defenceCards = () => createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence"));
+  const landed = actor => sleightEffects(actor).filter(effect => effect.getFlag("eclipsephase", SLEIGHT_FLAG).inField);
+  const tracker = actor => sleightEffects(actor).find(effect => effect.getFlag("eclipsephase", FIELD_FLAG));
+  const tested = actor => tracker(actor).getFlag("eclipsephase", FIELD_FLAG).tested;
+  const keys = effect => effect.changes.map(change => change.key);
+  let realUsers;
+
+  /**
+   * A scene of 100 px to the metre whose tokens stand where a table of metres east says, each one
+   * metre wide.
+   * @param {Actor[]} actors - The bodies on it
+   * @param {Object} at - Metres east per actor name, read anew on every look
+   * @returns {Object} The scene
+   */
+  function sceneOf(actors, at) {
+    return { grid: { size: 100, distance: 1 }, get tokens() { return actors.map(actor => ({ actor, _source: { x: at[actor.name] * 100, y: 0, width: 1, height: 1 } })); } };
+  }
+
+  beforeEach(() => {
+    realUsers = game.users;
+    game.users = Object.assign([], { activeGM: { isSelf: true }, get: () => null });
+    registerSleightAttacks();
+  });
+
+  afterEach(() => {
+    game.users = realUsers;
+  });
+
+  test("a field is read off the sleight: its radius, Close range without one, doubled by Increased Range", () => {
+    expect(sleightField({ field: { active: true, radius: 15, unresisted: true } })).toEqual({ radius: 15, unresisted: true });
+    expect(sleightField({ field: { active: true, radius: null } }, new Set(["range"]))).toEqual({ radius: 20, unresisted: false });
+    expect(sleightField({ field: { active: false, radius: 15 } })).toBeNull();
+    expect(sleightField({})).toBeNull();
+    expect(sleightField(loadPackItem("psi-sleights/Static_mwDrlNGwSPPK0ktO.json").system)).toEqual({ radius: 10, unresisted: true });
+    expect(sleightField(loadPackItem("psi-sleights/Basilisk_Aura_lgZD6BnKptQcO1qn.json").system)).toEqual({ radius: 10, unresisted: false });
+  });
+
+  test("a field follows the tokens only for a sleight that leaves something lasting", () => {
+    expect(fieldTracked({ duration: "sustained" }, { rule: null, heal: null })).toBe(true);
+    expect(fieldTracked({ duration: "minutes" }, { rule: "blockSkill", heal: null })).toBe(true);
+    expect(fieldTracked({ duration: "instant" }, { rule: null, heal: null })).toBe(false);
+    expect(fieldTracked({ duration: "sustained" }, { rule: "query", heal: null })).toBe(false);
+    expect(fieldTracked({ duration: "sustained" }, { rule: null, heal: { target: "physical" } })).toBe(false);
+    expect(fieldTracked({ duration: "sustained" }, null)).toBe(false);
+  });
+
+  test("the bodies within a distance of a token are the others on its scene, each once", () => {
+    const [centre, near, far] = ["Centre", "Near", "Far"].map(name => mind(name));
+    const scene = sceneOf([centre, near, far, near], { Centre: 0, Near: 5, Far: 30 });
+
+    expect(Array.from(bodiesWithin(scene, scene.tokens[0], 10).keys())).toEqual([near.uuid]);
+    expect(bodiesWithin(scene, scene.tokens[0], 40).size).toBe(2);
+    expect(bodiesWithin(null, scene.tokens[0], 40).size).toBe(0);
+  });
+
+  test("the compendium's Static impedes everybody inside without a test, the async too, only while they are inside, until it is let go", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    const bo = mind("Bo");
+    const at = { Async: 0, Ana: 5, Bo: 30 };
+    const scene = sceneOf([caster, ana, bo], at);
+    await cast(caster, "static1", 50);
+    await until(() => tracker(caster) && sustainRecords(caster).length);
+
+    expect(keys(tracker(caster))).toEqual([RANGED]);
+    expect(tracker(caster).getFlag("eclipsephase", FIELD_FLAG)).toMatchObject({ attack: { field: { radius: 10, unresisted: true, tracked: true } }, tested: [] });
+    expect(await fieldPass(scene)).toBe(1);
+    expect([landed(ana).length, landed(bo).length, defenceCards().length]).toEqual([1, 0, 0]);
+    expect([keys(landed(ana)[0]), Number(landed(ana)[0].changes[0].value), landed(ana)[0].disabled]).toEqual([[RANGED], -30, false]);
+    expect(tested(caster)).toEqual([ana.uuid]);
+    expect(sustainRecords(caster)[0].getFlag("eclipsephase", SUSTAIN_FLAG).targets.map(entry => entry.uuid)).toEqual([caster.uuid]);
+
+    at.Ana = 30;
+    at.Bo = 8;
+    expect(await fieldPass(scene)).toBe(2);
+    expect([landed(ana)[0].disabled, landed(bo).length, landed(bo)[0].disabled]).toEqual([true, 1, false]);
+    at.Ana = 2;
+    expect(await fieldPass(scene)).toBe(1);
+    expect([landed(ana).length, landed(ana)[0].disabled, tested(caster)]).toEqual([1, false, [ana.uuid, bo.uuid]]);
+    expect(await fieldPass(scene)).toBe(0);
+
+    game.users.activeGM = { isSelf: false };
+    at.Ana = 30;
+    expect(await fieldPass(scene)).toBe(0);
+    game.users.activeGM = { isSelf: true };
+
+    expect(await endSustaining(caster, { itemId: "static1" })).toBe(1);
+    await until(() => !landed(ana).length && !landed(bo).length);
+    expect([landed(ana).length, landed(bo).length, sleightEffects(caster).length]).toEqual([0, 0, 0]);
+  });
+
+  test("the compendium's Basilisk Aura has those inside resist once: who loses is struck while inside, and nothing strikes the exsurgent", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    const bo = mind("Bo");
+    const bot = makeActor({ type: "character", name: "Bot", system: { activeMorph: "morph1", aptitudes: { wil: { value: 15 } } }, items: [{ _id: "morph1", name: "Shell", type: "morph", system: { type: "synth", dur: 30 } }] });
+    const at = { Async: 0, Ana: 5, Bo: 6, Bot: 3 };
+    const scene = sceneOf([caster, ana, bo, bot], at);
+    await cast(caster, "aura1", 50);
+    await until(() => tracker(caster));
+
+    expect([keys(tracker(caster)), Array.from(tracker(caster).statuses ?? [])]).toEqual([[], []]);
+    expect(await fieldPass(scene)).toBe(2);
+    expect(tested(caster)).toEqual([ana.uuid, bo.uuid]);
+    const [card] = defenceCards();
+    expect(card.getFlag("eclipsephase", "attackDefence").attack.effect).toBe(FIELD_EFFECT);
+    expect(card.getFlag("eclipsephase", "attackDefence").entries.map(entry => entry.name)).toEqual(["Ana", "Bo"]);
+    expect(landed(ana).length).toBe(0);
+
+    await yieldDefence(card, ana.uuid);
+    await until(() => landed(ana).length);
+    expect([Array.from(landed(ana)[0].statuses), landed(bo).length, landed(bot).length]).toEqual([["incapacitated"], 0, 0]);
+
+    at.Ana = 30;
+    expect(await fieldPass(scene)).toBe(1);
+    expect(landed(ana)[0].disabled).toBe(true);
+    at.Ana = 4;
+    expect(await fieldPass(scene)).toBe(1);
+    expect([landed(ana)[0].disabled, defenceCards().length]).toEqual([false, 1]);
+  });
+
+  test("a pool point on the psi test keeps the field and whom it reached", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    const scene = sceneOf([caster, ana], { Async: 0, Ana: 5 });
+    const card = await cast(caster, "static1", 50);
+    await until(() => tracker(caster));
+    await fieldPass(scene);
+
+    await card.update({ "flags.eclipsephase.roll.alternatives": { ...card.getFlag("eclipsephase", "roll").alternatives, spent: true, result: 7, value: 33 } });
+    await relandAfterSpend(card, 7);
+
+    expect([sleightEffects(caster).filter(effect => effect.getFlag("eclipsephase", FIELD_FLAG)).length, tested(caster), landed(ana).length]).toEqual([1, [ana.uuid], 1]);
+  });
+
+  test("a field that fires once reaches those inside as the sleight is used", () => {
+    const caster = async();
+    const ana = mind("Ana");
+    const bo = mind("Bo");
+    const bot = makeActor({ type: "character", name: "Bot", system: { activeMorph: "morph1" }, items: [{ _id: "morph1", name: "Shell", type: "morph", system: { type: "synth", dur: 30 } }] });
+    const scene = sceneOf([caster, ana, bo, bot], { Async: 0, Ana: 5, Bo: 30, Bot: 3 });
+    const realCanvas = global.canvas;
+    global.canvas = { ready: true };
+    caster.getActiveTokens = () => [{ document: { ...scene.tokens[0], parent: scene } }];
+    try {
+      expect(fieldTargets(caster, { radius: 10, unresisted: false }, "psi")).toEqual([ana.uuid]);
+      expect(fieldTargets(caster, { radius: 10, unresisted: true }, "psi")).toEqual([ana.uuid, bot.uuid]);
+      expect(fieldTargets(mind("Nobody"), { radius: 10, unresisted: true }, "psi")).toEqual([]);
+    } finally {
+      global.canvas = realCanvas;
+    }
+  });
+
+  test("Static's jamming counts against a sleight used at range, not by touch, on oneself or as a field", () => {
+    const caster = async();
+    caster.system.mods = { ...(caster.system.mods ?? {}), psiRangedMod: -30 };
+    const values = (itemid, options = {}) => sleightModifiers({ rolledFrom: "psiSleight", actor: caster, dataset: { itemid }, options }, () => []).map(modifier => [modifier.text, modifier.value]);
+
+    expect(values("spam1")).toEqual([["ep2e.roll.announce.psi.jammed", -30]]);
+    expect(values("spam1", { psiTouch: true })).toEqual([["ep2e.roll.announce.psi.touch", 20]]);
+    expect(values("spam1", { preTargets: caster.uuid })).toEqual([]);
+    expect(values("static1")).toEqual([]);
+    expect(values("aura1")).toEqual([]);
+  });
+
+  test("the field sleights placed before 3.0 get their field, and Static its effect, once", () => {
+    const placed = (name, system = {}, effects = []) => ({ name, type: "aspect", system, effects });
+    const field = name => loadPackItem(`psi-sleights/${name}`).system.field;
+
+    expect(_ep30_missingField(placed("Static"))).toEqual({ "system.field": field("Static_mwDrlNGwSPPK0ktO.json"), "system.affects": "both" });
+    expect(_ep30_missingField(placed("Basilisk Aura"))).toEqual({ "system.field": field("Basilisk_Aura_lgZD6BnKptQcO1qn.json") });
+    expect(["Anti-Electronics Field", "Diffusion", "Kinetic Friction"].map(name => _ep30_missingField(placed(name))["system.field"].unresisted)).toEqual([true, true, true]);
+    expect(_ep30_missingField(placed("Static", { field: { active: true, radius: 25, unresisted: false } }))).toBeNull();
+    expect(_ep30_missingField(placed("Spam"))).toBeNull();
+    expect(_ep30_missingStaticEffect(placed("Static")).changes).toEqual([{ key: RANGED, value: -30, priority: null, type: "add" }]);
+    expect(_ep30_missingStaticEffect(placed("Static", {}, [{ changes: [{ key: RANGED, value: -30 }] }]))).toBeNull();
+    expect(_ep30_missingStaticEffect(placed("Basilisk Aura"))).toBeNull();
+    const row = loadPackItem("psi-sleights/Static_mwDrlNGwSPPK0ktO.json").effects[0].system.changes[0];
+    expect([row.key, row.value, row.type]).toEqual([RANGED, -30, "add"]);
   });
 });

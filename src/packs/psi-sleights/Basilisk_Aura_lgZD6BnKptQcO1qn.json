@@ -64,7 +64,12 @@
     "strainFamily": "psi",
     "actionType": "complex",
     "duration": "sustained",
-    "condition": "incapacitated"
+    "condition": "incapacitated",
+    "field": {
+      "active": true,
+      "radius": 10,
+      "unresisted": false
+    }
   },
   "_stats": {
     "systemId": "eclipsephase",

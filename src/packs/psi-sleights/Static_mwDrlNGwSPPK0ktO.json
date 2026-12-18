@@ -5,7 +5,53 @@
     "core": {}
   },
   "img": "systems/eclipsephase/resources/icons/bond.png",
-  "effects": [],
+  "effects": [
+    {
+      "name": "Static",
+      "img": "systems/eclipsephase/resources/icons/bond.png",
+      "_id": "StaticJamField01",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "system.mods.psiRangedMod",
+            "value": -30,
+            "priority": null,
+            "type": "add"
+          }
+        ]
+      },
+      "disabled": false,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!mwDrlNGwSPPK0ktO.StaticJamField01"
+    }
+  ],
   "system": {
     "additionalSystems": {},
     "description": "You generate an anti-psi jamming field, impeding the use of\nranged sleights within Close range by –30. This sleight has no effect on self or Touch-range sleights.",
@@ -17,7 +63,13 @@
     "strainFamily": "psi",
     "actionType": "complex",
     "duration": "sustained",
-    "targetRule": "self"
+    "targetRule": "self",
+    "field": {
+      "active": true,
+      "radius": 10,
+      "unresisted": true
+    },
+    "affects": "both"
   },
   "folder": "kp6gA22jUj1D588w",
   "_stats": {

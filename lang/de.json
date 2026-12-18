@@ -1333,6 +1333,16 @@
             "pain": "Verursacht Schmerz",
             "painTip": "Jeder Tick hinterlässt beim Ziel einen Schmerzeffekt"
           },
+          "field": {
+            "headline": "Feld",
+            "tip": "Der Sleight wirkt auf alle innerhalb eines Radius um den Async statt auf gewählte Ziele",
+            "active": "Wirkt als Feld",
+            "activeTip": "Ein sofortiger Sleight erreicht einmal alle, die drin sind. Ein anhaltender wirkt auf einen Körper, solange er drin ist; wer hineinkommt, widersteht einmal pro Einsatz.",
+            "radius": "Radius (m)",
+            "radiusTip": "Close Range sind 10 Meter; der Push Increased Range verdoppelt ihn",
+            "unresisted": "Keine Probe zum Widerstehen",
+            "unresistedTip": "Alle im Feld sind betroffen, ohne zu widerstehen"
+          },
           "repeatPerSuperior": {
             "label": "Multiapplikation",
             "tip": "Jeder Überragende Erfolg wendet die Wirkung einmal mehr an"
@@ -2136,6 +2146,7 @@
           "substrateMismatch": "Biologisches Gehirn in einem synthetischen Körper",
           "psiDefense": "Psi Defense",
           "psiVulnerability": "Psi Vulnerability",
+          "jammed": "Psi-Störfeld",
           "touch": "Berührung",
           "cyberbrain": "Ziel mit Cyberbrain",
           "animal": "Ziel ist ein Tier",

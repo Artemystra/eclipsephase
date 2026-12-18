@@ -1320,6 +1320,16 @@
             "pain": "Causa dor",
             "painTip": "Cada tique deixa o alvo com um efeito de dor"
           },
+          "field": {
+            "headline": "Campo",
+            "tip": "O sleight age sobre todos dentro de um raio ao redor do async em vez de alvos escolhidos",
+            "active": "Age como campo",
+            "activeTip": "Um sleight instantâneo alcança uma vez quem está dentro. Um duradouro age sobre um corpo enquanto ele estiver dentro; quem entra resiste uma vez por uso.",
+            "radius": "Raio (m)",
+            "radiusTip": "O alcance Close é de 10 metros; o push Increased Range o dobra",
+            "unresisted": "Sem teste para resistir",
+            "unresistedTip": "Todos dentro são afetados sem resistir"
+          },
           "repeatPerSuperior": {
             "label": "Multiplicar efeitos",
             "tip": "Cada sucesso superior aplica o efeito mais uma vez"
@@ -2118,6 +2128,7 @@
           "substrateMismatch": "Cérebro biológico em um corpo sintético",
           "psiDefense": "Psi Defense",
           "psiVulnerability": "Psi Vulnerability",
+          "jammed": "Interferência psi",
           "touch": "Toque",
           "cyberbrain": "Alvo com cibercérebro",
           "animal": "O alvo é um animal",

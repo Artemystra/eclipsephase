@@ -4035,6 +4035,57 @@ export async function migrationPre30SleightOverTime() {
   await game.settings.set("eclipsephase", "migrationVersion", SLEIGHT_OVER_TIME_MIGRATION);
 }
 
+export const FIELD_MIGRATION = "2.9.0.14";
+
+// The sleights that work as a field around the async since 3.0, and whether those inside resist.
+const _ep30_FIELDS = {
+  "Static": { unresisted: true, affects: "both" },
+  "Basilisk Aura": { unresisted: false },
+  "Anti-Electronics Field": { unresisted: true },
+  "Diffusion": { unresisted: true },
+  "Kinetic Friction": { unresisted: true }
+};
+
+// The change through which Static impedes ranged sleights, and by how much.
+const _ep30_PSI_RANGED_KEY = "system.mods.psiRangedMod";
+const _ep30_PSI_RANGED = { "Static": -30 };
+
+/**
+ * The field a sleight placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingField(item) {
+  const field = item.type === "aspect" ? _ep30_FIELDS[item.name] : null;
+  if (!field || item.system?.field?.active === true) return null;
+  return { "system.field": { active: true, radius: 10, unresisted: field.unresisted }, ...(field.affects ? { "system.affects": field.affects } : {}) };
+}
+
+/**
+ * The effect a Static placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingStaticEffect(item) {
+  return _ep30_missingNamedEffect(item, _ep30_PSI_RANGED_KEY, _ep30_PSI_RANGED, { type: "aspect" });
+}
+
+/**
+ * Gives the field sleights placed before 3.0 their field, and Static its effect: the world's own
+ * items, every actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Fields() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const field = _ep30_missingField(item);
+    if (field) await item.update(field);
+    const effect = _ep30_missingStaticEffect(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", FIELD_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

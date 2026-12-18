@@ -63,7 +63,12 @@
     "psiType": "epsilon",
     "strainFamily": "psi",
     "actionType": "complex",
-    "duration": "sustained"
+    "duration": "sustained",
+    "field": {
+      "active": true,
+      "radius": 10,
+      "unresisted": true
+    }
   },
   "_stats": {
     "systemId": "eclipsephase",

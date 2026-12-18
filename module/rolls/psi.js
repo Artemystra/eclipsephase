@@ -8,7 +8,8 @@ import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
 import { durationRunOut } from "../common/time.js";
 import { strainSubstrate, targetKinds, boundToActiveBody } from "../common/morp-functions.js";
-import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders, gmWhisper, postDefenceCards } from "./attacks.js";
+import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders, gmWhisper, postDefenceCards, refuseUnsuitable, refuseForFamily } from "./attacks.js";
+import { ANY_TARGETS } from "../common/weapon-functions.js";
 import { registerCard, renderCard, updateCard, storable, inOrder } from "../common/chat-cards.js";
 import { requestCardCheck, settleOnRoll, spentOrOriginalResult, putFailure } from "./cards.js";
 import { measuredDistances, tokenGap, attackerToken } from "../common/targeting.js";
@@ -267,7 +268,7 @@ export function registerPsiEffectSocket(){
     if (psiEffectSocketRegistered) return;
     psiEffectSocketRegistered = true;
     registerSleightOverTime();
-    registerSocketActions({ queryAnswer: answerQuery, psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), controlInfluence: payload => inOrder(payload.messageId, () => settleControlledInfluence(payload)), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
+    registerSocketActions({ fieldPass: ({ sceneId }) => fieldPass(game.scenes?.get?.(sceneId) ?? globalThis.canvas?.scene), queryAnswer: answerQuery, psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), controlInfluence: payload => inOrder(payload.messageId, () => settleControlledInfluence(payload)), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
     game.socket.on(PSI_SOCKET_NAME, async payload => {
         if (!game.user.isGM || payload?.action !== "rollPsiEffect") return;
         const primaryGM = game.users.activeGM;
@@ -1198,10 +1199,10 @@ export async function scaledValue(value, potency) {
  * "add", or mode 2 before Foundry 14). Damage over time goes with the effect on the target.
  * @param {Object} landing - What sleightLanding read
  * @param {Object} potency - What sleightPotency reported
- * @param {Object} context - target (the actor it was aimed at), onAsync, attackId, defenceId
+ * @param {Object} context - target (the actor it was aimed at), onAsync, attackId, defenceId, inField (the target stands in the sleight's field)
  * @returns {Promise<Object>} The ActiveEffect data
  */
-export async function sleightEffectData(landing, potency, { target, onAsync = false, attackId = null, defenceId = null }) {
+export async function sleightEffectData(landing, potency, { target, onAsync = false, attackId = null, defenceId = null, inField = false }) {
     const named = onAsync && landing.affects === "async" && target;
     const name = named ? game.i18n.format("ep2e.psi.sleightEffect.against", { sleight: landing.name, target: target.name }) : landing.name;
     const changes = [];
@@ -1234,6 +1235,7 @@ export async function sleightEffectData(landing, potency, { target, onAsync = fa
                 targetUuid: target?.uuid ?? null,
                 asyncUuid: landing.asyncUuid ?? null,
                 sustained: landing.duration === "sustained",
+                inField: inField === true,
                 attackId,
                 defenceId,
                 rollOptions,
@@ -1259,22 +1261,25 @@ function sleightKey(landing, target) {
 
 /**
  * The effect a landing puts on when it renews its own earlier one - a pool point changed the
- * async's result: damage over time goes on from where it stood, so no tick is dealt twice.
+ * async's result: damage over time goes on from where it stood, so no tick is dealt twice, and a
+ * field keeps whom it reached.
  * @param {Object|null} data - The effect to put on
  * @param {ActiveEffect[]} renewed - The effects it replaces
  * @returns {Object|null} The data, with the earlier effect's start and ticks where it carries on
  */
 function carryingOn(data, renewed) {
     const flag = data?.flags?.eclipsephase?.[SLEIGHT_FLAG];
-    if (!flag?.overTime || !flag.attackId) return data;
-    const earlier = renewed.find(effect => {
-        const old = effect.getFlag?.("eclipsephase", SLEIGHT_FLAG);
-        return !!old?.overTime && old.attackId === flag.attackId;
-    });
-    if (!earlier) return data;
+    if (!flag?.attackId) return data;
+    const same = renewed.filter(effect => effect.getFlag?.("eclipsephase", SLEIGHT_FLAG)?.attackId === flag.attackId);
+    const ticking = flag.overTime ? same.find(effect => !!effect.getFlag("eclipsephase", SLEIGHT_FLAG).overTime) : null;
+    const field = same.map(effect => effect.getFlag("eclipsephase", FIELD_FLAG)).find(Boolean);
+    if (!ticking && !field) return data;
     const kept = foundry.utils.deepClone(data);
-    kept.start = earlier.toObject().start;
-    kept.flags.eclipsephase[SLEIGHT_FLAG].overTimeState = { ticks: Number(earlier.getFlag("eclipsephase", SLEIGHT_FLAG).overTimeState?.ticks) || 0 };
+    if (ticking) {
+        kept.start = ticking.toObject().start;
+        kept.flags.eclipsephase[SLEIGHT_FLAG].overTimeState = { ticks: Number(ticking.getFlag("eclipsephase", SLEIGHT_FLAG).overTimeState?.ticks) || 0 };
+    }
+    if (field) kept.flags.eclipsephase[FIELD_FLAG] = foundry.utils.deepClone(field);
     return kept;
 }
 
@@ -1299,7 +1304,9 @@ export async function setSleightEffect({ actorUuid, data = null, defenceId = nul
         return !!attackId && flag.attackId === attackId && (!targetUuid || flag.targetUuid === targetUuid);
     });
     const placed = carryingOn(data, renewed);
+    const replaced = renewed.map(effect => effect.getFlag("eclipsephase", FIELD_FLAG)).filter(field => field?.attack && field.attack.id !== data?.flags?.eclipsephase?.[SLEIGHT_FLAG]?.attackId);
     if (renewed.length) await actor.deleteEmbeddedDocuments("ActiveEffect", renewed.map(effect => effect.id), { [CASCADE_OPTION]: false });
+    for (const field of replaced) await endField(field);
     if (taken.length) await actor.deleteEmbeddedDocuments("ActiveEffect", taken.map(effect => effect.id));
     if (placed) await actor.createEmbeddedDocuments("ActiveEffect", [placed]);
     return true;
@@ -1341,12 +1348,14 @@ async function applyLanding(attack, target, result, defenceId) {
         await rule.onLand({ attack, target, async, landing, result });
         return;
     }
-    const sides = landing.affects === "both" ? [target, async] : landing.affects === "async" ? [async] : [target];
+    const centre = attack.field?.tracked === true && !!async && target.uuid === async.uuid;
+    const left = centre ? fieldCentreLanding(landing) : landing;
+    const sides = left.affects === "both" ? [target, async] : left.affects === "async" ? [async] : [target];
     for (const side of new Set(sides.filter(Boolean))) {
-        const data = await sleightEffectData({ ...landing, asyncUuid: async?.uuid ?? null }, potency, { target, onAsync: side === async, attackId: attack.id ?? null, defenceId });
+        const data = await sleightEffectData({ ...left, asyncUuid: async?.uuid ?? null }, potency, { target, onAsync: side === async, attackId: attack.id ?? null, defenceId });
         await setSleightEffect({ actorUuid: side.uuid, data });
     }
-    if (rule) await rule.onLand({ attack, target, async, landing, result });
+    if (rule && !centre) await rule.onLand({ attack, target, async, landing, result });
     if (landing.duration !== "sustained" || !async) return;
     for (const record of sustainRecords(async)) {
         const flag = record.getFlag("eclipsephase", SUSTAIN_FLAG);
@@ -1708,7 +1717,8 @@ export function sleightHealing(sleight) {
 
 /**
  * The attack a psi-gamma sleight's roll carries: one target, two with the Additional Target push;
- * a willing target does not resist. Power has the target resist on half their WIL, Penetration
+ * a willing target does not resist. A field goes to everybody within its radius instead: at once
+ * for a sleight that leaves nothing lasting, and through the async's own effect for one that does. Power has the target resist on half their WIL, Penetration
  * halves mental armour. Damaging sleights and the others are told apart, as each goes to its own
  * effect.
  * @param {Object} context - The roll context at preRoll
@@ -1720,20 +1730,25 @@ export function detectSleightAttack(context, { damaging }) {
     if (!sleight || sleightDamages(sleight) !== damaging) return null;
     const pushes = gammaPushes(context.actor, context.options?.push);
     const rule = sleight.system.targetRule;
-    const selfOnly = rule === "self" && !!context.actor?.uuid;
     const landing = damaging ? null : sleightLanding(sleight, context.actor, pushes);
+    const reach = sleightField(sleight.system, pushes);
+    const field = reach ? { ...reach, tracked: fieldTracked(sleight.system, landing) } : null;
+    const selfOnly = (rule === "self" || field?.tracked === true) && !!context.actor?.uuid;
+    const around = field && !field.tracked ? fieldTargets(context.actor, field, sleight.system.strainFamily ?? "psi") : [];
     const sweep = sweptSense(landing?.changes, pushes);
     return {
-        targets: pushes.has("target") && !selfOnly ? 2 : 1,
+        targets: field && !field.tracked ? ANY_TARGETS : pushes.has("target") && !selfOnly ? 2 : 1,
         area: false,
         labelKey: "ep2e.chat.attack.chooseTarget",
         cursor: PSI_CURSOR,
         sleightName: sleight.name,
         strainFamily: sleight.system.strainFamily ?? "psi",
-        willing: context.options?.willing === true || context.options?.willing === "on",
+        willing: context.options?.willing === true || context.options?.willing === "on" || (field?.unresisted === true && !field.tracked),
         ...(selfOnly ? { selfOnly: true, preTargets: [context.actor.uuid] } : {}),
-        ...(rule === "others" ? { refuseSelf: true } : {}),
+        ...(around.length ? { preTargets: around } : {}),
+        ...(rule === "others" || (field && !field.tracked) ? { refuseSelf: true } : {}),
         ...(sweep ? { sweep } : {}),
+        ...(field ? { field } : {}),
         payload: {
             armorUsed: sleightArmor(sleight),
             armorPiercing: pushes.has("penetration"),
@@ -2001,7 +2016,7 @@ export async function followSustainEnd(effect, options, userId) {
         return;
     }
     const sleight = effect.getFlag?.("eclipsephase", SLEIGHT_FLAG);
-    if (sleight?.sustained && sleight.asyncUuid && sleight.attackId) await setSustainTarget({ actorUuid: sleight.asyncUuid, attackId: sleight.attackId, targetUuid: sleight.targetUuid, add: false });
+    if (sleight?.sustained && !sleight.inField && sleight.asyncUuid && sleight.attackId) await setSustainTarget({ actorUuid: sleight.asyncUuid, attackId: sleight.attackId, targetUuid: sleight.targetUuid, add: false });
 }
 
 /**
@@ -2277,7 +2292,9 @@ export function pushesRange(context) {
 
 /**
  * What a psi-gamma sleight's own circumstances add to its test: +20 at touch range, otherwise the
- * range category of the farthest measured target, and what its strain family adds per target.
+ * range category of the farthest measured target, what its strain family adds per target, and what
+ * an effect such as Static's takes off a sleight used at range (Core p.288) - not one used by touch,
+ * on oneself or as a field.
  * @param {Object} context - The roll context at preRoll
  * @param {Function} kindsOf - kindsOf(actor) lists what a target counts as
  * @returns {Object[]} { text, value } per modifier
@@ -2301,6 +2318,9 @@ export function sleightModifiers(context, kindsOf) {
             .reduce((low, entry) => entry.modifier < low.modifier ? entry : low);
         modifiers.push({ text: game.i18n.format("ep2e.roll.announce.psi.range", { band: game.i18n.localize(`ep2e.targeting.band.${worst.band}`), distance: Math.round(worst.distance) }), value: worst.modifier });
     }
+    const jammed = Number(context.actor?.system?.mods?.psiRangedMod) || 0;
+    const onSelf = sleight.system.targetRule === "self" || sleight.system.field?.active === true || (picked.length > 0 && !targets.length);
+    if (jammed && !touching && !onSelf) modifiers.push({ text: "ep2e.roll.announce.psi.jammed", value: jammed });
     for (const modifier of targets.flatMap(target => targeting.modifiers(target, kindsOf(target), context.actor))) {
         if (!modifiers.some(entry => entry.text === modifier.text)) modifiers.push(modifier);
     }
@@ -2319,6 +2339,7 @@ export function registerSleightAttacks() {
         resolve: landSleight
     });
     registerAttackEffect(SWEEP_EFFECT, { resolve: noteSensed });
+    registerAttackEffect(FIELD_EFFECT, { resolve: landField });
     Hooks.on("eclipsephase.poolResult", ({ context, newResult }) => {
         const message = context?.messageId ? game.messages.get(context.messageId) : null;
         if (message) relandAfterSpend(message, newResult);
@@ -2329,9 +2350,21 @@ export function registerSleightAttacks() {
         checkSustainReach(token.parent);
         if (isActiveGM() && token.actor) breakContact(token.actor);
         if (isActiveGM()) sweepNewcomers(token.parent);
+        if (isActiveGM()) fieldPass(token.parent);
     });
     Hooks.on("createToken", token => {
         if (isActiveGM()) sweepNewcomers(token.parent);
+        if (isActiveGM()) fieldPass(token.parent);
+    });
+    Hooks.on("deleteToken", token => {
+        if (isActiveGM()) fieldPass(token.parent);
+    });
+    Hooks.on("createActiveEffect", effect => {
+        if (isActiveGM() && effect.getFlag?.("eclipsephase", SLEIGHT_FLAG)?.inField) fieldPass(effect.parent?.token?.parent ?? globalThis.canvas?.scene);
+    });
+    Hooks.on("deleteActiveEffect", (effect, options, userId) => {
+        const field = effect.getFlag?.("eclipsephase", FIELD_FLAG);
+        if (field?.attack && madeHere(userId, options) && options?.[CASCADE_OPTION] !== false) endField(field);
     });
     registerRollBlock(blockedSkillReason);
     registerFailOption(inducedErrorFailures);
@@ -2688,13 +2721,7 @@ async function testNewcomers(scene) {
             if (!swept?.attack?.sweep) continue;
             const sense = MAP_SENSES[swept.attack.sweep.sense];
             const known = new Set(swept.tested ?? []);
-            const bodies = new Map();
-            for (const other of tokens) {
-                const body = other.actor;
-                if (!body || other === token || body.uuid === actor.uuid || known.has(body.uuid) || bodies.has(body.uuid)) continue;
-                if (!senseShows(sense, targetKinds(body))) continue;
-                if (tokenGap(placedBox(token, scene.grid), placedBox(other, scene.grid), scene.grid) <= swept.attack.sweep.range) bodies.set(body.uuid, body);
-            }
+            const bodies = new Map(Array.from(bodiesWithin(scene, token, swept.attack.sweep.range)).filter(([uuid, body]) => !known.has(uuid) && senseShows(sense, targetKinds(body))));
             if (!bodies.size) continue;
             await effect.update({ [`flags.eclipsephase.${SWEPT_FLAG}.tested`]: [...known, ...bodies.keys()] });
             await sendSweep(swept.attack, [...bodies.values()]);
@@ -2766,6 +2793,243 @@ export async function countSensed(messageId) {
     const count = entries.filter(entry => entry.outcome === "hit").length;
     await updateCard(card, SENSE_CARD, "count", { count });
     return count;
+}
+
+// A field: a sleight that works on everybody within a radius around the async instead of on picked
+// targets. One that leaves nothing lasting fires once on those inside as it is used. One that lasts
+// goes to the async, whose own effect of the sleight keeps the attack and whom it has reached; the
+// active GM follows the tokens from there: a body coming inside resists once per casting, or is
+// simply affected where the field is not resisted, and what the sleight left on a body works only
+// while the body is inside.
+
+// The flag on the async's own sleight effect that keeps a field's attack and whom it has reached.
+export const FIELD_FLAG = "field";
+// The attack effect a field's opposed tests resolve under.
+export const FIELD_EFFECT = "field";
+// A field's radius where the sleight sets none: Close range.
+const FIELD_RADIUS = 10;
+
+/**
+ * The field a sleight works in, as set on the sleight.
+ * @param {Object} system - The sleight's system data
+ * @param {Set} [pushes] - The pushes chosen; Increased Range doubles the radius
+ * @returns {Object|null} radius in metres and unresisted, or null for a sleight without a field
+ */
+export function sleightField(system, pushes = new Set()) {
+    const field = system?.field;
+    if (field?.active !== true) return null;
+    const radius = Number(field.radius) > 0 ? Number(field.radius) : FIELD_RADIUS;
+    return { radius: radius * (pushes.has("range") ? 2 : 1), unresisted: field.unresisted === true };
+}
+
+/**
+ * Whether a field follows the tokens for as long as its sleight lasts, rather than firing once.
+ * @param {Object} system - The sleight's system data
+ * @param {Object|null} landing - What sleightLanding read
+ * @returns {Boolean} True for a lasting sleight that leaves an effect
+ */
+export function fieldTracked(system, landing) {
+    return !!landing && sleightLasts(system) && !landing.heal && getLandingRule(landing.rule)?.instant !== true;
+}
+
+/**
+ * The other bodies within a distance of a token on its scene, walls aside, each once.
+ * @param {Scene} scene - The scene
+ * @param {TokenDocument} token - The token at the centre
+ * @param {Number} range - The distance in metres
+ * @returns {Map<String, Actor>} The bodies by actor uuid
+ */
+export function bodiesWithin(scene, token, range) {
+    const found = new Map();
+    const own = token?.actor;
+    if (!scene || !own) return found;
+    const from = placedBox(token, scene.grid);
+    for (const other of Array.from(scene.tokens ?? [])) {
+        const body = other.actor;
+        if (!body || other === token || body.uuid === own.uuid || found.has(body.uuid)) continue;
+        if (tokenGap(from, placedBox(other, scene.grid), scene.grid) <= range) found.set(body.uuid, body);
+    }
+    return found;
+}
+
+/**
+ * Whether a field's sleight works on a body: any body where the field is not resisted, otherwise
+ * those its sleight could be aimed at.
+ * @param {Object} field - radius and unresisted
+ * @param {Actor} body - The body
+ * @param {Object} aim - unsuitable and strainFamily, as an attack carries them
+ * @returns {Boolean} True when it does
+ */
+function fieldSuits(field, body, { unsuitable = [], strainFamily = "psi" } = {}) {
+    if (field.unresisted) return true;
+    const token = { actor: body };
+    return !refuseUnsuitable(unsuitable)?.(token) && !refuseForFamily(strainFamily)?.(token);
+}
+
+/**
+ * The bodies a field that fires once reaches as its sleight is used, around the async's token.
+ * @param {Actor} actor - The async
+ * @param {Object} field - radius and unresisted
+ * @param {String} strainFamily - The sleight's strain family
+ * @returns {String[]} The bodies' actor uuids, none without a token on a scene
+ */
+export function fieldTargets(actor, field, strainFamily) {
+    const token = attackerToken(actor)?.document ?? null;
+    const scene = token?.parent ?? null;
+    if (!scene) return [];
+    return Array.from(bodiesWithin(scene, token, field.radius).values()).filter(body => fieldSuits(field, body, { strainFamily })).map(body => body.uuid);
+}
+
+/**
+ * What a lasting field leaves on the async at its centre: the timer alone, or the sleight's own
+ * rows as well where the sleight works on both sides.
+ * @param {Object} landing - What sleightLanding read
+ * @returns {Object} The landing for the async's own effect
+ */
+function fieldCentreLanding(landing) {
+    if (landing.affects === "both") return { ...landing, affects: "target" };
+    return { ...landing, affects: "target", changes: [], rollOptions: [], condition: null, overTime: null };
+}
+
+/**
+ * Starts a lasting field once its sleight is on the async: the async's own effect keeps the attack,
+ * and the active GM looks at who stands inside.
+ * @param {Object} sent - The sleight's attack, delivered
+ * @param {Actor} actor - The async
+ * @returns {Promise<Boolean>} True once the field is kept
+ */
+export async function castField(sent, actor) {
+    if (!actor?.isOwner) return false;
+    const kept = await inOrder(`sensed:${actor.uuid}`, async () => {
+        const effect = ownSleightEffect(actor, sent.id);
+        if (!effect) return false;
+        await effect.update({ [`flags.eclipsephase.${FIELD_FLAG}`]: { attack: storable(sent), tested: [] } });
+        return true;
+    });
+    if (!kept) return false;
+    const scene = attackerToken(actor)?.document?.parent ?? globalThis.canvas?.scene ?? null;
+    if (isActiveGM()) await fieldPass(scene);
+    else relayToActiveGM("fieldPass", { sceneId: scene?.id ?? null });
+    return true;
+}
+
+/**
+ * Looks at every field at work on a scene: who came inside, who left and who came back. Runs on
+ * the active GM, one pass after the other and never alongside a sense's newcomer check.
+ * @param {Scene} [scene] - The scene
+ * @returns {Promise<Number>} How many bodies something changed for
+ */
+export function fieldPass(scene = globalThis.canvas?.scene) {
+    newcomerCheck = newcomerCheck.then(() => walkFields(scene)).catch(error => {
+        console.error("Eclipse Phase | Field check failed", error);
+        return 0;
+    });
+    return newcomerCheck;
+}
+
+/**
+ * One pass of fieldPass.
+ * @param {Scene} scene - The scene
+ * @returns {Promise<Number>} How many bodies something changed for
+ */
+async function walkFields(scene) {
+    if (!isActiveGM() || !scene) return 0;
+    const walked = new Set();
+    let changed = 0;
+    for (const token of Array.from(scene.tokens ?? [])) {
+        const actor = token.actor;
+        for (const effect of Array.from(actor?.effects ?? [])) {
+            const field = effect.disabled ? null : effect.getFlag?.("eclipsephase", FIELD_FLAG);
+            const key = `${actor.uuid}:${effect.id}`;
+            if (!field?.attack?.field || walked.has(key)) continue;
+            walked.add(key);
+            changed += await walkField(scene, token, effect, field);
+        }
+    }
+    return changed;
+}
+
+/**
+ * Follows one field: bodies new to it resist once, or are affected at once where it is not
+ * resisted; what it left on a body is switched off while the body is outside and on again when it
+ * comes back.
+ * @param {Scene} scene - The scene
+ * @param {TokenDocument} token - The async's token
+ * @param {ActiveEffect} effect - The async's own effect of the sleight
+ * @param {Object} field - attack and tested, as the effect keeps them
+ * @returns {Promise<Number>} How many bodies something changed for
+ */
+async function walkField(scene, token, effect, field) {
+    const { attack } = field;
+    const inside = bodiesWithin(scene, token, attack.field.radius);
+    const known = new Set(field.tested ?? []);
+    const newcomers = Array.from(inside.values()).filter(body => !known.has(body.uuid) && fieldSuits(attack.field, body, attack));
+    const present = new Map(Array.from(scene.tokens ?? []).filter(other => other.actor).map(other => [other.actor.uuid, other.actor]));
+    let changed = 0;
+    for (const uuid of known) {
+        const body = present.get(uuid) ?? fromUuidSync(uuid);
+        const left = body ? Array.from(body.effects ?? []).filter(candidate => {
+            const flag = candidate.getFlag?.("eclipsephase", SLEIGHT_FLAG);
+            return flag?.inField === true && flag.attackId === attack.id;
+        }) : [];
+        for (const landed of left) {
+            const outside = !inside.has(uuid);
+            if (landed.disabled === outside) continue;
+            const ticks = landed.getFlag("eclipsephase", SLEIGHT_FLAG).overTime;
+            await landed.update({ disabled: outside, ...(!outside && ticks ? { [`flags.eclipsephase.${SLEIGHT_FLAG}.overTimeState.ticks`]: damageTicksDue(ticks, landed, game.time.worldTime) } : {}) });
+            changed++;
+        }
+    }
+    if (!newcomers.length) return changed;
+    await effect.update({ [`flags.eclipsephase.${FIELD_FLAG}.tested`]: [...known, ...newcomers.map(body => body.uuid)] });
+    if (attack.field.unresisted) for (const body of newcomers) await landInField(attack, body);
+    else await postDefenceCards({ ...attack, effect: FIELD_EFFECT }, newcomers);
+    return changed + newcomers.length;
+}
+
+/**
+ * Puts what a field's sleight leaves on a body inside it.
+ * @param {Object} attack - The field's attack, with payload.landing
+ * @param {Actor} target - The body
+ * @param {String|null} [defenceId] - The defence it came through
+ * @returns {Promise<Boolean>} True once it is on
+ */
+async function landInField(attack, target, defenceId = null) {
+    const landing = attack.payload?.landing;
+    if (!landing) return false;
+    const async = attack.actorUuid ? await fromUuid(attack.actorUuid) : null;
+    const result = landingResult(attack);
+    const data = await sleightEffectData({ ...landing, affects: "target", asyncUuid: async?.uuid ?? null }, sleightPotency(landing, result), { target, attackId: attack.id ?? null, defenceId, inField: true });
+    await setSleightEffect({ actorUuid: target.uuid, data });
+    const rule = getLandingRule(landing.rule);
+    if (rule) await rule.onLand({ attack, target, async, landing, result });
+    return true;
+}
+
+/**
+ * Carries out a body's defence against a field: one that lost carries what the sleight leaves, and a
+ * pool point that turned the defence takes the earlier landing back first.
+ * @param {Object} attack - The field's attack
+ * @param {Actor} target - The body
+ * @param {String} outcome - "hit" or "none"
+ * @param {Object} [options] - byPool and defenceId, as attacks.js passes them
+ * @returns {Promise<Boolean>} True when the sleight took hold
+ */
+export async function landField(attack, target, outcome, { byPool = false, defenceId = null } = {}) {
+    if (byPool && defenceId) await setSleightEffect({ actorUuid: target.uuid, defenceId });
+    if (outcome === "none") return false;
+    return landInField(attack, target, defenceId);
+}
+
+/**
+ * Ends a field: what its sleight left on the bodies it reached goes.
+ * @param {Object} field - attack and tested, as the async's effect kept them
+ * @returns {Promise<Number>} How many bodies it had reached
+ */
+export async function endField(field) {
+    const reached = field?.tested ?? [];
+    for (const uuid of reached) await setSleightEffect({ actorUuid: uuid, attackId: field.attack.id });
+    return reached.length;
 }
 
 // A sleight used by touch on someone who would rather not be touched (Core p.276): the async first

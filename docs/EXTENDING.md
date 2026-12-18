@@ -1050,6 +1050,34 @@ and whenever the world time moves. A source counts its ticks with
 `dealTickDamage(actor, { name, damage, adjust, notes }, ticks)`: one roll for all ticks due, each
 measured against the Wound Threshold on its own, on one card.
 
+**Fields (3.0).** A sleight can work on everybody within a radius around the async instead of on
+picked targets, set on the sleight as `field`:
+
+```json
+{ "active": true, "radius": 10, "unresisted": true }
+```
+
+`radius` is in metres, 10 where none is set, doubled by the Increased Range push; walls do not stop
+a field. `unresisted` leaves out the opposed test: everybody inside is simply affected. A field
+that is resisted reaches only those its sleight could be aimed at. `sleightField(system, pushes)`
+reads the setting; the attack carries it as `field: { radius, unresisted, tracked }`.
+
+A sleight that leaves nothing lasting fires once: the bodies inside as it is used are its targets
+(`fieldTargets`). A sleight that lasts (`tracked`) goes to the async alone. Its effect on the async
+is the field itself: a timer, with the sleight's rows only where the sleight works on `"both"`, and
+the flag `flags.eclipsephase.field = { attack, tested }`. The active GM's client follows the tokens
+from there (`fieldPass(scene)`, on every token that is placed, moved or removed): a body new to the
+field resists once per casting on a defence card under the attack effect `"field"`, or is affected
+at once where the field is not resisted; what the sleight leaves on a body carries `inField: true`
+in its `sleight` flag, is disabled while the body is outside and enabled again when it comes back,
+without a second test. Ending the async's effect ends the field on everybody (`endField`).
+`bodiesWithin(scene, token, range)` gives the bodies within reach of a token and is what Ego Sense
+uses too.
+
+An effect on `system.mods.psiRangedMod` changes every sleight its bearer uses at range - not by
+touch, on itself or as a field. Static is authored this way: a field without a test whose effect row
+puts -30 on that value.
+
 **Healing.** `damage.mode` is `"damage"`, `"heal"` or `"none"`; empty, it reads as damage when a
 damage value is set (`sleightDamageMode`). A sleight whose mode is `"heal"` heals instead of attacking: `damage.target`
 names what (`"mental"` stress, `"physical"` damage), its dice and bonus count once more per superior

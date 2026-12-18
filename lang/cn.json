@@ -1319,6 +1319,16 @@
             "pain": "造成痛苦",
             "painTip": "每跳都会给目标留下痛苦效果"
           },
+          "field": {
+            "headline": "力场",
+            "tip": "Sleight 作用于 async 周围半径内的所有人，而不是选定的目标",
+            "active": "作为力场生效",
+            "activeTip": "瞬时 Sleight 对范围内的人生效一次。持续的 Sleight 在身体处于范围内时生效；进入范围者每次使用抵抗一次。",
+            "radius": "半径（米）",
+            "radiusTip": "Close 距离为 10 米；Increased Range 推动使其翻倍",
+            "unresisted": "无需抵抗检定",
+            "unresistedTip": "范围内的所有人都会受到影响，无法抵抗"
+          },
           "repeatPerSuperior": {
             "label": "效果倍增",
             "tip": "每个优秀成功再施加一次效果"
@@ -2111,6 +2121,7 @@
           "substrateMismatch": "生物大脑处于合成体内",
           "psiDefense": "Psi Defense",
           "psiVulnerability": "Psi Vulnerability",
+          "jammed": "灵能干扰",
           "touch": "接触",
           "cyberbrain": "目标装有电子脑",
           "animal": "目标是动物",

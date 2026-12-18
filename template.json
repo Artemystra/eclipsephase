@@ -93,6 +93,7 @@
           "psiDefenseMod": null,
           "psiCamouflageMod": null,
           "psiDefaultMod": null,
+          "psiRangedMod": null,
           "meleeDamageMod": null
         },
         "additionalSystems": {
@@ -1318,6 +1319,11 @@
       },
       "condition": "none",
       "rollOptions": [],
+      "field": {
+        "active": false,
+        "radius": 10,
+        "unresisted": false
+      },
       "overTime": {
         "damage": {
           "d10": null,

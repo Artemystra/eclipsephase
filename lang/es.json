@@ -1320,6 +1320,16 @@
             "pain": "Causa dolor",
             "painTip": "Cada tic deja al objetivo con un efecto de dolor"
           },
+          "field": {
+            "headline": "Campo",
+            "tip": "El sleight actúa sobre todos los que están dentro de un radio alrededor del async en lugar de sobre objetivos elegidos",
+            "active": "Actúa como campo",
+            "activeTip": "Un sleight instantáneo alcanza una vez a los que están dentro. Uno duradero actúa sobre un cuerpo mientras esté dentro; quien entra resiste una vez por uso.",
+            "radius": "Radio (m)",
+            "radiusTip": "El alcance Close es de 10 metros; el push Increased Range lo duplica",
+            "unresisted": "Sin tirada para resistir",
+            "unresistedTip": "Todos los que están dentro quedan afectados sin resistir"
+          },
           "repeatPerSuperior": {
             "label": "Multiplicar efectos",
             "tip": "Cada éxito superior aplica el efecto una vez más"
@@ -2104,6 +2114,7 @@
           "substrateMismatch": "Cerebro biológico en un cuerpo sintético",
           "psiDefense": "Psi Defense",
           "psiVulnerability": "Psi Vulnerability",
+          "jammed": "Interferencia psi",
           "touch": "Contacto",
           "cyberbrain": "Objetivo con cibercerebro",
           "animal": "El objetivo es un animal",

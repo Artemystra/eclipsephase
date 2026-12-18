@@ -3,7 +3,7 @@ import { spentOrOriginalResult, settleOnRoll } from "./cards.js";
 import { confirmation, gmList, isChecked, timedEffectData } from "../common/general-sheet-functions.js";
 import { targetKinds, sealedAgainst } from "../common/morp-functions.js";
 import { getStrainFamily } from "./strain-families.js";
-import { gammaSleight, gammaPushes, sleightModifiers, sleightTargeting, sustainModifiers, psiRangeBand, pushesRange, refuseLockedOut, setLockOut, breakContact, targetAwareness, isAsync, IDENTIFY_ROLL, sweepSense, sweepModifier, sweptRoll, countSensed, PSI_CURSOR } from "./psi.js";
+import { gammaSleight, gammaPushes, sleightModifiers, sleightTargeting, sustainModifiers, psiRangeBand, pushesRange, refuseLockedOut, setLockOut, breakContact, targetAwareness, isAsync, IDENTIFY_ROLL, sweepSense, castField, sweepModifier, sweptRoll, countSensed, PSI_CURSOR } from "./psi.js";
 import { pickTokensOnCanvas, attackerToken, NO_GM_ATTACK, OUTER_ZONE_COLOR, tokenGap, pointGap, areaPolygon, createShadowedArea, createPrivateArea, wholeShapes, spotShapes, clearAreas, shapeContains, unitsToPixels, scatterPoint, areaSquares, MELEE_CURSOR, TARGET_COLOR, AREA_FLAG, iconImage, sheetsAside, cellCentre, spotTop, hasCells, createCloudArea, clearCloudLights, cloudOutline } from "../common/targeting.js";
 import { registerCard, renderCard, updateCard, inOrder } from "../common/chat-cards.js";
 import { relayToActiveGM, isActiveGM } from "../common/socket.js";
@@ -242,6 +242,10 @@ export async function applyTargetedAttack(message, { pick = pickTokensOnCanvas, 
     if (!missed) await sweepSense(message, sent, attacker);
     return targets;
   }
+  if (sent.field?.tracked && attacker) {
+    if (!missed) await castField(sent, attacker);
+    return targets;
+  }
   const others = targets.filter(target => !own.includes(target));
   if (attack.willing) {
     if (!missed) for (const target of others) await handlers?.resolve?.(sent, target, "hit", { kind: "willing" });
@@ -266,7 +270,7 @@ export async function deliverToChosen(message, { byPool = false, accepted = fals
   if (!attack?.preTargets?.length || attack.delivered) return null;
   if (attack.sweep && !byPool && !accepted && message.getFlag("eclipsephase", "taskCard")?.data?.alternatives?.options?.available === true) return null;
   if (attack.sweep && byPool && !message.getFlag("eclipsephase", "taskCard")?.accepted) await updateCard(message, "taskCard", "accepted");
-  if (!isHit(spentOrOriginalResult(context)) && (attack.defence !== "will" || attack.sweep)) return null;
+  if (!isHit(spentOrOriginalResult(context)) && (attack.defence !== "will" || attack.sweep || attack.field?.tracked)) return null;
   const actors = (await Promise.all(attack.preTargets.map(uuid => fromUuid(uuid)))).filter(Boolean);
   if (!actors.length) return null;
   return applyTargetedAttack(message, { pick: async () => actors.map(actor => ({ actor })), confirm: async () => true });

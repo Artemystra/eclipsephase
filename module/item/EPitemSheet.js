@@ -145,6 +145,7 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
         recipients: Object.fromEntries(QUERY_RECIPIENTS.map(id => [id, `ep2e.item.query.recipients.${id}`])),
         rows: queryRows(item.system.query, this.isEditable)
       } : null;
+      context.field = { active: item.system.field?.active === true };
       context.overTime = sleightLasts(item.system) ? { halvers: overTimeHalvers(item.system.overTime?.halvedBy) } : null;
       context.landingRule = item.system.landingRule === "select" ? "none" : item.system.landingRule;
       context.landingRules = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(listLandingRules().map(rule => [rule.id, rule.label])) };
