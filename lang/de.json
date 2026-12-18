@@ -1145,6 +1145,36 @@
     "item": {
 "morph": {
 "poolsHeadline": "Pools", "morphImage": "Morph-Bild", "morphImageInfo": "Das Bild dieses Morphs im Morph-Tab des Charakterbogens und in Listen wie dem Kompendium. Es ändert das Token nicht.", "tokenImage": "Token-Bild", "tokenImageInfo": "Das Bild, das das Token des Charakters zeigt, solange der Charakter in diesem Morph steckt: Beim Sleeven wechseln der Prototyp-Token und die Tokens des Charakters auf der aktiven Szene. Ohne Bild zeigt das Token das eigene Bild des Charakters."},
+      "query": {
+        "headline": "Abfrage",
+        "tip": "Der Sleight antwortet mit Ja, wenn das Ziel ist, wonach eine dieser Zeilen sucht.",
+        "recipient": "Antwort geht an",
+        "recipientTip": "Die Spielerinnen des Async und die SL lesen, was gefunden wurde. Mit «Nur die SL» bleibt es den Spielerinnen verborgen.",
+        "recipients": {
+          "async": "Den Async",
+          "gm": "Nur die SL"
+        },
+        "kind": "Sucht nach",
+        "name": "Name",
+        "tier": "Mindestens",
+        "remove": "Diese Zeile entfernen",
+        "kinds": {
+          "trait": "Trait",
+          "ware": "Ware",
+          "strainFamily": "Strain-Familie",
+          "bodyKind": "Art des Körpers",
+          "condition": "Zustand",
+          "dose": "Laufende Dosis"
+        },
+        "notes": {
+          "trait": "Ja, wenn das Ziel einen Trait dieses Namens hat.",
+          "ware": "Ja, wenn das Ziel Ware dieses Namens hat.",
+          "strainFamily": "Ja, wenn das Ziel diesen Trait der Familie oder einen höheren hat. Ein von einer Dosis geliehener Trait zählt nicht.",
+          "bodyKind": "Ja, wenn der Körper des Ziels von dieser Art ist.",
+          "condition": "Ja, wenn das Ziel unter diesem Zustand steht.",
+          "dose": "Ja, wenn im Ziel eine Dosis dieses Namens läuft."
+        }
+      },
       "rollOptions": {
         "headline": "Optionale Boni",
         "tip": "Wird im Würfeldialog der gewählten Proben als Häkchen angeboten, solange der Gegenstand wirkt.",
@@ -1304,7 +1334,8 @@
             "shockEffect": "Schock-Effekt",
             "painEffect": "Schmerz-Effekt",
             "loseSense": "Einen Sinn nehmen",
-            "eyeContact": "Endet, wenn das Ziel angegriffen oder bewegt wird"
+            "eyeContact": "Endet, wenn das Ziel angegriffen oder bewegt wird",
+            "query": "Frage zum Ziel beantworten"
           },
           "condition": {
             "label": "Zustand",
@@ -2613,6 +2644,11 @@
         "amountStress": "{value} Stress",
         "amountTraumas": "{value} Traumata",
         "blastFalloff": "{name} ({distance} m, -{falloff} SW)"
+      },
+      "query": {
+        "yes": "{sleight} findet bei {target}: {found}.",
+        "no": "{sleight} findet bei {target} nichts.",
+        "gmOnly": "Nur die SL sieht diese Antwort."
       },
       "psiTouch": {
         "headline": "Psi-Berührungsangriff ({sleight})",

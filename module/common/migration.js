@@ -3967,6 +3967,39 @@ export async function migrationPre30OptionalBonuses() {
   await game.settings.set("eclipsephase", "migrationVersion", OPTIONAL_BONUS_MIGRATION);
 }
 
+export const QUERY_MIGRATION = "2.9.0.12";
+
+// The question Sense Infection asks since 3.0: an async of any level, or an exsurgent.
+const _ep30_SENSE_INFECTION = {
+  "system.landingRule": "query",
+  "system.query": { recipient: "async", rows: [{ kind: "strainFamily", name: "psi", tier: 1 }, { kind: "trait", name: "Exsurgent", tier: 1 }] }
+};
+
+/**
+ * The question a Sense Infection placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingQuery(item) {
+  if (item.type !== "aspect" || item.name !== "Sense Infection") return null;
+  if (item.system?.landingRule && item.system.landingRule !== "none") return null;
+  return foundry.utils.deepClone(_ep30_SENSE_INFECTION);
+}
+
+/**
+ * Gives every Sense Infection placed before 3.0 its question: the world's own items, every
+ * actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Query() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const query = _ep30_missingQuery(item);
+    if (query) await item.update(query);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", QUERY_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

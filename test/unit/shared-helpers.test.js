@@ -97,6 +97,21 @@ describe("the Enhancement and Frame dropdowns of bodies", () => {
     expect(Object.values(list.frame)).toEqual(["No Frame", "Light Frame Armor", "Heavy Frame Armor"]);
   });
 
+  test("bring the sorted names of every trait, ware and drug with them, ego traits included", () => {
+    const list = bodyCompendiumList([
+      { uuid: "w2", name: "Zoom", type: "ware" },
+      { uuid: "w1", name: "Armor Skin", type: "ware" },
+      { uuid: "t1", name: "Striking Looks", type: "traits", system: { morph: true, traitType: "trait" } },
+      { uuid: "e1", name: "Psi I", type: "traits", system: { morph: false, traitType: "trait" } },
+      { uuid: "f1", name: "Frail", type: "traits", system: { morph: true, traitType: "flaw" } },
+      { uuid: "d1", name: "Juice", type: "drug" },
+      { uuid: "d2", name: "Juice", type: "drug" },
+      { uuid: "v", name: "Vest", type: "armor", system: { isFrame: false } }
+    ]);
+
+    expect(list.names).toEqual({ trait: ["Frail", "Psi I", "Striking Looks"], ware: ["Armor Skin", "Zoom"], dose: ["Juice"] });
+  });
+
   test("leave out an entry the index cannot tell the type of, instead of failing", () => {
     const list = bodyCompendiumList([null, { uuid: "x", name: "Broken" }, { uuid: "w1", name: "Zoom", type: "ware" }]);
 

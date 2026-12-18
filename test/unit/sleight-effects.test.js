@@ -3,6 +3,7 @@ import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/
 import { registerWeaponAttacks } from "../../module/rolls/damage.js";
 import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, sleightArmor, skillEntries, chooseFromCard, sleightLanding, inducedErrorFailures, blockedSkillReason, forceInducedError, spendInducedError, registerSleightAttacks, detectSleightAttack, sleightModifiers, gammaPushes, sleightSpan, sleightPotency, scaledValue, scaledFormula, landSleight, relandAfterSpend, SLEIGHT_FLAG, SUSTAIN_FLAG, sustainRecords, sustainModifiers, sustainedSleights, endSustaining, sustainReach, healingFormula, sustainSummary, checkSustainReach, sleightDamageMode, sustainedTargets, endSustainingOn } from "../../module/rolls/psi.js";
 import { sleightRollOptions } from "../../module/rolls/modifiers.js";
+import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQueryRow, familyTier, QUERY_KINDS } from "../../module/rolls/psi.js";
 import { registerLandingRule, listLandingRules, registerFailOption } from "../../module/api/registry.js";
 import { cardFailures } from "../../module/rolls/cards.js";
 import { refuseForFamily, defenceDataset } from "../../module/rolls/attacks.js";
@@ -53,6 +54,8 @@ function async(additionalSystems = {}) {
     pack("Pain_Ok2NLRCJ0fhGs5pl.json", "pain1"),
     pack("Block_Sense_ReUtU29tn1QhRGUF.json", "sense1"),
     pack("Mimic_O7O01Og1uuu7GZwm.json", "mimic1"),
+    pack("Sense_Infection_6ETxnRvXgGwpAIaY.json", "infection1"),
+    { _id: "probe1", name: "Probe", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "instant", landingRule: "query", query: { recipient: "gm", rows: [{ kind: "trait", name: "exsurgent" }, { kind: "ware", name: "Cyberbrain" }] }, infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "link1", name: "Mindlink", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "sustained", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "aphasia1", name: "Aphasia", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "minutes", description: "No words.", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "quick1", name: "Quick", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "instant", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } }
@@ -904,5 +907,117 @@ describe("the conditions a sleight leaves (Core p.226)", () => {
     expect(_ep29_replacedBlueprints(spam, catalogue)).toEqual(["old"]);
     expect(_ep29_replacedBlueprints(stare, catalogue)).toEqual([]);
     expect(_ep285_sleightUpdate(stare, catalogue).update).toEqual({ "system.condition": "incapacitated", "system.landingRule": "eyeContact" });
+  });
+});
+
+describe("a sleight that answers a question about its target", () => {
+  const answers = () => createdMessages.filter(message => message.getFlag?.("eclipsephase", "queryAnswer"));
+  const trait = (name, flags = {}) => ({ name, type: "traits", system: {}, flags });
+  const body = (name, items) => makeActor({ type: "character", name, system: { activeMorph: "morph1", aptitudes: { wil: { value: 15 } } }, items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }, ...items] });
+
+  test("each kind of row finds what it asks for and nothing else", () => {
+    const dose = { _id: "juice1", name: "Juice", flags: { eclipsephase: { dose: { name: "Juice" } } } };
+    const target = makeActor({
+      type: "character", name: "Ana", system: { activeMorph: "morph1" }, effects: [dose],
+      items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }, trait("Psi II"), trait("Exsurgent"), { name: "Eelware", type: "ware", system: {} }]
+    });
+    target.statuses = new Set(["impaired20", "prone"]);
+    const finds = (kind, name, tier) => queryMatches(target, { kind, name, tier });
+
+    expect([finds("trait", " exsurgent "), finds("trait", "Eelware"), finds("ware", "EELWARE"), finds("ware", "Exsurgent")]).toEqual([true, false, true, false]);
+    expect([finds("strainFamily", "psi", 1), finds("strainFamily", "psi", 2), finds("strainFamily", "psi", 3), finds("strainFamily", "nobody", 1)]).toEqual([true, true, false, false]);
+    expect([finds("bodyKind", "biomorph"), finds("bodyKind", "synthmorph")]).toEqual([true, false]);
+    expect([finds("condition", "prone"), finds("condition", "impaired"), finds("condition", "stunned")]).toEqual([true, true, false]);
+    expect([finds("dose", "juice"), finds("dose", "Kick")]).toEqual([true, false]);
+    expect([finds("trait", ""), finds("riddle", "Exsurgent"), finds(undefined, "Exsurgent")]).toEqual([false, false, false]);
+  });
+
+  test("a row names what it found as the target carries it: the trait of the family it has, the level of a condition", () => {
+    const target = body("Ana", [trait("Psi II"), { name: "Eelware", type: "ware", system: {} }]);
+    target.statuses = new Set(["impaired20"]);
+    const found = (kind, name, tier) => queryFinds(target, { kind, name, tier });
+
+    expect([found("strainFamily", "psi", 1), found("ware", "eelware"), found("condition", "impaired"), found("bodyKind", "biomorph")]).toEqual(["Psi II", "Eelware", "ep2e.conditions.impaired20.name", "Ep2e.targeting.kind.biomorph"]);
+    expect([found("strainFamily", "psi", 3), found("trait", "Exsurgent")]).toEqual([null, null]);
+  });
+
+  test("a trait a running dose lends is not a strain family of one's own", () => {
+    const lent = body("Kicked", [trait("Psi II", { eclipsephase: { grantedBy: "dose1" } })]);
+
+    expect(familyTier(lent, "psi")).toBe(0);
+    expect(familyTier(body("Async", [trait("Psi I")]), "psi")).toBe(1);
+  });
+
+  test("the compendium's Sense Infection tells the async's side yes for an async and no for anyone else, and leaves nothing behind", async () => {
+    const caster = async();
+    const infected = body("Ana", [trait("Psi I")]);
+    await landOn(caster, "infection1", infected, 50);
+    await until(() => answers().length === 1);
+
+    expect(answers()[0].getFlag("eclipsephase", "queryAnswer")).toMatchObject({ yes: true, recipient: "async" });
+    expect(answers()[0].content).toContain("ep2e.chat.query.yes");
+    expect(answers()[0].content).not.toContain("ep2e.chat.query.gmOnly");
+    expect(answers()[0].content).toContain("Psi I");
+
+    await landOn(caster, "infection1", mind("Bo"), 50);
+    await until(() => answers().length === 2);
+    expect(answers()[1].getFlag("eclipsephase", "queryAnswer").yes).toBe(false);
+    expect(answers()[1].content).toContain("ep2e.chat.query.no");
+    expect([sleightEffects(caster).length, sleightEffects(infected).length]).toEqual([0, 0]);
+  });
+
+  test("a query for the GM alone says so on its card, and names what was found once", async () => {
+    const caster = async();
+    await landOn(caster, "probe1", body("Ana", [trait("Exsurgent")]), 50);
+    await until(() => answers().length === 1);
+
+    expect(answers()[0].getFlag("eclipsephase", "queryAnswer")).toMatchObject({ yes: true, recipient: "gm" });
+    expect(answers()[0].content).toContain("ep2e.chat.query.gmOnly");
+    expect(answers()[0].content).toContain("Exsurgent");
+    expect(answers()[0].content).not.toContain("Cyberbrain");
+  });
+
+  test("a query keeps only the rows that can be asked, and an unknown recipient is the async", () => {
+    expect(queryData({ recipient: "everyone", rows: [{ kind: "trait", name: " Exsurgent " }, { kind: "trait", name: "" }, { kind: "", name: "x" }] })).toEqual({ recipient: "async", rows: [{ kind: "trait", name: "Exsurgent", tier: 1 }] });
+    expect(queryData(undefined)).toEqual({ recipient: "async", rows: [] });
+  });
+
+  test("the editor's rows end with an empty one once every row is filled in, and a new kind brings its first choice", () => {
+    expect(queryRows({ rows: [] }).map(row => [row.open, row.kinds.length, row.choices, row.tiers])).toEqual([[true, QUERY_KINDS.length, null, null]]);
+    expect(queryRows({ rows: [] }, false)).toEqual([]);
+
+    const started = editQueryRow([], 0, { kind: "trait" });
+    expect(started).toEqual([{ kind: "trait", name: "", tier: 1 }]);
+    expect(queryRows({ rows: started }).map(row => row.open)).toEqual([false]);
+
+    const named = editQueryRow(started, 0, { name: "Exsurgent" });
+    expect(queryRows({ rows: named }).map(row => [row.open, row.name, row.footnote])).toEqual([[false, "Exsurgent", "ep2e.item.query.notes.trait"], [true, "", ""]]);
+
+    const family = editQueryRow(named, 1, { kind: "strainFamily" });
+    expect(family[1]).toEqual({ kind: "strainFamily", name: "psi", tier: 1 });
+    const shown = queryRows({ rows: editQueryRow(family, 1, { tier: "2" }) })[1];
+    expect(shown.choices.filter(choice => choice.selected).map(choice => choice.value)).toEqual(["psi"]);
+    expect(shown.tiers.map(tier => [tier.label, tier.selected])).toEqual([["Psi I", false], ["Psi II", true], [getStrainFamily("psi").tierTraits[3].name, false]]);
+    expect(editQueryRow(family, 1, { kind: "condition" })[1]).toEqual({ kind: "condition", name: "blinded", tier: 1 });
+    expect(removeQueryRow(family, 0)).toEqual([family[1]]);
+    expect(named).toHaveLength(1);
+  });
+
+  test("a trait, ware or dose is picked from the compendiums' names once they are read, and a name they do not know is kept", () => {
+    const before = CONFIG.compendiumList;
+    CONFIG.compendiumList = { names: { trait: ["Exsurgent", "Psi I"], ware: ["Eelware"], dose: [] } };
+    try {
+      const [open] = queryRows({ rows: [] });
+      expect(open.choices).toBeNull();
+      expect(editQueryRow([], 0, { kind: "trait" })).toEqual([{ kind: "trait", name: "", tier: 1 }]);
+      const picking = queryRows({ rows: [{ kind: "trait", name: "", tier: 1 }] });
+      expect(picking).toHaveLength(1);
+      expect(picking[0].choices.map(choice => [choice.value, choice.selected])).toEqual([["Exsurgent", false], ["Psi I", false]]);
+      const [homebrew] = queryRows({ rows: [{ kind: "ware", name: "Homebrew Lens", tier: 1 }] });
+      expect(homebrew.choices.map(choice => [choice.value, choice.selected])).toEqual([["Homebrew Lens", true], ["Eelware", false]]);
+      expect(queryRows({ rows: [{ kind: "dose", name: "Juice", tier: 1 }] })[0].choices).toBeNull();
+    } finally {
+      CONFIG.compendiumList = before;
+    }
   });
 });

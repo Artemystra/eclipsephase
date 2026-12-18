@@ -4504,6 +4504,26 @@ li:has(.ep-system-notice) .message-header {
   margin: 0;
 }
 
+/* The rows of a sleight's query: what is looked for in the columns of the sheet, below it the row's
+   note and, in the last column, its cross. */
+.eclipsephase .sleight-query > .ep-sheet-grid:not(.query-row) {
+  margin-bottom: 4px;
+}
+
+.eclipsephase .query-footnote {
+  grid-column: 1 / -2;
+  margin: 0;
+  text-align: left;
+}
+
+.eclipsephase .query-footnote-off {
+  visibility: hidden;
+}
+
+.eclipsephase .query-controls-row {
+  grid-column: -2 / -1;
+}
+
 /* The tick boxes of the dialog that picks an optional bonus's tests. */
 body.system-eclipsephase .application.dialog .ep-option-tests {
   display: grid;
@@ -4542,7 +4562,8 @@ body.system-eclipsephase .application.dialog .ep-option-tests {
 
 .eclipsephase .effect-row,
 .eclipsephase .visual-row,
-.eclipsephase .roll-option-row {
+.eclipsephase .roll-option-row,
+.eclipsephase .query-row {
   align-items: center;
   margin-bottom: 4px;
   padding: 8px 10px;
@@ -4555,7 +4576,8 @@ body.system-eclipsephase .application.dialog .ep-option-tests {
 
 .eclipsephase .effect-row-controls,
 .eclipsephase .visual-controls-row,
-.eclipsephase .roll-option-controls-row {
+.eclipsephase .roll-option-controls-row,
+.eclipsephase .query-controls-row {
   display: flex;
   align-items: center;
   justify-content: flex-end;

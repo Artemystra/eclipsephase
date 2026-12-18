@@ -19,7 +19,7 @@ export function sortObjectByValue(obj) {
 
 // The packs whose index feeds the Enhancement and Frame dropdowns of morphs and vehicles, and the
 // fields of each entry those lists read.
-export const BODY_LIST_PACKS = ["eclipsephase.ware", "eclipsephase.traits", "eclipsephase.armor"];
+export const BODY_LIST_PACKS = ["eclipsephase.ware", "eclipsephase.traits", "eclipsephase.armor", "eclipsephase.drugs-and-toxins"];
 export const BODY_LIST_FIELDS = ["type", "system.morph", "system.traitType", "system.isFrame"];
 // Frames are listed by size, not alphabetically.
 const FRAME_ORDER = { "No Frame": 0, "Light Frame Armor": 1, "Medium Frame Armor": 2, "Heavy Frame Armor": 3 };
@@ -27,13 +27,18 @@ const FRAME_ORDER = { "No Frame": 0, "Light Frame Armor": 1, "Medium Frame Armor
 /**
  * The Enhancement and Frame dropdowns of morph and vehicle sheets, read from the compendium index:
  * ware, the traits and flaws a body can carry (not ego-only ones), and the three Frame armors. An
- * entry the index cannot tell the type of is left out.
+ * entry the index cannot tell the type of is left out. With them come the plain names of every
+ * trait, ware and drug, for lists that pick one by its name.
  * @param {Object[]} entries - Index entries with uuid, name, type and the fields of BODY_LIST_FIELDS
- * @returns {Object} ware, flaw, trait and frame, each uuid to name
+ * @returns {Object} ware, flaw, trait and frame, each uuid to name, and names with the sorted
+ *   names of trait, ware and dose
  */
 export function bodyCompendiumList(entries) {
   const list = { ware: { none: "--Select--" }, flaw: { none: "--Select--" }, trait: { none: "--Select--" }, frame: { none: "No Frame" } };
+  const names = { trait: new Set(), ware: new Set(), dose: new Set() };
+  const named = { traits: "trait", ware: "ware", drug: "dose" };
   for (const entry of entries) {
+    if (named[entry?.type] && entry.name) names[named[entry.type]].add(entry.name);
     if (entry?.type === "traits" && entry.system?.morph === true) list[entry.system.traitType === "trait" ? "trait" : "flaw"][entry.uuid] = entry.name;
     else if (entry?.type === "ware") list.ware[entry.uuid] = entry.name;
     else if (entry?.type === "armor" && entry.system?.isFrame === true) list.frame[entry.uuid] = entry.name;
@@ -42,7 +47,8 @@ export function bodyCompendiumList(entries) {
     ware: sortObjectByValue(list.ware),
     flaw: sortObjectByValue(list.flaw),
     trait: sortObjectByValue(list.trait),
-    frame: Object.fromEntries(Object.entries(list.frame).sort(([, a], [, b]) => (FRAME_ORDER[a] ?? 99) - (FRAME_ORDER[b] ?? 99)))
+    frame: Object.fromEntries(Object.entries(list.frame).sort(([, a], [, b]) => (FRAME_ORDER[a] ?? 99) - (FRAME_ORDER[b] ?? 99))),
+    names: Object.fromEntries(Object.entries(names).map(([kind, found]) => [kind, [...found].sort((a, b) => a.localeCompare(b))]))
   };
 }
 

@@ -33,6 +33,72 @@
         </select>
     </label>
 </div>
+{{#if query}}
+{{!-- What the sleight asks of its target: who gets the answer, then one row per thing looked for and an empty row
+     to start the next. The controls carry ids so a re-render keeps the keyboard where it was. --}}
+<div class="effect-section sleight-query">
+    <div class="flexrow subheader" data-tooltip="{{localize 'ep2e.item.query.tip'}}">
+        <h3 class="subheader dialog">{{localize "ep2e.item.query.headline"}}</h3>
+    </div>
+    <div class="ep-sheet-grid ep-sheet-grid-3">
+        <label class="ep-field" data-tooltip="{{localize 'ep2e.item.query.recipientTip'}}">
+            <span class="resource-label">{{localize "ep2e.item.query.recipient"}}</span>
+            <select name="system.query.recipient" data-type="String">
+                {{selectOptions query.recipients selected=query.recipient localize=true}}
+            </select>
+        </label>
+    </div>
+    {{#each query.rows as |row|}}
+    <div class="query-row ep-sheet-grid ep-sheet-grid-3" data-query-index="{{row.index}}">
+        <label class="ep-field">
+            <span class="resource-label">{{localize "ep2e.item.query.kind"}}</span>
+            <select class="query-kind" id="query-{{row.index}}-kind"{{#unless @root.editable}} disabled{{/unless}}>
+                {{#if row.open}}<option value="" selected>{{localize "ep2e.item.aspect.table.landingRule.select"}}</option>{{/if}}
+                {{#each row.kinds as |kind|}}
+                <option value="{{kind.value}}" {{#if kind.selected}}selected{{/if}}>{{kind.label}}</option>
+                {{/each}}
+            </select>
+        </label>
+        {{#unless row.open}}
+        <label class="ep-field">
+            <span class="resource-label">{{localize "ep2e.item.query.name"}}</span>
+            {{#if row.choices}}
+            <select class="query-name" id="query-{{row.index}}-name"{{#unless @root.editable}} disabled{{/unless}}>
+                {{#unless row.name}}<option value="" selected>{{localize "ep2e.item.aspect.table.landingRule.select"}}</option>{{/unless}}
+                {{#each row.choices as |choice|}}
+                <option value="{{choice.value}}" {{#if choice.selected}}selected{{/if}}>{{choice.label}}</option>
+                {{/each}}
+            </select>
+            {{else}}
+            <input type="text" class="query-name" id="query-{{row.index}}-name" onFocus="this.select()" value="{{row.name}}"{{#unless @root.editable}} disabled{{/unless}}/>
+            {{/if}}
+        </label>
+        {{#if row.tiers}}
+        <label class="ep-field">
+            <span class="resource-label">{{localize "ep2e.item.query.tier"}}</span>
+            <select class="query-tier" id="query-{{row.index}}-tier"{{#unless @root.editable}} disabled{{/unless}}>
+                {{#each row.tiers as |tier|}}
+                <option value="{{tier.value}}" {{#if tier.selected}}selected{{/if}}>{{tier.label}}</option>
+                {{/each}}
+            </select>
+        </label>
+        {{/if}}
+        {{/unless}}
+        {{!-- Always there, so the empty row is as high as the others. --}}
+        <p class="footnote query-footnote {{#if row.open}}query-footnote-off{{/if}}">{{#if row.open}}&nbsp;{{else}}{{row.footnote}}{{/if}}</p>
+        {{#if @root.editable}}
+        <div class="query-controls-row">
+            {{#if row.open}}
+            <span class="ep-control-disabled"><i class="far fa-times-circle awesomeIcon"></i></span>
+            {{else}}
+            <a class="query-delete" data-tooltip="{{localize 'ep2e.item.query.remove'}}"><i class="far fa-times-circle awesomeIcon"></i></a>
+            {{/if}}
+        </div>
+        {{/if}}
+    </div>
+    {{/each}}
+</div>
+{{/if}}
 <div class="flexrow subheader">
     <h3 class="subheader dialog">{{localize "ep2e.item.aspect.table.damage.label"}}</h3>
 </div>

@@ -8,13 +8,13 @@ import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
 import { durationRunOut } from "../common/time.js";
 import { strainSubstrate, targetKinds } from "../common/morp-functions.js";
-import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders, postDefenceCards } from "./attacks.js";
+import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders, gmWhisper, postDefenceCards } from "./attacks.js";
 import { registerCard, renderCard, updateCard, storable, inOrder } from "../common/chat-cards.js";
 import { requestCardCheck, settleOnRoll, spentOrOriginalResult, putFailure } from "./cards.js";
 import { measuredDistances, tokenGap, attackerToken } from "../common/targeting.js";
 import { SENSES as MAP_SENSES, SENSE_KEY, SENSED_FLAG, senseShows, hiddenFrom } from "../canvas/senses.js";
 import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames } from "./damage.js";
-import { conditionEntry, conditionStatusEffects, inflictConditions } from "../common/conditions.js";
+import { conditionEntry, conditionStatusEffects, inflictConditions, activeConditions } from "../common/conditions.js";
 
 const CHI_PUSH_OUTPUT = "systems/eclipsephase/templates/chat/chi-push.html";
 
@@ -266,7 +266,7 @@ let psiEffectSocketRegistered = false;
 export function registerPsiEffectSocket(){
     if (psiEffectSocketRegistered) return;
     psiEffectSocketRegistered = true;
-    registerSocketActions({ psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), controlInfluence: payload => inOrder(payload.messageId, () => settleControlledInfluence(payload)), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
+    registerSocketActions({ queryAnswer: answerQuery, psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), controlInfluence: payload => inOrder(payload.messageId, () => settleControlledInfluence(payload)), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
     game.socket.on(PSI_SOCKET_NAME, async payload => {
         if (!game.user.isGM || payload?.action !== "rollPsiEffect") return;
         const primaryGM = game.users.activeGM;
@@ -984,7 +984,7 @@ export function sleightSpan(system, actor, pushes = new Set()) {
 /**
  * What a sleight leaves when it lands, read off the sleight at its roll: its blueprint effects'
  * changes, its situational options, who gets them and for how long, the healing it does, or its landing
- * rule. An instant sleight with options leaves them for good (Core p.276: its effect is permanent
+ * rule - with its query, for the rule that asks one. An instant sleight with options leaves them for good (Core p.276: its effect is permanent
  * and lasts without effort); one with neither healing, a rule nor options leaves nothing behind.
  * @param {Item} sleight - The sleight
  * @param {Actor} actor - The async
@@ -1012,6 +1012,7 @@ export function sleightLanding(sleight, actor, pushes = new Set()) {
         span: sleightSpan(system, actor, pushes),
         changes: Array.from(sleight.effects ?? []).flatMap(effect => foundry.utils.deepClone(effect.changes ?? [])).filter(change => change.key !== NPC_ONLY_MARKER),
         rollOptions,
+        query: rule === "query" ? queryData(system.query) : null,
         affects: AFFECTS.includes(system.affects) ? system.affects : "target",
         repeat: system.repeatPerSuperior === true,
         multiplier: pushes.has("effect") ? 2 : 1,
@@ -1409,6 +1410,7 @@ registerLandingRule("blockSkill", { label: "ep2e.item.aspect.table.landingRule.b
 registerLandingRule("failSkill", { label: "ep2e.item.aspect.table.landingRule.failSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseError, onReland: context => SUPERIOR_RESULTS.includes(context.result) ? postLandingCard(context) : undefined });
 registerLandingRule("boostSkill", { label: "ep2e.item.aspect.table.landingRule.boostSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseBoostedSkill });
 registerLandingRule("recharge", { label: "ep2e.item.aspect.table.landingRule.recharge", instant: true, onLand: postLandingCard });
+registerLandingRule("query", { label: "ep2e.item.aspect.table.landingRule.query", instant: true, onLand: landQuery });
 registerLandingRule("alterDuration", { label: "ep2e.item.aspect.table.landingRule.alterDuration", instant: true, onLand: postLandingCard, choose: chooseSubstance });
 
 /**
@@ -2845,6 +2847,217 @@ export async function landPain({ attack, target, landing }) {
 function postLandingOutcome(attack, target, landing, headline) {
     const origin = attack?.messageId ? game.messages.get(attack.messageId) : null;
     return postCard(target, { icon: "fa-brain", color: "--iconBlue", headline, rows: [{ label: game.i18n.localize("ep2e.psi.sleightLabel"), value: landing.name }] }, {}, followUpVisibility(origin, [target]).whisper);
+}
+
+// What a query asks of its target, in the order the sheet offers it, and who gets the answer.
+export const QUERY_KINDS = Object.freeze(["trait", "ware", "strainFamily", "bodyKind", "condition", "dose"]);
+export const QUERY_RECIPIENTS = Object.freeze(["async", "gm"]);
+
+// The kinds whose name is picked from the compendiums' names, and the bodies and the conditions a
+// query can ask for.
+const QUERY_LISTED = ["trait", "ware", "dose"];
+const QUERY_BODIES = ["biomorph", "synthmorph", "infomorph", "bot", "vehicle", "animal", "cyberbrain"];
+const QUERY_CONDITIONS = [...SLEIGHT_CONDITIONS, "dead", "invisible"];
+
+/**
+ * The choices a query row picks from: the names in the compendiums for a trait, ware or dose, the
+ * closed set of any other kind.
+ * @param {String} kind - The row's kind
+ * @returns {Object[]|null} value and label per choice; null while the compendiums' names are not
+ *   read yet, when the name is written instead
+ */
+export function queryChoices(kind) {
+    if (QUERY_LISTED.includes(kind)) {
+        const names = CONFIG.compendiumList?.names?.[kind] ?? [];
+        return names.length ? names.map(name => ({ value: name, label: name })) : null;
+    }
+    if (kind === "strainFamily") return listStrainFamilies().map(family => ({ value: family.id, label: game.i18n.localize(family.label) }));
+    if (kind === "bodyKind") return QUERY_BODIES.map(id => ({ value: id, label: game.i18n.localize(`ep2e.targeting.kind.${id}`).replace(/^./, letter => letter.toUpperCase()) }));
+    if (kind === "condition") return QUERY_CONDITIONS.map(id => ({ value: id, label: game.i18n.localize(id === "impaired" ? "ep2e.item.aspect.table.condition.impaired" : `ep2e.conditions.${id}.name`) }));
+    return null;
+}
+
+/**
+ * The levels of a strain family a query can ask for at least.
+ * @param {String} family - The strain family
+ * @returns {Object[]} value (the tier) and label (its trait's name) per level
+ */
+export function queryTiers(family) {
+    return Object.entries(getStrainFamily(family).tierTraits ?? {}).map(([tier, trait]) => ({ value: Number(tier), label: trait.name }));
+}
+
+/**
+ * The tier of a strain family an actor has of its own: the highest of the family's traits it
+ * carries, leaving out one a running dose lends.
+ * @param {Actor} actor - The actor
+ * @param {String} family - The strain family
+ * @returns {Number} The tier, 0 for none
+ */
+export function familyTier(actor, family) {
+    const traits = getStrainFamily(family).tierTraits ?? {};
+    const own = new Set(Array.from(actor?.items ?? []).filter(item => item.type === "traits" && !item.getFlag?.("eclipsephase", "grantedBy")).map(item => item.name));
+    return Object.keys(traits).map(Number).filter(tier => own.has(traits[tier].name)).reduce((top, tier) => Math.max(top, tier), 0);
+}
+
+/**
+ * Whether a query row has all it needs to be asked.
+ * @param {Object} row - kind, name and tier
+ * @returns {Boolean} True for a row with a kind and a name
+ */
+function queryRowFilled(row) {
+    return QUERY_KINDS.includes(row?.kind) && String(row?.name ?? "").trim() !== "";
+}
+
+/**
+ * What one row of a query finds in the target: the trait, ware or dose of the name asked for, the
+ * family's trait the target carries, its kind of body or its condition. Names are compared without
+ * regard to case.
+ * @param {Actor} target - The target
+ * @param {Object} row - kind, name and, for a strain family, tier
+ * @returns {String|null} What was found, by name; null when the row finds nothing
+ */
+export function queryFinds(target, row = {}) {
+    if (!queryRowFilled(row)) return null;
+    const same = value => String(value ?? "").trim().toLowerCase() === String(row.name).trim().toLowerCase();
+    const carried = type => Array.from(target?.items ?? []).find(item => item.type === type && same(item.name))?.name ?? null;
+    if (row.kind === "trait") return carried("traits");
+    if (row.kind === "ware") return carried("ware");
+    if (row.kind === "strainFamily") {
+        const tier = familyTier(target, row.name);
+        return tier >= (Number(row.tier) || 1) ? getStrainFamily(row.name).tierTraits[tier].name : null;
+    }
+    if (row.kind === "bodyKind") return targetKinds(target).includes(row.name) ? queryRowName(row) : null;
+    if (row.kind === "condition") {
+        const found = Array.from(activeConditions(target)).find(id => id === row.name || conditionEntry(id)?.group === row.name);
+        return found ? game.i18n.localize(`ep2e.conditions.${found}.name`) : null;
+    }
+    return Array.from(target?.effects ?? []).filter(effect => effect.active !== false).map(effect => effect.getFlag?.("eclipsephase", "dose")?.name).find(same) ?? null;
+}
+
+/**
+ * Whether the target is what one row of a query asks for.
+ * @param {Actor} target - The target
+ * @param {Object} row - kind, name and, for a strain family, tier
+ * @returns {Boolean} True when the row finds it
+ */
+export function queryMatches(target, row = {}) {
+    return queryFinds(target, row) !== null;
+}
+
+/**
+ * A sleight's query as it is asked: who gets the answer and the rows that can be asked.
+ * @param {Object} query - The sleight's system.query
+ * @returns {Object} recipient and rows
+ */
+export function queryData(query = {}) {
+    const rows = (Array.isArray(query?.rows) ? query.rows : []).filter(queryRowFilled).map(row => ({ kind: row.kind, name: String(row.name).trim(), tier: Number(row.tier) || 1 }));
+    return { recipient: QUERY_RECIPIENTS.includes(query?.recipient) ? query.recipient : "async", rows };
+}
+
+/**
+ * What a query row of a closed set asks for, in words.
+ * @param {Object} row - kind and name
+ * @returns {String} e.g. "Synthmorph"
+ */
+function queryRowName(row) {
+    return queryChoices(row.kind)?.find(choice => choice.value === row.name)?.label ?? row.name;
+}
+
+/**
+ * The choices of one row as the sheet shows them: the one in use marked, and a name the
+ * compendiums do not know kept as a choice of its own.
+ * @param {Object} row - kind and name
+ * @returns {Object[]|null} value, label and selected per choice; null for a written name
+ */
+function queryRowChoices(row) {
+    const choices = queryChoices(row.kind);
+    if (!choices) return null;
+    const own = row.name && !choices.some(choice => choice.value === row.name) ? [{ value: row.name, label: row.name }] : [];
+    return [...own, ...choices].map(choice => ({ ...choice, selected: choice.value === row.name }));
+}
+
+/**
+ * The rows the sheet's query editor shows: one per stored row, and an empty one to start the next
+ * once every row has its kind and its name.
+ * @param {Object} query - The sleight's system.query
+ * @param {Boolean} [editable] - Whether the sheet can be edited; without it no empty row is shown
+ * @returns {Object[]} index, open, kinds, name, choices (null for a written name), tiers (null
+ *   unless a strain family is asked for) and footnote
+ */
+export function queryRows(query = {}, editable = true) {
+    const stored = Array.isArray(query?.rows) ? query.rows : [];
+    const shown = editable && stored.every(queryRowFilled) ? [...stored, { kind: "", name: "", tier: 1 }] : stored;
+    return shown.map((row, index) => ({
+        index,
+        open: index >= stored.length,
+        kinds: QUERY_KINDS.map(kind => ({ value: kind, label: game.i18n.localize(`ep2e.item.query.kinds.${kind}`), selected: kind === row.kind })),
+        name: row.name ?? "",
+        choices: queryRowChoices(row),
+        tiers: row.kind === "strainFamily" ? queryTiers(row.name).map(tier => ({ ...tier, selected: tier.value === (Number(row.tier) || 1) })) : null,
+        footnote: QUERY_KINDS.includes(row.kind) ? game.i18n.localize(`ep2e.item.query.notes.${row.kind}`) : ""
+    }));
+}
+
+/**
+ * A query's rows after one was edited. An index past the last row starts a new one; a new kind
+ * takes the first of its closed set, or no name yet where one is picked from the compendiums.
+ * @param {Object[]} rows - The sleight's system.query.rows
+ * @param {Number} index - The row
+ * @param {Object} changes - The fields to set: kind, name or tier
+ * @returns {Object[]} The rows to store
+ */
+export function editQueryRow(rows = [], index, changes = {}) {
+    const edited = foundry.utils.deepClone(Array.isArray(rows) ? rows : []);
+    if (index >= edited.length) edited.push({ kind: "", name: "", tier: 1 });
+    const row = edited[Math.min(index, edited.length - 1)];
+    if (changes.kind !== undefined && changes.kind !== row.kind) Object.assign(row, { kind: changes.kind, name: QUERY_LISTED.includes(changes.kind) ? "" : queryChoices(changes.kind)?.[0]?.value ?? "", tier: 1 });
+    if (changes.name !== undefined) Object.assign(row, { name: changes.name, tier: 1 });
+    if (changes.tier !== undefined) row.tier = Number(changes.tier) || 1;
+    return edited;
+}
+
+/**
+ * A query's rows without one.
+ * @param {Object[]} rows - The sleight's system.query.rows
+ * @param {Number} index - The row to drop
+ * @returns {Object[]} The rows to store
+ */
+export function removeQueryRow(rows = [], index) {
+    return foundry.utils.deepClone(Array.isArray(rows) ? rows : []).filter((row, at) => at !== index);
+}
+
+/**
+ * A sleight that answers a question about its target - Sense Infection: yes when the target is
+ * what any of the sleight's rows asks for. A GM's client posts the answer, so the target's player
+ * never writes a card that is not for them.
+ * @param {Object} context - target, async and landing
+ * @returns {Promise<Boolean|null>} The answer, or null when the active GM was asked to give it
+ */
+export async function landQuery({ target, async, landing }) {
+    const request = { targetUuid: target.uuid, asyncUuid: async?.uuid ?? null, sleightName: landing.name, query: queryData(landing.query) };
+    if (game.user.isGM) return answerQuery(request);
+    relayToActiveGM("queryAnswer", request);
+    return null;
+}
+
+/**
+ * Posts a query's answer on a card, naming what was found: to the async's players and the GMs, or
+ * to the GMs alone.
+ * @param {Object} request - targetUuid, asyncUuid, sleightName and query (recipient and rows)
+ * @returns {Promise<Boolean>} The answer
+ */
+export async function answerQuery({ targetUuid, asyncUuid, sleightName, query }) {
+    const target = await fromUuid(targetUuid);
+    const async = asyncUuid ? await fromUuid(asyncUuid) : null;
+    if (!target) return false;
+    const found = [...new Set((query?.rows ?? []).map(row => queryFinds(target, row)).filter(Boolean))];
+    const secret = query?.recipient === "gm" || !async;
+    const rows = [{ label: game.i18n.localize("ep2e.psi.sleightLabel"), value: sleightName }];
+    if (secret) rows.push({ value: game.i18n.localize("ep2e.chat.query.gmOnly") });
+    const whisper = [...new Set([...(secret ? [] : defenders(async)), ...gmWhisper()])];
+    const headline = game.i18n.format(`ep2e.chat.query.${found.length ? "yes" : "no"}`, { sleight: sleightName, target: target.name, found: found.join(", ") });
+    await postCard(async ?? target, { icon: "fa-brain", color: "--iconBlue", headline, rows }, { eclipsephase: { queryAnswer: { yes: found.length > 0, targetUuid, recipient: query?.recipient ?? "async" } } }, whisper);
+    return found.length > 0;
 }
 
 /**

@@ -1312,6 +1312,10 @@
       "affects": "target",
       "repeatPerSuperior": false,
       "landingRule": "none",
+      "query": {
+        "recipient": "async",
+        "rows": []
+      },
       "condition": "none",
       "rollOptions": [],
       "damage": {

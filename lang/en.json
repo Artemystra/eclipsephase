@@ -1154,6 +1154,36 @@
     "item": {
 "morph": {
 "poolsHeadline": "Pools", "morphImage": "Morph Image", "morphImageInfo": "The picture of this morph on the character sheet's morph tab and in lists such as the compendium. It does not change the token.", "tokenImage": "Token Image", "tokenImageInfo": "The image the character's token shows while sleeved in this morph: sleeving in changes the prototype token and the character's tokens on the active scene. Without one, the token shows the character's own image."},
+      "query": {
+        "headline": "Query",
+        "tip": "The sleight answers yes when the target is what any one of these rows looks for.",
+        "recipient": "Answer Goes To",
+        "recipientTip": "The async's players and the GMs read what was found. Choose the GM alone to keep it from the players.",
+        "recipients": {
+          "async": "The async",
+          "gm": "The GM alone"
+        },
+        "kind": "Looks For",
+        "name": "Name",
+        "tier": "At Least",
+        "remove": "Remove this row",
+        "kinds": {
+          "trait": "Trait",
+          "ware": "Ware",
+          "strainFamily": "Strain family",
+          "bodyKind": "Kind of body",
+          "condition": "Condition",
+          "dose": "Running dose"
+        },
+        "notes": {
+          "trait": "Yes when the target has a trait of this name.",
+          "ware": "Yes when the target has ware of this name.",
+          "strainFamily": "Yes when the target has this trait of the family or a higher one. A trait lent by a dose does not count.",
+          "bodyKind": "Yes when the target's body is of this kind.",
+          "condition": "Yes when the target is under this condition.",
+          "dose": "Yes when a dose of this name runs in the target."
+        }
+      },
       "rollOptions": {
         "headline": "Optional Bonuses",
         "tip": "Offered as a tick box in the roll dialog of the chosen tests, for as long as the item works.",
@@ -1313,7 +1343,8 @@
             "shockEffect": "Shock effect",
             "painEffect": "Pain effect",
             "loseSense": "Take a sense",
-            "eyeContact": "Ends when the target is attacked or moved"
+            "eyeContact": "Ends when the target is attacked or moved",
+            "query": "Answer a question about the target"
           },
           "condition": {
             "label": "Condition",
@@ -2637,6 +2668,11 @@
         "amountStress": "{value} stress",
         "amountTraumas": "{value} traumas",
         "blastFalloff": "{name} ({distance} m, -{falloff} DV)"
+      },
+      "query": {
+        "yes": "{sleight} finds {found} in {target}.",
+        "no": "{sleight} finds nothing in {target}.",
+        "gmOnly": "Only the GM sees this answer."
       },
       "psiTouch": {
         "headline": "Psi Touch-Attack ({sleight})",

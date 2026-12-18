@@ -1135,6 +1135,36 @@
     "item": {
 "morph": {
 "poolsHeadline": "Reservas", "morphImage": "Imagem do morfo", "morphImageInfo": "A imagem deste morfo na aba de morfo da ficha do personagem e em listas como o compêndio. Ela não muda o token.", "tokenImage": "Imagem do token", "tokenImageInfo": "A imagem que o token do personagem mostra enquanto ele ocupa este morfo: ao encapar, mudam o token protótipo e os tokens do personagem na cena ativa. Sem imagem, o token mostra a imagem própria do personagem."},
+      "query": {
+        "headline": "Consulta",
+        "tip": "A habilidade responde sim quando o alvo é o que alguma destas linhas procura.",
+        "recipient": "A resposta vai para",
+        "recipientTip": "Os jogadores do async e os GMs leem o que foi encontrado. Escolha só o GM para esconder dos jogadores.",
+        "recipients": {
+          "async": "O async",
+          "gm": "Só o GM"
+        },
+        "kind": "Procura",
+        "name": "Nome",
+        "tier": "No mínimo",
+        "remove": "Remover esta linha",
+        "kinds": {
+          "trait": "Trait",
+          "ware": "Ware",
+          "strainFamily": "Família de cepa",
+          "bodyKind": "Tipo de corpo",
+          "condition": "Condição",
+          "dose": "Dose em efeito"
+        },
+        "notes": {
+          "trait": "Sim quando o alvo tem um trait com este nome.",
+          "ware": "Sim quando o alvo tem ware com este nome.",
+          "strainFamily": "Sim quando o alvo tem este trait da família ou um superior. Um trait emprestado por uma dose não conta.",
+          "bodyKind": "Sim quando o corpo do alvo é deste tipo.",
+          "condition": "Sim quando o alvo está sob esta condição.",
+          "dose": "Sim quando uma dose com este nome age no alvo."
+        }
+      },
       "rollOptions": {
         "headline": "Bônus opcionais",
         "tip": "Oferecido como caixa de seleção no diálogo de rolagem dos testes escolhidos, enquanto o item estiver em efeito.",
@@ -1291,7 +1321,8 @@
             "shockEffect": "Efeito de choque",
             "painEffect": "Efeito de dor",
             "loseSense": "Tirar um sentido",
-            "eyeContact": "Termina se o alvo for atacado ou movido"
+            "eyeContact": "Termina se o alvo for atacado ou movido",
+            "query": "Responder a uma pergunta sobre o alvo"
           },
           "condition": {
             "label": "Condição",
@@ -2587,6 +2618,11 @@
         "amountStress": "{value} de estresse",
         "amountTraumas": "{value} traumas",
         "blastFalloff": "{name} ({distance} m, -{falloff} VD)"
+      },
+      "query": {
+        "yes": "{sleight} encontra em {target}: {found}.",
+        "no": "{sleight} não encontra nada em {target}.",
+        "gmOnly": "Só o GM vê esta resposta."
       },
       "psiTouch": {
         "headline": "Ataque psi de toque ({sleight})",

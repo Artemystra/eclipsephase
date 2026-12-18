@@ -421,8 +421,8 @@ export function registerCoreRollSources() {
 }
 
 /**
- * Builds the Enhancement and Frame dropdowns of morph and vehicle sheets from the compendium index,
- * without loading a single item.
+ * Builds the Enhancement and Frame dropdowns of morph and vehicle sheets and the names a sleight's
+ * query picks from, out of the compendium index, without loading a single item.
  **/
 Hooks.once("ready", async () => {
   const indexes = await Promise.all(helperFunction.BODY_LIST_PACKS.map(id => game.packs.get(id)?.getIndex({ fields: helperFunction.BODY_LIST_FIELDS }) ?? []));
@@ -470,6 +470,7 @@ Hooks.once("ready", async function() {
   const beforePsiKick = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_KICK_MIGRATION, gameVersion);
   const beforeEpsilon = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.EPSILON_MIGRATION, gameVersion);
   const beforeOptionalBonuses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.OPTIONAL_BONUS_MIGRATION, gameVersion);
+  const beforeQuery = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.QUERY_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -812,6 +813,9 @@ Hooks.once("ready", async function() {
 
   // Sleights carry their optional bonuses, and Negative Refraction its invisibility.
   if (beforeOptionalBonuses && (!before29 || startMigration)) await update.migrationPre30OptionalBonuses();
+
+  // Sense Infection asks its question.
+  if (beforeQuery && (!before29 || startMigration)) await update.migrationPre30Query();
 
     if(endMigration){
       await migrationEnd(endMigration)

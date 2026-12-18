@@ -1134,6 +1134,36 @@
     "item": {
 "morph": {
 "poolsHeadline": "资源池", "morphImage": "义体图像", "morphImageInfo": "此义体在角色卡义体标签页及合集等列表中显示的图片。它不会改变 Token。", "tokenImage": "Token 图像", "tokenImageInfo": "角色套入此义体期间其 Token 显示的图像：套入时会更改原型 Token 以及当前激活场景中该角色的 Token。若未设置，Token 显示角色自己的图像。"},
+      "query": {
+        "headline": "查询",
+        "tip": "只要目标符合其中任意一行所寻找的内容，该异能就回答“是”。",
+        "recipient": "答案发送给",
+        "recipientTip": "异能者的玩家和 GM 会看到找到了什么。选择“仅 GM”可对玩家隐藏。",
+        "recipients": {
+          "async": "异能者",
+          "gm": "仅 GM"
+        },
+        "kind": "寻找",
+        "name": "名称",
+        "tier": "至少",
+        "remove": "移除此行",
+        "kinds": {
+          "trait": "特质",
+          "ware": "植入物",
+          "strainFamily": "菌株家族",
+          "bodyKind": "身体类型",
+          "condition": "状态",
+          "dose": "生效中的剂量"
+        },
+        "notes": {
+          "trait": "目标拥有此名称的特质时为“是”。",
+          "ware": "目标拥有此名称的植入物时为“是”。",
+          "strainFamily": "目标拥有该家族的此特质或更高特质时为“是”。由剂量借予的特质不算。",
+          "bodyKind": "目标的身体属于此类型时为“是”。",
+          "condition": "目标处于此状态时为“是”。",
+          "dose": "目标体内有此名称的剂量生效时为“是”。"
+        }
+      },
       "rollOptions": {
         "headline": "可选加值",
         "tip": "只要该物品生效，就会在所选检定的掷骰对话框中作为勾选框提供。",
@@ -1290,7 +1320,8 @@
             "shockEffect": "电击效果",
             "painEffect": "痛苦效果",
             "loseSense": "剥夺一种感官",
-            "eyeContact": "目标被攻击或移动时结束"
+            "eyeContact": "目标被攻击或移动时结束",
+            "query": "回答关于目标的问题"
           },
           "condition": {
             "label": "状态",
@@ -2580,6 +2611,11 @@
         "amountStress": "{value} 压力",
         "amountTraumas": "{value} 心理创伤",
         "blastFalloff": "{name}（{distance} 米，-{falloff} DV）"
+      },
+      "query": {
+        "yes": "{sleight} 在 {target} 身上发现：{found}。",
+        "no": "{sleight} 在 {target} 身上一无所获。",
+        "gmOnly": "只有 GM 能看到这个答案。"
       },
       "psiTouch": {
         "headline": "灵能接触攻击（{sleight}）",

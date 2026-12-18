@@ -944,6 +944,17 @@ target carries `breaksContact`: once another attack meets the target or its toke
 stops sustaining it - Basilisk Stare; `breakContact(actor)` in `module/rolls/psi.js`). A rule with
 `bindsChoice` keeps a choice on its effect as `bindsSkill` does, without being about a skill.
 
+3.0 adds `query` (instant: the sleight answers a question about its target - Sense Infection). The
+sleight carries `system.query` with `recipient` (`"async"`: the async's players and the GMs read the
+answer; `"gm"`: the GMs alone) and `rows` of `{ kind, name, tier }`; the card names what the rows
+found, or says that nothing was. The kinds are `trait` and `ware` (an item of that
+name), `strainFamily` (`name` is the family's id, `tier` the least tier of its `tierTraits` the
+target carries of its own - a registered family of a module can be asked for as well), `bodyKind`
+(one of what `targetKinds` reports), `condition` (a condition id, `impaired` for any level) and
+`dose` (a running dose of that name). The sheet edits the rows in its Mechanics tab and picks the
+names of traits, ware and doses from `CONFIG.compendiumList.names`; `queryFinds`, `queryRows` and
+`answerQuery` are in `module/rolls/psi.js`, and a GM's client posts the card.
+
 A module adds its own with `registerLandingRule(id, { label, onLand, instant, bindsSkill, onReland, choose })`,
 and it appears in the sheet's list (`listLandingRules()` returns them all). `onLand({ attack, target, async, landing, result })` runs on landing.
 `instant` leaves no timed effect, `bindsSkill` gives the effect a skill to be chosen, and

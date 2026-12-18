@@ -814,12 +814,13 @@ export function registerChatCardBatch(quench) {
       });
     });
 
-    describe("optional bonuses: Mimic, a chi sleight's, Negative Refraction and the rows on a sheet", function () {
+    describe("optional bonuses and queries: Mimic, a chi sleight's, Negative Refraction, Sense Infection and the rows on a sheet", function () {
       const PUBLIC = { rollMode: "public", usePool: "", globalMod: 0 };
       const SLEIGHTS = "Compendium.eclipsephase.psi-sleights.Item.";
       const MIMIC = `${SLEIGHTS}O7O01Og1uuu7GZwm`;
       const PATTERN_RECOGNITION = `${SLEIGHTS}fJzHKzhrFvpzgRIJ`;
       const NEGATIVE_REFRACTION = `${SLEIGHTS}klDn4H47RMHvriV1`;
+      const SENSE_INFECTION = `${SLEIGHTS}6ETxnRvXgGwpAIaY`;
       const EXSURGENT = "Compendium.eclipsephase.traits.Item.HY8psWOkZhTUwhLW";
 
       /**
@@ -937,6 +938,72 @@ export function registerChatCardBatch(quench) {
 
             row().querySelector(".roll-option-delete").click();
             await waitUntil(() => item.system.rollOptions.length === 0 && rows() === 1 && !row().querySelector(".roll-option-delete"), 5000);
+          } finally {
+            await item.sheet.close();
+          }
+        });
+      });
+
+      it("the compendium's Sense Infection whispers yes about an async and no about anyone else", async function () {
+        this.timeout(30000);
+        const data = await carrying([SENSE_INFECTION]);
+        const answer = () => newestWith("queryAnswer");
+        const sense = async (caster, target) => {
+          const before = answer()?.id;
+          const defended = newestWith("attackDefence")?.id;
+          await castAt(caster, "Sense Infection", [target]);
+          await waitUntil(() => newestWith("attackDefence") && newestWith("attackDefence").id !== defended, 8000);
+          await yieldDefence(newestWith("attackDefence"), target.uuid);
+          await waitUntil(() => answer() && answer().id !== before, 8000);
+          return answer();
+        };
+        await keepingOnly(() => withTempActor(data, caster => withTempActor({ type: "character", name: "Quench Ana", items: [{ type: "traits", name: "Psi I" }] }, ana => withTempActor({ type: "character", name: "Quench Bo" }, async bo => {
+          await waitUntil(() => [caster, ana, bo].every(actor => actor.getFlag("eclipsephase", "defaultMorphAdded")));
+
+          const yes = await sense(caster, ana);
+          assert.isTrue(yes.getFlag("eclipsephase", "queryAnswer").yes);
+          assert.include(yes.content, "Quench Ana");
+          assert.include(yes.content, "Psi I", "the answer names what was found");
+          assert.isAbove(yes.whisper.length, 0, "the answer is whispered");
+          assert.include(yes.whisper.map(user => user.id ?? user), game.user.id);
+          assert.notInclude(yes.content, game.i18n.localize("ep2e.chat.query.gmOnly"));
+
+          const no = await sense(caster, bo);
+          assert.isFalse(no.getFlag("eclipsephase", "queryAnswer").yes);
+          assert.include(no.content, "Quench Bo");
+          return null;
+        }))));
+      });
+
+      it("a sleight's sheet starts a query row by its kind, opens the next once it has a name, and drops the row", async function () {
+        this.timeout(20000);
+        await withTempItem({ type: "aspect", name: "Quench Query", system: { psiType: "gamma", strainFamily: "psi", landingRule: "query" } }, async item => {
+          const row = index => item.sheet.element?.querySelector(`[data-query-index="${index}"]`);
+          const rows = () => item.sheet.element.querySelectorAll("[data-query-index]").length;
+          const change = (index, selector, value) => {
+            const control = row(index).querySelector(selector);
+            control.value = value;
+            control.dispatchEvent(new Event("change", { bubbles: true }));
+          };
+          await item.sheet.render(true);
+          try {
+            await waitUntil(() => row(0), 5000);
+            assert.strictEqual(rows(), 1, "a query without rows shows the empty row alone");
+            assert.isTrue(row(0).classList.contains("ep-sheet-grid"), "the row lies in the columns of the sheet");
+            assert.isNotNull(item.sheet.element.querySelector('select[name="system.query.recipient"]'));
+
+            change(0, ".query-kind", "strainFamily");
+            await waitUntil(() => item.system.query.rows[0]?.kind === "strainFamily" && row(0)?.querySelector(".query-tier") && rows() === 2, 5000);
+            assert.deepEqual(item.system.query.rows[0], { kind: "strainFamily", name: "psi", tier: 1 });
+
+            change(0, ".query-kind", "trait");
+            await waitUntil(() => item.system.query.rows[0]?.kind === "trait" && row(0)?.querySelector("select.query-name") && rows() === 1, 5000);
+            assert.include(Array.from(row(0).querySelectorAll(".query-name option")).map(option => option.value), "Exsurgent", "a trait is picked from the compendium's names");
+            change(0, ".query-name", "Exsurgent");
+            await waitUntil(() => item.system.query.rows[0]?.name === "Exsurgent" && rows() === 2, 5000);
+
+            row(0).querySelector(".query-delete").click();
+            await waitUntil(() => item.system.query.rows.length === 0 && rows() === 1, 5000);
           } finally {
             await item.sheet.close();
           }

@@ -1135,6 +1135,36 @@
     "item": {
 "morph": {
 "poolsHeadline": "Reservas", "morphImage": "Imagen del morfo", "morphImageInfo": "La imagen de este morfo en la pestaña de morfo de la hoja de personaje y en listas como el compendio. No cambia el token.", "tokenImage": "Imagen del token", "tokenImageInfo": "La imagen que muestra el token del personaje mientras está enfundado en este morfo: al enfundarse cambian el token prototipo y los tokens del personaje en la escena activa. Sin imagen, el token muestra la imagen propia del personaje."},
+      "query": {
+        "headline": "Consulta",
+        "tip": "La habilidad responde que sí cuando el objetivo es lo que busca alguna de estas filas.",
+        "recipient": "La respuesta va a",
+        "recipientTip": "Los jugadores del async y los GM leen qué se encontró. Elige solo el GM para ocultarlo a los jugadores.",
+        "recipients": {
+          "async": "El async",
+          "gm": "Solo el GM"
+        },
+        "kind": "Busca",
+        "name": "Nombre",
+        "tier": "Al menos",
+        "remove": "Quitar esta fila",
+        "kinds": {
+          "trait": "Trait",
+          "ware": "Ware",
+          "strainFamily": "Familia de cepa",
+          "bodyKind": "Tipo de cuerpo",
+          "condition": "Estado",
+          "dose": "Dosis en curso"
+        },
+        "notes": {
+          "trait": "Sí cuando el objetivo tiene un trait con este nombre.",
+          "ware": "Sí cuando el objetivo tiene ware con este nombre.",
+          "strainFamily": "Sí cuando el objetivo tiene este trait de la familia o uno superior. Un trait prestado por una dosis no cuenta.",
+          "bodyKind": "Sí cuando el cuerpo del objetivo es de este tipo.",
+          "condition": "Sí cuando el objetivo sufre este estado.",
+          "dose": "Sí cuando una dosis con este nombre actúa en el objetivo."
+        }
+      },
       "rollOptions": {
         "headline": "Bonificaciones opcionales",
         "tip": "Se ofrece como casilla en el diálogo de tirada de las pruebas elegidas, mientras el objeto actúe.",
@@ -1291,7 +1321,8 @@
             "shockEffect": "Efecto de descarga",
             "painEffect": "Efecto de dolor",
             "loseSense": "Quitar un sentido",
-            "eyeContact": "Termina si el objetivo es atacado o movido"
+            "eyeContact": "Termina si el objetivo es atacado o movido",
+            "query": "Responder una pregunta sobre el objetivo"
           },
           "condition": {
             "label": "Estado",
@@ -2573,6 +2604,11 @@
         "amountStress": "{value} de estrés",
         "amountTraumas": "{value} traumas",
         "blastFalloff": "{name} ({distance} m, -{falloff} VD)"
+      },
+      "query": {
+        "yes": "{sleight} encuentra en {target}: {found}.",
+        "no": "{sleight} no encuentra nada en {target}.",
+        "gmOnly": "Solo el GM ve esta respuesta."
       },
       "psiTouch": {
         "headline": "Ataque psi de toque ({sleight})",

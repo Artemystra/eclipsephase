@@ -1,7 +1,7 @@
 import { tabLayout, customEffects, visualContext, registerVisualModifier } from "./effect-editor.js";
 import { listLandingRules } from "../api/registry.js";
 import { inducedChanges, multiSelectPills, registerEffectHandlers, registerCommonHandlers, itemToggle, moreInfo, addWindowControls, addDragSupport, addMinimizeSupport, escapeText, followingTooltips } from "../common/general-sheet-functions.js";
-import { sleightDamageMode, SLEIGHT_CONDITIONS } from "../rolls/psi.js";
+import { sleightDamageMode, SLEIGHT_CONDITIONS, QUERY_RECIPIENTS, queryRows, editQueryRow, removeQueryRow } from "../rolls/psi.js";
 import { folderTree, rowCandidates, RANDOM, learnedBy } from "../common/doses.js";
 import { rollOptionRows, editRollOption, removeRollOption, pickOptionTests } from "../rolls/modifiers.js";
 import { choosePayload } from "../common/drugs.js";
@@ -140,6 +140,11 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     if (item.type === "ammo" || item.type === "grenade") context.cloudKind = item.system.cloud ? (item.system.cloudColor?.kind ?? "smoke") : "";
     if (item.type === "aspect") context.sleightDamageMode = sleightDamageMode(item);
     if (item.type === "aspect") {
+      context.query = item.system.landingRule === "query" ? {
+        recipient: QUERY_RECIPIENTS.includes(item.system.query?.recipient) ? item.system.query.recipient : "async",
+        recipients: Object.fromEntries(QUERY_RECIPIENTS.map(id => [id, `ep2e.item.query.recipients.${id}`])),
+        rows: queryRows(item.system.query, this.isEditable)
+      } : null;
       context.landingRule = item.system.landingRule === "select" ? "none" : item.system.landingRule;
       context.landingRules = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(listLandingRules().map(rule => [rule.id, rule.label])) };
       context.sleightConditions = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(SLEIGHT_CONDITIONS.map(id => [id, id === "impaired" ? "ep2e.item.aspect.table.condition.impaired" : `ep2e.conditions.${id}.name`])) };
@@ -443,6 +448,29 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     }));
   }
 
+  /**
+   * Wires the rows of a sleight's query: a kind, a name or a level saves at once, and chosen in
+   * the empty row a kind starts a new row; the cross drops the row.
+   * @param {HTMLElement} html - The sheet
+   * @param {Item} item - The sleight
+   * @returns {void}
+   */
+  _activateQueryListeners(html, item) {
+    const rowOf = element => Number(element.closest("[data-query-index]")?.dataset.queryIndex);
+    const rows = () => item.system.query?.rows ?? [];
+    const fields = { ".query-kind": "kind", ".query-name": "name", ".query-tier": "tier" };
+    for (const [selector, field] of Object.entries(fields)) {
+      html.querySelectorAll(selector).forEach(control => control.addEventListener("change", event => {
+        event.stopPropagation();
+        item.update({ "system.query.rows": editQueryRow(rows(), rowOf(control), { [field]: control.value.trim() }) });
+      }));
+    }
+    html.querySelectorAll(".query-delete").forEach(link => link.addEventListener("click", event => {
+      event.preventDefault();
+      item.update({ "system.query.rows": removeQueryRow(rows(), rowOf(link)) });
+    }));
+  }
+
 async _onRender(context, options) {
   await super._onRender(context, options);
 
@@ -513,6 +541,8 @@ async _onRender(context, options) {
   if (EPitemSheet.ROLL_OPTION_TYPES.includes(item.type)) {
     this._activateRollOptionListeners(html, item);
   }
+
+  if (item.type === "aspect") this._activateQueryListeners(html, item);
 
   html.querySelectorAll(".immunity-delete").forEach(button => button.addEventListener("click", event => {
     event.preventDefault();
