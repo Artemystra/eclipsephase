@@ -1,20 +1,21 @@
 import { registerTargetedAttackHooks, applyTargetedAttack, yieldDefence, attackPicking } from "../../module/rolls/attacks.js";
 import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/doses.js";
-import { registerWeaponAttacks } from "../../module/rolls/damage.js";
+import { registerWeaponAttacks, registerOverTimeTicks, sufferPain } from "../../module/rolls/damage.js";
 import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, sleightArmor, skillEntries, chooseFromCard, sleightLanding, inducedErrorFailures, blockedSkillReason, forceInducedError, spendInducedError, registerSleightAttacks, detectSleightAttack, sleightModifiers, gammaPushes, sleightSpan, sleightPotency, scaledValue, scaledFormula, landSleight, relandAfterSpend, SLEIGHT_FLAG, SUSTAIN_FLAG, sustainRecords, sustainModifiers, sustainedSleights, endSustaining, sustainReach, healingFormula, sustainSummary, checkSustainReach, sleightDamageMode, sustainedTargets, endSustainingOn } from "../../module/rolls/psi.js";
 import { sleightRollOptions } from "../../module/rolls/modifiers.js";
 import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQueryRow, familyTier, QUERY_KINDS } from "../../module/rolls/psi.js";
+import { sleightOverTime, scaledOverTime, settleSleightOverTime, registerSleightOverTime, wearsWare, overTimeHalvers } from "../../module/rolls/psi.js";
 import { registerLandingRule, listLandingRules, registerFailOption } from "../../module/api/registry.js";
 import { cardFailures } from "../../module/rolls/cards.js";
 import { refuseForFamily, defenceDataset } from "../../module/rolls/attacks.js";
 import { isEffectBlueprint } from "../../module/effects.js";
-import { _ep285_sleightUpdate, _ep29_replacedBlueprints } from "../../module/common/migration.js";
+import { _ep285_sleightUpdate, _ep29_replacedBlueprints, _ep30_missingSleightOverTime } from "../../module/common/migration.js";
 import { markDefenceRolled } from "../../module/rolls/attacks.js";
 import { RollCheck } from "../../module/rolls/dice.js";
 import { resetStrainFamilies, registerCoreStrainFamilies, registerStrainFamily, getStrainFamily } from "../../module/rolls/strain-families.js";
 import { isRunningEffect } from "../../module/common/time.js";
 import { registerConditionSocket } from "../../module/common/conditions.js";
-import { makeActor, resetWorld, seedRolls, loadPackItem } from "../setup/factories.js";
+import { makeActor, makeUnlinkedToken, resetWorld, seedRolls, loadPackItem } from "../setup/factories.js";
 
 const { createdMessages } = global.__ep;
 const PUBLIC = { rollMode: "public", usePool: "", globalMod: 0 };
@@ -29,8 +30,8 @@ async function until(predicate) {
 }
 
 /**
- * A goon async of WIL 20 knowing the compendium's Spam, Burst of Adrenaline, Empathic Scan, Static
- * and Tranquility, plus a minutes-long sleight without effects and an instant one. A goon is used so
+ * A goon async of WIL 20 knowing the compendium's Spam, Burst of Adrenaline, Empathic Scan, Static,
+ * Tranquility and more of its sleights, plus a minutes-long sleight without effects and an instant one. A goon is used so
  * the psi test is not followed by an Infection Test.
  * @param {Object} [additionalSystems] - e.g. a gamma-boosted async's free push
  * @returns {Actor} The async
@@ -55,6 +56,8 @@ function async(additionalSystems = {}) {
     pack("Block_Sense_ReUtU29tn1QhRGUF.json", "sense1"),
     pack("Mimic_O7O01Og1uuu7GZwm.json", "mimic1"),
     pack("Sense_Infection_6ETxnRvXgGwpAIaY.json", "infection1"),
+    pack("Pyrokinesis_YNjVvxjSsKLIwJpe.json", "pyro1"),
+    pack("Cryokinesis_Jwh6T8ZTxpNoc2lE.json", "cryo1"),
     { _id: "probe1", name: "Probe", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "instant", landingRule: "query", query: { recipient: "gm", rows: [{ kind: "trait", name: "exsurgent" }, { kind: "ware", name: "Cyberbrain" }] }, infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "link1", name: "Mindlink", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "sustained", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
     { _id: "aphasia1", name: "Aphasia", type: "aspect", system: { psiType: "gamma", strainFamily: "psi", duration: "minutes", description: "No words.", infection: 0, damage: { d10: 0, d6: 0, bonus: 0 } } },
@@ -76,12 +79,12 @@ function mind(name) {
  * Casts a sleight with the d100 showing the given value, at a skill of 70.
  * @param {Actor} actor - The async
  * @param {String} itemid - The sleight
- * @param {Number} die - The d100 result
+ * @param {Number|Number[]} die - The d100 result, or that and the rolls that follow it
  * @param {Object} [options] - Further dialog options, e.g. push
  * @returns {Promise<Object>} The psi test's card
  */
 async function cast(actor, itemid, die, options = {}) {
-  seedRolls([die]);
+  seedRolls([].concat(die));
   await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid, pooltype: "Moxie" }, actor.system, actor, { skipDialog: true, presetOptions: { ...PUBLIC, ...options } }, null, "psiSleight");
   return createdMessages.filter(message => message.getFlag?.("eclipsephase", "roll")?.targetedAttack).at(-1);
 }
@@ -368,8 +371,8 @@ describe("the pushes a sleight runs with (Core p.277)", () => {
   });
 
   test("potency and scaled values: numbers multiply, dice are counted as often and rolled once", async () => {
-    expect(sleightPotency({ repeat: true, multiplier: 2 }, 5)).toEqual({ count: 3, factor: 2 });
-    expect(sleightPotency({ repeat: false, multiplier: 1 }, 7)).toEqual({ count: 1, factor: 4 });
+    expect(sleightPotency({ repeat: true, multiplier: 2 }, 5)).toEqual({ count: 3, factor: 2, damage: 2 });
+    expect(sleightPotency({ repeat: false, multiplier: 1 }, 7)).toEqual({ count: 1, factor: 4, damage: 2 });
     expect(await scaledValue("+1", { count: 2, factor: 2 })).toBe(4);
     expect([scaledFormula("1d6", { count: 2, factor: 1 }), scaledFormula("2d10+5", { count: 2, factor: 2 }), scaledFormula("+5", { count: 1, factor: 1 })]).toEqual(["2d6", "(4d10 + 10) * 2", null]);
     seedRolls([8]);
@@ -1019,5 +1022,217 @@ describe("a sleight that answers a question about its target", () => {
     } finally {
       CONFIG.compendiumList = before;
     }
+  });
+});
+
+describe("a sleight that deals damage over time (Core p.386)", () => {
+  const START = 5000;
+  const hurt = actor => actor.system.health.physical.value;
+  const burning = actor => sleightEffects(actor)[0];
+  const pain = actor => Array.from(actor.effects).find(effect => effect.getFlag("eclipsephase", "pain"));
+  const under = (actor, id) => Array.from(actor.effects).some(effect => Array.from(effect.statuses ?? []).includes(id));
+  const ticks = actor => burning(actor).getFlag("eclipsephase", SLEIGHT_FLAG).overTimeState.ticks;
+  const tickCards = () => createdMessages.filter(message => /ep2e\.chat\.dose\.overTimeFlavor/.test(JSON.stringify(message)));
+  const ware = (name, boundTo = "morph1") => ({ name, type: "ware", system: { boundTo } });
+  const body = (name, items = [], additionalSystems = {}) => makeActor({
+    type: "character", name, system: { activeMorph: "morph1", aptitudes: { wil: { value: 15 } }, additionalSystems },
+    items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }, ...items]
+  });
+
+  beforeEach(() => {
+    game.time.worldTime = START;
+  });
+
+  test("only a lasting sleight with damage set deals any, every turn unless set otherwise", () => {
+    const damage = { d10: 1, d6: null, bonus: 2 };
+
+    expect(sleightOverTime({ duration: "sustained", overTime: { damage, interval: "eon", pain: true, halvedBy: " Eelware " } })).toEqual({ damage: { d10: 1, d6: 0, bonus: 2 }, interval: "turn", pain: true, halvedBy: "Eelware" });
+    expect(sleightOverTime({ duration: "minutes", overTime: { damage, interval: "minute" } })).toMatchObject({ interval: "minute", pain: false, halvedBy: "" });
+    expect(sleightOverTime({ duration: "instant", overTime: { damage } })).toBeNull();
+    expect(sleightOverTime({ duration: "sustained", overTime: { damage: { d10: null, d6: null, bonus: null } } })).toBeNull();
+    expect(sleightOverTime({ duration: "sustained" })).toBeNull();
+    expect(scaledOverTime({ damage: { d10: 1, d6: 0, bonus: 2 }, interval: "turn" }, 2).damage).toEqual({ d10: 2, d6: 0, bonus: 4 });
+    expect(scaledOverTime(null, 2)).toBeNull();
+  });
+
+  test("the compendium's Pyrokinesis burns its target at once and once more every turn, each time with pain", async () => {
+    const caster = async();
+    const target = mind("Ana");
+    await landOn(caster, "pyro1", target, 50);
+
+    expect(burning(target).getFlag("eclipsephase", SLEIGHT_FLAG).overTime).toEqual({ damage: { d10: 1, d6: 0, bonus: 0 }, interval: "turn", pain: true, halvedBy: "Thermogenic Protection" });
+    expect(sleightEffects(caster).length).toBe(0);
+
+    seedRolls([4]);
+    expect(await settleSleightOverTime(target, burning(target), START)).toEqual({ ticks: 1, dealt: [4] });
+    expect([hurt(target), ticks(target), under(target, "impaired20")]).toEqual([4, 1, true]);
+    expect(JSON.stringify(tickCards().at(-1))).toContain("ep2e.chat.damage.pain");
+    expect(await settleSleightOverTime(target, burning(target), START + 2)).toBeNull();
+
+    const first = pain(target).id;
+    seedRolls([5]);
+    expect(await settleSleightOverTime(target, burning(target), START + 6)).toEqual({ ticks: 2, dealt: [5] });
+    expect([hurt(target), ticks(target), tickCards().length]).toEqual([9, 3, 2]);
+    expect(pain(target).id).not.toBe(first);
+    expect(Array.from(target.effects).filter(effect => Array.from(effect.statuses ?? []).includes("impaired20")).length).toBe(1);
+  });
+
+  test("the compendium's Cryokinesis freezes its target for four dice a minute, without pain", async () => {
+    const caster = async();
+    const target = mind("Ana");
+    await landOn(caster, "cryo1", target, 50);
+    seedRolls([10]);
+
+    expect(await settleSleightOverTime(target, burning(target), START)).toEqual({ ticks: 1, dealt: [10] });
+    expect(await settleSleightOverTime(target, burning(target), START + 59)).toBeNull();
+    seedRolls([8]);
+    expect(await settleSleightOverTime(target, burning(target), START + 60)).toEqual({ ticks: 1, dealt: [8] });
+    expect([hurt(target), pain(target)]).toEqual([18, undefined]);
+    expect(JSON.stringify(tickCards().at(-1))).not.toContain("ep2e.chat.damage.pain");
+  });
+
+  test("the ware named on the sleight halves every tick, rounded up, in the body the target acts through", async () => {
+    const caster = async();
+    const shielded = body("Ana", [ware("thermogenic protection")]);
+    const stored = body("Bo", [ware("Thermogenic Protection", "morph2")]);
+    await landOn(caster, "pyro1", shielded, 50);
+    await landOn(caster, "pyro1", stored, 50);
+
+    seedRolls([7]);
+    expect((await settleSleightOverTime(shielded, burning(shielded), START)).dealt).toEqual([4]);
+    seedRolls([7]);
+    expect((await settleSleightOverTime(stored, burning(stored), START)).dealt).toEqual([7]);
+    expect([wearsWare(shielded, "Thermogenic Protection"), wearsWare(stored, "Thermogenic Protection"), wearsWare(shielded, "")]).toEqual([true, false, false]);
+  });
+
+  test("Pain Tolerance I halves the pain, Pain Tolerance II shrugs it off", async () => {
+    const caster = async();
+    const tough = body("Ana", [], { painTolerance: 1 });
+    const numb = body("Bo", [], { painTolerance: 2 });
+    await landOn(caster, "pyro1", tough, 50);
+    await landOn(caster, "pyro1", numb, 50);
+    seedRolls([2]);
+    await settleSleightOverTime(tough, burning(tough), START);
+    seedRolls([2]);
+    await settleSleightOverTime(numb, burning(numb), START);
+
+    expect([under(tough, "impaired10"), under(tough, "impaired20"), pain(numb), hurt(numb)]).toEqual([true, false, undefined, 2]);
+    expect(JSON.stringify(tickCards().at(-1))).not.toContain("ep2e.chat.damage.pain");
+  });
+
+  test("recurring pain renews its own condition and leaves one as strong from elsewhere alone", async () => {
+    const target = mind("Ana");
+    await sufferPain(target, 0);
+    const first = pain(target).id;
+    target.statuses = new Set(["impaired20"]);
+    await sufferPain(target, 0);
+    expect(pain(target).id).toBe(first);
+    await sufferPain(target, 0, { renew: true });
+    expect(pain(target).id).not.toBe(first);
+
+    const other = mind("Bo");
+    await other.createEmbeddedDocuments("ActiveEffect", [{ name: "Impaired", statuses: ["impaired20"] }]);
+    other.statuses = new Set(["impaired20"]);
+    await sufferPain(other, 0, { renew: true });
+    expect(pain(other)).toBeUndefined();
+  });
+
+  test("a critical success and the Increased Effect push each double the dice of every tick", async () => {
+    const caster = async();
+    const target = mind("Ana");
+    await landOn(caster, "pyro1", target, 33);
+
+    expect(burning(target).getFlag("eclipsephase", SLEIGHT_FLAG).overTime.damage.d10).toBe(2);
+    expect(scaledOverTime(sleightOverTime(caster.items.get("pyro1").system), sleightPotency({ multiplier: 2 }, 7).damage).damage.d10).toBe(4);
+  });
+
+  test("a pool point on the psi test renews the sleight with its new strength, without dealing a tick twice", async () => {
+    const caster = async();
+    const target = mind("Ana");
+    const card = await landOn(caster, "pyro1", target, 50);
+    seedRolls([4]);
+    await settleSleightOverTime(target, burning(target), START);
+    game.time.worldTime = START + 3;
+
+    await card.update({ "flags.eclipsephase.roll.alternatives": { ...card.getFlag("eclipsephase", "roll").alternatives, spent: true, result: 7, value: 33 } });
+    expect(await relandAfterSpend(card, 7)).toBe(1);
+
+    const flag = burning(target).getFlag("eclipsephase", SLEIGHT_FLAG);
+    expect([sleightEffects(target).length, flag.overTime.damage.d10, flag.overTimeState.ticks, burning(target).start.time]).toEqual([1, 2, 1, START]);
+    expect(await settleSleightOverTime(target, burning(target), START)).toBeNull();
+    seedRolls([9]);
+    expect(await settleSleightOverTime(target, burning(target), START + 3)).toEqual({ ticks: 1, dealt: [9] });
+    expect(hurt(target)).toBe(13);
+  });
+
+  test("the active GM deals the first tick as the sleight lands and the next ones as the clock moves, until it is let go", async () => {
+    game.users.activeGM = { isSelf: true };
+    registerOverTimeTicks();
+    registerSleightOverTime();
+    registerSleightAttacks();
+    const caster = async();
+    const target = mind("Ana");
+    await landOn(caster, "pyro1", target, [50, 5]);
+    await until(() => hurt(target) === 5);
+    expect([hurt(target), ticks(target)]).toEqual([5, 1]);
+
+    seedRolls([3]);
+    game.time.worldTime = START + 3;
+    Hooks.callAll("updateWorldTime", START + 3, 3);
+    await until(() => hurt(target) === 8);
+    expect([hurt(target), ticks(target)]).toEqual([8, 2]);
+
+    await until(() => sustainRecords(caster).length);
+    expect(await endSustaining(caster, { itemId: "pyro1" })).toBe(1);
+    await until(() => !sleightEffects(target).length);
+    game.time.worldTime = START + 30;
+    Hooks.callAll("updateWorldTime", START + 30, 27);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect([hurt(target), sleightEffects(target).length]).toEqual([8, 0]);
+  });
+
+  test("a sustained sleight on an unlinked token, which Foundry does not track, ticks with the clock all the same", async () => {
+    game.users.activeGM = { isSelf: true };
+    registerOverTimeTicks();
+    registerSleightOverTime();
+    const scene = { uuid: "Scene.s1", tokens: [] };
+    const target = makeUnlinkedToken(scene, { type: "goon", name: "Husk", system: { aptitudes: { wil: { value: 15 } } }, items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }] });
+    const bystander = makeUnlinkedToken(scene, { type: "goon", name: "Bystander" });
+    Object.defineProperty(scene.tokens[1], "actor", { get: () => { throw new Error("a token without effects of its own is not looked at"); } });
+    const scenes = game.scenes;
+    game.scenes = Object.assign([scene], { viewed: null, active: null });
+    try {
+      await landOn(async(), "pyro1", target, [50, 5]);
+      await until(() => hurt(target) === 5);
+      scene.tokens[0]._source = { delta: { effects: [{}] } };
+
+      seedRolls([3]);
+      game.time.worldTime = START + 3;
+      Hooks.callAll("updateWorldTime", START + 3, 3);
+      await until(() => hurt(target) === 8);
+
+      expect([hurt(target), ticks(target), bystander.effects.size ?? bystander.effects.length ?? 0]).toEqual([8, 2, 0]);
+    } finally {
+      game.scenes = scenes;
+    }
+  });
+
+  test("the sheet offers the compendiums' ware to halve the damage, and keeps a name of its own", () => {
+    CONFIG.compendiumList = { names: { ware: ["Cryogenic Protection", "Thermogenic Protection"] } };
+
+    expect(overTimeHalvers("Thermogenic Protection")).toEqual([{ value: "Cryogenic Protection", label: "Cryogenic Protection", selected: false }, { value: "Thermogenic Protection", label: "Thermogenic Protection", selected: true }]);
+    expect(overTimeHalvers(" Homebrew Coat ").map(entry => entry.value)).toEqual(["Homebrew Coat", "Cryogenic Protection", "Thermogenic Protection"]);
+    expect(overTimeHalvers("").some(entry => entry.selected)).toBe(false);
+    delete CONFIG.compendiumList;
+  });
+
+  test("a Pyrokinesis or Cryokinesis placed before 3.0 gets its damage over time, once", () => {
+    const placed = (name, system = {}) => ({ name, type: "aspect", system });
+
+    expect(_ep30_missingSleightOverTime(placed("Pyrokinesis"))).toEqual({ "system.overTime": loadPackItem("psi-sleights/Pyrokinesis_YNjVvxjSsKLIwJpe.json").system.overTime });
+    expect(_ep30_missingSleightOverTime(placed("Cryokinesis", { overTime: { damage: { d10: null, d6: null, bonus: null }, interval: "turn" } }))).toEqual({ "system.overTime": loadPackItem("psi-sleights/Cryokinesis_Jwh6T8ZTxpNoc2lE.json").system.overTime });
+    expect(_ep30_missingSleightOverTime(placed("Pyrokinesis", { overTime: { damage: { d10: 2 } } }))).toBeNull();
+    expect(_ep30_missingSleightOverTime(placed("Spam"))).toBeNull();
+    expect(_ep30_missingSleightOverTime({ name: "Pyrokinesis", type: "ware", system: {} })).toBeNull();
   });
 });

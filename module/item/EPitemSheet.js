@@ -1,7 +1,7 @@
 import { tabLayout, customEffects, visualContext, registerVisualModifier } from "./effect-editor.js";
 import { listLandingRules } from "../api/registry.js";
 import { inducedChanges, multiSelectPills, registerEffectHandlers, registerCommonHandlers, itemToggle, moreInfo, addWindowControls, addDragSupport, addMinimizeSupport, escapeText, followingTooltips } from "../common/general-sheet-functions.js";
-import { sleightDamageMode, SLEIGHT_CONDITIONS, QUERY_RECIPIENTS, queryRows, editQueryRow, removeQueryRow } from "../rolls/psi.js";
+import { sleightDamageMode, SLEIGHT_CONDITIONS, QUERY_RECIPIENTS, queryRows, editQueryRow, removeQueryRow, sleightLasts, overTimeHalvers } from "../rolls/psi.js";
 import { folderTree, rowCandidates, RANDOM, learnedBy } from "../common/doses.js";
 import { rollOptionRows, editRollOption, removeRollOption, pickOptionTests } from "../rolls/modifiers.js";
 import { choosePayload } from "../common/drugs.js";
@@ -145,6 +145,7 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
         recipients: Object.fromEntries(QUERY_RECIPIENTS.map(id => [id, `ep2e.item.query.recipients.${id}`])),
         rows: queryRows(item.system.query, this.isEditable)
       } : null;
+      context.overTime = sleightLasts(item.system) ? { halvers: overTimeHalvers(item.system.overTime?.halvedBy) } : null;
       context.landingRule = item.system.landingRule === "select" ? "none" : item.system.landingRule;
       context.landingRules = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(listLandingRules().map(rule => [rule.id, rule.label])) };
       context.sleightConditions = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(SLEIGHT_CONDITIONS.map(id => [id, id === "impaired" ? "ep2e.item.aspect.table.condition.impaired" : `ep2e.conditions.${id}.name`])) };

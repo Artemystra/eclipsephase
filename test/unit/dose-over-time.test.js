@@ -1,4 +1,5 @@
-import { takeDose, settleOverTime, damageTicksDue, combinedDamage, tickBreakdowns, registerOverTimeHooks, endRunOutDoses } from "../../module/common/doses.js";
+import { takeDose, settleOverTime, registerOverTimeHooks, endRunOutDoses } from "../../module/common/doses.js";
+import { damageTicksDue, combinedDamage, tickBreakdowns } from "../../module/rolls/damage.js";
 import { drugHealingAddition } from "../../module/rolls/modifiers.js";
 import { globalModifiers } from "../../module/rolls/modifiers.js";
 import { flatBonus, rollFactor } from "../../module/rolls/dice.js";

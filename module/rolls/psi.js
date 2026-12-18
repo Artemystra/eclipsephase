@@ -1,19 +1,19 @@
 import { eclipsephase } from "../config.js";
 import { TaskRollModifier, TaskRoll, TASK_RESULT, TASK_RESULT_TEXT, rollCalc, TASK_RESULT_OUTPUT, PSI_INFLUENCE_OUTPUT, WEAPON_DAMAGE_OUTPUT, rollToChat, RollCheck, isHit, isCriticalSuccess, superiorResults } from "./dice.js";
 import * as pools from "./pools.js";
-import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE } from "../common/general-sheet-functions.js";
+import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE, diceFormula } from "../common/general-sheet-functions.js";
 import { registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere } from "../common/socket.js";
 import { effectRuleKey } from "../common/general-helper-functions.js";
 import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
 import { durationRunOut } from "../common/time.js";
-import { strainSubstrate, targetKinds } from "../common/morp-functions.js";
+import { strainSubstrate, targetKinds, boundToActiveBody } from "../common/morp-functions.js";
 import { registerAttackEffect, chosenTargets, attackRoll, followUpVisibility, defenders, gmWhisper, postDefenceCards } from "./attacks.js";
 import { registerCard, renderCard, updateCard, storable, inOrder } from "../common/chat-cards.js";
 import { requestCardCheck, settleOnRoll, spentOrOriginalResult, putFailure } from "./cards.js";
 import { measuredDistances, tokenGap, attackerToken } from "../common/targeting.js";
 import { SENSES as MAP_SENSES, SENSE_KEY, SENSED_FLAG, senseShows, hiddenFrom } from "../canvas/senses.js";
-import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames } from "./damage.js";
+import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames, damageTicksDue, dealTickDamage, inheritedCopy, registerOverTimeSource } from "./damage.js";
 import { conditionEntry, conditionStatusEffects, inflictConditions, activeConditions } from "../common/conditions.js";
 
 const CHI_PUSH_OUTPUT = "systems/eclipsephase/templates/chat/chi-push.html";
@@ -266,6 +266,7 @@ let psiEffectSocketRegistered = false;
 export function registerPsiEffectSocket(){
     if (psiEffectSocketRegistered) return;
     psiEffectSocketRegistered = true;
+    registerSleightOverTime();
     registerSocketActions({ queryAnswer: answerQuery, psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), controlInfluence: payload => inOrder(payload.messageId, () => settleControlledInfluence(payload)), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
     game.socket.on(PSI_SOCKET_NAME, async payload => {
         if (!game.user.isGM || payload?.action !== "rollPsiEffect") return;
@@ -879,6 +880,8 @@ const LOST_SENSE_MODIFIER = -30;
 const LASTING_DURATIONS = ["action", "minutes", "hours", "days", "sustained"];
 const SLEIGHT_UNITS = { action: "rounds", minutes: "minutes", hours: "hours", days: "days" };
 const AFFECTS = ["target", "async", "both"];
+const OVER_TIME_INTERVALS = ["turn", "minute", "hour"];
+const CRITICAL_DAMAGE_FACTOR = 2;
 const SUPERIOR_RESULTS = [4, 5, 7];
 export const PSI_UNSUITABLE = ["synthmorph", "infomorph", "bot", "vehicle"];
 const PSI_CYBERBRAIN_MODIFIER = -30;
@@ -984,7 +987,7 @@ export function sleightSpan(system, actor, pushes = new Set()) {
 /**
  * What a sleight leaves when it lands, read off the sleight at its roll: its blueprint effects'
  * changes, its situational options, who gets them and for how long, the healing it does, or its landing
- * rule - with its query, for the rule that asks one. An instant sleight with options leaves them for good (Core p.276: its effect is permanent
+ * rule - with its query, for the rule that asks one - and the damage it deals over time while it lasts. An instant sleight with options leaves them for good (Core p.276: its effect is permanent
  * and lasts without effort); one with neither healing, a rule nor options leaves nothing behind.
  * @param {Item} sleight - The sleight
  * @param {Actor} actor - The async
@@ -1013,11 +1016,125 @@ export function sleightLanding(sleight, actor, pushes = new Set()) {
         changes: Array.from(sleight.effects ?? []).flatMap(effect => foundry.utils.deepClone(effect.changes ?? [])).filter(change => change.key !== NPC_ONLY_MARKER),
         rollOptions,
         query: rule === "query" ? queryData(system.query) : null,
+        overTime: sleightOverTime(system),
         affects: AFFECTS.includes(system.affects) ? system.affects : "target",
         repeat: system.repeatPerSuperior === true,
         multiplier: pushes.has("effect") ? 2 : 1,
         condition: SLEIGHT_CONDITIONS.includes(system.condition) ? system.condition : null
     };
+}
+
+/**
+ * Whether a sleight lasts beyond its landing: for a span of time or while it is sustained.
+ * @param {Object} system - The sleight's system data
+ * @returns {Boolean} True for a lasting sleight
+ */
+export function sleightLasts(system) {
+    return LASTING_DURATIONS.includes(sleightDurationKey(system));
+}
+
+/**
+ * The damage a lasting sleight deals to its target over time, as set on the sleight.
+ * @param {Object} system - The sleight's system data
+ * @returns {Object|null} damage ({d10, d6, bonus} per tick), interval, pain and halvedBy (the name of the ware that halves it); null without any
+ */
+export function sleightOverTime(system) {
+    const overTime = system?.overTime ?? {};
+    if (!sleightLasts(system) || !diceFormula(overTime.damage)) return null;
+    return {
+        damage: { d10: Number(overTime.damage.d10) || 0, d6: Number(overTime.damage.d6) || 0, bonus: Number(overTime.damage.bonus) || 0 },
+        interval: OVER_TIME_INTERVALS.includes(overTime.interval) ? overTime.interval : "turn",
+        pain: overTime.pain === true,
+        halvedBy: String(overTime.halvedBy ?? "").trim()
+    };
+}
+
+/**
+ * The ware a sleight's damage over time can be halved by, for the sheet: the names in the
+ * compendiums, and the one set on the sleight when it is not among them.
+ * @param {String} current - The name set on the sleight
+ * @returns {Object[]} value, label and selected per name
+ */
+export function overTimeHalvers(current) {
+    const chosen = String(current ?? "").trim();
+    const names = CONFIG.compendiumList?.names?.ware ?? [];
+    const listed = chosen && !names.includes(chosen) ? [chosen, ...names] : names;
+    return listed.map(name => ({ value: name, label: name, selected: name === chosen }));
+}
+
+/**
+ * A sleight's damage over time at the strength it landed with.
+ * @param {Object|null} overTime - What sleightOverTime read
+ * @param {Number} factor - The factor on each tick's damage
+ * @returns {Object|null} The same with its damage multiplied; null without damage over time
+ */
+export function scaledOverTime(overTime, factor = 1) {
+    if (!overTime) return null;
+    const times = Number(factor) || 1;
+    return { ...overTime, damage: { d10: overTime.damage.d10 * times, d6: overTime.damage.d6 * times, bonus: overTime.damage.bonus * times } };
+}
+
+/**
+ * Whether the body an actor acts through carries ware of a name, compared without regard to case.
+ * @param {Actor} actor - The actor
+ * @param {String} name - The ware's name
+ * @returns {Boolean} True when it does
+ */
+export function wearsWare(actor, name) {
+    const wanted = String(name ?? "").trim().toLowerCase();
+    if (!wanted) return false;
+    return Array.from(actor?.items ?? []).some(item => item.type === "ware" && String(item.name ?? "").trim().toLowerCase() === wanted && boundToActiveBody(actor, item));
+}
+
+/**
+ * Half of a tick's damage, rounded up.
+ * @param {Number} total - The tick's damage
+ * @returns {Number} Its half
+ */
+function halvedTick(total) {
+    return Math.ceil((Number(total) || 0) / 2);
+}
+
+/**
+ * Brings a sleight's damage over time up to the world time: the ticks that came due since the last
+ * settling are rolled together and dealt one by one. Armour does not protect; ware named on the
+ * sleight halves each tick. A sleight that hurts leaves a pain effect with every settling
+ * (Core p.216), unless Pain Tolerance II shrugs it off. The progress is written before anything is
+ * rolled, so a second run finds nothing left to do.
+ * @param {Actor} actor - The actor the effect is on
+ * @param {ActiveEffect} effect - The sleight's effect
+ * @param {Number} [now] - The world time
+ * @returns {Promise<Object|null>} ticks and dealt (the damage of each), or null when nothing was due
+ */
+export async function settleSleightOverTime(actor, effect, now = game.time.worldTime) {
+    const flag = effect?.getFlag?.("eclipsephase", SLEIGHT_FLAG);
+    if (!flag?.overTime || effect.disabled || inheritedCopy(actor, effect)) return null;
+    const done = Number(flag.overTimeState?.ticks) || 0;
+    const ticks = damageTicksDue(flag.overTime, effect, now) - done;
+    if (ticks <= 0) return null;
+
+    await effect.update({ [`flags.eclipsephase.${SLEIGHT_FLAG}.overTimeState.ticks`]: done + ticks });
+    const tolerance = Number(actor.system?.additionalSystems?.painTolerance) || 0;
+    const hurts = flag.overTime.pain && tolerance < 2;
+    const dealt = await dealTickDamage(actor, {
+        name: flag.sleightName ?? effect.name,
+        damage: flag.overTime.damage,
+        adjust: wearsWare(actor, flag.overTime.halvedBy) ? halvedTick : null,
+        notes: hurts ? [game.i18n.format("ep2e.chat.damage.pain", { name: actor.name })] : []
+    }, ticks);
+    if (hurts) await sufferPain(actor, tolerance, { renew: true });
+    return { ticks, dealt };
+}
+
+/**
+ * Lets the sleights' damage over time run on the world clock, as one source of its ticks.
+ * @returns {void}
+ */
+export function registerSleightOverTime() {
+    registerOverTimeSource("sleight", {
+        has: effect => !!effect.getFlag?.("eclipsephase", SLEIGHT_FLAG)?.overTime,
+        settle: settleSleightOverTime
+    });
 }
 
 /**
@@ -1036,12 +1153,13 @@ export function sleightCondition(condition, { count = 1, factor = 1 } = {}) {
  * repeats, all times four on a critical success and doubled by the Increased Effect push.
  * @param {Object} landing - What sleightLanding read
  * @param {Number} result - The async's result tier
- * @returns {Object} count (how often the effect applies) and factor
+ * @returns {Object} count (how often the effect applies), factor, and damage (the factor on damage over time, which a critical success only doubles)
  */
 export function sleightPotency(landing, result) {
     const superior = result === 5 ? 2 : result === 4 ? 1 : 0;
     const count = 1 + (landing?.repeat ? superior : 0);
-    return { count, factor: (isCriticalSuccess(result) ? CRITICAL_EFFECT_FACTOR : 1) * (landing?.multiplier ?? 1) };
+    const multiplier = landing?.multiplier ?? 1;
+    return { count, factor: (isCriticalSuccess(result) ? CRITICAL_EFFECT_FACTOR : 1) * multiplier, damage: (isCriticalSuccess(result) ? CRITICAL_DAMAGE_FACTOR : 1) * multiplier };
 }
 
 /**
@@ -1077,7 +1195,7 @@ export async function scaledValue(value, potency) {
 /**
  * The effect a landing sleight puts on one side. On the async, when only the async gains from it,
  * it is named after the target and so are its options. Only added changes scale (a change's type
- * "add", or mode 2 before Foundry 14).
+ * "add", or mode 2 before Foundry 14). Damage over time goes with the effect on the target.
  * @param {Object} landing - What sleightLanding read
  * @param {Object} potency - What sleightPotency reported
  * @param {Object} context - target (the actor it was aimed at), onAsync, attackId, defenceId
@@ -1119,6 +1237,8 @@ export async function sleightEffectData(landing, potency, { target, onAsync = fa
                 attackId,
                 defenceId,
                 rollOptions,
+                overTime: onAsync ? null : scaledOverTime(landing.overTime, potency.damage),
+                overTimeState: { ticks: 0 },
                 choice: choosing ? { rule: landing.rule, skillKey: null, skillName: null } : null,
                 breaksContact: !onAsync && rule?.breaksContact === true
             }
@@ -1135,6 +1255,27 @@ export async function sleightEffectData(landing, potency, { target, onAsync = fa
  */
 function sleightKey(landing, target) {
     return target ? `${landing.name}:${target.uuid}` : landing.name;
+}
+
+/**
+ * The effect a landing puts on when it renews its own earlier one - a pool point changed the
+ * async's result: damage over time goes on from where it stood, so no tick is dealt twice.
+ * @param {Object|null} data - The effect to put on
+ * @param {ActiveEffect[]} renewed - The effects it replaces
+ * @returns {Object|null} The data, with the earlier effect's start and ticks where it carries on
+ */
+function carryingOn(data, renewed) {
+    const flag = data?.flags?.eclipsephase?.[SLEIGHT_FLAG];
+    if (!flag?.overTime || !flag.attackId) return data;
+    const earlier = renewed.find(effect => {
+        const old = effect.getFlag?.("eclipsephase", SLEIGHT_FLAG);
+        return !!old?.overTime && old.attackId === flag.attackId;
+    });
+    if (!earlier) return data;
+    const kept = foundry.utils.deepClone(data);
+    kept.start = earlier.toObject().start;
+    kept.flags.eclipsephase[SLEIGHT_FLAG].overTimeState = { ticks: Number(earlier.getFlag("eclipsephase", SLEIGHT_FLAG).overTimeState?.ticks) || 0 };
+    return kept;
 }
 
 /**
@@ -1157,9 +1298,10 @@ export async function setSleightEffect({ actorUuid, data = null, defenceId = nul
         if (defenceId && flag.defenceId === defenceId) return true;
         return !!attackId && flag.attackId === attackId && (!targetUuid || flag.targetUuid === targetUuid);
     });
+    const placed = carryingOn(data, renewed);
     if (renewed.length) await actor.deleteEmbeddedDocuments("ActiveEffect", renewed.map(effect => effect.id), { [CASCADE_OPTION]: false });
     if (taken.length) await actor.deleteEmbeddedDocuments("ActiveEffect", taken.map(effect => effect.id));
-    if (data) await actor.createEmbeddedDocuments("ActiveEffect", [data]);
+    if (placed) await actor.createEmbeddedDocuments("ActiveEffect", [placed]);
     return true;
 }
 

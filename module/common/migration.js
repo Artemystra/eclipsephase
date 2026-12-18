@@ -4000,6 +4000,41 @@ export async function migrationPre30Query() {
   await game.settings.set("eclipsephase", "migrationVersion", QUERY_MIGRATION);
 }
 
+export const SLEIGHT_OVER_TIME_MIGRATION = "2.9.0.13";
+
+// The damage over time two sleights deal since 3.0 (Core p.386).
+const _ep30_SLEIGHT_OVER_TIME = {
+  Pyrokinesis: { damage: { d10: 1, d6: null, bonus: null }, interval: "turn", pain: true, halvedBy: "Thermogenic Protection" },
+  Cryokinesis: { damage: { d10: 4, d6: null, bonus: null }, interval: "minute", pain: false, halvedBy: "Cryogenic Protection" }
+};
+
+/**
+ * The damage over time a Pyrokinesis or Cryokinesis placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingSleightOverTime(item) {
+  const overTime = item.type === "aspect" ? _ep30_SLEIGHT_OVER_TIME[item.name] : null;
+  if (!overTime) return null;
+  const set = item.system?.overTime?.damage ?? {};
+  if (Number(set.d10) || Number(set.d6) || Number(set.bonus)) return null;
+  return { "system.overTime": foundry.utils.deepClone(overTime) };
+}
+
+/**
+ * Gives every Pyrokinesis and Cryokinesis placed before 3.0 its damage over time: the world's own
+ * items, every actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30SleightOverTime() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const overTime = _ep30_missingSleightOverTime(item);
+    if (overTime) await item.update(overTime);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", SLEIGHT_OVER_TIME_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

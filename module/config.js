@@ -283,6 +283,12 @@ eclipsephase.drugOverTimeIntervals = {
     hour: "ep2e.item.drug.mechanics.intervals.hour"
 }
 
+eclipsephase.sleightOverTimeIntervals = {
+    turn: "ep2e.item.aspect.table.overTime.intervals.turn",
+    minute: "ep2e.item.aspect.table.overTime.intervals.minute",
+    hour: "ep2e.item.aspect.table.overTime.intervals.hour"
+}
+
 eclipsephase.drugHealingAdditions = {
     "": "ep2e.item.drug.mechanics.none",
     meds: "ep2e.roll.dialog.heal.additions.meds",

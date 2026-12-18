@@ -63,7 +63,17 @@
     "psiType": "epsilon",
     "strainFamily": "psi",
     "actionType": "complex",
-    "duration": "sustained"
+    "duration": "sustained",
+    "overTime": {
+      "damage": {
+        "d10": 4,
+        "d6": null,
+        "bonus": null
+      },
+      "interval": "minute",
+      "pain": false,
+      "halvedBy": "Cryogenic Protection"
+    }
   },
   "_stats": {
     "systemId": "eclipsephase",

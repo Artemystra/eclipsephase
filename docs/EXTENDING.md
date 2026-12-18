@@ -973,7 +973,7 @@ item (`isEffectBlueprint` in `module/effects.js`). When the sleight lasts - acti
 hours, days or sustained - and lands on a target (a lost or yielded defence, a willing target, or the
 async itself), the system copies them into one ActiveEffect on the side the sleight works on, named
 after the sleight and carrying its description, flagged `effectKey: "sleight"` and
-`sleight: { key, name, sleightName, targetUuid, sustained, attackId, defenceId, rollOptions }`. It
+`sleight: { key, name, sleightName, targetUuid, sustained, attackId, defenceId, rollOptions, overTime, overTimeState }`. It
 is listed in the time panel and runs for the async's WIL / 5 in the sleight's unit (at least 1,
 doubled by Increased Duration); a sustained sleight has no end. A sleight without effects still
 leaves this timer. A change keyed `flags.eclipsephase.npcOnly` is never copied (3.0): on a disabled
@@ -1020,6 +1020,35 @@ async and targets on the viewed scene against Close + 10 m (`sustainReach(target
 "End Sustaining" button, whispered to the async's owners and the GMs and flagged
 `sustainWarning: { actorUuid, attackId }`; the card is deleted once they are back in reach, and a new
 one comes when they part again. Nothing ends by itself.
+
+**Damage over time (3.0).** A lasting sleight can deal damage to its target tick by tick, set on
+the sleight as `overTime`:
+
+```json
+{
+  "damage": { "d10": 1, "d6": null, "bonus": null },
+  "interval": "turn",
+  "pain": true,
+  "halvedBy": "Thermogenic Protection"
+}
+```
+
+`interval` is `"turn"`, `"minute"` or `"hour"`. The first tick lands with the sleight, then one per
+interval for as long as its effect is on the target; armour does not protect. `halvedBy` names ware
+that halves every tick, rounded up, when the body the target acts through carries it
+(`wearsWare(actor, name)`); `pain` leaves a pain effect with every tick (Core p.216), which Pain
+Tolerance I halves and Pain Tolerance II shrugs off. A critical success and the Increased Effect
+push each double the dice. The effect on the target carries `overTime` and
+`overTimeState: { ticks }` in its `sleight` flag; `settleSleightOverTime(actor, effect, now)` in
+`module/rolls/psi.js` deals what came due. Pyrokinesis and Cryokinesis are authored this way.
+
+The ticks themselves are shared with doses and live in `module/rolls/damage.js`:
+`registerOverTimeSource(id, { has(effect), settle(actor, effect) })` names a kind of effect that
+does something over time, and the active GM's client settles every such effect when it takes hold
+and whenever the world time moves. A source counts its ticks with
+`damageTicksDue(overTime, effect, now)` and deals them with
+`dealTickDamage(actor, { name, damage, adjust, notes }, ticks)`: one roll for all ticks due, each
+measured against the Wound Threshold on its own, on one card.
 
 **Healing.** `damage.mode` is `"damage"`, `"heal"` or `"none"`; empty, it reads as damage when a
 damage value is set (`sleightDamageMode`). A sleight whose mode is `"heal"` heals instead of attacking: `damage.target`

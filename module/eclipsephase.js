@@ -471,6 +471,7 @@ Hooks.once("ready", async function() {
   const beforeEpsilon = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.EPSILON_MIGRATION, gameVersion);
   const beforeOptionalBonuses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.OPTIONAL_BONUS_MIGRATION, gameVersion);
   const beforeQuery = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.QUERY_MIGRATION, gameVersion);
+  const beforeSleightOverTime = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SLEIGHT_OVER_TIME_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -816,6 +817,9 @@ Hooks.once("ready", async function() {
 
   // Sense Infection asks its question.
   if (beforeQuery && (!before29 || startMigration)) await update.migrationPre30Query();
+
+  // Pyrokinesis and Cryokinesis deal their damage over time.
+  if (beforeSleightOverTime && (!before29 || startMigration)) await update.migrationPre30SleightOverTime();
 
     if(endMigration){
       await migrationEnd(endMigration)

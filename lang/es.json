@@ -1305,6 +1305,21 @@
             "async": "Async",
             "both": "Ambos"
           },
+          "overTime": {
+            "headline": "Daño con el tiempo",
+            "tip": "Afecta al objetivo cuando el sleight surte efecto y después en cada intervalo mientras dure. La armadura no protege.",
+            "damage": "Daño por tic",
+            "interval": "Tic cada",
+            "intervals": {
+              "turn": "Turno de acción",
+              "minute": "Minuto",
+              "hour": "Hora"
+            },
+            "halvedBy": "Reducido a la mitad por",
+            "halvedByTip": "Ware en el cuerpo del objetivo que reduce a la mitad el daño de cada tic",
+            "pain": "Causa dolor",
+            "painTip": "Cada tic deja al objetivo con un efecto de dolor"
+          },
           "repeatPerSuperior": {
             "label": "Multiplicar efectos",
             "tip": "Cada éxito superior aplica el efecto una vez más"
@@ -2591,6 +2606,7 @@
         "mitigated": "{name} gastó un punto de {pool} para suavizar el fallo"
       },
       "damage": {
+        "pain": "{name} siente dolor y debe huir con su siguiente acción completa",
         "appliedPhysical": "{name} recibe {taken} de daño y {wounds} heridas",
         "appliedMental": "{name} recibe {taken} de estrés y {wounds} traumas",
         "attackHit": "{name}: {share} - {armor} de blindaje ({armorType}) = {damage}, {woundsTaken}",

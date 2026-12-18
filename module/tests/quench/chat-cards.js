@@ -4,7 +4,7 @@ import { usePoolFromChat } from "../../rolls/pools.js";
 import { takeDose, offerDose, claimDose, requestUseCheck, rollWearOffStress, demandWillpower, requestAddictionCheck } from "../../common/doses.js";
 import { postDefenceCards, rollRemainingDefences, applyTargetedAttack, rollDefence, yieldDefence, rollIdentify } from "../../rolls/attacks.js";
 import { rollAttackDamage, postStrikeCheck, requestStrikeCheck, STRIKE_CHECK_KEY } from "../../rolls/damage.js";
-import { lockedOutOf, rollPsiEffect, controlInfluence } from "../../rolls/psi.js";
+import { lockedOutOf, rollPsiEffect, controlInfluence, settleSleightOverTime, endSustaining } from "../../rolls/psi.js";
 import { putFailure } from "../../rolls/cards.js";
 import { weaponPreparation } from "../../common/weapon-functions.js";
 import { wirePreRollTargets } from "../../common/targeting.js";
@@ -814,13 +814,14 @@ export function registerChatCardBatch(quench) {
       });
     });
 
-    describe("optional bonuses and queries: Mimic, a chi sleight's, Negative Refraction, Sense Infection and the rows on a sheet", function () {
+    describe("optional bonuses, queries and damage over time: Mimic, a chi sleight's, Negative Refraction, Sense Infection, Pyrokinesis and the rows on a sheet", function () {
       const PUBLIC = { rollMode: "public", usePool: "", globalMod: 0 };
       const SLEIGHTS = "Compendium.eclipsephase.psi-sleights.Item.";
       const MIMIC = `${SLEIGHTS}O7O01Og1uuu7GZwm`;
       const PATTERN_RECOGNITION = `${SLEIGHTS}fJzHKzhrFvpzgRIJ`;
       const NEGATIVE_REFRACTION = `${SLEIGHTS}klDn4H47RMHvriV1`;
       const SENSE_INFECTION = `${SLEIGHTS}6ETxnRvXgGwpAIaY`;
+      const PYROKINESIS = `${SLEIGHTS}YNjVvxjSsKLIwJpe`;
       const EXSURGENT = "Compendium.eclipsephase.traits.Item.HY8psWOkZhTUwhLW";
 
       /**
@@ -1004,6 +1005,95 @@ export function registerChatCardBatch(quench) {
 
             row(0).querySelector(".query-delete").click();
             await waitUntil(() => item.system.query.rows.length === 0 && rows() === 1, 5000);
+          } finally {
+            await item.sheet.close();
+          }
+        });
+      });
+
+      const ticks = actor => Number(sleightEffect(actor)?.getFlag("eclipsephase", "sleight")?.overTimeState?.ticks) || 0;
+      const hurt = actor => Number(actor.system.health.physical.value) || 0;
+
+      /**
+       * Moves the world clock one action turn on for the callback and back again afterwards.
+       * @param {Function} fn - What to wait for while the clock stands a turn later
+       * @returns {Promise<void>} Resolves once the clock is back
+       */
+      async function oneTurnLater(fn) {
+        await game.time.advance(3);
+        try {
+          await fn();
+        } finally {
+          await game.time.advance(-3);
+        }
+      }
+
+      it("the compendium's Pyrokinesis burns its target as it lands and when the clock moves a turn on, in pain, until it is let go", async function () {
+        this.timeout(30000);
+        const data = await carrying([PYROKINESIS]);
+        await keepingOnly(() => withTempActor(data, caster => withTempActor({ type: "character", name: "Quench Ana", system: { aptitudes: { wil: { value: 15 } } } }, async ana => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded") && caster.getFlag("eclipsephase", "defaultMorphAdded"));
+          await castAt(caster, "Pyrokinesis", [ana]);
+          await waitUntil(() => newestWith("attackDefence"), 8000);
+          await yieldDefence(newestWith("attackDefence"), ana.uuid);
+          await waitUntil(() => ticks(ana) === 1 && hurt(ana) > 0 && ana.statuses.has("impaired20"), 8000);
+
+          const first = hurt(ana);
+          assert.isAtMost(first, 10, "one tick of 1d10 as the sleight lands");
+          const card = game.messages.contents.filter(message => !existing.has(message.id) && message.content.includes("Pyrokinesis (1x)")).at(-1);
+          assert.isOk(card, "the tick has a card of its own");
+          await waitUntil(() => card.content.includes(game.i18n.format("ep2e.chat.damage.pain", { name: "Quench Ana" })), 5000);
+
+          await oneTurnLater(async () => {
+            await waitUntil(() => ticks(ana) === 2 && hurt(ana) > first, 8000);
+            assert.isNull(await settleSleightOverTime(ana, sleightEffect(ana)), "a tick is dealt once");
+          });
+
+          assert.strictEqual(await endSustaining(caster, { itemId: caster.items.find(item => item.name === "Pyrokinesis").id }), 1);
+          await waitUntil(() => !sleightEffect(ana), 8000);
+          return null;
+        })));
+      });
+
+      it("Pyrokinesis keeps burning an unlinked token when the clock moves a turn on", async function () {
+        this.timeout(30000);
+        if (!canvas.scene) this.skip();
+        const data = await carrying([PYROKINESIS]);
+        let token = null;
+        await keepingOnly(() => withTempActor(data, caster => withTempActor({ type: "goon", name: "Quench Husk", prototypeToken: { actorLink: false }, system: { aptitudes: { wil: { value: 15 } } } }, async base => {
+          await waitUntil(() => base.getFlag("eclipsephase", "defaultMorphAdded") && caster.getFlag("eclipsephase", "defaultMorphAdded"));
+          try {
+            [token] = await canvas.scene.createEmbeddedDocuments("Token", [(await base.getTokenDocument({ x: 0, y: 0 })).toObject()]);
+            const husk = token.actor;
+            await castAt(caster, "Pyrokinesis", [husk]);
+            await waitUntil(() => newestWith("attackDefence"), 8000);
+            await yieldDefence(newestWith("attackDefence"), husk.uuid);
+            await waitUntil(() => ticks(husk) === 1 && hurt(husk) > 0, 8000);
+            assert.isFalse(sleightEffect(husk).isTemporary, "a sustained sleight has no end, so Foundry does not track it");
+
+            const first = hurt(husk);
+            await oneTurnLater(() => waitUntil(() => ticks(husk) === 2 && hurt(husk) > first, 8000));
+            assert.strictEqual(hurt(base), 0, "the world actor behind the token takes nothing");
+          } finally {
+            if (token && canvas.scene.tokens.get(token.id)) await token.delete();
+          }
+          return null;
+        })));
+      });
+
+      it("a sleight's sheet shows Damage over Time while the sleight lasts, with the compendium's ware to halve it", async function () {
+        this.timeout(20000);
+        await withTempItem({ type: "aspect", name: "Quench Burn", system: { psiType: "gamma", strainFamily: "psi", duration: "sustained" } }, async item => {
+          const section = () => item.sheet.element?.querySelector(".sleight-over-time");
+          await item.sheet.render(true);
+          try {
+            await waitUntil(() => section(), 5000);
+            assert.isTrue(section().classList.contains("ep-sheet-grid"), "the fields lie in the columns of the sheet");
+            assert.include(Array.from(section().querySelectorAll('select[name="system.overTime.halvedBy"] option')).map(option => option.value), "Thermogenic Protection");
+            assert.deepEqual(Array.from(section().querySelectorAll('select[name="system.overTime.interval"] option')).map(option => option.value), ["turn", "minute", "hour"]);
+
+            await item.update({ "system.duration": "instant" });
+            await waitUntil(() => item.sheet.element && !section(), 5000);
           } finally {
             await item.sheet.close();
           }

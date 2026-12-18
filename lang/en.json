@@ -1327,6 +1327,21 @@
             "async": "Async",
             "both": "Both"
           },
+          "overTime": {
+            "headline": "Damage over Time",
+            "tip": "Dealt to the target when the sleight lands and then every interval for as long as it lasts. Armor does not protect.",
+            "damage": "Damage per Tick",
+            "interval": "Ticks Every",
+            "intervals": {
+              "turn": "Action Turn",
+              "minute": "Minute",
+              "hour": "Hour"
+            },
+            "halvedBy": "Halved By",
+            "halvedByTip": "Ware in the target's body that halves the damage of every tick",
+            "pain": "Causes Pain",
+            "painTip": "Every tick leaves the target with a pain effect"
+          },
           "repeatPerSuperior": {
             "label": "Multiply Effects",
             "tip": "Each superior success applies the effect once more"
@@ -2655,6 +2670,7 @@
         "mitigated": "{name} used a {pool} point to soften the failure"
       },
       "damage": {
+        "pain": "{name} is in pain and must flee with the next full action",
         "appliedPhysical": "{name} takes {taken} damage and {wounds} wounds",
         "appliedMental": "{name} takes {taken} stress and {wounds} traumas",
         "attackHit": "{name}: {share} - {armor} {armorType} armor = {damage}, {woundsTaken}",

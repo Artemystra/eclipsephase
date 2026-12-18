@@ -1304,6 +1304,21 @@
             "async": "异能者",
             "both": "双方"
           },
+          "overTime": {
+            "headline": "持续伤害",
+            "tip": "Sleight 生效时作用于目标，之后在其持续期间每个间隔作用一次。护甲无法防护。",
+            "damage": "每跳伤害",
+            "interval": "每跳间隔",
+            "intervals": {
+              "turn": "行动回合",
+              "minute": "分钟",
+              "hour": "小时"
+            },
+            "halvedBy": "由此减半",
+            "halvedByTip": "目标身体中使每跳伤害减半的 Ware",
+            "pain": "造成痛苦",
+            "painTip": "每跳都会给目标留下痛苦效果"
+          },
           "repeatPerSuperior": {
             "label": "效果倍增",
             "tip": "每个优秀成功再施加一次效果"
@@ -2598,6 +2613,7 @@
         "mitigated": "{name} 消耗了一点{pool}来减轻失败"
       },
       "damage": {
+        "pain": "{name} 陷入痛苦，必须在下一个完整行动中逃离",
         "appliedPhysical": "{name} 受到 {taken} 点伤害和 {wounds} 处创伤",
         "appliedMental": "{name} 受到 {taken} 点压力和 {wounds} 次心理创伤",
         "attackHit": "{name}：{share} - {armor} 护甲（{armorType}）= {damage}，{woundsTaken}",

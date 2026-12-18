@@ -1318,6 +1318,21 @@
             "async": "Async",
             "both": "Beide"
           },
+          "overTime": {
+            "headline": "Schaden über Zeit",
+            "tip": "Trifft das Ziel, sobald der Sleight wirkt, und danach in jedem Intervall, solange er anhält. Rüstung schützt nicht.",
+            "damage": "Schaden pro Tick",
+            "interval": "Tick alle",
+            "intervals": {
+              "turn": "Aktionsrunde",
+              "minute": "Minute",
+              "hour": "Stunde"
+            },
+            "halvedBy": "Halbiert durch",
+            "halvedByTip": "Ware im Körper des Ziels, die den Schaden jedes Ticks halbiert",
+            "pain": "Verursacht Schmerz",
+            "painTip": "Jeder Tick hinterlässt beim Ziel einen Schmerzeffekt"
+          },
           "repeatPerSuperior": {
             "label": "Multiapplikation",
             "tip": "Jeder Überragende Erfolg wendet die Wirkung einmal mehr an"
@@ -2631,6 +2646,7 @@
         "mitigated": "{name} hat einen Punkt {pool} eingesetzt, um den Fehlschlag abzumildern"
       },
       "damage": {
+        "pain": "{name} hat Schmerzen und muss mit der nächsten vollen Aktion fliehen",
         "appliedPhysical": "{name} erleidet {taken} Schaden und {wounds} Wunden",
         "appliedMental": "{name} erleidet {taken} Stress und {wounds} Traumata",
         "attackHit": "{name}: {share} - {armor} Rüstung ({armorType}) = {damage}, {woundsTaken}",

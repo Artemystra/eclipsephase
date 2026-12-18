@@ -1318,6 +1318,16 @@
       },
       "condition": "none",
       "rollOptions": [],
+      "overTime": {
+        "damage": {
+          "d10": null,
+          "d6": null,
+          "bonus": null
+        },
+        "interval": "turn",
+        "pain": false,
+        "halvedBy": ""
+      },
       "damage": {
         "mode": "",
         "armorUsed": "mental",
