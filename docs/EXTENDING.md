@@ -996,7 +996,9 @@ defence takes it back. The sleight's fields:
 
 Added changes and option values scale: a number is multiplied, a dice formula such as `"1d6"` is
 rolled once at the count (`scaledFormula`), all times four on a critical success (damage only doubles) and
-doubled by the Increased Effect push. `setSleightEffect({ actorUuid, data, defenceId })` in `module/rolls/psi.js`
+doubled by the Increased Effect push. A value of a base and a step per superior success is written
+`"-4 - 2 * @superior"` (3.0, `steppedValue`): -4, -6 with one superior success, -8 with two, without
+`repeatPerSuperior`. `setSleightEffect({ actorUuid, data, defenceId })` in `module/rolls/psi.js`
 puts such an effect on an actor or takes one defence's off, through the active GM where the user
 may not. Picking one's own token is using the sleight on oneself: no defence card and no range
 modifier (Core p.277). `gammaPushes(actor, manualPush)` lists the pushes a roll runs with: the one
@@ -1082,6 +1084,17 @@ uses too.
 An effect on `system.mods.psiRangedMod` changes every sleight its bearer uses at range - not by
 touch, on itself or as a field. Static is authored this way: a field without a test whose effect row
 puts -30 on that value.
+
+**A sense of a sleight's own (3.0).** A sleight that turns on Ego Sense sweeps: every body within
+reach resists on a defence card, and the map shows those who lost. A sleight can bring a sense of
+its own that works the same way: its effect row on `system.additionalSystems.senses.<id>` carries a
+configuration whose `effect` is `"egoSense"`, with its own `label`, `range` and `targets` (`"living"`,
+`"electric"` for machines and bodies with a cyberbrain, or empty for everybody) - the row the effect
+editor writes for a sense of one's own. `sweptSense(changes, pushes, family)` reads it; the sweep
+reaches the bodies the sense finds and the sleight's strain family works on (`sweepReaches`), each
+resists as that family's `targeting.resist` says, and `sweepModifier` counts the family's
+`targeting.modifiers` against each body. The sense's card counts living beings, machines or bodies
+by `targets`.
 
 **Lent skills (3.0).** Any effect can lend its bearer a skill. For a fixed skill it carries a row
 on the skill's floor - `system.skillsVig.guns.floor`, type `upgrade` (`skillFloorKey(group, key)`):

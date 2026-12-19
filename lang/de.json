@@ -1229,6 +1229,7 @@
         "ignoreWounds": "Ignoriert {count} Wunde(n)",
         "ignoreTrauma": "Ignoriert {count} Trauma(ta)",
         "atLeast": "{skill} mindestens {value}",
+        "perSuperior": "{text}, {step} pro Überragendem Erfolg",
         "psiArmor": "Gewährt mentale Rüstung"
       },
       "general": {
@@ -2520,6 +2521,8 @@
         "targets": "Ziele: {names}",
         "sweepPending": "Alle betroffenen Ziele müssen dem Sleight widerstehen. Die Ergebnisse stehen noch aus.",
         "sweepFound": "{name} nimmt {count} Lebewesen wahr.",
+        "sweepFoundMachines": "{name} nimmt {count} Maschinen wahr.",
+        "sweepFoundBodies": "{name} nimmt {count} Körper wahr.",
         "chooseTarget": "Ziel wählen",
         "rollDamage": "Schaden würfeln",
         "damageWithoutTarget": "Schaden ohne Ziel",
@@ -2943,7 +2946,10 @@
       "sensedKind": {
         "biomorph": "Biomorph",
         "animal": "Tier",
-        "cyberbrain": "Biomorph mit Cyberbrain"
+        "cyberbrain": "Biomorph mit Cyberbrain",
+        "synthmorph": "Synthmorph",
+        "bot": "Bot",
+        "vehicle": "Fahrzeug"
       },
       "infrared": "Infrarot",
       "lidar": "Lidar",

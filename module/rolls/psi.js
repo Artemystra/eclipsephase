@@ -3,7 +3,7 @@ import { TaskRollModifier, TaskRoll, TASK_RESULT, TASK_RESULT_TEXT, rollCalc, TA
 import * as pools from "./pools.js";
 import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE, diceFormula } from "../common/general-sheet-functions.js";
 import { registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere } from "../common/socket.js";
-import { effectRuleKey, skillFloorKey, ownItemSkill, lendItems, itemSuppressor, LENT_SKILL_FLAG, GRANTED_BY_FLAG, SUPPRESSED_ITEM_FLAG } from "../common/general-helper-functions.js";
+import { effectRuleKey, skillFloorKey, ownItemSkill, lendItems, itemSuppressor, steppedParts, LENT_SKILL_FLAG, GRANTED_BY_FLAG, SUPPRESSED_ITEM_FLAG } from "../common/general-helper-functions.js";
 import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
 import { durationRunOut } from "../common/time.js";
@@ -13,7 +13,7 @@ import { ANY_TARGETS } from "../common/weapon-functions.js";
 import { registerCard, renderCard, updateCard, storable, inOrder } from "../common/chat-cards.js";
 import { requestCardCheck, settleOnRoll, spentOrOriginalResult, putFailure } from "./cards.js";
 import { measuredDistances, tokenGap, attackerToken } from "../common/targeting.js";
-import { SENSES as MAP_SENSES, SENSE_KEY, SENSED_FLAG, senseShows, hiddenFrom } from "../canvas/senses.js";
+import { SENSES as MAP_SENSES, SENSE_KEY, SENSED_FLAG, senseShows, hiddenFrom, configured } from "../canvas/senses.js";
 import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames, damageTicksDue, dealTickDamage, inheritedCopy, registerOverTimeSource } from "./damage.js";
 import { conditionEntry, conditionStatusEffects, inflictConditions, activeConditions } from "../common/conditions.js";
 
@@ -1159,13 +1159,24 @@ export function sleightCondition(condition, { count = 1, factor = 1 } = {}) {
  * repeats, all times four on a critical success and doubled by the Increased Effect push.
  * @param {Object} landing - What sleightLanding read
  * @param {Number} result - The async's result tier
- * @returns {Object} count (how often the effect applies), factor, and damage (the factor on damage over time, which a critical success only doubles)
+ * @returns {Object} count (how often the effect applies), superior (the superior successes), factor, and damage (the factor on damage over time, which a critical success only doubles)
  */
 export function sleightPotency(landing, result) {
     const superior = result === 5 ? 2 : result === 4 ? 1 : 0;
     const count = 1 + (landing?.repeat ? superior : 0);
     const multiplier = landing?.multiplier ?? 1;
-    return { count, factor: (isCriticalSuccess(result) ? CRITICAL_EFFECT_FACTOR : 1) * multiplier, damage: (isCriticalSuccess(result) ? CRITICAL_DAMAGE_FACTOR : 1) * multiplier };
+    return { count, superior, factor: (isCriticalSuccess(result) ? CRITICAL_EFFECT_FACTOR : 1) * multiplier, damage: (isCriticalSuccess(result) ? CRITICAL_DAMAGE_FACTOR : 1) * multiplier };
+}
+
+/**
+ * A blueprint value of a base and a step per superior success at a sleight's potency.
+ * @param {String} text - The value as authored, e.g. "-4 - 2 * @superior"
+ * @param {Object} potency - What sleightPotency reported
+ * @returns {Number|null} The value, or null when the text is no such value
+ */
+export function steppedValue(text, { superior = 0, factor = 1 } = {}) {
+    const parts = steppedParts(text);
+    return parts ? (parts.base + parts.step * superior) * factor : null;
 }
 
 /**
@@ -1184,8 +1195,9 @@ export function scaledFormula(text, { count, factor }) {
 }
 
 /**
- * A blueprint value scaled by a sleight's potency. A number is multiplied; a dice formula such as
- * "1d6" is rolled once, as scaledFormula reads it.
+ * A blueprint value scaled by a sleight's potency. A number is multiplied; a value with a step per
+ * superior success is counted as steppedValue reads it; a dice formula such as "1d6" is rolled
+ * once, as scaledFormula reads it.
  * @param {String|Number} value - The value as authored
  * @param {Object} potency - What sleightPotency reported
  * @returns {Promise<String|Number>} The value to apply
@@ -1193,6 +1205,8 @@ export function scaledFormula(text, { count, factor }) {
 export async function scaledValue(value, potency) {
     const text = String(value ?? "").trim();
     if (/^[+-]?\d+(\.\d+)?$/.test(text)) return Number(text) * potency.count * potency.factor;
+    const stepped = steppedValue(text, potency);
+    if (stepped !== null) return stepped;
     const formula = scaledFormula(text, potency);
     if (!formula) return value;
     return (await new Roll(formula).evaluate()).total;
@@ -2022,7 +2036,7 @@ export function detectSleightAttack(context, { damaging }) {
     const field = reach ? { ...reach, tracked: fieldTracked(sleight.system, landing) } : null;
     const selfOnly = (rule === "self" || field?.tracked === true) && !!context.actor?.uuid;
     const around = field && !field.tracked ? fieldTargets(context.actor, field, sleight.system.strainFamily ?? "psi") : [];
-    const sweep = sweptSense(landing?.changes, pushes);
+    const sweep = sweptSense(landing?.changes, pushes, sleight.system.strainFamily ?? "psi");
     return {
         targets: field && !field.tracked ? ANY_TARGETS : pushes.has("target") && !selfOnly ? 2 : 1,
         area: false,
@@ -2791,9 +2805,9 @@ export async function endLockOuts(actor) {
 }
 
 // A sense a sleight turns on that finds bodies only through an opposed test (Ego Sense, Core p.276):
-// every living body within its reach resists the async's roll with WIL, players each on a card of
-// their own, the rest together on one card only the GM sees. The async's roll counts against each
-// body with modifiers the async's card does not show.
+// every body within its reach that the sense finds and the sleight's strain family works on resists
+// the async's roll, players each on a card of their own, the rest together on one card only the GM
+// sees. The async's roll counts against each body with modifiers the async's card does not show.
 
 // The attack effect a sense's opposed tests resolve under: they note who is sensed, nothing lands.
 export const SWEEP_EFFECT = "sense";
@@ -2805,27 +2819,46 @@ export const SENSE_CARD = "psiSense";
 export const SWEEP_SCRAMBLE_MODIFIER = -30;
 // The size modifiers of a ranged attack, counted against a body the sense finds.
 export const SWEEP_SIZE_MODIFIERS = Object.freeze({ veryLarge: 30, large: 10, normal: 0, small: -10, verySmall: -30 });
+// How the sense's card words its count, by the bodies the sense finds; any other sense counts bodies.
+const SWEEP_FOUND = Object.freeze({ living: "ep2e.chat.attack.sweepFound", electric: "ep2e.chat.attack.sweepFoundMachines" });
+const SWEEP_FOUND_ANY = "ep2e.chat.attack.sweepFoundBodies";
 
 /**
- * The sense a sleight's effects turn on that finds bodies only through opposed tests, and how far.
+ * The sense a sleight's effects turn on that finds bodies only through opposed tests, and how far:
+ * one of the system's, or one of the sleight's own that works like it.
  * @param {Object[]} [changes] - The sleight's effect changes
  * @param {Set} [pushes] - The pushes chosen; Increased Range doubles the reach
- * @returns {Object|null} sense (its id) and range in metres, or null for any other sleight
+ * @param {String} [family] - The sleight's strain family
+ * @returns {Object|null} sense (its id), range in metres, family, and targets (the bodies it finds)
+ *   for a sense of the sleight's own; null for any other sleight
  */
-export function sweptSense(changes = [], pushes = new Set()) {
+export function sweptSense(changes = [], pushes = new Set(), family = "psi") {
     for (const change of changes ?? []) {
         const key = String(change?.key ?? "");
         if (!key.startsWith(SENSE_KEY)) continue;
         const id = key.slice(SENSE_KEY.length);
-        if (MAP_SENSES[id]?.opposed) return { sense: id, range: MAP_SENSES[id].range * (pushes.has("range") ? 2 : 1) };
+        const own = MAP_SENSES[id] ? null : configured(change.value);
+        const sense = own ?? MAP_SENSES[id];
+        if (sense?.opposed) return { sense: id, range: sense.range * (pushes.has("range") ? 2 : 1), family, ...(own ? { targets: own.targets ?? "" } : {}) };
     }
     return null;
 }
 
 /**
- * The bodies a sense finds within its reach around the async: living ones, walls aside, each once.
+ * Whether a sweep reaches a body: its sense finds such a body, and its strain family works on it.
+ * @param {Object} sweep - sense, range, family and targets
+ * @param {Actor} body - The body
+ * @returns {Boolean} True when the body resists the sweep
+ */
+export function sweepReaches(sweep, body) {
+    const sense = MAP_SENSES[sweep?.sense] ?? { targets: sweep?.targets };
+    return !!senseShows(sense, targetKinds(body)) && !refuseForFamily(sweep?.family ?? "psi")?.({ actor: body });
+}
+
+/**
+ * The bodies a sense reaches around the async, walls aside, each once.
  * @param {Actor} actor - The async
- * @param {Object} sweep - sense and range
+ * @param {Object} sweep - sense, range, family and targets
  * @param {Object[]} [tokens] - The canvas tokens
  * @returns {Actor[]} The bodies
  */
@@ -2836,7 +2869,7 @@ export function sweepTargets(actor, sweep, tokens = globalThis.canvas?.tokens?.p
     for (const token of tokens) {
         const body = token.actor;
         if (!body || body.uuid === actor.uuid || found.has(body.uuid)) continue;
-        if (!senseShows(MAP_SENSES[sweep.sense], targetKinds(body))) continue;
+        if (!sweepReaches(sweep, body)) continue;
         if (tokenGap(from, token, globalThis.canvas?.grid) <= sweep.range) found.set(body.uuid, body);
     }
     return Array.from(found.values());
@@ -2852,20 +2885,19 @@ export function sweepSize(actor) {
 }
 
 /**
- * What the async's roll loses or gains against one body: a cyberbrain, an animal and hiding from
- * the sense cost -30 each, Psi Camouflage -10 per level, and the body's size counts as against a
- * ranged attack.
- * @param {Object} sweep - sense and range
+ * What the async's roll loses or gains against one body: what the sweep's strain family counts
+ * against such a body (psi: -30 each for a cyberbrain and an animal), -30 for hiding from the
+ * sense, Psi Camouflage -10 per level, and the body's size as against a ranged attack.
+ * @param {Object} sweep - sense, range and family
  * @param {Actor} target - The body
  * @param {Actor|null} [async] - The async, whose Zoosemiotics spares the animal's cost
  * @returns {Number} The modifier
  */
 export function sweepModifier(sweep, target, async = null) {
-    const kinds = targetKinds(target);
-    const cyberbrain = kinds.includes("cyberbrain") ? PSI_CYBERBRAIN_MODIFIER : 0;
+    const family = getStrainFamily(sweep?.family ?? "psi").targeting.modifiers(target, targetKinds(target), async).reduce((sum, modifier) => sum + (Number(modifier.value) || 0), 0);
     const hidden = hiddenFrom(target, sweep?.sense) ? SWEEP_SCRAMBLE_MODIFIER : 0;
     const camouflage = Number(target?.system?.mods?.psiCamouflageMod) || 0;
-    return cyberbrain + animalModifier(async, kinds) + hidden + camouflage + (SWEEP_SIZE_MODIFIERS[sweepSize(target)] ?? 0);
+    return family + hidden + camouflage + (SWEEP_SIZE_MODIFIERS[sweepSize(target)] ?? 0);
 }
 
 /**
@@ -2891,20 +2923,21 @@ registerCard(SENSE_CARD, {
 
 /**
  * Draws the card that follows a sense's roll: that the bodies around resist, then how many of
- * those on the GM's cards the sense found.
+ * those on the GM's cards the sense found, worded by the bodies it finds.
  * @param {Object} state - The card's psiSense flag
  * @returns {Promise<String>} The markup
  */
 export function renderSenseCard(state) {
     const counted = Number.isFinite(state.count);
+    const found = SWEEP_FOUND[state.finds ?? "living"] ?? SWEEP_FOUND_ANY;
     return foundry.applications.handlebars.renderTemplate(PSI_SENSE_TEMPLATE, {
         headline: state.sleightName,
-        status: counted ? game.i18n.format("ep2e.chat.attack.sweepFound", { name: state.name, count: state.count }) : game.i18n.localize("ep2e.chat.attack.sweepPending")
+        status: counted ? game.i18n.format(found, { name: state.name, count: state.count }) : game.i18n.localize("ep2e.chat.attack.sweepPending")
     });
 }
 
 /**
- * Sends a sense's opposed tests to every living body within its reach: each player's characters
+ * Sends a sense's opposed tests to every body it reaches: each player's characters
  * on a card of their own, seen like the async's roll, the rest on one card only the GM sees. A card
  * of its own, seen like the async's roll, says that the bodies around resist, and later how many
  * of the rest the sense found.
@@ -2917,7 +2950,7 @@ export async function sweepSense(message, attack, actor) {
     const found = sweepTargets(actor, attack.sweep);
     const sent = { ...attack, effect: SWEEP_EFFECT };
     const others = found.filter(body => !defenders(body).length);
-    const state = { messageId: message.id, attackId: attack.id, name: actor.name, sleightName: attack.sleightName ?? attack.payload?.landing?.name ?? "", count: others.length ? null : 0 };
+    const state = { messageId: message.id, attackId: attack.id, name: actor.name, sleightName: attack.sleightName ?? attack.payload?.landing?.name ?? "", finds: (MAP_SENSES[attack.sweep.sense] ?? attack.sweep).targets ?? "", count: others.length ? null : 0 };
     await ChatMessage.create({
         speaker: { alias: game.i18n.localize("ep2e.chat.defence.severalTargets") },
         content: await renderCard(SENSE_CARD, state),
@@ -3006,9 +3039,8 @@ async function testNewcomers(scene) {
         for (const effect of Array.from(actor?.effects ?? [])) {
             const swept = effect.disabled ? null : effect.getFlag?.("eclipsephase", SWEPT_FLAG);
             if (!swept?.attack?.sweep) continue;
-            const sense = MAP_SENSES[swept.attack.sweep.sense];
             const known = new Set(swept.tested ?? []);
-            const bodies = new Map(Array.from(bodiesWithin(scene, token, swept.attack.sweep.range)).filter(([uuid, body]) => !known.has(uuid) && senseShows(sense, targetKinds(body))));
+            const bodies = new Map(Array.from(bodiesWithin(scene, token, swept.attack.sweep.range)).filter(([uuid, body]) => !known.has(uuid) && sweepReaches(swept.attack.sweep, body)));
             if (!bodies.size) continue;
             await effect.update({ [`flags.eclipsephase.${SWEPT_FLAG}.tested`]: [...known, ...bodies.keys()] });
             await sendSweep(swept.attack, [...bodies.values()]);

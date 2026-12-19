@@ -558,8 +558,8 @@ export function sensedBy(actor) {
 }
 
 /**
- * How an opposed sense shows a body it found: with a superior success animals and bodies with a
- * cyberbrain smaller and the kind of body as a label, with two the morph's name.
+ * How an opposed sense shows a body it found: with a superior success animals and living bodies
+ * with a cyberbrain smaller and the kind of body as a label, with two the morph's name.
  * @param {Actor} actor - The body
  * @param {Number} superior - The superior successes against it
  * @returns {{small: Boolean, label: String}} label is empty when nothing shows on hover
@@ -567,10 +567,11 @@ export function sensedBy(actor) {
 export function sensedMark(actor, superior) {
   if (!(superior >= 1)) return { small: false, label: "" };
   const kinds = targetKinds(actor);
-  const kind = kinds[0] === "animal" ? "animal" : kinds.includes("cyberbrain") ? "cyberbrain" : "biomorph";
+  const machine = MACHINES.includes(kinds[0]);
+  const kind = kinds[0] === "animal" || machine ? kinds[0] : kinds.includes("cyberbrain") ? "cyberbrain" : "biomorph";
   const named = kindName => game.i18n.localize(`ep2e.senses.sensedKind.${kindName}`);
   const morph = superior >= 2 ? actor?.items?.get?.(actor.system?.activeMorph)?.name : "";
-  return { small: kind !== "biomorph", label: morph || named(kind) };
+  return { small: kind !== "biomorph" && !machine, label: morph || named(kind) };
 }
 
 /**

@@ -714,6 +714,13 @@ export default class EPactor extends Actor {
     actorModel.mental.armorTotal = psiArmor + (Number(actorModel.mods?.mentalArmorMod) || 0);
   }
 
+  /**
+   * The armour the actor's body has: what it wears and what effects add or take, never below nothing.
+   * @param {Object} actorModel - The actor's system data
+   * @param {Actor} actorWhole - The actor
+   * @param {Item|null} [ownVehicle] - The vehicle an NPC or goon is
+   * @returns {void}
+   */
   _calculateArmor(actorModel, actorWhole, ownVehicle = null) {
     // A vehicle an NPC or goon is brings its own armour, under what it wears.
     let energyTotal = Number(ownVehicle?.system?.armor?.energy) || 0;
@@ -738,8 +745,8 @@ export default class EPactor extends Actor {
       }
     }
 
-    actorModel.physical.energyArmorTotal = energyTotal + eval(actorModel.mods.energyMod);
-    actorModel.physical.kineticArmorTotal = kineticTotal + eval(actorModel.mods.kineticMod);
+    actorModel.physical.energyArmorTotal = Math.max(0, energyTotal + eval(actorModel.mods.energyMod));
+    actorModel.physical.kineticArmorTotal = Math.max(0, kineticTotal + eval(actorModel.mods.kineticMod));
     actorModel.physical.mainArmorTotal = mainArmorAmount;
     actorModel.physical.additionalArmorTotal = additionalArmorAmount;
     actorModel.physical.mainArmorMalus = 0;

@@ -1218,6 +1218,7 @@
         "ignoreWounds": "忽略 {count} 处创伤",
         "ignoreTrauma": "忽略 {count} 次精神创伤",
         "atLeast": "{skill} 至少 {value}",
+        "perSuperior": "{text}，每个优秀成功 {step}",
         "psiArmor": "获得精神护甲"
       },
       "general": {
@@ -2487,6 +2488,8 @@
         "targets": "目标：{names}",
         "sweepPending": "所有受影响的目标都必须抵抗该 sleight。结果尚未得出。",
         "sweepFound": "{name}察觉到{count}个生命体。",
+        "sweepFoundMachines": "{name}察觉到{count}台机器。",
+        "sweepFoundBodies": "{name}察觉到{count}个躯体。",
         "chooseTarget": "选择目标",
         "rollDamage": "投掷伤害",
         "damageWithoutTarget": "无目标伤害",
@@ -2916,7 +2919,10 @@
       "sensedKind": {
         "biomorph": "Biomorph",
         "animal": "动物",
-        "cyberbrain": "带 cyberbrain 的 Biomorph"
+        "cyberbrain": "带 cyberbrain 的 Biomorph",
+        "synthmorph": "Synthmorph",
+        "bot": "Bot",
+        "vehicle": "载具"
       },
       "infrared": "红外线",
       "lidar": "激光雷达",

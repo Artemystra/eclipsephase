@@ -2056,14 +2056,17 @@ describe("recognising others by a sense", () => {
       Sprite: class Sprite { constructor(texture) { Object.assign(this, { texture, anchor: { set: jest.fn() }, position: { set: jest.fn() } }); } }
     };
     const named = (inBody, name) => ({ ...inBody, items: { ...inBody.items, get: id => (id === "body" ? { ...inBody.items.get(id), name } : inBody.items.get(id)) } });
-    const bodies = { bio: named(body("bio"), "Splicer"), pod: named(body("bio", { cyberbrain: true }), "Pod"), beast: named(body("bio", { chassis: "animal" }), "Smart Dog"), plain: body("bio") };
+    const bodies = { bio: named(body("bio"), "Splicer"), pod: named(body("bio", { cyberbrain: true }), "Pod"), beast: named(body("bio", { chassis: "animal" }), "Smart Dog"), plain: body("bio"), shell: body("synth", { cyberbrain: true }), bot: body("synth", { chassis: "robot" }) };
 
     expect(Object.fromEntries(Object.entries(bodies).map(([name, inBody]) => [name, [0, 1, 2].map(superior => sensedMark(inBody, superior))]))).toEqual({
       bio: [{ small: false, label: "" }, { small: false, label: "ep2e.senses.sensedKind.biomorph" }, { small: false, label: "Splicer" }],
       pod: [{ small: false, label: "" }, { small: true, label: "ep2e.senses.sensedKind.cyberbrain" }, { small: true, label: "Pod" }],
       beast: [{ small: false, label: "" }, { small: true, label: "ep2e.senses.sensedKind.animal" }, { small: true, label: "Smart Dog" }],
       // A body whose morph has no name shows its kind.
-      plain: [{ small: false, label: "" }, { small: false, label: "ep2e.senses.sensedKind.biomorph" }, { small: false, label: "ep2e.senses.sensedKind.biomorph" }]
+      plain: [{ small: false, label: "" }, { small: false, label: "ep2e.senses.sensedKind.biomorph" }, { small: false, label: "ep2e.senses.sensedKind.biomorph" }],
+      // A machine, which only a sense of a sleight's own finds, shows in full under its own kind.
+      shell: [{ small: false, label: "" }, { small: false, label: "ep2e.senses.sensedKind.synthmorph" }, { small: false, label: "ep2e.senses.sensedKind.synthmorph" }],
+      bot: [{ small: false, label: "" }, { small: false, label: "ep2e.senses.sensedKind.bot" }, { small: false, label: "ep2e.senses.sensedKind.bot" }]
     });
 
     // Of several effects the active ones count, each body with its most superior successes.

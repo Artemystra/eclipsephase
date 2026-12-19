@@ -8,7 +8,7 @@ import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAf
 import { targetKinds, CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { _ep28_missingPsiArmorMarker, _ep30_missingPsiDefense, _ep30_missingPsiCamouflage, _ep30_missingPsiKick, _ep30_missingNpcOnlyMarker, _ep30_stripMemoryDuration } from "../../module/common/migration.js";
 import { RollCheck } from "../../module/rolls/dice.js";
-import { resetStrainFamilies, registerCoreStrainFamilies } from "../../module/rolls/strain-families.js";
+import { resetStrainFamilies, registerCoreStrainFamilies, registerStrainFamily } from "../../module/rolls/strain-families.js";
 import { isRunningEffect } from "../../module/common/time.js";
 import { makeActor, makeItem, resetWorld, seedRolls, seedDialogs, loadPackItem } from "../setup/factories.js";
 import { doseEffectData, defendedDoseData } from "../../module/common/doses.js";
@@ -638,8 +638,8 @@ describe("Ego Sense: the bodies around the async resist, and it finds those who 
 
   test("the compendium's Ego Sense is a sense found by opposed tests, 10 m around, 20 m pushed for range", () => {
     const changes = loadPackItem("psi-sleights/Ego_Sense_YXR7kiITYgQRJp8F.json").effects.flatMap(effect => effect.system?.changes ?? effect.changes ?? []);
-    expect(sweptSense(changes)).toEqual({ sense: "egoSense", range: 10 });
-    expect(sweptSense(changes, new Set(["range"]))).toEqual({ sense: "egoSense", range: 20 });
+    expect(sweptSense(changes)).toEqual({ sense: "egoSense", range: 10, family: "psi" });
+    expect(sweptSense(changes, new Set(["range"]))).toEqual({ sense: "egoSense", range: 20, family: "psi" });
     expect(sweptSense([{ key: "system.additionalSystems.senses.electricalSense", value: true }])).toBeNull();
     expect(sweptSense([])).toBeNull();
   });
@@ -672,6 +672,32 @@ describe("Ego Sense: the bodies around the async resist, and it finds those who 
 
     expect(sweepTargets(caster, { sense: "egoSense", range: 10 }, tokens).map(actor => actor.name)).toEqual(["Near", "Pod"]);
     expect(sweepTargets(caster, { sense: "egoSense", range: 20 }, tokens).map(actor => actor.name)).toEqual(["Near", "Pod", "Far"]);
+  });
+
+  test("a sense of a sleight's own that works like Ego Sense sweeps as its strain family reaches bodies and counts that family's modifiers", () => {
+    registerStrainFamily("wired", {
+      targeting: {
+        refuses: (actor, kinds) => (kinds.includes("cyberbrain") || kinds[0] === "synthmorph" ? null : kinds[0]),
+        modifiers: (actor, kinds) => (kinds[0] === "biomorph" ? [{ text: "x.flesh", value: -30 }] : [])
+      }
+    });
+    const own = [{ key: "system.additionalSystems.senses.machineSense", type: "override", value: { effect: "egoSense", label: "Machine Sense", range: 8, targets: "electric" } }];
+    const sweep = sweptSense(own, new Set(["range"]), "wired");
+    expect(sweep).toEqual({ sense: "machineSense", range: 16, family: "wired", targets: "electric" });
+    // A sense of its own that is not found by opposed tests sweeps nothing.
+    expect(sweptSense([{ key: "system.additionalSystems.senses.hum", value: { effect: "electricalSense", range: 5 } }], new Set(), "wired")).toBeNull();
+
+    const caster = async();
+    const plain = body("Plain");
+    const pod = body("Pod", { extra: [BRAIN] });
+    const synth = body("Synth", { morph: "synth" });
+    const far = body("Far", { morph: "synth" });
+    const tokens = lay(caster, [[plain, 2], [pod, 5], [synth, 9], [far, 30]]);
+
+    expect(sweepTargets(caster, sweep, tokens).map(actor => actor.name)).toEqual(["Pod", "Synth"]);
+    expect([sweepModifier(sweep, pod), sweepModifier(sweep, synth)]).toEqual([-30, 0]);
+    // In psi's hands the same sense reaches only the living body with a cyberbrain: psi does not work on machines.
+    expect(sweepTargets(caster, { ...sweep, family: "psi" }, tokens).map(actor => actor.name)).toEqual(["Pod"]);
   });
 
   /**

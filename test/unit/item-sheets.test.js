@@ -135,6 +135,14 @@ describe("induced changes", () => {
     format.mockRestore();
   });
 
+  test("a value that grows per superior success reads as its base, followed by the step", () => {
+    const format = jest.spyOn(game.i18n, "format").mockImplementation((key, data) => `${data.text} | ${data.step}`);
+
+    expect(lines([{ key: "system.mods.energyMod", value: "-4 - 2 * @superior" }])).toEqual(["-4 ep2e.item.inducedChanges.energyArmor | -2"]);
+    expect(lines([{ key: "system.skillsIns.perceive.mod", value: "10 + 5 * @superior" }])).toEqual(["+10 ep2e.skills.insightSkills.perceive | +5"]);
+    format.mockRestore();
+  });
+
   test("an effect with a change without wording reads as its name, and an item without effects has no lines", () => {
     expect(lines([{ key: "system.mods.globalMod", value: "-10" }, { key: "flags.module.unknown", value: 1 }])).toEqual(["Blueprint"]);
     expect(inducedChanges({ effects: [] })).toEqual([]);

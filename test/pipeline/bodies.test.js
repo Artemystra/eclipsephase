@@ -1033,6 +1033,32 @@ describe("dropping a fresh item onto a character", () => {
   });
 });
 
+describe("effects that take armour away", () => {
+  /**
+   * The armour totals of a character in a vest of 2/3 with effects changing them.
+   * @param {Object} mods - energyMod and kineticMod
+   * @returns {Number[]} The energy and kinetic armour totals
+   */
+  function armour(mods) {
+    const actor = makeActor({
+      type: "character",
+      system: { activeMorph: "shell", mods },
+      items: [
+        { _id: "shell", name: "Shell", type: "morph", system: { type: "synth", dur: 40 } },
+        { _id: "vest", name: "Vest", type: "armor", system: { boundTo: "shell", active: true, energy: 2, kinetic: 3 } }
+      ]
+    });
+    return [actor.system.physical.energyArmorTotal, actor.system.physical.kineticArmorTotal];
+  }
+
+  test("armour drops by what they take, and never below nothing", () => {
+    expect(armour({})).toEqual([2, 3]);
+    expect(armour({ energyMod: -1, kineticMod: -1 })).toEqual([1, 2]);
+    expect(armour({ energyMod: -6, kineticMod: -3 })).toEqual([0, 0]);
+    expect(armour({ energyMod: 2, kineticMod: 0 })).toEqual([4, 3]);
+  });
+});
+
 describe("an NPC whose body is a vehicle", () => {
   /**
    * An NPC that is a guard robot, with a vest and a radar bound to its body, and a car beside it.

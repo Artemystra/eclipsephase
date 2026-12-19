@@ -669,11 +669,17 @@ const INDUCED_FLAGS = { "system.mods.psiArmor": "psiArmor" };
 const SKILL_GROUPS = { skillsIns: "insightSkills", skillsMox: "moxieSkills", skillsVig: "vigorSkills" };
 
 /**
- * One change of an effect as readable text.
+ * One change of an effect as readable text. A value that grows per superior success reads as its
+ * base, followed by the step.
  * @param {Object} change - The change: key and value
  * @returns {String|null} The text, or null when the key has no wording
  */
 function inducedChangeText({ key, value }) {
+  const stepped = HELPER.steppedParts(value);
+  if (stepped) {
+    const text = inducedChangeText({ key, value: String(stepped.base) });
+    return text && game.i18n.format("ep2e.item.inducedChanges.perSuperior", { text, step: stepped.step > 0 ? `+${stepped.step}` : String(stepped.step) });
+  }
   const label = id => game.i18n.localize(`ep2e.item.inducedChanges.${id}`);
   const amount = /^\d/.test(String(value)) ? `+${value}` : String(value);
   if (INDUCED_LABELS[key]) return `${amount} ${label(INDUCED_LABELS[key])}`;

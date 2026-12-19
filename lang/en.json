@@ -1238,6 +1238,7 @@
         "ignoreWounds": "Ignores {count} wound(s)",
         "ignoreTrauma": "Ignores {count} trauma(s)",
         "atLeast": "{skill} at least {value}",
+        "perSuperior": "{text}, {step} per superior success",
         "psiArmor": "Grants Mental Armor"
       },
       "general": {
@@ -2544,6 +2545,8 @@
         "targets": "Targets: {names}",
         "sweepPending": "All affected targets must resist the sleight. The results are still pending.",
         "sweepFound": "{name} senses {count} living beings.",
+        "sweepFoundMachines": "{name} senses {count} machines.",
+        "sweepFoundBodies": "{name} senses {count} bodies.",
         "chooseTarget": "Choose target",
         "rollDamage": "Roll damage",
         "damageWithoutTarget": "Damage without target",
@@ -2991,7 +2994,10 @@
       "sensedKind": {
         "biomorph": "Biomorph",
         "animal": "Animal",
-        "cyberbrain": "Biomorph with cyberbrain"
+        "cyberbrain": "Biomorph with cyberbrain",
+        "synthmorph": "Synthmorph",
+        "bot": "Bot",
+        "vehicle": "Vehicle"
       },
       "infrared": "Infrared",
       "lidar": "Lidar",

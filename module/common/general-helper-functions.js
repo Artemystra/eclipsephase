@@ -571,6 +571,19 @@ export async function takeBackLent(actor, effect) {
 // The flag on an effect that switches an item of its actor off, holding the item's id.
 export const SUPPRESSED_ITEM_FLAG = "suppressedItem";
 
+// An effect value that grows by a step per superior success, e.g. "-4 - 2 * @superior".
+const STEPPED_VALUE = /^([+-]?\d+(?:\.\d+)?)\s*([+-])\s*(\d+(?:\.\d+)?)\s*\*\s*@superior$/i;
+
+/**
+ * The base and the step of a value that grows per superior success.
+ * @param {String|Number} value - The value as authored, e.g. "-4 - 2 * @superior"
+ * @returns {{base: Number, step: Number}|null} Both signed, or null when the value is no such value
+ */
+export function steppedParts(value) {
+  const match = String(value ?? "").trim().match(STEPPED_VALUE);
+  return match ? { base: Number(match[1]), step: (match[2] === "-" ? -1 : 1) * Number(match[3]) } : null;
+}
+
 /**
  * What switches an item off right now: an effect on its actor naming it.
  * @param {Actor} actor - The actor

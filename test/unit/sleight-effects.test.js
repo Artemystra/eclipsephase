@@ -1,7 +1,7 @@
 import { registerTargetedAttackHooks, applyTargetedAttack, yieldDefence, attackPicking } from "../../module/rolls/attacks.js";
 import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/doses.js";
 import { registerWeaponAttacks, registerOverTimeTicks, sufferPain } from "../../module/rolls/damage.js";
-import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, sleightArmor, skillEntries, chooseFromCard, sleightLanding, inducedErrorFailures, blockedSkillReason, forceInducedError, spendInducedError, registerSleightAttacks, detectSleightAttack, sleightModifiers, gammaPushes, sleightSpan, sleightPotency, scaledValue, scaledFormula, landSleight, relandAfterSpend, SLEIGHT_FLAG, SUSTAIN_FLAG, sustainRecords, sustainModifiers, sustainedSleights, endSustaining, sustainReach, healingFormula, sustainSummary, checkSustainReach, sleightDamageMode, sustainedTargets, endSustainingOn } from "../../module/rolls/psi.js";
+import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, sleightArmor, skillEntries, chooseFromCard, sleightLanding, inducedErrorFailures, blockedSkillReason, forceInducedError, spendInducedError, registerSleightAttacks, detectSleightAttack, sleightModifiers, gammaPushes, sleightSpan, sleightPotency, scaledValue, steppedValue, scaledFormula, landSleight, relandAfterSpend, SLEIGHT_FLAG, SUSTAIN_FLAG, sustainRecords, sustainModifiers, sustainedSleights, endSustaining, sustainReach, healingFormula, sustainSummary, checkSustainReach, sleightDamageMode, sustainedTargets, endSustainingOn } from "../../module/rolls/psi.js";
 import { sleightRollOptions } from "../../module/rolls/modifiers.js";
 import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQueryRow, familyTier, QUERY_KINDS } from "../../module/rolls/psi.js";
 import { sleightOverTime, scaledOverTime, settleSleightOverTime, registerSleightOverTime, wearsWare, overTimeHalvers } from "../../module/rolls/psi.js";
@@ -380,12 +380,20 @@ describe("the pushes a sleight runs with (Core p.277)", () => {
   });
 
   test("potency and scaled values: numbers multiply, dice are counted as often and rolled once", async () => {
-    expect(sleightPotency({ repeat: true, multiplier: 2 }, 5)).toEqual({ count: 3, factor: 2, damage: 2 });
-    expect(sleightPotency({ repeat: false, multiplier: 1 }, 7)).toEqual({ count: 1, factor: 4, damage: 2 });
+    expect(sleightPotency({ repeat: true, multiplier: 2 }, 5)).toEqual({ count: 3, superior: 2, factor: 2, damage: 2 });
+    expect(sleightPotency({ repeat: false, multiplier: 1 }, 7)).toEqual({ count: 1, superior: 0, factor: 4, damage: 2 });
     expect(await scaledValue("+1", { count: 2, factor: 2 })).toBe(4);
     expect([scaledFormula("1d6", { count: 2, factor: 1 }), scaledFormula("2d10+5", { count: 2, factor: 2 }), scaledFormula("+5", { count: 1, factor: 1 })]).toEqual(["2d6", "(4d10 + 10) * 2", null]);
     seedRolls([8]);
     expect(await scaledValue("1d6", { count: 2, factor: 1 })).toBe(8);
+  });
+
+  test("a value with a step per superior success counts its base once and the step per success, the whole times the factor", async () => {
+    const at = (result, multiplier = 1) => sleightPotency({ repeat: false, multiplier }, result);
+    expect(await Promise.all([3, 4, 5].map(result => scaledValue("-4 - 2 * @superior", at(result))))).toEqual([-4, -6, -8]);
+    expect(await scaledValue("-4 - 2 * @superior", at(4, 2))).toBe(-12);
+    expect(await scaledValue("10+5*@superior", at(5))).toBe(20);
+    expect([steppedValue("-4", at(4)), steppedValue("1d6 * @superior", at(4)), steppedValue("@superior", at(4))]).toEqual([null, null, null]);
   });
 });
 
