@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.15";
+const LATEST_MIGRATION = "2.9.0.16";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -1198,6 +1198,31 @@ describe("the 3.0 skill Implant Skill lends", () => {
       expect(updated.length).toBe(1);
     } finally {
       for (const item of items) game.items.delete(item.id);
+    }
+  });
+});
+
+describe("the 3.0 mark on mental disorders", () => {
+  test("a world past the lent skill step marks its disorders and gives the two sleights their special effect, once", async () => {
+    const updated = [];
+    const item = (id, name, type, system = {}) => ({ id, name, type, system, effects: [], update: async data => updated.push([id, data]) });
+    const items = [
+      item("paranoia", "Paranoia", "traits", { traitType: "flaw" }),
+      item("phobia", "Phobia: Spiders", "traits", { traitType: "flaw" }),
+      item("marked", "Depression", "traits", { traitType: "flaw", disorder: true }),
+      item("morphing", "Morphing Disorder I", "traits", { traitType: "flaw" }),
+      item("infect", "Infectious Mind", "aspect", { psiType: "gamma", duration: "sustained" }),
+      item("calm", "Tranquility", "aspect", { psiType: "gamma", duration: "minutes", landingRule: "recharge" })
+    ];
+    for (const entry of items) game.items.set(entry.id, entry);
+    try {
+      expect(await runLadderFrom("2.9.0.15")).toEqual([]);
+      expect(updated).toEqual([["paranoia", { "system.disorder": true }], ["phobia", { "system.disorder": true }], ["infect", { "system.landingRule": "lendDisorder" }]]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect(updated.length).toBe(3);
+    } finally {
+      for (const entry of items) game.items.delete(entry.id);
     }
   });
 });

@@ -473,6 +473,7 @@
         "noItems": "You are traitless"
       },
       "flaws": {
+        "relievedBy": "Relieved by '{source}'",
         "headline": "Flaws",
         "noItems": "You are flawless"
       },
@@ -1025,6 +1026,14 @@
         "lendSkillButton": "Choose Skill",
         "lendCopy": "Which of your skills does the sleight lend, at half its value?",
         "noSkill": "{async} has no skill to lend.",
+        "lendDisorder": "{sleight} landed on {target}. Choose the disorder {target} shares with you.",
+        "lendDisorderButton": "Choose Disorder",
+        "calmDisorder": "{sleight} landed on {target}. Choose the disorder it relieves.",
+        "calmDisorderButton": "Choose Disorder",
+        "disorderHeader": "Choose a Disorder",
+        "lendDisorderCopy": "Which of your disorders does the target share?",
+        "calmDisorderCopy": "Which disorder does the sleight relieve?",
+        "noDisorder": "{name} has no mental disorder to choose.",
         "failSkill": "{sleight} landed on {target} with a superior success. Choose how the error strikes.",
         "failSkillButton": "Choose",
         "alterDuration": "{sleight} landed on {target}. Choose a running drug or toxin.",
@@ -1261,6 +1270,8 @@
         }
       },
       "traits": {
+        "disorder": "Mental Disorder",
+        "disorderTip": "Marks this trait as a mental disorder. Sleights that share or relieve a disorder offer only traits marked this way.",
         "traitShort": "Pos",
         "flawShort": "Neg",
         "typeLabel": "Type",
@@ -1368,6 +1379,8 @@
             "select": "- Select -",
             "boostSkill": "Raise a physical skill",
             "lendSkill": "Lend one of the async's skills",
+            "lendDisorder": "Share one of the async's disorders",
+            "calmDisorder": "Relieve the target of a disorder",
             "blockSkill": "Block a skill",
             "failSkill": "Induce an error",
             "recharge": "Quick recharge",

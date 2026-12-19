@@ -466,6 +466,7 @@
         "noItems": "Du hast keine Vorteile"
       },
       "flaws": {
+        "relievedBy": "Gelindert durch '{source}'",
         "headline": "Nachteile",
         "noItems": "Du hast keine Nachteile"
       },
@@ -1017,6 +1018,14 @@
         "lendSkillButton": "Skill wählen",
         "lendCopy": "Welchen deiner Skills verleiht der Sleight zum halben Wert?",
         "noSkill": "{async} hat keinen Skill zum Verleihen.",
+        "lendDisorder": "{sleight} ist auf {target} gelandet. Wähle die Störung, die {target} mit dir teilt.",
+        "lendDisorderButton": "Störung wählen",
+        "calmDisorder": "{sleight} ist auf {target} gelandet. Wähle die Störung, die gelindert wird.",
+        "calmDisorderButton": "Störung wählen",
+        "disorderHeader": "Störung wählen",
+        "lendDisorderCopy": "Welche deiner Störungen teilt das Ziel?",
+        "calmDisorderCopy": "Welche Störung lindert der Sleight?",
+        "noDisorder": "{name} hat keine psychische Störung zur Auswahl.",
         "failSkill": "{sleight} ist mit einem überragenden Erfolg auf {target} gelandet. Wähle, wie der Fehler wirkt.",
         "failSkillButton": "Wählen",
         "alterDuration": "{sleight} ist auf {target} gelandet. Wähle eine laufende Droge oder ein Toxin.",
@@ -1252,6 +1261,8 @@
         }
       },
       "traits": {
+        "disorder": "Psychische Störung",
+        "disorderTip": "Kennzeichnet diesen Trait als psychische Störung. Sleights, die eine Störung teilen oder lindern, bieten nur so gekennzeichnete Traits an.",
         "traitShort": "Pos",
         "flawShort": "Neg",
         "typeLabel": "Typ",
@@ -1359,6 +1370,8 @@
             "select": "- Auswählen -",
             "boostSkill": "Physischen Skill erhöhen",
             "lendSkill": "Einen Skill des Async verleihen",
+            "lendDisorder": "Eine Störung des Async teilen",
+            "calmDisorder": "Eine Störung des Ziels lindern",
             "blockSkill": "Fertigkeit sperren",
             "failSkill": "Fehler auslösen",
             "recharge": "Schnelle Erholung",

@@ -459,6 +459,7 @@
         "noItems": "Você não possui traços"
       },
       "flaws": {
+        "relievedBy": "Aliviado por '{source}'",
         "headline": "Falhas",
         "noItems": "Você não possui falhas"
       },
@@ -1007,6 +1008,14 @@
         "lendSkillButton": "Escolher perícia",
         "lendCopy": "Qual das suas perícias o sleight empresta, pela metade do valor?",
         "noSkill": "{async} não tem nenhuma perícia para emprestar.",
+        "lendDisorder": "{sleight} atingiu {target}. Escolha o transtorno que {target} compartilha com você.",
+        "lendDisorderButton": "Escolher transtorno",
+        "calmDisorder": "{sleight} atingiu {target}. Escolha o transtorno aliviado.",
+        "calmDisorderButton": "Escolher transtorno",
+        "disorderHeader": "Escolha um transtorno",
+        "lendDisorderCopy": "Qual dos seus transtornos o alvo compartilha?",
+        "calmDisorderCopy": "Qual transtorno o sleight alivia?",
+        "noDisorder": "{name} não tem nenhum transtorno mental para escolher.",
         "failSkill": "{sleight} atingiu {target} com sucesso superior. Escolha como o erro age.",
         "failSkillButton": "Escolher",
         "alterDuration": "{sleight} atingiu {target}. Escolha uma droga ou toxina ativa.",
@@ -1239,6 +1248,8 @@
         }
       },
       "traits": {
+        "disorder": "Transtorno mental",
+        "disorderTip": "Marca este traço como transtorno mental. Sleights que compartilham ou aliviam um transtorno oferecem apenas os traços marcados assim.",
         "traitShort": "Pos",
         "flawShort": "Neg",
         "typeLabel": "Tipo",
@@ -1346,6 +1357,8 @@
             "select": "- Selecionar -",
             "boostSkill": "Aumentar uma perícia física",
             "lendSkill": "Emprestar uma perícia do async",
+            "lendDisorder": "Compartilhar um transtorno do async",
+            "calmDisorder": "Aliviar um transtorno do alvo",
             "blockSkill": "Bloquear perícia",
             "failSkill": "Induzir erro",
             "recharge": "Recarga rápida",

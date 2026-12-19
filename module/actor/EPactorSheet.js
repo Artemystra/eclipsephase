@@ -1160,6 +1160,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       await super._onRender(context, options);
 
       SHEET.markLentSkills(this.element, actor);
+      SHEET.markRelievedItems(this.element, actor);
       SHEET.markBlockedRolls(this.element, actor);
 
       if (game.user.isGM || actor.isOwner){

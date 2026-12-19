@@ -4,7 +4,7 @@ import { usePoolFromChat } from "../../rolls/pools.js";
 import { takeDose, offerDose, claimDose, requestUseCheck, rollWearOffStress, demandWillpower, requestAddictionCheck } from "../../common/doses.js";
 import { postDefenceCards, rollRemainingDefences, applyTargetedAttack, rollDefence, yieldDefence, rollIdentify } from "../../rolls/attacks.js";
 import { rollAttackDamage, postStrikeCheck, requestStrikeCheck, STRIKE_CHECK_KEY } from "../../rolls/damage.js";
-import { lockedOutOf, rollPsiEffect, controlInfluence, settleSleightOverTime, endSustaining, lendableSkills, applySleightChoice } from "../../rolls/psi.js";
+import { lockedOutOf, rollPsiEffect, controlInfluence, settleSleightOverTime, endSustaining, lendableSkills, disorderChoices, applySleightChoice } from "../../rolls/psi.js";
 import { putFailure } from "../../rolls/cards.js";
 import { weaponPreparation } from "../../common/weapon-functions.js";
 import { wirePreRollTargets } from "../../common/targeting.js";
@@ -823,6 +823,9 @@ export function registerChatCardBatch(quench) {
       const SENSE_INFECTION = `${SLEIGHTS}6ETxnRvXgGwpAIaY`;
       const PYROKINESIS = `${SLEIGHTS}YNjVvxjSsKLIwJpe`;
       const IMPLANT_SKILL = `${SLEIGHTS}FMEamuDRcTN6LrGm`;
+      const INFECTIOUS_MIND = `${SLEIGHTS}6Z0SMd5Ina9BreWk`;
+      const TRANQUILITY = `${SLEIGHTS}rr4jbSbCV8LqjJlB`;
+      const PARANOIA = "Compendium.eclipsephase.traits.Item.rXcMnT1bfM8Bkbwo";
       const EXSURGENT = "Compendium.eclipsephase.traits.Item.HY8psWOkZhTUwhLW";
 
       /**
@@ -1178,6 +1181,53 @@ export function registerChatCardBatch(quench) {
           await ana.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
           await waitUntil(() => !copy() && ana.system.skillsVig.guns.lent === false, 8000);
           assert.strictEqual(ana.system.skillsVig.guns.roll, own);
+          return null;
+        })));
+      });
+
+      it("the compendium's Infectious Mind lends the target the async's Paranoia, and Tranquility greys it out on the sheet until it ends", async function () {
+        this.timeout(40000);
+        const data = await carrying([INFECTIOUS_MIND, TRANQUILITY, PARANOIA]);
+        const choice = () => newestWith("sleightChoice");
+        const settle = async (caster, target, name) => {
+          const before = choice()?.id;
+          const defended = newestWith("attackDefence")?.id;
+          await castAt(caster, name, [target]);
+          await waitUntil(() => newestWith("attackDefence") && newestWith("attackDefence").id !== defended, 8000);
+          await yieldDefence(newestWith("attackDefence"), target.uuid);
+          await waitUntil(() => choice() && choice().id !== before, 8000);
+          const request = choice().getFlag("eclipsephase", "sleightChoice");
+          const entry = disorderChoices(request.rule, caster, target).find(candidate => candidate.label === "Paranoia");
+          await applySleightChoice({ ...request, messageId: choice().id, ...entry.chosen });
+        };
+        await keepingOnly(() => withTempActor(data, caster => withTempActor({ type: "character", name: "Quench Ana", system: { aptitudes: { wil: { value: 15 } } } }, async ana => {
+          await waitUntil(() => ana.getFlag("eclipsephase", "defaultMorphAdded") && caster.getFlag("eclipsephase", "defaultMorphAdded"));
+          const copy = () => ana.items.find(item => item.type === "traits" && item.name === "Paranoia");
+          const leftBy = name => Array.from(ana.effects).find(effect => effect.getFlag("eclipsephase", "sleight")?.sleightName === name);
+          assert.isTrue(caster.items.getName("Paranoia").system.disorder, "the compendium's trait is marked");
+
+          await settle(caster, ana, "Infectious Mind");
+          await waitUntil(() => copy(), 8000);
+          assert.strictEqual(copy().getFlag("eclipsephase", "grantedBy"), leftBy("Infectious Mind").id, "the copy is lent by the sleight's effect");
+          assert.isTrue(copy().system.disorder);
+
+          await settle(caster, ana, "Tranquility");
+          await waitUntil(() => leftBy("Tranquility")?.getFlag("eclipsephase", "suppressedItem") === copy().id, 8000);
+
+          await ana.sheet.render(true);
+          try {
+            const row = () => ana.sheet.element?.querySelector(`.item-row-list-entry[data-item-id="${copy()?.id}"]`);
+            await waitUntil(() => row()?.classList.contains("ep-item-relieved"), 8000);
+            assert.strictEqual(row().dataset.tooltip, game.i18n.format("ep2e.ego.flaws.relievedBy", { source: "Tranquility" }));
+            await ana.deleteEmbeddedDocuments("ActiveEffect", [leftBy("Tranquility").id]);
+            await waitUntil(() => row() && !row().classList.contains("ep-item-relieved"), 8000);
+          } finally {
+            await ana.sheet.close();
+          }
+
+          await ana.deleteEmbeddedDocuments("ActiveEffect", [leftBy("Infectious Mind").id]);
+          await waitUntil(() => !copy(), 8000);
+          assert.isOk(caster.items.getName("Paranoia"), "the async keeps its own");
           return null;
         })));
       });

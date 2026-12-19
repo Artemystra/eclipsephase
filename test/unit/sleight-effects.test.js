@@ -6,11 +6,11 @@ import { sleightRollOptions } from "../../module/rolls/modifiers.js";
 import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQueryRow, familyTier, QUERY_KINDS } from "../../module/rolls/psi.js";
 import { sleightOverTime, scaledOverTime, settleSleightOverTime, registerSleightOverTime, wearsWare, overTimeHalvers } from "../../module/rolls/psi.js";
 import { sleightField, fieldTracked, bodiesWithin, fieldTargets, fieldPass, FIELD_FLAG, FIELD_EFFECT } from "../../module/rolls/psi.js";
-import { lendableSkills } from "../../module/rolls/psi.js";
+import { lendableSkills, disordersOf, disorderChoices } from "../../module/rolls/psi.js";
 import { registerGrantHooks } from "../../module/common/doses.js";
-import { skillFloorSource, lentItemSkill, ownItemSkill, LENT_SKILL_FLAG, GRANTED_BY_FLAG } from "../../module/common/general-helper-functions.js";
+import { skillFloorSource, lentItemSkill, ownItemSkill, itemSuppressor, LENT_SKILL_FLAG, GRANTED_BY_FLAG, SUPPRESSED_ITEM_FLAG } from "../../module/common/general-helper-functions.js";
 import { inducedChanges, raiseLentSkill } from "../../module/common/general-sheet-functions.js";
-import { _ep30_missingLentSkill } from "../../module/common/migration.js";
+import { _ep30_missingLentSkill, _ep30_missingDisorder } from "../../module/common/migration.js";
 import { registerLandingRule, listLandingRules, registerFailOption } from "../../module/api/registry.js";
 import { cardFailures } from "../../module/rolls/cards.js";
 import { refuseForFamily, defenceDataset } from "../../module/rolls/attacks.js";
@@ -1568,5 +1568,150 @@ describe("a sleight that lends one of the async's skills", () => {
     expect(_ep30_missingLentSkill({ name: "Implant Skill", type: "aspect", system: { landingRule: "blockSkill" } })).toBeNull();
     expect(_ep30_missingLentSkill({ name: "Block Skill", type: "aspect", system: {} })).toBeNull();
     expect(loadPackItem("psi-sleights/Implant_Skill_FMEamuDRcTN6LrGm.json").system.landingRule).toBe("lendSkill");
+  });
+});
+
+describe("sleights about mental disorders", () => {
+  const choiceCards = () => createdMessages.filter(message => message.getFlag?.("eclipsephase", "sleightChoice"));
+  const lentCopies = actor => Array.from(actor.items).filter(item => item.getFlag("eclipsephase", GRANTED_BY_FLAG));
+  const trait = (file, id, extra = {}) => foundry.utils.mergeObject({ ...loadPackItem(`traits/${file}`), _id: id }, extra, { inplace: false });
+  const BODY_DYSMORPHIA = "system.additionalSystems.sleeving.bodyDysmorphia";
+
+  /**
+   * An async that knows the compendium's Infectious Mind and bears its Paranoia and Body Dysmorphia,
+   * a trait that is no disorder and a disorder it has on loan itself.
+   * @returns {Promise<Actor>} The async
+   */
+  async function troubled() {
+    const caster = async();
+    await caster.createEmbeddedDocuments("Item", [
+      { ...loadPackItem("psi-sleights/Infectious_Mind_6Z0SMd5Ina9BreWk.json"), _id: "infect1" },
+      trait("Paranoia_rXcMnT1bfM8Bkbwo.json", "paranoia1"),
+      trait("Body_Dysmorphia_cmXFpjvusuJkQsiA.json", "dysmorphia1"),
+      { _id: "plain1", name: "Enemy", type: "traits", system: { traitType: "flaw", ego: true } },
+      trait("Insomnia_tALyb8MvJgHIPOzB.json", "insomnia1", { flags: { eclipsephase: { [GRANTED_BY_FLAG]: "effect1" } } })
+    ]);
+    return caster;
+  }
+
+  /**
+   * Lands a sleight about a disorder on a target and takes what the async may choose from.
+   * @param {Actor} caster - The async
+   * @param {String} itemid - The sleight
+   * @param {Actor} target - The target
+   * @returns {Promise<Object>} request (the card's flag) and entries (what disorderChoices offers)
+   */
+  async function landChoice(caster, itemid, target) {
+    await landOn(caster, itemid, target, 30);
+    const request = choiceCards().at(-1).getFlag("eclipsephase", "sleightChoice");
+    return { request, entries: disorderChoices(request.rule, caster, target) };
+  }
+
+  const choose = (request, entries, name) => applySleightChoice({ ...request, ...entries.find(entry => entry.label === name).chosen });
+
+  beforeEach(() => {
+    registerGrantHooks();
+  });
+
+  test("the compendium marks its mental disorders, and the two sleights carry their special effect", () => {
+    expect(loadPackItem("traits/Paranoia_rXcMnT1bfM8Bkbwo.json").system.disorder).toBe(true);
+    expect(loadPackItem("traits/Phobia_e2tgNfuwGnznhQbd.json").system.disorder).toBe(true);
+    expect(loadPackItem("psi-sleights/Infectious_Mind_6Z0SMd5Ina9BreWk.json").system.landingRule).toBe("lendDisorder");
+    expect(loadPackItem("psi-sleights/Tranquility_rr4jbSbCV8LqjJlB.json").system.landingRule).toBe("calmDisorder");
+  });
+
+  test("an actor's disorders are its marked traits, without those on loan or relieved where asked", async () => {
+    const caster = await troubled();
+
+    expect(disordersOf(caster).map(item => item.name)).toEqual(["Body Dysmorphia", "Insomnia", "Paranoia"]);
+    expect(disordersOf(caster, { own: true }).map(item => item.name)).toEqual(["Body Dysmorphia", "Paranoia"]);
+    await caster.createEmbeddedDocuments("ActiveEffect", [{ name: "Calm", flags: { eclipsephase: { [SUPPRESSED_ITEM_FLAG]: "paranoia1" } } }]);
+    expect(disordersOf(caster, { active: true }).map(item => item.name)).toEqual(["Body Dysmorphia", "Insomnia"]);
+  });
+
+  test("Infectious Mind asks the async for one of its own disorders and lends the target a copy with its effects for as long as it lasts", async () => {
+    const caster = await troubled();
+    const ana = mind("Ana");
+    const { request, entries } = await landChoice(caster, "infect1", ana);
+
+    expect(request).toMatchObject({ rule: "lendDisorder", asyncUuid: caster.uuid, targetUuid: ana.uuid });
+    expect(entries.map(entry => entry.label)).toEqual(["Body Dysmorphia", "Paranoia"]);
+    expect(await choose(request, entries, "Body Dysmorphia")).toBe(true);
+
+    const [effect] = sleightEffects(ana);
+    const [copy] = lentCopies(ana);
+    expect(effect.name).toContain("Body Dysmorphia");
+    expect(effect.getFlag("eclipsephase", SLEIGHT_FLAG).choice).toEqual({ rule: "lendDisorder", traitName: "Body Dysmorphia" });
+    expect([copy.name, copy.type, copy.system.disorder, copy.system.ego, copy.system.boundTo, copy.getFlag("eclipsephase", GRANTED_BY_FLAG)]).toEqual(["Body Dysmorphia", "traits", true, true, null, effect.id]);
+    expect(copy.effects.map(own => own.changes[0].key)).toEqual([BODY_DYSMORPHIA]);
+    expect(disordersOf(ana, { own: true })).toEqual([]);
+    expect(caster.items.get("dysmorphia1")).toBeTruthy();
+
+    await ana.deleteEmbeddedDocuments("ActiveEffect", [effect.id]);
+    await until(() => lentCopies(ana).length === 0);
+    expect(lentCopies(ana)).toEqual([]);
+  });
+
+  test("a target that bears the disorder already gets no second one", async () => {
+    const caster = await troubled();
+    const ana = mind("Ana");
+    await ana.createEmbeddedDocuments("Item", [trait("Paranoia_rXcMnT1bfM8Bkbwo.json", "own1")]);
+    const { request, entries } = await landChoice(caster, "infect1", ana);
+
+    expect(await choose(request, entries, "Paranoia")).toBe(true);
+    expect(lentCopies(ana)).toEqual([]);
+    expect(sleightEffects(ana)[0].name).toContain("Paranoia");
+    expect(Array.from(ana.items).filter(item => item.name === "Paranoia")).toHaveLength(1);
+  });
+
+  test("Tranquility asks the async for one of the target's disorders and relieves the target of it while it lasts", async () => {
+    const caster = await troubled();
+    const ana = mind("Ana");
+    await ana.createEmbeddedDocuments("Item", [trait("Body_Dysmorphia_cmXFpjvusuJkQsiA.json", "own1"), trait("Phobia_e2tgNfuwGnznhQbd.json", "own2")]);
+    const own = () => Array.from(ana.items.get("own1").effects)[0];
+    expect(own().isSuppressed).toBe(false);
+
+    const { request, entries } = await landChoice(caster, "calm1", ana);
+    expect(request).toMatchObject({ rule: "calmDisorder", targetUuid: ana.uuid });
+    expect(entries.map(entry => [entry.label, entry.chosen.traitId])).toEqual([["Body Dysmorphia", "own1"], ["Phobia", "own2"]]);
+    expect(await choose(request, entries, "Body Dysmorphia")).toBe(true);
+
+    const [effect] = sleightEffects(ana);
+    expect(effect.getFlag("eclipsephase", SUPPRESSED_ITEM_FLAG)).toBe("own1");
+    expect(effect.getFlag("eclipsephase", SLEIGHT_FLAG).choice).toEqual({ rule: "calmDisorder", traitName: "Body Dysmorphia" });
+    expect([itemSuppressor(ana, ana.items.get("own1")), itemSuppressor(ana, ana.items.get("own2"))]).toEqual(["Tranquility", null]);
+    expect(own().isSuppressed).toBe(true);
+    expect(disorderChoices("calmDisorder", caster, ana).map(entry => entry.label)).toEqual(["Phobia"]);
+    expect(ana.items.get("own1")).toBeTruthy();
+
+    await ana.deleteEmbeddedDocuments("ActiveEffect", [effect.id]);
+    expect(itemSuppressor(ana, ana.items.get("own1"))).toBeNull();
+    expect(own().isSuppressed).toBe(false);
+  });
+
+  test("an effect that is switched off or has run out relieves nothing", async () => {
+    const ana = mind("Ana");
+    await ana.createEmbeddedDocuments("Item", [trait("Phobia_e2tgNfuwGnznhQbd.json", "own1")]);
+    const flags = { eclipsephase: { [SUPPRESSED_ITEM_FLAG]: "own1" } };
+    await ana.createEmbeddedDocuments("ActiveEffect", [{ name: "Off", disabled: true, flags }, { name: "Over", duration: { expired: true }, flags }]);
+
+    expect(itemSuppressor(ana, ana.items.get("own1"))).toBeNull();
+  });
+
+  test("traits and sleights placed before 3.0 get their mark and special effect by name, Morphing Disorder and those set by hand do not", () => {
+    const placed = (name, system = {}) => _ep30_missingDisorder({ name, type: "traits", system });
+    expect(placed("Paranoia")).toEqual({ "system.disorder": true });
+    expect(placed("Phobia: Spiders")).toEqual({ "system.disorder": true });
+    expect(placed("Phobia (Heights)")).toEqual({ "system.disorder": true });
+    expect(placed("Paranoia", { disorder: true })).toBeNull();
+    expect(placed("Morphing Disorder II")).toBeNull();
+    expect(placed("Anxiety")).toEqual({ "system.disorder": true });
+    expect(placed("Anxietyless")).toBeNull();
+    expect(placed("Enemy")).toBeNull();
+    expect(_ep30_missingDisorder({ name: "Paranoia", type: "gear", system: {} })).toBeNull();
+    expect(_ep30_missingDisorder({ name: "Infectious Mind", type: "aspect", system: {} })).toEqual({ "system.landingRule": "lendDisorder" });
+    expect(_ep30_missingDisorder({ name: "Tranquility", type: "aspect", system: { landingRule: "none" } })).toEqual({ "system.landingRule": "calmDisorder" });
+    expect(_ep30_missingDisorder({ name: "Tranquility", type: "aspect", system: { landingRule: "recharge" } })).toBeNull();
+    expect(_ep30_missingDisorder({ name: "Spam", type: "aspect", system: {} })).toBeNull();
   });
 });

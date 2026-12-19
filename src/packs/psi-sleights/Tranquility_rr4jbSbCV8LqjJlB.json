@@ -17,6 +17,7 @@
     "strainFamily": "psi",
     "actionType": "complex",
     "duration": "minutes",
+    "landingRule": "calmDisorder",
     "targetRule": "others"
   },
   "folder": "kp6gA22jUj1D588w",

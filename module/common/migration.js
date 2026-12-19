@@ -4113,6 +4113,45 @@ export async function migrationPre30LentSkill() {
   await game.settings.set("eclipsephase", "migrationVersion", LENT_SKILL_MIGRATION);
 }
 
+export const DISORDER_MIGRATION = "2.9.0.16";
+
+const _ep30_DISORDERS = ["Alien Behavior Disorder", "Anxiety", "Atavism", "Attention Deficit Hyperactivity Disorder (ADHD)", "Autophagy", "Bipolar Disorder", "Body Dysmorphia", "Conversion Disorder", "Cosmic Anxiety Disorder", "Depression", "Disassociative Personality Disorder", "Fugue", "Impulse Control Disorder", "Insomnia", "Narcissistic Personality Disorder", "Paramnesia", "Paranoia", "Phobia", "Post Traumatic Stress Disorder (PTSD)", "Reiterative Schizophrenia"];
+const _ep30_DISORDER_RULES = { "Infectious Mind": "lendDisorder", "Tranquility": "calmDisorder" };
+
+/**
+ * What an item placed before 3.0 is missing about mental disorders: the mark on a trait that bears
+ * a disorder's name, alone or followed by what it is about, and the special effect of the two
+ * sleights about disorders.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingDisorder(item) {
+  const name = String(item.name ?? "").trim();
+  if (item.type === "traits") {
+    if (item.system?.disorder === true) return null;
+    const named = _ep30_DISORDERS.some(disorder => name === disorder || (name.startsWith(disorder) && /^[\s:(\[-]/.test(name.slice(disorder.length))));
+    return named ? { "system.disorder": true } : null;
+  }
+  const rule = item.type === "aspect" ? _ep30_DISORDER_RULES[name] : null;
+  if (!rule || (item.system?.landingRule && item.system.landingRule !== "none")) return null;
+  return { "system.landingRule": rule };
+}
+
+/**
+ * Marks the mental disorders among the traits placed before 3.0 and gives Infectious Mind and
+ * Tranquility their special effect: the world's own items, every actor's and every unlinked
+ * token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Disorders() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const disorder = _ep30_missingDisorder(item);
+    if (disorder) await item.update(disorder);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", DISORDER_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

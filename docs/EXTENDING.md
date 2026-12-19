@@ -1090,13 +1090,25 @@ special skill is an item, so the effect names it in `flags.eclipsephase.lentSkil
 lends it where that is more than the bearer's own. A bearer without the item gets a copy through
 `lendItems(actor, effect, items)`, marked `flags.eclipsephase.grantedBy` with the effect's id like
 what a dose grants; it goes when the effect is removed (`takeBackLent`). The sheet puts a warning
-triangle before a skill raised this way, naming the drug, sleight or item behind the effect
+triangle after the name of a skill raised this way, naming the drug, sleight or item behind the effect
 (`effectSourceName`). All of it lives in `module/common/general-helper-functions.js`.
 
 The landing rule `"lendSkill"` uses this for Implant Skill: its card asks the async which of its
 own skills to lend (`lendableSkills(async, target)`: those it has points in, at half their value,
 the Psi skill only for a target with Psi), and the async's specialization rides along as an
 optional bonus on tests of that skill.
+
+**Mental disorders (3.0).** A trait says that it is a mental disorder with `system.disorder: true`,
+a tick box on its sheet; `disordersOf(actor, { own, active })` lists an actor's. Any effect can
+relieve its bearer of an item for as long as it works: it names the item's id in
+`flags.eclipsephase.suppressedItem`. `itemSuppressor(actor, item)` gives what relieves a bearer of
+an item, the effects of a trait relieved this way are suppressed, and the sheet greys the trait's
+row out and names the source. An effect that is switched off or has run out relieves nothing.
+
+Two landing rules use this. `"lendDisorder"` (Infectious Mind) asks the async for one of its own
+disorders, and the target gets a copy through `lendItems` unless it bears a trait of that name
+already. `"calmDisorder"` (Tranquility) asks the async for one of the target's disorders and
+relieves the target of it. `disorderChoices(rule, async, target)` gives what either card offers.
 
 **Healing.** `damage.mode` is `"damage"`, `"heal"` or `"none"`; empty, it reads as damage when a
 damage value is set (`sleightDamageMode`). A sleight whose mode is `"heal"` heals instead of attacking: `damage.target`

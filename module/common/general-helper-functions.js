@@ -564,3 +564,20 @@ export async function takeBackLent(actor, effect) {
   if (items.length) await actor.deleteEmbeddedDocuments("Item", items.map(item => item.id));
   return items.length;
 }
+
+// An item an effect switches off for as long as the effect works: the item stays on the sheet,
+// shown as relieved, and its own effects do not apply.
+
+// The flag on an effect that switches an item of its actor off, holding the item's id.
+export const SUPPRESSED_ITEM_FLAG = "suppressedItem";
+
+/**
+ * What switches an item off right now: an effect on its actor naming it.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The item
+ * @returns {String|null} The effect's source, or null for an item at work
+ */
+export function itemSuppressor(actor, item) {
+  const effect = Array.from(actor?.effects ?? []).find(candidate => !candidate.disabled && candidate.duration?.expired !== true && candidate.flags?.eclipsephase?.[SUPPRESSED_ITEM_FLAG] === item.id);
+  return effect ? effectSourceName(effect) : null;
+}

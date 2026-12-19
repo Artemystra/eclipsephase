@@ -1133,6 +1133,22 @@ export function markLentSkills(root, actor) {
 }
 
 /**
+ * Greys out the row of every item an effect relieves its bearer of, and says what does.
+ * @param {HTMLElement} root - The rendered sheet
+ * @param {Actor} actor - The actor
+ * @returns {void}
+ */
+export function markRelievedItems(root, actor) {
+  for (const row of root.querySelectorAll(".item-row-list-entry[data-item-id]")) {
+    const item = actor.items.get(row.dataset.itemId);
+    const source = item ? HELPER.itemSuppressor(actor, item) : null;
+    if (!source) continue;
+    row.classList.add("ep-item-relieved");
+    row.dataset.tooltip = game.i18n.format("ep2e.ego.flaws.relievedBy", { source });
+  }
+}
+
+/**
  * Turns the die of every test the actor cannot make into a warning triangle that says why. It stays
  * visible and keeps the die's size and place, so nothing moves.
  * @param {HTMLElement} root - The rendered sheet

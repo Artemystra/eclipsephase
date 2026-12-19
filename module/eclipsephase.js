@@ -474,6 +474,7 @@ Hooks.once("ready", async function() {
   const beforeSleightOverTime = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SLEIGHT_OVER_TIME_MIGRATION, gameVersion);
   const beforeFields = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.FIELD_MIGRATION, gameVersion);
   const beforeLentSkill = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.LENT_SKILL_MIGRATION, gameVersion);
+  const beforeDisorders = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.DISORDER_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -828,6 +829,9 @@ Hooks.once("ready", async function() {
 
   // Implant Skill lends a skill.
   if (beforeLentSkill && (!before29 || startMigration)) await update.migrationPre30LentSkill();
+
+  // Mental disorders are marked on their traits.
+  if (beforeDisorders && (!before29 || startMigration)) await update.migrationPre30Disorders();
 
     if(endMigration){
       await migrationEnd(endMigration)

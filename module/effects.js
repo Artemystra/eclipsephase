@@ -5,6 +5,7 @@ import { endRunOutDoses } from "./common/doses.js";
 import { durationRunOut, TEMP_EFFECT_FLAGS } from "./common/time.js";
 import { owningActor } from "./rolls/pools.js";
 import { isActiveGM, madeHere } from "./common/socket.js";
+import { itemSuppressor } from "./common/general-helper-functions.js";
 
 /**
  * Whether an item's own effects are a blueprint rather than effects that ever apply by themselves.
@@ -34,8 +35,9 @@ export class EP2eActiveEffectData extends foundry.data.ActiveEffectTypeDataModel
   }
 
   /**
-   * The system's own suppression rules: morph binding for ware and traits, the equipped flag for
-   * carried items, and the nervous-system rules for sleights.
+   * The system's own suppression rules: morph binding for ware and traits, a trait an effect
+   * relieves its bearer of, the equipped flag for carried items, and the nervous-system rules for
+   * sleights.
    * @returns {boolean}
    */
   #suppressedByBodyRules() {
@@ -51,6 +53,7 @@ export class EP2eActiveEffectData extends foundry.data.ActiveEffectTypeDataModel
 
     // --- Case A: Traits / Ware are morph-bound
     // (only suppress when item is boundTo a different active morph)
+    if (t === "traits" && itemSuppressor(actor, item)) return true;
     if (t === "traits" || t === "ware") return !boundToActiveBody(actor, item);
 
     if (isEffectBlueprint(item)) return true;

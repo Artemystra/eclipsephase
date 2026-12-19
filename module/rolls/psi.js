@@ -3,7 +3,7 @@ import { TaskRollModifier, TaskRoll, TASK_RESULT, TASK_RESULT_TEXT, rollCalc, TA
 import * as pools from "./pools.js";
 import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE, diceFormula } from "../common/general-sheet-functions.js";
 import { registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere } from "../common/socket.js";
-import { effectRuleKey, skillFloorKey, ownItemSkill, lendItems, LENT_SKILL_FLAG, GRANTED_BY_FLAG } from "../common/general-helper-functions.js";
+import { effectRuleKey, skillFloorKey, ownItemSkill, lendItems, itemSuppressor, LENT_SKILL_FLAG, GRANTED_BY_FLAG, SUPPRESSED_ITEM_FLAG } from "../common/general-helper-functions.js";
 import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
 import { durationRunOut } from "../common/time.js";
@@ -892,6 +892,8 @@ const SLEIGHT_ARMOR = ["mental", "energy", "kinetic"];
 const SKILL_BOOST = 10;
 // The id of the bonus a lent skill offers for the async's specialization.
 const LENT_SPEC = "lentSpec";
+// The landing rules that are about a mental disorder.
+const DISORDER_RULES = ["lendDisorder", "calmDisorder"];
 // House rule: Core p.276 doubles a critical's effect. Damage still does, in the damage formula.
 const CRITICAL_EFFECT_FACTOR = 4;
 
@@ -1402,7 +1404,7 @@ export async function landSleight(attack, target, outcome, options = {}) {
  */
 async function offerLandingChoice(attack, target, async, landing, result) {
     const potency = sleightPotency(landing, result);
-    const extra = landing.rule === "boostSkill" ? { bonus: SKILL_BOOST * potency.count * potency.factor } : landing.rule === "lendSkill" ? { asyncUuid: async?.uuid ?? null } : {};
+    const extra = landing.rule === "boostSkill" ? { bonus: SKILL_BOOST * potency.count * potency.factor } : ["lendSkill", "lendDisorder"].includes(landing.rule) ? { asyncUuid: async?.uuid ?? null } : {};
     const names = { target: target.name, async: async?.name ?? "", sleight: landing.name };
     const card = { icon: "fa-brain", color: "--iconBlue" };
     if (landing.rule === "recharge") {
@@ -1574,11 +1576,81 @@ async function lendMissingSkill(target, effect, lent, renewed) {
 }
 
 /**
+ * The mental disorders among an actor's traits.
+ * @param {Actor} actor - The actor
+ * @param {Object} [options] - own: leave out those an effect lent; active: leave out those an
+ *   effect relieves the actor of
+ * @returns {Item[]} The traits, by name
+ */
+export function disordersOf(actor, { own = false, active = false } = {}) {
+    return Array.from(actor?.items ?? [])
+        .filter(item => item.type === "traits" && item.system?.disorder === true)
+        .filter(item => !own || !item.getFlag?.("eclipsephase", GRANTED_BY_FLAG))
+        .filter(item => !active || !itemSuppressor(actor, item))
+        .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The disorders a sleight's card offers: the async's own for one that shares a disorder, with the
+ * copy the target gets, and the target's unrelieved ones for one that relieves a disorder.
+ * @param {String} rule - lendDisorder or calmDisorder
+ * @param {Actor|null} async - The async
+ * @param {Actor} target - The target
+ * @returns {Object[]} Per disorder id, label and chosen (what the choice adds to the request)
+ */
+export function disorderChoices(rule, async, target) {
+    if (rule !== "lendDisorder") return disordersOf(target, { active: true }).map(item => ({ id: item.id, label: item.name, chosen: { traitName: item.name, traitId: item.id } }));
+    return disordersOf(async, { own: true }).map(item => {
+        const data = item.toObject();
+        const system = { ...data.system, ego: true, morph: false, boundTo: null };
+        return { id: item.id, label: item.name, chosen: { traitName: item.name, trait: { name: data.name, type: data.type, img: data.img, system, effects: data.effects ?? [] } } };
+    });
+}
+
+/**
+ * Asks which disorder a sleight shares with its target or relieves it of.
+ * @param {Object} context - target and request, with the async's uuid where it shares its own
+ * @returns {Promise<Boolean>} True when something was chosen
+ */
+async function chooseDisorder({ target, request }) {
+    const lending = request.rule === "lendDisorder";
+    const async = lending && request.asyncUuid ? await fromUuid(request.asyncUuid) : null;
+    const entries = disorderChoices(request.rule, async, target);
+    if (!entries.length) {
+        ui.notifications.warn(game.i18n.format("ep2e.psi.choice.noDisorder", { name: (lending ? async : target)?.name ?? "" }));
+        return false;
+    }
+    const id = await selectFromSearchableList(entries, "ep2e.psi.choice.disorderHeader", `ep2e.psi.choice.${request.rule}Copy`);
+    const entry = entries.find(candidate => candidate.id === id);
+    return entry ? applySleightChoice({ ...request, ...entry.chosen }) : false;
+}
+
+/**
+ * Carries out the choice of a disorder: the target gets a copy of the async's, lent by the
+ * sleight's effect, or is relieved of its own for as long as the effect works.
+ * @param {ActiveEffect} effect - The sleight's effect on the target
+ * @param {Object} request - rule, sleightName and traitName, with trait (the copy) or traitId
+ * @param {Actor} target - The target
+ * @returns {Promise<String>} The card's text
+ */
+async function settleDisorder(effect, { rule, sleightName, traitName, trait = null, traitId = null }, target) {
+    const name = game.i18n.format("ep2e.psi.choice.effectName", { sleight: sleightName, skill: traitName });
+    await effect.update({
+        name,
+        [`flags.eclipsephase.${SLEIGHT_FLAG}.name`]: name,
+        [`flags.eclipsephase.${SLEIGHT_FLAG}.choice`]: { rule, traitName },
+        ...(traitId ? { [`flags.eclipsephase.${SUPPRESSED_ITEM_FLAG}`]: traitId } : {})
+    });
+    if (trait && !Array.from(target.items).some(item => item.type === trait.type && item.name === trait.name)) await lendItems(target, effect, [trait]);
+    return game.i18n.format("ep2e.psi.choice.skillChosen", { sleight: sleightName, target: target.name, skill: traitName });
+}
+
+/**
  * Carries out a choice made on a landing rule's card, and closes the card with what was chosen. The
  * active GM does it where this user may not.
  * @param {Object} request - rule, targetUuid, attackId, sleightName, messageId, and skillKey with
  *   skillName, or superiorFailure, or effectId with factor; bonus on a skill it raises, lent for a
- *   skill it lends
+ *   skill it lends, traitName with trait or traitId for a disorder
  * @returns {Promise<Boolean>} True when done or handed to the GM
  */
 export async function applySleightChoice(request) {
@@ -1588,13 +1660,13 @@ export async function applySleightChoice(request) {
     const message = messageId ? game.messages.get(messageId) : null;
     if (!target.isOwner || (message && !message.isOwner)) return relayToActiveGM("sleightChoice", request);
     let chosen;
-    if (rule === "loseSense") {
+    if (rule === "loseSense" || DISORDER_RULES.includes(rule)) {
         const effect = Array.from(target.effects).find(candidate => {
             const flag = candidate.getFlag?.("eclipsephase", SLEIGHT_FLAG);
             return flag?.choice?.rule === rule && flag.attackId === attackId;
         });
         if (!effect) return false;
-        chosen = await loseSense(effect, request.sense, sleightName, target);
+        chosen = rule === "loseSense" ? await loseSense(effect, request.sense, sleightName, target) : await settleDisorder(effect, request, target);
     } else if (rule === "alterDuration") {
         const effect = Array.from(target.effects).find(candidate => candidate.id === effectId);
         if (!effect) return false;
@@ -1635,6 +1707,8 @@ registerLandingRule("blockSkill", { label: "ep2e.item.aspect.table.landingRule.b
 registerLandingRule("failSkill", { label: "ep2e.item.aspect.table.landingRule.failSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseError, onReland: context => SUPERIOR_RESULTS.includes(context.result) ? postLandingCard(context) : undefined });
 registerLandingRule("boostSkill", { label: "ep2e.item.aspect.table.landingRule.boostSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseBoostedSkill });
 registerLandingRule("lendSkill", { label: "ep2e.item.aspect.table.landingRule.lendSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseLentSkill });
+registerLandingRule("lendDisorder", { label: "ep2e.item.aspect.table.landingRule.lendDisorder", bindsChoice: true, onLand: postLandingCard, choose: chooseDisorder });
+registerLandingRule("calmDisorder", { label: "ep2e.item.aspect.table.landingRule.calmDisorder", bindsChoice: true, onLand: postLandingCard, choose: chooseDisorder });
 registerLandingRule("recharge", { label: "ep2e.item.aspect.table.landingRule.recharge", instant: true, onLand: postLandingCard });
 registerLandingRule("query", { label: "ep2e.item.aspect.table.landingRule.query", instant: true, onLand: landQuery });
 registerLandingRule("alterDuration", { label: "ep2e.item.aspect.table.landingRule.alterDuration", instant: true, onLand: postLandingCard, choose: chooseSubstance });

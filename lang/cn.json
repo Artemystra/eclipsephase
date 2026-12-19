@@ -458,6 +458,7 @@
         "noItems": "你没有正面特征"
       },
       "flaws": {
+        "relievedBy": "由 '{source}' 缓解",
         "headline": "负面特征",
         "noItems": "你没有负面特征"
       },
@@ -1006,6 +1007,14 @@
         "lendSkillButton": "选择技能",
         "lendCopy": "该异能以半值借出你的哪项技能？",
         "noSkill": "{async} 没有可借出的技能。",
+        "lendDisorder": "{sleight}命中了{target}。选择{target}与你共有的障碍。",
+        "lendDisorderButton": "选择障碍",
+        "calmDisorder": "{sleight}命中了{target}。选择被缓解的障碍。",
+        "calmDisorderButton": "选择障碍",
+        "disorderHeader": "选择一项障碍",
+        "lendDisorderCopy": "目标分享你的哪项障碍？",
+        "calmDisorderCopy": "异能缓解哪项障碍？",
+        "noDisorder": "{name} 没有可选择的精神障碍。",
         "failSkill": "{sleight} 以卓越成功命中 {target}。请选择失误的方式。",
         "failSkillButton": "选择",
         "alterDuration": "{sleight} 命中 {target}。请选择一种生效中的药物或毒素。",
@@ -1238,6 +1247,8 @@
         }
       },
       "traits": {
+        "disorder": "精神障碍",
+        "disorderTip": "将此特质标记为精神障碍。分享或缓解障碍的异能只提供带有此标记的特质。",
         "traitShort": "正",
         "flawShort": "负",
         "typeLabel": "类型",
@@ -1345,6 +1356,8 @@
             "select": "- 选择 -",
             "boostSkill": "提升一项身体技能",
             "lendSkill": "借出异能者的一项技能",
+            "lendDisorder": "分享异能者的一项障碍",
+            "calmDisorder": "缓解目标的一项障碍",
             "blockSkill": "封锁技能",
             "failSkill": "诱发失误",
             "recharge": "快速恢复",

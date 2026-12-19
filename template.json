@@ -1303,6 +1303,7 @@
       "traitType": "trait",
       "ego": false,
       "morph": false,
+      "disorder": false,
       "boundTo": null
     },
     "ware": {

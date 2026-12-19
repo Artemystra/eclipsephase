@@ -459,6 +459,7 @@
         "noItems": "You are traitless"
       },
       "flaws": {
+        "relievedBy": "Aliviado por '{source}'",
         "headline": "Flaws",
         "noItems": "You are flawless"
       },
@@ -1007,6 +1008,14 @@
         "lendSkillButton": "Elegir habilidad",
         "lendCopy": "¿Cuál de tus habilidades presta el sleight, a la mitad de su valor?",
         "noSkill": "{async} no tiene ninguna habilidad que prestar.",
+        "lendDisorder": "{sleight} ha alcanzado a {target}. Elige el trastorno que {target} comparte contigo.",
+        "lendDisorderButton": "Elegir trastorno",
+        "calmDisorder": "{sleight} ha alcanzado a {target}. Elige el trastorno que alivia.",
+        "calmDisorderButton": "Elegir trastorno",
+        "disorderHeader": "Elige un trastorno",
+        "lendDisorderCopy": "¿Cuál de tus trastornos comparte el objetivo?",
+        "calmDisorderCopy": "¿Qué trastorno alivia el sleight?",
+        "noDisorder": "{name} no tiene ningún trastorno mental que elegir.",
         "failSkill": "{sleight} afecta a {target} con un éxito superior. Elige cómo actúa el error.",
         "failSkillButton": "Elegir",
         "alterDuration": "{sleight} afecta a {target}. Elige una droga o toxina activa.",
@@ -1239,6 +1248,8 @@
         }
       },
       "traits": {
+        "disorder": "Trastorno mental",
+        "disorderTip": "Marca este rasgo como trastorno mental. Los sleights que comparten o alivian un trastorno solo ofrecen los rasgos marcados así.",
         "traitShort": "Pos",
         "flawShort": "Neg",
         "typeLabel": "Tipo",
@@ -1346,6 +1357,8 @@
             "select": "- Seleccionar -",
             "boostSkill": "Aumentar una habilidad física",
             "lendSkill": "Prestar una habilidad del async",
+            "lendDisorder": "Compartir un trastorno del async",
+            "calmDisorder": "Aliviar un trastorno del objetivo",
             "blockSkill": "Bloquear habilidad",
             "failSkill": "Inducir error",
             "recharge": "Recarga rápida",

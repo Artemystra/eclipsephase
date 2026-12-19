@@ -2602,6 +2602,11 @@ h3.subheaderBlank {
   cursor: help;
 }
 
+/* An item an effect relieves its bearer of for a time. */
+.eclipsephase .item-row-list-entry.ep-item-relieved > :not(.showMore) {
+  opacity: 0.4;
+}
+
 /* A skill an effect lends: its name gives way to the triangle after it. */
 .eclipsephase .ep-skill-lent-label {
   display: flex;
