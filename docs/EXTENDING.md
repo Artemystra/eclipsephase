@@ -1216,6 +1216,10 @@ The system's ids:
 - the tacnet: `tacnet`. Everybody with the same secret key gets each other's plain sight and
   hearing as a camera picture. A text is the secret key; `true` stands for the key of the
   bearer's side, `4` for whoever a player owns and `superSecret` for everybody else
+  A deployed drone sends its owner the same picture without a tacnet, while a token of the owner
+  is controlled and its body carries Mesh Inserts: Ware with a disabled marker effect on
+  `flags.eclipsephase.grantsMeshInserts`, read like the Puppet Sock's `grantsPuppetSock`
+  (`feedsOwner` in `module/common/drones.js`, Core p.316 and p.346)
 - to hide from only: `sight` (plain sight and low light)
 
 The token of an NPC or goon that has any of these has sight by itself, with a lamp and the choice

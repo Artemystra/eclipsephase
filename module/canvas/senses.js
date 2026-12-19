@@ -383,8 +383,8 @@ export function tokenSight(token) {
 }
 
 /**
- * The sight the user sees a token's view in. A token that shares its sight through a tacnet
- * sends plain sight, whichever sight it looks with itself.
+ * The sight the user sees a token's view in. A token that shares its sight, through a tacnet or
+ * as a drone with its owner, sends plain sight, whichever sight it looks with itself.
  * @param {Object} token - The token placeable
  * @returns {String} The sight
  */

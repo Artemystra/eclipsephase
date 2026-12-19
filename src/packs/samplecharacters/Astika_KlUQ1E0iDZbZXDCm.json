@@ -623,7 +623,53 @@
       "name": "Mesh Inserts",
       "type": "ware",
       "img": "systems/eclipsephase/resources/icons/everyday.png",
-      "effects": [],
+      "effects": [
+        {
+          "_id": "meshMarkerAE0001",
+          "disabled": true,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "flags": {},
+          "_stats": {
+            "coreVersion": "14.356",
+            "systemId": null,
+            "systemVersion": null,
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "exportSource": null
+          },
+          "name": "Mesh Inserts",
+          "img": "/icons/svg/mystery-man.svg",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "flags.eclipsephase.grantsMeshInserts",
+                "value": "true",
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "description": "Data-only marker read directly off this effect's changes (never applied - kept disabled on purpose). Identifies this Ware as giving whatever body it's bound to Mesh Inserts: a deployed body with them sends its owner what it sees.",
+          "statuses": [],
+          "sort": 0,
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!KlUQ1E0iDZbZXDCm.5PIBNcnck31HlMp5.meshMarkerAE0001"
+        }
+      ],
       "flags": {
         "core": {}
       },
@@ -2629,6 +2675,684 @@
         "default": 0
       },
       "_key": "!actors.items!KlUQ1E0iDZbZXDCm.nfh7DrXmUvjQGdv3"
+    },
+    {
+      "name": "360° Vision",
+      "type": "ware",
+      "flags": {
+        "core": {}
+      },
+      "img": "systems/eclipsephase/resources/icons/sensory.png",
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/sensory.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.vision360",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!KlUQ1E0iDZbZXDCm.JQRPkwBCCmen2N1o.visualModifier00"
+        }
+      ],
+      "system": {
+        "additionalSystems": {},
+        "description": "See in all directions at once.",
+        "active": true,
+        "displayCategory": "",
+        "updated": "3.0",
+        "cost": "minor",
+        "slotType": "",
+        "bonus": null,
+        "malus": null,
+        "boundTo": "KXUGq6lINgjwFF2n",
+        "wareType": "bch",
+        "rollOptions": []
+      },
+      "_stats": {
+        "systemId": "eclipsephase",
+        "systemVersion": "0.9.5",
+        "coreVersion": "13.346",
+        "createdTime": 1665426585506,
+        "modifiedTime": 1689415568155,
+        "lastModifiedBy": "bYyHIjslCiShkdKL",
+        "compendiumSource": "Compendium.eclipsephase.ware.Item.RQy3Yu8F9n9TQQYs",
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_id": "JQRPkwBCCmen2N1o",
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "bYyHIjslCiShkdKL": 3
+      },
+      "_key": "!actors.items!KlUQ1E0iDZbZXDCm.JQRPkwBCCmen2N1o"
+    },
+    {
+      "name": "Access Jacks",
+      "type": "ware",
+      "img": "systems/eclipsephase/resources/icons/technical-support.png",
+      "effects": [],
+      "flags": {
+        "core": {}
+      },
+      "system": {
+        "additionalSystems": {},
+        "description": "External sockets for direct interface with mesh inserts/cyberbrains.",
+        "active": true,
+        "displayCategory": "",
+        "updated": "3.0",
+        "cost": "minor",
+        "slotType": "",
+        "bonus": null,
+        "malus": null,
+        "boundTo": "KXUGq6lINgjwFF2n",
+        "wareType": "c",
+        "rollOptions": []
+      },
+      "_stats": {
+        "systemId": "eclipsephase",
+        "systemVersion": "0.9.5",
+        "coreVersion": "13.346",
+        "createdTime": 1665426585510,
+        "modifiedTime": 1689415579420,
+        "lastModifiedBy": "bYyHIjslCiShkdKL",
+        "compendiumSource": "Compendium.eclipsephase.ware.Item.yhjjHWEzn9Xoqu6I",
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_id": "e71cFEujqhblIgFg",
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "bYyHIjslCiShkdKL": 3
+      },
+      "_key": "!actors.items!KlUQ1E0iDZbZXDCm.e71cFEujqhblIgFg"
+    },
+    {
+      "name": "Lidar",
+      "type": "ware",
+      "flags": {
+        "core": {}
+      },
+      "img": "systems/eclipsephase/resources/icons/sensory.png",
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/sensory.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.lidar",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!KlUQ1E0iDZbZXDCm.cvglhuLftzWIQM61.visualModifier00"
+        }
+      ],
+      "system": {
+        "additionalSystems": {},
+        "description": "Use reflected laser light to image and judge range and speed.",
+        "active": true,
+        "displayCategory": "",
+        "updated": "3.0",
+        "cost": "minor",
+        "slotType": "",
+        "bonus": null,
+        "malus": null,
+        "boundTo": "KXUGq6lINgjwFF2n",
+        "wareType": "h",
+        "rollOptions": []
+      },
+      "_stats": {
+        "systemId": "eclipsephase",
+        "systemVersion": "0.9.5",
+        "coreVersion": "13.346",
+        "createdTime": 1665426585508,
+        "modifiedTime": 1689415762035,
+        "lastModifiedBy": "bYyHIjslCiShkdKL",
+        "compendiumSource": "Compendium.eclipsephase.ware.Item.BYdlE2yHd20XIkWZ",
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_id": "cvglhuLftzWIQM61",
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "bYyHIjslCiShkdKL": 3
+      },
+      "_key": "!actors.items!KlUQ1E0iDZbZXDCm.cvglhuLftzWIQM61"
+    },
+    {
+      "name": "Mesh Inserts",
+      "type": "ware",
+      "img": "systems/eclipsephase/resources/icons/everyday.png",
+      "effects": [
+        {
+          "_id": "meshMarkerAE0001",
+          "disabled": true,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "flags": {},
+          "_stats": {
+            "coreVersion": "14.356",
+            "systemId": null,
+            "systemVersion": null,
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "exportSource": null
+          },
+          "name": "Mesh Inserts",
+          "img": "/icons/svg/mystery-man.svg",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "flags.eclipsephase.grantsMeshInserts",
+                "value": "true",
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "description": "Data-only marker read directly off this effect's changes (never applied - kept disabled on purpose). Identifies this Ware as giving whatever body it's bound to Mesh Inserts: a deployed body with them sends its owner what it sees.",
+          "statuses": [],
+          "sort": 0,
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!KlUQ1E0iDZbZXDCm.JSrriRk6E6GExR3J.meshMarkerAE0001"
+        }
+      ],
+      "flags": {
+        "core": {}
+      },
+      "system": {
+        "additionalSystems": {},
+        "description": "This network of implants is mandatory for people\nwho want to use augmented reality and link wirelessly to the mesh.",
+        "active": true,
+        "displayCategory": "",
+        "updated": "3.0",
+        "cost": "minor",
+        "slotType": "",
+        "bonus": null,
+        "malus": null,
+        "boundTo": "KXUGq6lINgjwFF2n",
+        "wareType": "ch",
+        "rollOptions": []
+      },
+      "_stats": {
+        "systemId": "eclipsephase",
+        "systemVersion": "0.9.5",
+        "coreVersion": "13.346",
+        "createdTime": 1665426585512,
+        "modifiedTime": 1689415746872,
+        "lastModifiedBy": "bYyHIjslCiShkdKL",
+        "compendiumSource": "Compendium.eclipsephase.ware.Item.11zlzkSiGyd7xPXQ",
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_id": "JSrriRk6E6GExR3J",
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "bYyHIjslCiShkdKL": 3
+      },
+      "_key": "!actors.items!KlUQ1E0iDZbZXDCm.JSrriRk6E6GExR3J"
+    },
+    {
+      "name": "Puppet Sock",
+      "type": "ware",
+      "img": "systems/eclipsephase/resources/icons/technical-support.png",
+      "effects": [
+        {
+          "_id": "pSockMarkerAE01",
+          "disabled": true,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "flags": {},
+          "_stats": {
+            "coreVersion": "14.356",
+            "systemId": null,
+            "systemVersion": null,
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "exportSource": null
+          },
+          "name": "Puppet Sock",
+          "img": "/icons/svg/mystery-man.svg",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "flags.eclipsephase.grantsPuppetSock",
+                "value": "true",
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "description": "Data-only marker read directly off this effect's changes (never applied - kept disabled on purpose). Identifies this Ware as granting Puppet Sock capability to whatever body it's bound to.",
+          "statuses": [],
+          "sort": 0,
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!KlUQ1E0iDZbZXDCm.N9oPHgs1DSQBfdcL.pSockMarkerAE01"
+        }
+      ],
+      "flags": {
+        "core": {}
+      },
+      "system": {
+        "additionalSystems": {},
+        "description": "Puppet socks allow a morph to be remotely controlled, just like a drone.",
+        "active": true,
+        "displayCategory": "",
+        "updated": "3.0",
+        "cost": "moderate",
+        "slotType": "",
+        "bonus": null,
+        "malus": null,
+        "boundTo": "KXUGq6lINgjwFF2n",
+        "wareType": "ch",
+        "rollOptions": []
+      },
+      "_stats": {
+        "systemId": "eclipsephase",
+        "systemVersion": "0.9.5",
+        "coreVersion": "13.346",
+        "createdTime": 1665426585509,
+        "modifiedTime": 1689415829165,
+        "lastModifiedBy": "bYyHIjslCiShkdKL",
+        "compendiumSource": "Compendium.eclipsephase.ware.Item.s8HHxjczED7PotEM",
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_id": "N9oPHgs1DSQBfdcL",
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "bYyHIjslCiShkdKL": 3
+      },
+      "_key": "!actors.items!KlUQ1E0iDZbZXDCm.N9oPHgs1DSQBfdcL"
+    },
+    {
+      "name": "Electrical Sense",
+      "type": "ware",
+      "flags": {
+        "core": {}
+      },
+      "img": "systems/eclipsephase/resources/icons/sensory.png",
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/sensory.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.electricalSense",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!KlUQ1E0iDZbZXDCm.3Mfhuma2Dza6ccEd.visualModifier00"
+        }
+      ],
+      "system": {
+        "additionalSystems": {},
+        "description": "Sense electrical fields w/in 5 m.",
+        "active": true,
+        "displayCategory": "",
+        "updated": "3.0",
+        "cost": "minor",
+        "slotType": "",
+        "bonus": null,
+        "malus": null,
+        "boundTo": "KXUGq6lINgjwFF2n",
+        "wareType": "ch",
+        "rollOptions": []
+      },
+      "_stats": {
+        "systemId": "eclipsephase",
+        "systemVersion": "0.9.5",
+        "coreVersion": "13.346",
+        "createdTime": 1665426585512,
+        "modifiedTime": 1689415632344,
+        "lastModifiedBy": "bYyHIjslCiShkdKL",
+        "compendiumSource": "Compendium.eclipsephase.ware.Item.Lv5TBgwC2sqvROhE",
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_id": "3Mfhuma2Dza6ccEd",
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "bYyHIjslCiShkdKL": 3
+      },
+      "_key": "!actors.items!KlUQ1E0iDZbZXDCm.3Mfhuma2Dza6ccEd"
+    },
+    {
+      "name": "Radar",
+      "type": "ware",
+      "flags": {
+        "core": {}
+      },
+      "img": "systems/eclipsephase/resources/icons/sensory.png",
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/sensory.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.radar",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!KlUQ1E0iDZbZXDCm.YVLWhBXBR38ZHYAO.visualModifier00"
+        }
+      ],
+      "system": {
+        "additionalSystems": {},
+        "description": "Motion detector, can also judge size and composition.",
+        "active": true,
+        "displayCategory": "",
+        "updated": "3.0",
+        "cost": "minor",
+        "slotType": "",
+        "bonus": null,
+        "malus": null,
+        "boundTo": "KXUGq6lINgjwFF2n",
+        "wareType": "h",
+        "rollOptions": []
+      },
+      "_stats": {
+        "systemId": "eclipsephase",
+        "systemVersion": "0.9.5",
+        "coreVersion": "13.346",
+        "createdTime": 1665426585610,
+        "modifiedTime": 1689415816418,
+        "lastModifiedBy": "bYyHIjslCiShkdKL",
+        "compendiumSource": "Compendium.eclipsephase.ware.Item.AWng0YXfn5GxJxJ3",
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_id": "YVLWhBXBR38ZHYAO",
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "bYyHIjslCiShkdKL": 3
+      },
+      "_key": "!actors.items!KlUQ1E0iDZbZXDCm.YVLWhBXBR38ZHYAO"
+    },
+    {
+      "name": "Sonar",
+      "type": "ware",
+      "flags": {
+        "core": {}
+      },
+      "img": "systems/eclipsephase/resources/icons/sensory.png",
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/sensory.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.sonar",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!KlUQ1E0iDZbZXDCm.thliGCkb1WjQHZ8K.visualModifier00"
+        }
+      ],
+      "system": {
+        "additionalSystems": {},
+        "description": "Sonar, range 20 m air/100 m water.",
+        "active": true,
+        "displayCategory": "",
+        "updated": "3.0",
+        "cost": "minor",
+        "slotType": "",
+        "bonus": null,
+        "malus": null,
+        "boundTo": "KXUGq6lINgjwFF2n",
+        "wareType": "bch",
+        "rollOptions": []
+      },
+      "_stats": {
+        "systemId": "eclipsephase",
+        "systemVersion": "0.9.5",
+        "coreVersion": "13.346",
+        "createdTime": 1665426585514,
+        "modifiedTime": 1689415855613,
+        "lastModifiedBy": "bYyHIjslCiShkdKL",
+        "compendiumSource": "Compendium.eclipsephase.ware.Item.NEuV1BBggCI1695A",
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_id": "thliGCkb1WjQHZ8K",
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "bYyHIjslCiShkdKL": 3
+      },
+      "_key": "!actors.items!KlUQ1E0iDZbZXDCm.thliGCkb1WjQHZ8K"
     }
   ],
   "effects": [],

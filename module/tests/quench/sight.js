@@ -322,6 +322,44 @@ export function registerSightBatch(quench) {
         }));
       });
 
+      it("a drone with Mesh Inserts sends its owner what it sees while the owner's token is selected, as a camera feed", async function () {
+        this.timeout(30000);
+        const stand = (actor, metresAside) => ({ actorId: actor.id, actorLink: true, name: actor.name, sight: { enabled: true }, x: WATCHER.x + metresAside * METRE, y: WATCHER.y });
+        await withTempActor({ type: "character", name: "Quench Owner" }, owner => withTempActor({ type: "npc", name: "Quench Drone", flags: { eclipsephase: { drone: { owner: owner.uuid } } } }, async drone => {
+          await settled(owner);
+          await settled(drone);
+          const created = await scene.createEmbeddedDocuments("Token", [stand(owner, 0), stand(drone, 60)]);
+          try {
+            const of = actor => canvas.tokens.placeables.find(token => token.document.actorId === actor.id);
+            await waitUntil(() => of(owner) && of(drone), 5000);
+            const [eye, lens] = [of(owner), of(drone)];
+            eye.control();
+            await waitUntil(() => eye.vision?.active && sightFilter()?.enabled, 5000);
+
+            assert.deepEqual([eye.sightIsShared, lens.sightIsShared], [false, false], "a body without Mesh Inserts sends nothing");
+            const mesh = (await fromUuid("Compendium.eclipsephase.ware.Item.11zlzkSiGyd7xPXQ")).toObject();
+            await drone.createEmbeddedDocuments("Item", [{ ...mesh, system: { ...mesh.system, boundTo: "activeMorph" } }]);
+            eye.release();
+            eye.control();
+            await waitUntil(() => lens.vision?.active && lens.sightIsShared, 5000);
+
+            assert.deepEqual([eye.sightIsShared, lens.sightIsShared], [false, true], "with Mesh Inserts the drone shares, the owner looks");
+            assert.strictEqual(viewedSight(lens), NORMAL, "plain sight, as through a tacnet");
+            assert.strictEqual(lens.vision.data.lightRadius, lens.getLightRadius(SIGHT.clear), "clear sight");
+
+            lens.control({ releaseOthers: true });
+            await waitUntil(() => lens.vision?.active && !lens.sightIsShared, 5000);
+            assert.isFalse(lens.sightIsShared, "selected itself the drone looks as it is");
+
+            lens.release();
+            await waitUntil(() => !lens.vision?.active, 5000);
+            assert.isNotOk(lens.vision?.active, "with nothing selected the GM gets no picture from it");
+          } finally {
+            await scene.deleteEmbeddedDocuments("Token", created.map(token => token.id));
+          }
+        }));
+      });
+
       it("without daylight a character lights a cone with its lamp, and hears who is close by in the dark", async function () {
         this.timeout(30000);
         const stand = (actor, metresAhead, metresAside = 0) => ({ actorId: actor.id, actorLink: true, name: actor.name, x: WATCHER.x + metresAside * METRE, y: WATCHER.y + metresAhead * METRE });

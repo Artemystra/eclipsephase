@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.17";
+const LATEST_MIGRATION = "2.9.0.18";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.

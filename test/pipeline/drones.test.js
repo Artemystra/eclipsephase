@@ -2,12 +2,13 @@ import EPactorSheet, { lockEgoFields } from "../../module/actor/EPactorSheet.js"
 import { JSDOM } from "jsdom";
 import {
   aiSkillSetup, droneActorData, freeSquareBeside, createDrone, deployDrone, recallDrone, bringDroneHome, recallChanges,
-  deployedDrone, isDrone, registerDrones, jamDrone, unjamDrone, endDroneJam, jammedDrone, jammingEgo, stripEgoOverlay, droneJamBlock, flexAfter
+  deployedDrone, isDrone, registerDrones, jamDrone, unjamDrone, endDroneJam, jammedDrone, jammingEgo, stripEgoOverlay, droneJamBlock, flexAfter, feedsOwner, DRONE_FLAG
 } from "../../module/common/drones.js";
+import { _ep30_missingMeshMarker } from "../../module/common/migration.js";
 import { RollCheck } from "../../module/rolls/dice.js";
 import { inflictCondition } from "../../module/common/conditions.js";
-import { getBodyBindingInfo, bodyIsDestroyed, setBodyDamage, jamBlockReason } from "../../module/common/morp-functions.js";
-import { makeActor, resetWorld, seedDialogs, seedRolls } from "../setup/factories.js";
+import { getBodyBindingInfo, bodyIsDestroyed, setBodyDamage, jamBlockReason, MESH_INSERTS_MARKER } from "../../module/common/morp-functions.js";
+import { makeActor, resetWorld, seedDialogs, seedRolls, loadPackItem } from "../setup/factories.js";
 
 const { createdMessages } = global.__ep;
 const DEAD = { name: "Dead", statuses: ["dead"], flags: { eclipsephase: { effectKey: "condition", fromDamage: true } } };
@@ -864,5 +865,65 @@ describe("jamming a deployed drone", () => {
     expect(jammed).toContain("openDroneSheet");
     expect(jammed).not.toContain("sleeveButton");
     expect(actor.bodies.morph2.damage.locked).toBe(true);
+  });
+});
+
+describe("a drone's picture for its owner (Core p.346)", () => {
+  const MESH = { _id: "mesh1", name: "Mesh Inserts", type: "ware", system: { boundTo: "veh1" }, effects: [{ _id: "marker1", name: "Mesh Inserts", disabled: true, changes: [{ key: MESH_INSERTS_MARKER, value: "true" }] }] };
+  const token = (actor, controlled = false) => ({ actor, controlled });
+
+  /**
+   * An owner with a vehicle out as a drone, and the drone.
+   * @param {Object[]} [ware] - The ware bound to the vehicle
+   * @returns {{owner: Actor, drone: Actor}} Both actors
+   */
+  function sentOut(ware = [MESH]) {
+    const owner = makeActor({ type: "character", name: "Ana", items: [{ _id: "veh1", name: "Guardian Angel", type: "vehicle", system: {} }, ...ware] });
+    const drone = makeActor(droneActorData(owner, owner.items.get("veh1")));
+    return { owner, drone };
+  }
+
+  test("a drone with Mesh Inserts sends its owner what it sees while a token of the owner is controlled, and only then", () => {
+    const { owner, drone } = sentOut();
+    const eye = token(owner, true);
+    const lens = token(drone);
+    expect(feedsOwner(lens, [eye, lens])).toBe(true);
+
+    eye.controlled = false;
+    expect(feedsOwner(lens, [eye, lens])).toBe(false);
+  });
+
+  test("a body without Mesh Inserts sends nothing, as most animals", () => {
+    const { owner, drone } = sentOut([]);
+    const lens = token(drone);
+    expect(feedsOwner(lens, [token(owner, true), lens])).toBe(false);
+  });
+
+  test("nobody else's token brings the picture, the drone's own does not, and a token that is no drone sends none", () => {
+    const { drone } = sentOut();
+    const other = token(makeActor({ type: "character", name: "Bo" }), true);
+    const lens = token(drone, true);
+    const plain = token(makeActor({ type: "npc", name: "Guard" }));
+
+    expect(feedsOwner(lens, [other, lens])).toBe(false);
+    expect(feedsOwner(plain, [other, plain])).toBe(false);
+    expect(feedsOwner(null, [other])).toBe(false);
+  });
+
+  test("Mesh Inserts placed before 3.0 get their marker once, and nothing else does", () => {
+    const plain = { type: "ware", name: "Mesh Inserts", effects: [] };
+    const marker = _ep30_missingMeshMarker(plain);
+    expect(marker).toMatchObject({ name: "Mesh Inserts", disabled: true, transfer: true, changes: [{ key: MESH_INSERTS_MARKER, value: "true" }] });
+    expect(marker.system.changes).toEqual(marker.changes);
+
+    expect(_ep30_missingMeshMarker({ ...plain, effects: [{ changes: marker.changes }] })).toBeNull();
+    expect(_ep30_missingMeshMarker({ ...plain, effects: [{ system: { changes: marker.changes } }] })).toBeNull();
+    expect(_ep30_missingMeshMarker({ ...plain, name: "Puppet Sock" })).toBeNull();
+    expect(_ep30_missingMeshMarker({ ...plain, type: "gear" })).toBeNull();
+  });
+
+  test("the compendium's Mesh Inserts carry the marker", () => {
+    const pack = loadPackItem("ware/Mesh_Inserts_11zlzkSiGyd7xPXQ.json");
+    expect(_ep30_missingMeshMarker({ ...pack, effects: pack.effects })).toBeNull();
   });
 });

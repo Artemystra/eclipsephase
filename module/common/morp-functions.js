@@ -568,6 +568,8 @@ export async function applyFrame(actor, body, boundTo) {
 }
 
 export const CYBERBRAIN_MARKER = "flags.eclipsephase.grantsCyberbrain";
+// The marker of the Ware a body sends what it senses with (Core p.316).
+export const MESH_INSERTS_MARKER = "flags.eclipsephase.grantsMeshInserts";
 
 /**
  * Resolves the value a body-bound item's boundTo holds for one particular body. Characters bind to

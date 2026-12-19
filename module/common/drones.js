@@ -1,6 +1,6 @@
 import EPactor from "../actor/EPactor.js";
 import { CONDITION_KEY } from "./conditions.js";
-import { CARRIED_TYPES, storedBodyDamage, keepBodyDamage, bodyIsDestroyed } from "./morp-functions.js";
+import { CARRIED_TYPES, MESH_INSERTS_MARKER, chainHasWareMarker, storedBodyDamage, keepBodyDamage, bodyIsDestroyed } from "./morp-functions.js";
 import { SYSTEM_SOCKET, isActingTab, madeHere, registerSocketActions, relayToActiveGM } from "./socket.js";
 import { confirmation } from "./general-sheet-functions.js";
 
@@ -42,6 +42,20 @@ const SKILL_GROUPS = { insight: "skillsIns", moxie: "skillsMox", vigor: "skillsV
 export function deployedDrone(vehicle) {
   const id = vehicle?.flags?.eclipsephase?.[DEPLOYED_FLAG];
   return id ? game.actors.get(id) ?? null : null;
+}
+
+/**
+ * Whether a deployed drone's token sends its owner what it sees (Core p.346): while a token of
+ * its owner is controlled, and only a body with Mesh Inserts, which a bot has and most animals
+ * lack.
+ * @param {Object} token - The token that may be a drone
+ * @param {Object[]} tokens - The scene's tokens
+ * @returns {Boolean} True when its owner is looked through
+ */
+export function feedsOwner(token, tokens) {
+  const owner = token?.actor?.flags?.eclipsephase?.[DRONE_FLAG]?.owner;
+  if (!owner || !tokens.some(other => other !== token && other.controlled && other.actor?.uuid === owner)) return false;
+  return chainHasWareMarker(token.actor, MESH_INSERTS_MARKER);
 }
 
 /**

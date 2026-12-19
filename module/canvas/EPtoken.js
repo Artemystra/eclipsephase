@@ -1,4 +1,5 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
+import { feedsOwner } from "../common/drones.js";
 import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, lampLight, lampOff, markFromAfar, markLabel, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesByItself, seesPlainly, sharedTokenShown, sightChoices, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
@@ -153,20 +154,21 @@ export function registerSightSwitch() {
 
 export default class EPtoken extends Token {
   /**
-   * Whether this token only shares its sight with the user through a tacnet.
+   * Whether this token only shares its sight with the user: through a tacnet, or as a drone whose
+   * owner the user looks through.
    * @returns {Boolean} True for shared sight
    */
   get #sharedSight() {
     if (!canvas.visibility.tokenVision || !this.hasSight || this.document.hidden || super._isVisionSource()) return false;
-    return seesThroughTacnet(this, this.layer.placeables, game.user);
+    return seesThroughTacnet(this, this.layer.placeables, game.user) || feedsOwner(this, this.layer.placeables);
   }
 
   _isVisionSource() {
     return super._isVisionSource() || this.#sharedSight;
   }
 
-  // Whether this token's sight is shared through a tacnet, as of the last time its sight was set
-  // up. The map filter draws such sight with its own look.
+  // Whether this token's sight is shared, through a tacnet or by a drone with its owner, as of the
+  // last time its sight was set up. The map filter draws such sight with its own look.
   sightIsShared = false;
 
   // Every token sees by the rules, shared sight too.

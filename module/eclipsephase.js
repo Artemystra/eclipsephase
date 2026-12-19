@@ -476,6 +476,7 @@ Hooks.once("ready", async function() {
   const beforeLentSkill = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.LENT_SKILL_MIGRATION, gameVersion);
   const beforeDisorders = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.DISORDER_MIGRATION, gameVersion);
   const beforeControl = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.CONTROL_MIGRATION, gameVersion);
+  const beforeMeshInserts = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.MESH_INSERTS_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -836,6 +837,9 @@ Hooks.once("ready", async function() {
 
   // Animal Control gives control over its target.
   if (beforeControl && (!before29 || startMigration)) await update.migrationPre30Control();
+
+  // Mesh Inserts are marked, so a deployed body that has them sends its owner what it sees.
+  if (beforeMeshInserts && (!before29 || startMigration)) await update.migrationPre30MeshInserts();
 
     if(endMigration){
       await migrationEnd(endMigration)

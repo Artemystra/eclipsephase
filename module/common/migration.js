@@ -1,7 +1,7 @@
 import { wareAwaitingSetup } from "../rolls/modifiers.js";
 import { normaliseDrugSystem } from "./drugs.js";
 import { defaultArmorUsed, weaponDataRepairs } from "./weapon-functions.js";
-import { TACNET_KEY, OLD_TACNET_KEY, carriedItemPlacements, keepBodyDamage } from "./morp-functions.js";
+import { TACNET_KEY, OLD_TACNET_KEY, MESH_INSERTS_MARKER, carriedItemPlacements, keepBodyDamage } from "./morp-functions.js";
 import { setAsideBodyConditions, bringBackBodyConditions } from "./conditions.js";
 import { isDrone } from "./drones.js";
 
@@ -4177,6 +4177,35 @@ export async function migrationPre30Control() {
     if (control) await item.update(control);
   }, "Migration 3.0", true);
   await game.settings.set("eclipsephase", "migrationVersion", CONTROL_MIGRATION);
+}
+
+export const MESH_INSERTS_MIGRATION = "2.9.0.18";
+
+/**
+ * The marker effect Mesh Inserts placed before 3.0 are missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect's data, or null when the item needs none
+ */
+export function _ep30_missingMeshMarker(item) {
+  if (item.type !== "ware" || item.name !== "Mesh Inserts") return null;
+  if (Array.from(item.effects ?? []).some(effect => Array.from(effect.changes ?? effect.system?.changes ?? []).some(change => change.key === MESH_INSERTS_MARKER))) return null;
+  const changes = [{ key: MESH_INSERTS_MARKER, value: "true", priority: null, type: "override" }];
+  return { name: item.name, img: "/icons/svg/mystery-man.svg", disabled: true, transfer: true, changes, flags: {}, system: { changes } };
+}
+
+/**
+ * Marks the Mesh Inserts placed before 3.0, so a deployed body that has them sends its owner what
+ * it sees: the world's own items, every actor's and every unlinked token's, and the world's item
+ * compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30MeshInserts() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const marker = _ep30_missingMeshMarker(item);
+    if (marker) await item.createEmbeddedDocuments("ActiveEffect", [marker]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", MESH_INSERTS_MIGRATION);
 }
 
 /**
