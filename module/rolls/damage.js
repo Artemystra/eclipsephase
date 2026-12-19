@@ -935,16 +935,16 @@ export function tickBreakdowns(roll, damage, ticks) {
  * @param {Number} ticks - How many ticks to roll
  * @returns {Promise<Number[]>} The damage of each tick
  */
-export async function dealTickDamage(actor, { name, damage, adjust = null, notes = [] }, ticks) {
+export async function dealTickDamage(actor, { name, mention = null, whisper = null, damage, adjust = null, notes = [] }, ticks) {
   const roll = await new Roll(combinedDamage(damage, ticks)).evaluate();
   const perTick = tickBreakdowns(roll, damage, ticks).map(tick => adjust ? { ...tick, total: adjust(tick.total) } : tick);
   const output = {
     type: "defaultDamage",
-    copy: game.i18n.format("ep2e.chat.dose.overTimeFlavor", { name, count: ticks }),
+    ...(mention ? { copyHtml: game.i18n.format("ep2e.chat.dose.overTimeFlavor", { name: mention, count: ticks }) } : { copy: game.i18n.format("ep2e.chat.dose.overTimeFlavor", { name, count: ticks }) }),
     rollTitle: "ep2e.roll.announce.total",
     diceArray: perTick.length > 1 ? perTick : null
   };
-  const posted = await rollToChat(null, output, WEAPON_DAMAGE_OUTPUT, roll, actor.name, actorAudience(actor), false, "rollOutput");
+  const posted = await rollToChat(null, output, WEAPON_DAMAGE_OUTPUT, roll, actor.name, whisper ?? actorAudience(actor), false, "rollOutput");
   const result = await applyDamage(actor, perTick.map(tick => tick.total));
   await appendDamageLines(posted, [damageLine(actor, result), ...notes]);
   return perTick.map(tick => tick.total);

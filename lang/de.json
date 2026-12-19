@@ -1009,6 +1009,9 @@
       "control": {
         "given": "{sleight} ist auf {target} gelandet. Solange der Sleight anhält, handeln die Spieler von {async} für {target}: Token und Sheet gehören ihnen."
       },
+      "foreign": {
+        "name": "Fremder Einfluss"
+      },
       "choice": {
         "recharge": "{sleight}: {target} kann die nächste komplexe Aktion als kurze Erholung nutzen, ohne die übliche Zeit. Das gibt keine zusätzliche Erholung.",
         "errorGM": "{sleight} auf {target}: Ein Fertigkeitstest deiner Wahl schlägt fehl. Nutze den Button auf der Testkarte, bevor die Wirkung endet.",
@@ -1056,6 +1059,7 @@
         "skillChosen": "{sleight} auf {target}: {skill}.",
         "effectName": "{sleight}: {skill}",
         "blocked": "{sleight} sperrt {skill}: Die Fertigkeit kann nicht genutzt werden, auch nicht per Default.",
+        "blockedForeign": "Ein fremder Einfluss sperrt {skill}: Die Fertigkeit kann nicht genutzt werden, auch nicht per Default.",
         "loseSense": "{sleight} ist auf {target} gelandet. Wähle den Sinn, der verloren geht.",
         "loseSenseButton": "Sinn wählen",
         "senseHeader": "Sinn wählen",
@@ -2099,7 +2103,8 @@
           "payload": "Ladung",
           "noPayload": "Keine Ladung geladen"
         },
-        "sleightOptions": "Sleights"
+        "sleightOptions": "Sleights",
+        "foreignOptions": "Fremde Einflüsse"
       },
       "successType": {
         "success": "Erfolg",

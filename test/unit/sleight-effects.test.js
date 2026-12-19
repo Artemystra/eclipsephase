@@ -22,6 +22,10 @@ import { RollCheck } from "../../module/rolls/dice.js";
 import { resetStrainFamilies, registerCoreStrainFamilies, registerStrainFamily, getStrainFamily } from "../../module/rolls/strain-families.js";
 import { isRunningEffect } from "../../module/common/time.js";
 import { registerConditionSocket } from "../../module/common/conditions.js";
+import { knowsSleight, identifiedSleight, shownSleightName, sleightMention, revealSleightMentions, effectSourceName, FOREIGN_NAME, MENTION_CLASS } from "../../module/common/general-helper-functions.js";
+import { globalModifiers } from "../../module/rolls/modifiers.js";
+import { dealTickDamage } from "../../module/rolls/damage.js";
+import { runningEffectGroups } from "../../module/apps/time-panel.js";
 import { makeActor, makeUnlinkedToken, resetWorld, seedRolls, loadPackItem } from "../setup/factories.js";
 
 const { createdMessages } = global.__ep;
@@ -1913,5 +1917,136 @@ describe("a sleight that gives control over its target", () => {
     expect(_ep30_missingControl({ name: "Animal Control", type: "aspect", system: {} })).toEqual({ "system.landingRule": "control" });
     expect(_ep30_missingControl({ name: "Animal Control", type: "aspect", system: { landingRule: "query" } })).toBeNull();
     expect(_ep30_missingControl({ name: "Puppeteer", type: "aspect", system: {} })).toBeNull();
+  });
+});
+
+describe("what a target knows of the sleight working on it", () => {
+  const PLAYER = { id: "testuser", isGM: false };
+  const asPlayerOf = (target, caster) => {
+    game.user.isGM = false;
+    target.ownership = { testuser: 3, default: 0 };
+    caster.ownership = { default: 0 };
+  };
+  const defenceCard = () => createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence")).at(-1);
+  const identify = async message => {
+    const state = message.getFlag("eclipsephase", "attackDefence");
+    await message.update({ "flags.eclipsephase.attackDefence": { ...state, entries: state.entries.map(entry => ({ ...entry, identify: "yes" })) } });
+  };
+
+  test("the GMs, the async's players, a willing target and the async itself know it; the target's players do not", () => {
+    const caster = makeActor({ type: "character", name: "Async", ownership: { async: 3, default: 0 } });
+    const ana = makeActor({ type: "character", name: "Ana", ownership: { testuser: 3, default: 0 } });
+    const sleight = { sleightName: "Block Skill", asyncUuid: caster.uuid, targetUuid: ana.uuid, attackId: "a1" };
+
+    expect(knowsSleight(sleight, { id: "gm", isGM: true })).toBe(true);
+    expect(knowsSleight(sleight, { id: "async", isGM: false })).toBe(true);
+    expect(knowsSleight(sleight, PLAYER)).toBe(false);
+    expect(knowsSleight({ ...sleight, willing: true }, PLAYER)).toBe(true);
+    expect(knowsSleight({ ...sleight, targetUuid: caster.uuid }, PLAYER)).toBe(true);
+    expect(knowsSleight({ sleightName: "Old", asyncUuid: null }, PLAYER)).toBe(true);
+    expect(shownSleightName(sleight, PLAYER)).toBe(FOREIGN_NAME);
+    expect(shownSleightName(sleight, { id: "async", isGM: false })).toBe("Block Skill");
+  });
+
+  test("a target that identified the sleight on its defence card knows it from then on", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    const card = await landOn(caster, "spam1", ana, 30);
+    await until(() => sleightEffects(ana).length);
+    asPlayerOf(ana, caster);
+    const attackId = card.getFlag("eclipsephase", "targetedAttack")?.id ?? defenceCard().getFlag("eclipsephase", "attackDefence").attack.id;
+    const [spam] = sleightEffects(ana);
+
+    expect(identifiedSleight(attackId, ana.uuid)).toBe(false);
+    expect(effectSourceName(spam)).toBe(FOREIGN_NAME);
+    await identify(defenceCard());
+    expect(identifiedSleight(attackId, ana.uuid)).toBe(true);
+    expect(effectSourceName(spam)).toBe("Spam");
+  });
+
+  test("a blocked skill names an outside influence to the target's players", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    await landOn(caster, "block1", ana, 30);
+    const flag = createdMessages.filter(message => message.getFlag?.("eclipsephase", "sleightChoice")).at(-1).getFlag("eclipsephase", "sleightChoice");
+    await applySleightChoice({ ...flag, skillKey: "guns", skillName: "Guns" });
+
+    expect(blockedSkillReason(ana, "guns")).toContain("ep2e.psi.choice.blocked ");
+    asPlayerOf(ana, caster);
+    expect(blockedSkillReason(ana, "guns")).toBe('ep2e.psi.choice.blockedForeign {"skill":"Guns"}');
+  });
+
+  test("a sleight's modifier on the roll reads as an outside influence to the target's players and carries its mention", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    await landOn(caster, "spam1", ana, 30);
+    await until(() => sleightEffects(ana).length);
+
+    expect(globalModifiers(ana).find(entry => entry.modifier === -10)).toMatchObject({ label: "Spam" });
+    asPlayerOf(ana, caster);
+    const line = globalModifiers(ana).find(entry => entry.modifier === -10);
+    expect(line.label).toBe(FOREIGN_NAME);
+    expect(line.mention).toContain(`class="${MENTION_CLASS}"`);
+    expect(line.mention).toContain('data-sleight="Spam"');
+  });
+
+  test("the Effects panel shows a sleight the player may not know as an outside influence, without its description", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    await landOn(caster, "spam1", ana, 30);
+    await until(() => sleightEffects(ana).length);
+    const rowOf = () => runningEffectGroups().find(group => group.name === "Ana")?.effects.find(row => row.effectId === sleightEffects(ana)[0].id);
+
+    expect(rowOf().name).toBe("Spam");
+    asPlayerOf(ana, caster);
+    game.user.character = ana;
+    expect(rowOf()).toMatchObject({ name: FOREIGN_NAME, hasInfo: false });
+  });
+
+  test("Empathic Scan's option stays named on the async; on a target it would be an outside influence named by its tests", async () => {
+    const caster = async();
+    const ana = mind("Ana");
+    await landOn(caster, "scan1", ana, 50);
+    await until(() => sleightEffects(caster).length);
+    caster.ownership = { testuser: 3, default: 0 };
+    game.user.isGM = false;
+
+    const [own] = sleightRollOptions(caster, { key: "kinesics" });
+    expect(own.foreign).toBeUndefined();
+    expect(own.name).toBe("ep2e.psi.option.socialTests: Ana");
+
+    const [scan] = sleightEffects(caster);
+    await scan.update({ [`flags.eclipsephase.${SLEIGHT_FLAG}`]: { ...scan.getFlag("eclipsephase", SLEIGHT_FLAG), asyncUuid: ana.uuid, targetUuid: caster.uuid, willing: false } });
+    ana.ownership = { default: 0 };
+    const [foreign] = sleightRollOptions(caster, { key: "kinesics" });
+    expect(foreign.foreign).toBe(true);
+    expect(foreign.name.startsWith(`${FOREIGN_NAME}: `)).toBe(true);
+    expect(foreign.mention).toContain('data-sleight="ep2e.psi.option.socialTests: Ana"');
+  });
+
+  test("a card's mention shows each reader the name only where that reader may know it", () => {
+    const caster = makeActor({ type: "character", name: "Async", ownership: { async: 3, default: 0 } });
+    const ana = makeActor({ type: "character", name: "Ana", ownership: { testuser: 3, default: 0 } });
+    const markup = sleightMention({ sleightName: "Mind <Lock>", asyncUuid: caster.uuid, targetUuid: ana.uuid, attackId: "a1" });
+    expect(markup).toContain("Mind &#60;Lock&#62;");
+    expect(markup).not.toContain("<Lock>");
+
+    const mention = { dataset: { sleight: "Mind <Lock>", async: caster.uuid, target: ana.uuid, attack: "a1", willing: "" }, textContent: FOREIGN_NAME };
+    const root = { querySelectorAll: selector => selector === `.${MENTION_CLASS}` ? [mention] : [] };
+    revealSleightMentions(root);
+    expect(mention.textContent).toBe("Mind <Lock>");
+    game.user.isGM = false;
+    revealSleightMentions(root);
+    expect(mention.textContent).toBe(FOREIGN_NAME);
+  });
+
+  test("damage over time from a sleight goes to the target's players and the GMs, naming it as a mention", async () => {
+    const ana = mind("Ana");
+    seedRolls([3]);
+    await dealTickDamage(ana, { name: "Pyrokinesis", mention: "<span class=\"ep-sleight-mention\">x</span>", whisper: ["player", "gm"], damage: "1d6", notes: [] }, 1);
+    const card = createdMessages.at(-1);
+    expect(card.whisper).toEqual(["player", "gm"]);
+    expect(card.content).toContain("ep-sleight-mention");
+    expect(card.content).not.toContain("Pyrokinesis");
   });
 });

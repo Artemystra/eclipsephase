@@ -511,7 +511,7 @@ export class TaskRoll {
     if(this.modifiers.length > 0) {
       for(let mod of this.modifiers) {
         if(mod.value !== 0)
-          data.modifiers.push({text: mod.text, value: mod.formattedValue, comment: mod.comment})
+          data.modifiers.push({text: mod.text, value: mod.formattedValue, comment: mod.comment, mention: mod.mention})
       }
     }
 
@@ -524,10 +524,19 @@ export class TaskRoll {
  * calculating the final result, and displaying the results to the user.
  */
 export class TaskRollModifier {
-  constructor(text, value, comment) {
+  constructor(text, value, comment, mention) {
     this._text = text
     this._value = value
     this._comment = comment
+    this._mention = mention
+  }
+
+  /**
+   * A sleight's name as the card shows it, each reader seeing it as they may know it.
+   * @type {String|undefined}
+   */
+  get mention() {
+    return this._mention
   }
 
   /**
@@ -981,9 +990,11 @@ if (traits) {
 const poolOptions = applicablePoolOptions({rollType, rolledFrom, actor: actorWhole});
 const doseOptions = tickableRollOptions(doseRollOptions(actorWhole, dataset));
 const wareOptions = tickableRollOptions(wareRollOptions(actorWhole, dataset));
-const sleightOptions = tickableRollOptions(sleightRollOptions(actorWhole, dataset));
+const offeredSleights = tickableRollOptions(sleightRollOptions(actorWhole, dataset));
+const sleightOptions = offeredSleights.filter(entry => !entry.foreign);
+const foreignOptions = offeredSleights.filter(entry => entry.foreign);
 const traitOptions = tickableRollOptions(traitRollOptions(actorWhole, dataset));
-rollData.names.push(...doseOptions.map(entry => entry.field), ...wareOptions.map(entry => entry.field), ...sleightOptions.map(entry => entry.field), ...traitOptions.map(entry => entry.field));
+rollData.names.push(...doseOptions.map(entry => entry.field), ...wareOptions.map(entry => entry.field), ...offeredSleights.map(entry => entry.field), ...traitOptions.map(entry => entry.field));
 
 const attackModes = firingAttackModes(rollContext?.weapon);
 const content = await foundry.applications.handlebars.renderTemplate(rollData.template, {
@@ -1003,6 +1014,7 @@ const content = await foundry.applications.handlebars.renderTemplate(rollData.te
     doseOptions,
     wareOptions,
     sleightOptions,
+    foreignOptions,
     traitOptions,
     rollContext,
     sightBlind: isUnder(actorWhole, "blinded"),
@@ -1476,16 +1488,16 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
 
     if (rolledFrom !== "vehicleSkill"){
         const exclude = replacedDrugs(options.doseChoices ?? [])
-        for (const { label, modifier, comment } of globalModifiers(actorWhole, { exclude }))
-            task.addModifier(new TaskRollModifier(label, modifier, comment))
+        for (const { label, modifier, comment, mention } of globalModifiers(actorWhole, { exclude }))
+            task.addModifier(new TaskRollModifier(label, modifier, comment, mention))
         const scopeKey = scopeModKey(scope)
         if (scopeKey)
-            for (const { label, modifier, comment } of globalModifiers(actorWhole, { exclude, key: scopeKey }))
-                task.addModifier(new TaskRollModifier(label, modifier, comment))
+            for (const { label, modifier, comment, mention } of globalModifiers(actorWhole, { exclude, key: scopeKey }))
+                task.addModifier(new TaskRollModifier(label, modifier, comment, mention))
         for (const { label, modifier } of conditionSkillModifiers(actorWhole, rollType))
             task.addModifier(new TaskRollModifier(label, modifier))
         for (const choice of options.doseChoices ?? [])
-            task.addModifier(choice.name ? new TaskRollModifier(choice.name, choice.value) : new TaskRollModifier(choice.drug, choice.value, choice.option.label))
+            task.addModifier(choice.name ? new TaskRollModifier(choice.name, choice.value, undefined, choice.mention) : new TaskRollModifier(choice.drug, choice.value, choice.option.label))
     }
 
     if (rolledFrom === "integration"){

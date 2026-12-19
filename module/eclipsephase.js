@@ -1030,6 +1030,21 @@ Hooks.on("renderChatMessageHTML", (message, html, data) => {
   EPchat.playerVision(html, data);
   EPchat.doseHarmVision(message, html);
   EPchat.drawFailButtons(message, html);
+  helperFunction.revealSleightMentions(html);
+});
+
+// A sleight identified on a defence card shows its name from then on: on the cards already in the
+// chat log, in the Effects panel and on the sheet of whoever identified it.
+Hooks.on("updateChatMessage", (message, changes) => {
+  const state = changes?.flags?.eclipsephase?.attackDefence;
+  if (!state) return;
+  helperFunction.revealSleightMentions(ui.chat?.element);
+  EPtimePanel.refresh();
+  for (const entry of message.getFlag("eclipsephase", "attackDefence")?.entries ?? []) {
+    if (entry.identify !== "yes") continue;
+    const actor = fromUuidSync(entry.uuid);
+    if (actor?.sheet?.rendered) actor.sheet.render();
+  }
 });
 
 //Renders the ChatLog according to given visibility options

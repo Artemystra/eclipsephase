@@ -10,6 +10,8 @@ import { weaponPreparation } from "../../common/weapon-functions.js";
 import { wirePreRollTargets } from "../../common/targeting.js";
 import { sleightRollOptions } from "../../rolls/modifiers.js";
 import { hiddenFrom } from "../../canvas/senses.js";
+import { postCard } from "../../common/general-sheet-functions.js";
+import { sleightMention, knowsSleight, MENTION_CLASS, FOREIGN_NAME } from "../../common/general-helper-functions.js";
 import { withTempActor, withTempItem, seedDice, restoreDice, uniformForFace, waitUntil, suppressDice3d, restoreDice3d } from "./helpers.js";
 
 // Every chat card that changes after it is posted, driven once through its change in a live world:
@@ -722,6 +724,22 @@ export function registerChatCardBatch(quench) {
         }))));
       });
 
+      it("a card naming a sleight shows the GM its name in the chat log; a player of neither side would read an outside influence", async function () {
+        await withTempActor({ type: "goon", name: "Quench Async", ownership: { default: 0 } }, async caster => withTempActor({ type: "goon", name: "Quench Mark", ownership: { default: 0 } }, async target => {
+          const sleight = { sleightName: "Quench Block", asyncUuid: caster.uuid, targetUuid: target.uuid, attackId: "quench-attack" };
+          const card = await postCard(target, { icon: "fa-brain", color: "--iconBlue", headline: sleightMention(sleight) }, {}, [game.user.id]);
+          await waitUntil(() => document.querySelector(`[data-message-id="${card.id}"] .${MENTION_CLASS}`), 5000);
+          const shown = document.querySelector(`[data-message-id="${card.id}"] .${MENTION_CLASS}`);
+
+          assert.include(card.content, game.i18n.localize(FOREIGN_NAME), "the stored card names no sleight");
+          assert.notInclude(card.content, ">Quench Block<");
+          assert.strictEqual(shown.textContent, "Quench Block");
+          assert.isFalse(knowsSleight(sleight, { id: "quench-nobody", isGM: false }));
+          assert.isTrue(knowsSleight({ ...sleight, willing: true }, { id: "quench-nobody", isGM: false }));
+          await card.delete();
+        }));
+      });
+
       it("a shot that misses the target picked before the roll sends it no defence card", async function () {
         this.timeout(30000);
         const pistol = { name: "Quench Pistol", type: "rangedWeapon", system: { active: true, ammoType: "kinetic", ammoMin: 10, ammoMax: 10, mode1: { d10: 2, d6: 0, bonus: 2, armorused: "kinetic" } } };
@@ -1044,8 +1062,9 @@ export function registerChatCardBatch(quench) {
 
           const first = hurt(ana);
           assert.isAtMost(first, 10, "one tick of 1d10 as the sleight lands");
-          const card = game.messages.contents.filter(message => !existing.has(message.id) && message.content.includes("Pyrokinesis (1x)")).at(-1);
-          assert.isOk(card, "the tick has a card of its own");
+          const card = game.messages.contents.filter(message => !existing.has(message.id) && message.content.includes(`class="${MENTION_CLASS}" data-sleight="Pyrokinesis"`) && message.content.includes("(1x)")).at(-1);
+          assert.isOk(card, "the tick has a card of its own, naming the sleight as a mention");
+          assert.include(card.whisper, game.user.id, "the tick is whispered to the target's players and the GMs, not posted for all");
           await waitUntil(() => card.content.includes(game.i18n.format("ep2e.chat.damage.pain", { name: "Quench Ana" })), 5000);
 
           await oneTurnLater(async () => {

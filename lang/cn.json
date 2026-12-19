@@ -998,6 +998,9 @@
       "control": {
         "given": "{sleight}命中了{target}。在其持续期间，{async}的玩家代{target}行动：其指示物与角色卡归他们所有。"
       },
+      "foreign": {
+        "name": "外来影响"
+      },
       "choice": {
         "recharge": "{sleight}：{target} 可将下一个复杂动作用作短暂恢复，无需通常时间。不提供额外恢复。",
         "errorGM": "{sleight} 作用于 {target}：由你选择的一次技能检定失败。请在效果结束前使用检定卡片上的按钮。",
@@ -1045,6 +1048,7 @@
         "skillChosen": "{sleight} 作用于 {target}：{skill}。",
         "effectName": "{sleight}：{skill}",
         "blocked": "{sleight} 封锁了 {skill}：无法使用，也不能以默认值进行。",
+        "blockedForeign": "外来影响封锁了 {skill}：无法使用，也不能以默认值进行。",
         "loseSense": "{sleight}命中了{target}。选择被剥夺的感官。",
         "loseSenseButton": "选择感官",
         "senseHeader": "选择一种感官",
@@ -2075,7 +2079,8 @@
           "payload": "载荷",
           "noPayload": "未装载载荷"
         },
-        "sleightOptions": "异能"
+        "sleightOptions": "异能",
+        "foreignOptions": "外来影响"
       },
       "successType": {
         "success": "Success",

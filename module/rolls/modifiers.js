@@ -1,6 +1,7 @@
 import { signed } from "./dice.js";
 import { boundToActiveBody, strainSubstrate } from "../common/morp-functions.js";
 import { isChecked, escapeText } from "../common/general-sheet-functions.js";
+import { knowsSleight, sleightMention, FOREIGN_NAME } from "../common/general-helper-functions.js";
 import { registerCard, renderCard, updateCard } from "../common/chat-cards.js";
 
 // What an actor's items and effects contribute to a roll beyond its skill and aptitude, in one
@@ -104,11 +105,12 @@ function sleightOptionName(option, source, against = "") {
 /**
  * The conditional modifiers sleights offer the actor for this check: those of the sleights working
  * on the actor - Empathic Scan's bonus to social tests against the one it was used on - and those
- * of the actor's own chi sleights, such as Pattern Recognition's.
+ * of the actor's own chi sleights, such as Pattern Recognition's. One of a sleight the user may not
+ * know is an outside influence, named by the tests it is for, and carries the mention its roll card shows.
  * @param {Actor} actor - The rolling actor
  * @param {Object} dataset - The roll's dataset
  * @returns {Object[]} One entry per option, as doseRollOptions gives them, with source "sleight"
- *   and the name it is shown by
+ *   and the name it is shown by; foreign and mention for an outside influence
  */
 export function sleightRollOptions(actor, dataset) {
   const keys = checkKeys(actor, dataset);
@@ -119,7 +121,9 @@ export function sleightRollOptions(actor, dataset) {
     for (const option of sleight.rollOptions ?? []) {
       if (!optionFits(option, keys, dataset)) continue;
       const drug = sleight.name ?? effect.name;
-      offered.push({ field: `sleightOption-${effect.id}-${option.id}`, drug, name: sleightOptionName(option, drug, sleight.against), option, shown: shownValue(option), source: "sleight" });
+      const name = sleightOptionName(option, drug, sleight.against);
+      const foreign = !knowsSleight(sleight) ? { foreign: true, name: `${game.i18n.localize(FOREIGN_NAME)}: ${rollOptionTestsText(option)}`, mention: sleightMention({ ...sleight, sleightName: name }) } : {};
+      offered.push({ field: `sleightOption-${effect.id}-${option.id}`, drug, name, option, shown: shownValue(option), source: "sleight", ...foreign });
     }
   }
   for (const item of actor?.items ?? []) {
@@ -338,25 +342,30 @@ function excludedTotal(actor, exclude, key) {
  * or all mental actions. The running doses of drugs and toxins are
  * summed into one line labelled intoxicated, with the drugs it is made of as its comment, one per
  * line; any other effect keeps a line of its own, so the label never claims a drug where there is
- * none.
+ * none. A sleight's effect the user may not know is labelled an outside influence and carries the
+ * mention a roll card shows.
  * Whatever part of the actor's total no active effect explains - a value a module wrote straight
  * into the field - is listed once more under a general label, so the sum always matches.
  * @param {Actor} actor - The actor
  * @param {Object} [options] - exclude: drug names whose penalty a ticked roll option replaces;
  *   key: the effect field, all actions by default
- * @returns {Object[]} label, modifier and, for the intoxicated line, comment; without zero entries
+ * @returns {Object[]} label, modifier and, for the intoxicated line, comment, for a sleight's effect
+ *   mention; without zero entries
  */
 export function globalModifiers(actor, { exclude = new Set(), key = GLOBAL_MOD_KEY } = {}) {
   const doses = new Map();
   const others = new Map();
+  const sleights = new Map();
   for (const effect of actor?.allApplicableEffects?.() ?? []) {
     if (!effect.active) continue;
     const isDose = effect.getFlag?.("eclipsephase", "dose") !== undefined;
     if (isDose && exclude.has(effect.name)) continue;
     const bucket = isDose ? doses : others;
+    const sleight = isDose ? null : effect.getFlag?.("eclipsephase", "sleight");
     for (const change of effect.changes ?? []) {
       if (change.key !== key) continue;
       bucket.set(effect.name, (bucket.get(effect.name) ?? 0) + modifierValue(change.value));
+      if (sleight && !sleights.has(effect.name)) sleights.set(effect.name, sleight);
     }
   }
 
@@ -369,7 +378,12 @@ export function globalModifiers(actor, { exclude = new Set(), key = GLOBAL_MOD_K
       comment: drugs.map(([name, modifier]) => breakdownEntry(name, modifier)).join("\n")
     });
   }
-  for (const [label, modifier] of others) if (modifier) sources.push({ label, modifier });
+  for (const [label, modifier] of others) {
+    if (!modifier) continue;
+    const sleight = sleights.get(label);
+    if (!sleight) sources.push({ label, modifier });
+    else sources.push({ label: knowsSleight(sleight) ? label : game.i18n.localize(FOREIGN_NAME), modifier, mention: sleightMention({ ...sleight, sleightName: label }) });
+  }
 
   const counted = sources.reduce((sum, entry) => sum + entry.modifier, 0);
   const total = modifierValue(foundry.utils.getProperty(actor ?? {}, key)) - excludedTotal(actor, exclude, key);

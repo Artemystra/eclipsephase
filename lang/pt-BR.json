@@ -999,6 +999,9 @@
       "control": {
         "given": "{sleight} atingiu {target}. Enquanto durar, os jogadores de {async} agem por {target}: seu token e sua ficha são deles."
       },
+      "foreign": {
+        "name": "Influência externa"
+      },
       "choice": {
         "recharge": "{sleight}: {target} pode usar a próxima ação complexa como recarga curta, sem o tempo habitual. Não concede recarga extra.",
         "errorGM": "{sleight} em {target}: um teste de perícia à sua escolha falha. Use o botão no cartão do teste antes do fim do efeito.",
@@ -1046,6 +1049,7 @@
         "skillChosen": "{sleight} em {target}: {skill}.",
         "effectName": "{sleight}: {skill}",
         "blocked": "{sleight} bloqueia {skill}: não pode ser usada, nem por padrão.",
+        "blockedForeign": "Uma influência externa bloqueia {skill}: não pode ser usada, nem por padrão.",
         "loseSense": "{sleight} atingiu {target}. Escolha o sentido perdido.",
         "loseSenseButton": "Escolher sentido",
         "senseHeader": "Escolher um sentido",
@@ -2082,7 +2086,8 @@
           "payload": "Carga",
           "noPayload": "Sem carga"
         },
-        "sleightOptions": "Habilidades psi"
+        "sleightOptions": "Habilidades psi",
+        "foreignOptions": "Influências externas"
       },
       "successType": {
         "success": "Sucesso",

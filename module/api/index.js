@@ -62,10 +62,10 @@ import {
   registerLandingRule,
   listLandingRules
 } from "./registry.js";
-import { sleightPotency } from "../rolls/psi.js";
+import { sleightPotency, mentionFor } from "../rolls/psi.js";
 import { registerStrainFamily, getStrainFamily, listStrainFamilies, hasStrainFamily } from "../rolls/strain-families.js";
 import { takeDose, offerDose, forceDose, activeDoseFor, doseSubstrate, doseEffectData, chemicalPayload } from "../common/doses.js";
-import { registerAttackEffect, applyTargetedAttack, postDefenceCards, rollDefence, defenceOutcome, followUpVisibility, yieldDefence, unsuitableTarget, blastTargets, detonateArmed, defuseArmed, acceptBlindPerceive } from "../rolls/attacks.js";
+import { registerAttackEffect, applyTargetedAttack, postDefenceCards, rollDefence, defenceOutcome, followUpVisibility, yieldDefence, unsuitableTarget, defenders, blastTargets, detonateArmed, defuseArmed, acceptBlindPerceive } from "../rolls/attacks.js";
 import { tokenAt, pickTokensOnCanvas, attackerToken, drawTargetMarker, placeArea, areaPolygon, tokensInArea, scatterPoint, wallBetween, createAreaRegion, createShadowedArea, areaSquares, squareShapes, clearAreas } from "../common/targeting.js";
 import { chemicalDoses, chooseMunition, needsMunitionChoice, munitionLabel } from "../common/weapon-functions.js";
 import { runningDoses, drugBlockingPsi, drugPsiPenalties, rollScope } from "../rolls/modifiers.js";
@@ -231,7 +231,8 @@ export const drugs = {
 
 /**
  * Attacks on targets: picked before the roll or after the hit, each target defending from a card
- * of its own (2.7); follow-up visibility, not resisting and unsuitable targets (2.8).
+ * of its own (2.7); follow-up visibility, not resisting and unsuitable targets (2.8); a sleight's
+ * name as each reader of a card about its target may know it, and the target's players (3.0).
  * @since 2.7
  */
 export const attacks = {
@@ -245,6 +246,8 @@ export const attacks = {
   yieldDefence,
   unsuitableTarget,
   sleightPotency,
+  sleightMention: mentionFor,
+  defenders,
   detonateArmed,
   defuseArmed,
   acceptBlindPerceive

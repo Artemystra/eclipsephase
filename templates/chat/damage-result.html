@@ -4,7 +4,7 @@
   {{#if (eq type "defaultDamage")}}
   <div class="alignCenter">
     <div style="display: flex; flex-wrap: wrap; margin: 20px 0; padding: 20px 10px; background-color: var(--pitchBorder); align-items: center; justify-content: center;">
-      <p>{{localize copy}}</p>
+      <p>{{#if copyHtml}}{{{copyHtml}}}{{else}}{{localize copy}}{{/if}}</p>
     </div>
   </div>
     {{#if diceArray}}

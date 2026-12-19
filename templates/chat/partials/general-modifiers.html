@@ -238,6 +238,19 @@
     {{/each}}
 </div>
 {{/if}}
+{{#if foreignOptions.length}}
+<div class="contentBoxMargin">
+    <div class="flexrow subheader">
+        <h3 class="subheader dialog">{{localize "ep2e.roll.dialog.foreignOptions"}}</h3>
+    </div>
+    {{#each foreignOptions as |entry|}}
+    <div class="form-group listBackgroundMain">
+        <input type="checkbox" class="sheet" name="{{entry.field}}" id="{{entry.field}}">
+        <label class="resource-label" for="{{entry.field}}">{{entry.name}} ({{entry.shown}})</label>
+    </div>
+    {{/each}}
+</div>
+{{/if}}
 {{#if traitOptions.length}}
 <div class="contentBoxMargin">
     <div class="flexrow subheader">

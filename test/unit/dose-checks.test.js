@@ -255,6 +255,14 @@ describe("a check whose failure harms the body", () => {
     expect(await render({ resultClass: "fail", rollContext: { doseCheck: { harm: null } }, actor: { id: "a1" } })).not.toContain("doseHarm");
   });
 
+  test("a modifier with a sleight's mention shows the mention in place of its text", async () => {
+    const render = modifiers => foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/task-result.html", { modifiers });
+    const mention = '<span class="ep-sleight-mention" data-sleight="Spam">ep2e.psi.foreign.name</span>';
+
+    expect(await render([{ text: "ep2e.psi.foreign.name", value: "-10", mention }])).toContain(mention);
+    expect(await render([{ text: "ep2e.some.key", value: "-10" }])).toContain("ep2e.some.key");
+  });
+
   test("the harm is rolled once, however often the button is pressed", async () => {
     const actor = carrying("Caustic", CAUSTIC);
     await takeDose(actor, actor.items.get("drug1"));

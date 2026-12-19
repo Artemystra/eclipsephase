@@ -108,7 +108,7 @@
           {{#each modifiers}}
           <tr>
             <td class="table-dice-label">
-              {{localize text}}
+              {{#if mention}}{{{mention}}}{{else}}{{localize text}}{{/if}}
               {{#if comment}}
               <br><label class="ep-mod-breakdown" style="font-size: 12px">{{localize comment}}</label>
               {{/if}}

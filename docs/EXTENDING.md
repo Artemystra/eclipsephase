@@ -967,7 +967,8 @@ and it appears in the sheet's list (`listLandingRules()` returns them all). `onL
 Both may run on a client that does not own the target - a willing target's landing runs on the
 async's - so they change the target through helpers that ask the active GM when this client may not,
 such as `inflictCondition(actor, id, options)` in `module/common/conditions.js`.
-`api.attacks.sleightPotency(landing, result)` reports its `count` and `factor`.
+`api.attacks.sleightPotency(landing, result)` reports its `count` and `factor`. A card it posts about the target
+names the sleight as described under "Outside influences" below.
 `choose({ message, target, request })` answers the `sleightChoice` button of a card carrying the flag
 `flags.eclipsephase.sleightChoice` with `rule` and `targetUuid`.
 
@@ -1148,6 +1149,25 @@ success where it repeats, times four on a critical and doubled by the Increased 
 (`healingFormula`). It heals at once where it lands, leaves no effect and no record, and posts a
 roll card seen as the psi test was, with the roll to unfold; `applyHealing(actor, amount, { target })` in `module/rolls/damage.js` takes the points off
 without touching wounds or traumas.
+
+### Outside influences (3.0)
+
+The GMs, the async's players, a willing target and the async itself know which sleight is at work.
+Anybody else it works on reads "Outside influence" (`ep2e.psi.foreign.name`) in its place until
+they identify the sleight on their defence card: on the cards about them, in the roll's modifiers,
+in a blocked skill's refusal, in the roll dialog (whose options of such sleights stand apart under
+"Outside influences", named by the tests they are for), in the Effects panel and wherever a sheet
+names what an effect comes from (`effectSourceName`). `knowsSleight(sleight, user)` in
+`module/common/general-helper-functions.js` decides, from the fields a sleight's effect carries in
+`flags.eclipsephase.sleight` (`asyncUuid`, `targetUuid`, `attackId`, `willing`).
+
+A card that several users read names the sleight with a mention, a span every client shows as its
+own user may know it when the card is rendered, and again when a defence card records an
+identification. A module's card about a target does the same with
+`api.attacks.sleightMention(attack, target, sleightName)`, and goes to the target's players and the
+GMs: `[...api.attacks.defenders(target), ...api.rolls.gmList()]`. A modifier passed to
+`new TaskRollModifier(text, value, comment, mention)` with a mention shows it on the roll card in
+place of its text.
 
 ### The system's effects
 

@@ -1,9 +1,9 @@
 import { eclipsephase } from "../config.js";
 import { TaskRollModifier, TaskRoll, TASK_RESULT, TASK_RESULT_TEXT, rollCalc, TASK_RESULT_OUTPUT, PSI_INFLUENCE_OUTPUT, WEAPON_DAMAGE_OUTPUT, rollToChat, RollCheck, isHit, isCriticalSuccess, superiorResults } from "./dice.js";
 import * as pools from "./pools.js";
-import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE, diceFormula } from "../common/general-sheet-functions.js";
+import { gmList, prepareRecipients, controllingPlayers, inheritChatVisibility, readRollContext, isChecked, timedEffectData, postCard, searchableListSelection, selectFromSearchableList, CARD_TEMPLATE, diceFormula, escapeText } from "../common/general-sheet-functions.js";
 import { registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere } from "../common/socket.js";
-import { effectRuleKey, skillFloorKey, ownItemSkill, lendItems, itemSuppressor, steppedParts, LENT_SKILL_FLAG, GRANTED_BY_FLAG, SUPPRESSED_ITEM_FLAG } from "../common/general-helper-functions.js";
+import { effectRuleKey, skillFloorKey, ownItemSkill, lendItems, itemSuppressor, steppedParts, knowsSleight, sleightMention, LENT_SKILL_FLAG, GRANTED_BY_FLAG, SUPPRESSED_ITEM_FLAG } from "../common/general-helper-functions.js";
 import { getStrainFamily, listStrainFamilies } from "./strain-families.js";
 import { registerRollBlock, registerFailOption, registerLandingRule, getLandingRule } from "../api/registry.js";
 import { durationRunOut } from "../common/time.js";
@@ -1124,6 +1124,8 @@ export async function settleSleightOverTime(actor, effect, now = game.time.world
     const hurts = flag.overTime.pain && tolerance < 2;
     const dealt = await dealTickDamage(actor, {
         name: flag.sleightName ?? effect.name,
+        mention: sleightMention({ sleightName: flag.sleightName ?? effect.name, asyncUuid: flag.asyncUuid, targetUuid: flag.targetUuid ?? actor.uuid, attackId: flag.attackId, willing: flag.willing }),
+        whisper: [...new Set([...defenders(actor), ...gmList()])],
         damage: flag.overTime.damage,
         adjust: wearsWare(actor, flag.overTime.halvedBy) ? halvedTick : null,
         notes: hurts ? [game.i18n.format("ep2e.chat.damage.pain", { name: actor.name })] : []
@@ -1218,10 +1220,10 @@ export async function scaledValue(value, potency) {
  * "add", or mode 2 before Foundry 14). Damage over time goes with the effect on the target.
  * @param {Object} landing - What sleightLanding read
  * @param {Object} potency - What sleightPotency reported
- * @param {Object} context - target (the actor it was aimed at), onAsync, attackId, defenceId, inField (the target stands in the sleight's field)
+ * @param {Object} context - target (the actor it was aimed at), onAsync, attackId, defenceId, inField (the target stands in the sleight's field), willing (the target let it work)
  * @returns {Promise<Object>} The ActiveEffect data
  */
-export async function sleightEffectData(landing, potency, { target, onAsync = false, attackId = null, defenceId = null, inField = false }) {
+export async function sleightEffectData(landing, potency, { target, onAsync = false, attackId = null, defenceId = null, inField = false, willing = false }) {
     const named = onAsync && landing.affects === "async" && target;
     const name = named ? game.i18n.format("ep2e.psi.sleightEffect.against", { sleight: landing.name, target: target.name }) : landing.name;
     const changes = [];
@@ -1253,6 +1255,7 @@ export async function sleightEffectData(landing, potency, { target, onAsync = fa
                 against: named ? target.name : null,
                 targetUuid: target?.uuid ?? null,
                 asyncUuid: landing.asyncUuid ?? null,
+                willing: willing === true,
                 sustained: landing.duration === "sustained",
                 inField: inField === true,
                 attackId,
@@ -1360,7 +1363,7 @@ async function applyLanding(attack, target, result, defenceId) {
     if (landing.heal) {
         const origin = attack.messageId ? game.messages.get(attack.messageId) : null;
         const seen = followUpVisibility(origin, [target]);
-        await healFromSleight({ actorUuid: target.uuid, formula: healingFormula(landing.heal, potency), target: landing.heal.target, sleightName: landing.name, whisper: seen.whisper, blind: seen.blind });
+        await healFromSleight({ actorUuid: target.uuid, formula: healingFormula(landing.heal, potency), target: landing.heal.target, sleightName: landing.name, asyncUuid: attack.actorUuid ?? null, attackId: attack.id ?? null, willing: attack.willing === true, whisper: seen.whisper, blind: seen.blind });
         return;
     }
     const rule = getLandingRule(landing.rule);
@@ -1372,7 +1375,7 @@ async function applyLanding(attack, target, result, defenceId) {
     const left = centre ? fieldCentreLanding(landing) : landing;
     const sides = left.affects === "both" ? [target, async] : left.affects === "async" ? [async] : [target];
     for (const side of new Set(sides.filter(Boolean))) {
-        const data = await sleightEffectData({ ...left, asyncUuid: async?.uuid ?? null }, potency, { target, onAsync: side === async, attackId: attack.id ?? null, defenceId });
+        const data = await sleightEffectData({ ...left, asyncUuid: async?.uuid ?? null }, potency, { target, onAsync: side === async, attackId: attack.id ?? null, defenceId, willing: attack.willing === true });
         await setSleightEffect({ actorUuid: side.uuid, data });
     }
     if (rule && !centre) await rule.onLand({ attack, target, async, landing, result });
@@ -1424,7 +1427,7 @@ async function offerLandingChoice(attack, target, async, landing, result) {
     const names = { target: target.name, async: async?.name ?? "", sleight: landing.name };
     const card = { icon: "fa-brain", color: "--iconBlue" };
     if (landing.rule === "recharge") {
-        await postCard(target, { ...card, headline: game.i18n.format("ep2e.psi.choice.recharge", names) }, {}, [...new Set([...defenders(target), ...gmList()])]);
+        await postCard(target, { ...card, headline: game.i18n.format("ep2e.psi.choice.recharge", { ...names, sleight: mentionFor(attack, target, landing.name) }) }, {}, [...new Set([...defenders(target), ...gmList()])]);
         return;
     }
     if (landing.rule === "failSkill" && !SUPERIOR_RESULTS.includes(result)) {
@@ -1881,7 +1884,8 @@ function skillRuleEffect(actor, rule, skillKey) {
 }
 
 /**
- * Why a skill cannot be used while a sleight blocks it: it may not even be defaulted to.
+ * Why a skill cannot be used while a sleight blocks it: it may not even be defaulted to. Who may not
+ * know the sleight reads that an outside influence blocks it.
  * @param {Actor} actor - The actor
  * @param {String} key - The roll key
  * @returns {String|null} The reason, or null when no sleight blocks the skill
@@ -1890,7 +1894,19 @@ export function blockedSkillReason(actor, key) {
     const effect = skillRuleEffect(actor, "blockSkill", key);
     if (!effect) return null;
     const flag = effect.getFlag("eclipsephase", SLEIGHT_FLAG);
+    if (!knowsSleight(flag)) return game.i18n.format("ep2e.psi.choice.blockedForeign", { skill: flag.choice.skillName });
     return game.i18n.format("ep2e.psi.choice.blocked", { skill: flag.choice.skillName, sleight: flag.sleightName });
+}
+
+/**
+ * A sleight's name on a card about one of its targets, as each reader may know it.
+ * @param {Object} attack - The attack: id, actorUuid and willing
+ * @param {Actor} target - The target
+ * @param {String} sleightName - The sleight
+ * @returns {String} The markup
+ */
+export function mentionFor(attack, target, sleightName) {
+    return sleightMention({ sleightName, asyncUuid: attack?.actorUuid ?? null, targetUuid: target?.uuid ?? null, attackId: attack?.id ?? null, willing: attack?.willing === true });
 }
 
 /**
@@ -2084,15 +2100,16 @@ export function healingFormula(heal, { count, factor }) {
  *   whisper and blind as followUpVisibility gives them
  * @returns {Promise<Number|Boolean>} What was healed, or whether it was handed to the GM
  */
-export async function healFromSleight({ actorUuid, formula, target = "physical", sleightName = "", whisper = null, blind = false }) {
+export async function healFromSleight({ actorUuid, formula, target = "physical", sleightName = "", asyncUuid = null, attackId = null, willing = false, whisper = null, blind = false }) {
     const actor = actorUuid ? await fromUuid(actorUuid) : null;
     if (!actor) return false;
-    if (!actor.isOwner) return relayToActiveGM("sleightHealing", { actorUuid, formula, target, sleightName, whisper, blind });
+    if (!actor.isOwner) return relayToActiveGM("sleightHealing", { actorUuid, formula, target, sleightName, asyncUuid, attackId, willing, whisper, blind });
     const roll = await new Roll(formula).evaluate();
     const healed = await applyHealing(actor, roll.total, { target });
     const kind = game.i18n.localize(target === "mental" ? "ep2e.psi.healing.stress" : "ep2e.psi.healing.damage");
-    const copy = game.i18n.format("ep2e.psi.healing.card", { name: actor.name, amount: healed, kind, sleight: sleightName });
-    await rollToChat(null, { type: "defaultDamage", copy, rollTitle: "ep2e.psi.healing.rollTitle" }, WEAPON_DAMAGE_OUTPUT, roll, sleightName, whisper ?? [], blind, "rollOutput");
+    const sleight = sleightMention({ sleightName, asyncUuid, targetUuid: actor.uuid, attackId, willing });
+    const copyHtml = game.i18n.format("ep2e.psi.healing.card", { name: escapeText(actor.name), amount: healed, kind, sleight });
+    await rollToChat(null, { type: "defaultDamage", copyHtml, rollTitle: "ep2e.psi.healing.rollTitle" }, WEAPON_DAMAGE_OUTPUT, roll, actor.name, whisper ?? [], blind, "rollOutput");
     return healed;
 }
 
@@ -3318,7 +3335,7 @@ async function landInField(attack, target, defenceId = null) {
     if (!landing) return false;
     const async = attack.actorUuid ? await fromUuid(attack.actorUuid) : null;
     const result = landingResult(attack);
-    const data = await sleightEffectData({ ...landing, affects: "target", asyncUuid: async?.uuid ?? null }, sleightPotency(landing, result), { target, attackId: attack.id ?? null, defenceId, inField: true });
+    const data = await sleightEffectData({ ...landing, affects: "target", asyncUuid: async?.uuid ?? null }, sleightPotency(landing, result), { target, attackId: attack.id ?? null, defenceId, inField: true, willing: attack.willing === true });
     await setSleightEffect({ actorUuid: target.uuid, data });
     const rule = getLandingRule(landing.rule);
     if (rule) await rule.onLand({ attack, target, async, landing, result });
@@ -3571,7 +3588,7 @@ export async function landPain({ attack, target, landing }) {
  */
 function postLandingOutcome(attack, target, landing, headline) {
     const origin = attack?.messageId ? game.messages.get(attack.messageId) : null;
-    return postCard(target, { icon: "fa-brain", color: "--iconBlue", headline, rows: [{ label: game.i18n.localize("ep2e.psi.sleightLabel"), value: landing.name }] }, {}, followUpVisibility(origin, [target]).whisper);
+    return postCard(target, { icon: "fa-brain", color: "--iconBlue", headline, rows: [{ label: game.i18n.localize("ep2e.psi.sleightLabel"), html: mentionFor(attack, target, landing.name) }] }, {}, followUpVisibility(origin, [target]).whisper);
 }
 
 // What a query asks of its target, in the order the sheet offers it, and who gets the answer.
@@ -3837,7 +3854,9 @@ export async function breakContact(actor, { except = null } = {}) {
         const async = flag.asyncUuid ? await fromUuid(flag.asyncUuid) : null;
         const ended = async && flag.attackId ? await endSustaining(async, { attackId: flag.attackId }) : 0;
         if (!ended) await setSleightEffect({ actorUuid: actor.uuid, attackId: flag.attackId, targetUuid: flag.targetUuid });
-        await postCard(actor, { icon: "fa-eye-slash", color: "--iconBlue", headline: game.i18n.format("ep2e.psi.contactLost", { sleight: flag.sleightName, target: actor.name }) });
+        const mention = sleightMention({ sleightName: flag.sleightName, asyncUuid: flag.asyncUuid, targetUuid: flag.targetUuid ?? actor.uuid, attackId: flag.attackId, willing: flag.willing });
+        const readers = [...new Set([...defenders(actor), ...(async ? defenders(async) : []), ...gmList()])];
+        await postCard(actor, { icon: "fa-eye-slash", color: "--iconBlue", headline: game.i18n.format("ep2e.psi.contactLost", { sleight: mention, target: actor.name }) }, {}, readers);
     }
     return held.length;
 }

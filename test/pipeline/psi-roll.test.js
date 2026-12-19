@@ -928,6 +928,19 @@ describe("a critically failed Infection Test makes the async immune to influence
     expect(await render({})).not.toContain("immuneRise");
   });
 
+  test("the roll dialog lists the options of outside influences apart from the sleights, under a heading of their own", async () => {
+    const data = { rollType: "skill", actorType: "character", rollData: {}, actorWhole: { system: { additionalSystems: {} } } };
+    const option = (field, name) => ({ field, name, shown: "+20" });
+    const html = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/partials/general-modifiers.html", { ...data, sleightOptions: [option("own", "Pattern Recognition")], foreignOptions: [option("foreign", "ep2e.psi.foreign.name: social tests")] });
+
+    expect(html).toContain("ep2e.roll.dialog.sleightOptions");
+    expect(html).toContain("ep2e.roll.dialog.foreignOptions");
+    expect(html.indexOf("Pattern Recognition")).toBeLessThan(html.indexOf("ep2e.roll.dialog.foreignOptions"));
+    expect(html.indexOf("ep2e.roll.dialog.foreignOptions")).toBeLessThan(html.indexOf('name="foreign"'));
+    const none = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/partials/general-modifiers.html", { ...data, sleightOptions: [option("own", "Pattern Recognition")] });
+    expect(none).not.toContain("ep2e.roll.dialog.foreignOptions");
+  });
+
   test("the Psi Test that identifies an influence has no Infection block and no push", async () => {
     const html = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/partials/general-modifiers.html", { rollType: "psi", psiInfection: false, actorType: "character", rolledFrom: "psiIdentify", rollData: {}, actorWhole: { system: { additionalSystems: {} } } });
 

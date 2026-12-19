@@ -1017,6 +1017,9 @@
       "control": {
         "given": "{sleight} landed on {target}. For as long as it lasts, the players of {async} act for {target}: its token and its sheet are theirs."
       },
+      "foreign": {
+        "name": "Outside influence"
+      },
       "choice": {
         "recharge": "{sleight}: {target} may spend their next complex action as a short recharge, without the usual time. It gives no extra recharge.",
         "errorGM": "{sleight} on {target}: a skill test of your choice fails. Use the button on the test's card before the effect runs out.",
@@ -1064,6 +1067,7 @@
         "skillChosen": "{sleight} on {target}: {skill}.",
         "effectName": "{sleight}: {skill}",
         "blocked": "{sleight} blocks {skill}: it cannot be used, not even by defaulting.",
+        "blockedForeign": "An outside influence blocks {skill}: it cannot be used, not even by defaulting.",
         "loseSense": "{sleight} landed on {target}. Choose the sense it takes.",
         "loseSenseButton": "Choose Sense",
         "senseHeader": "Choose a Sense",
@@ -2121,7 +2125,8 @@
           "payload": "Payload",
           "noPayload": "No payload loaded"
         },
-        "sleightOptions": "Sleights"
+        "sleightOptions": "Sleights",
+        "foreignOptions": "Outside influences"
       },
       "successType": {
         "success": "Success",

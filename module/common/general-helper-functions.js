@@ -469,14 +469,86 @@ function workingEffects(actor) {
 }
 
 /**
- * What an effect is known by: its drug, its sleight, or its own name.
+ * What an effect is known by to this user: its drug, its sleight, or its own name. A sleight the
+ * user may not know reads as an outside influence.
  * @param {ActiveEffect} effect - The effect
  * @returns {String} The name
  */
 export function effectSourceName(effect) {
   const flags = effect?.flags?.eclipsephase ?? {};
   const parent = effect?.parent?.documentName === "Item" ? effect.parent.name : null;
-  return flags.dose?.name ?? flags.sleight?.sleightName ?? parent ?? effect?.name ?? "";
+  if (flags.sleight) return shownSleightName({ ...flags.sleight, sleightName: flags.sleight.sleightName ?? effect.name });
+  return flags.dose?.name ?? parent ?? effect?.name ?? "";
+}
+
+// A sleight's name is known to the GMs, the async's players and those it works on willingly; anybody
+// else it works on reads an outside influence until they identify the sleight on their defence card.
+
+// What stands for a sleight's name where the user may not know it.
+export const FOREIGN_NAME = "ep2e.psi.foreign.name";
+// The class of a sleight's name on a card, which each client shows as its user may know it.
+export const MENTION_CLASS = "ep-sleight-mention";
+
+/**
+ * Whether a target identified the sleight of an attack, as its defence card says.
+ * @param {String} attackId - The attack
+ * @param {String} targetUuid - The target
+ * @returns {Boolean} True once identified
+ */
+export function identifiedSleight(attackId, targetUuid) {
+  if (!attackId || !targetUuid) return false;
+  return Array.from(game.messages ?? []).some(message => {
+    const state = message.getFlag?.("eclipsephase", "attackDefence");
+    return state?.attack?.id === attackId && (state.entries ?? []).some(entry => entry.uuid === targetUuid && entry.identify === "yes");
+  });
+}
+
+/**
+ * Whether a user may know which sleight is at work: a GM, a player of the async, anybody on the
+ * async itself, a willing target, and a target that identified it.
+ * @param {Object} sleight - asyncUuid, targetUuid, attackId and willing
+ * @param {User} [user] - The user
+ * @returns {Boolean} True when the user may know it
+ */
+export function knowsSleight({ asyncUuid = null, targetUuid = null, attackId = null, willing = false } = {}, user = game.user) {
+  if (!asyncUuid || user?.isGM || willing === true || asyncUuid === targetUuid) return true;
+  const async = globalThis.fromUuidSync?.(asyncUuid);
+  if (async?.testUserPermission?.(user, "OWNER")) return true;
+  return identifiedSleight(attackId, targetUuid);
+}
+
+/**
+ * A sleight's name as a user may know it.
+ * @param {Object} sleight - sleightName, asyncUuid, targetUuid, attackId and willing
+ * @param {User} [user] - The user
+ * @returns {String} The name, or the outside influence it reads as
+ */
+export function shownSleightName(sleight, user = game.user) {
+  return knowsSleight(sleight, user) ? String(sleight?.sleightName ?? "") : game.i18n.localize(FOREIGN_NAME);
+}
+
+/**
+ * A sleight's name for a card: the outside influence, which each client turns into the name where
+ * its user may know it.
+ * @param {Object} sleight - sleightName, asyncUuid, targetUuid, attackId and willing
+ * @returns {String} The markup
+ */
+export function sleightMention({ sleightName = "", asyncUuid = null, targetUuid = null, attackId = null, willing = false } = {}) {
+  const data = { sleight: sleightName, async: asyncUuid ?? "", target: targetUuid ?? "", attack: attackId ?? "", willing: willing === true ? "1" : "" };
+  const attributes = Object.entries(data).map(([key, value]) => `data-${key}="${SHEET.escapeText(value)}"`).join(" ");
+  return `<span class="${MENTION_CLASS}" ${attributes}>${SHEET.escapeText(game.i18n.localize(FOREIGN_NAME))}</span>`;
+}
+
+/**
+ * Shows the sleights named on rendered cards as this user may know them.
+ * @param {HTMLElement} root - The rendered card or chat log
+ * @returns {void}
+ */
+export function revealSleightMentions(root) {
+  for (const mention of root?.querySelectorAll?.(`.${MENTION_CLASS}`) ?? []) {
+    const { sleight, async, target, attack, willing } = mention.dataset;
+    mention.textContent = shownSleightName({ sleightName: sleight, asyncUuid: async || null, targetUuid: target || null, attackId: attack || null, willing: willing === "1" });
+  }
 }
 
 /**
