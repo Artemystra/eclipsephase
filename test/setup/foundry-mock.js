@@ -365,11 +365,18 @@ class MockDocument {
   async update(changes = {}, options = {}) {
     refuseUnlessOwner(this, "update");
     global.Hooks.callAll(`preUpdate${this.documentName}`, this, changes, options, global.game.user.id);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value instanceof ForcedDeletion) {
+    for (const [key, given] of Object.entries(changes)) {
+      // Foundry validates ownership as a map of levels, so a single entry cannot be deleted.
+      if (given instanceof ForcedDeletion && key.startsWith("ownership")) throw new Error(`${key}: is not a mapping of user IDs and document permission levels`);
+      if (given instanceof ForcedDeletion) {
         deleteProperty(this._source, key);
         deleteProperty(this, key);
         continue;
+      }
+      const value = given instanceof ForcedReplacement ? deepClone(given.value) : given;
+      if (given instanceof ForcedReplacement) {
+        deleteProperty(this._source, key);
+        deleteProperty(this, key);
       }
       setProperty(this._source, key, value);
       setProperty(this, key, value);

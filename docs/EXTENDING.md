@@ -956,11 +956,13 @@ names of traits, ware and doses from `CONFIG.compendiumList.names`; `queryFinds`
 `answerQuery` are in `module/rolls/psi.js`, and a GM's client posts the card.
 
 3.0 also adds `lendSkill` (the async chooses one of its own skills on a card and the target has it
-at half its value while the effect runs - Implant Skill), see "Lent skills" below.
+at half its value while the effect runs - Implant Skill), see "Lent skills" below. `lendDisorder` and
+`calmDisorder` are described under "Mental disorders", `control` under "Control over another body".
 
-A module adds its own with `registerLandingRule(id, { label, onLand, instant, bindsSkill, onReland, choose })`,
+A module adds its own with `registerLandingRule(id, { label, onLand, instant, bindsSkill, givesControl, onReland, choose })`,
 and it appears in the sheet's list (`listLandingRules()` returns them all). `onLand({ attack, target, async, landing, result })` runs on landing.
-`instant` leaves no timed effect, `bindsSkill` gives the effect a skill to be chosen, and
+`instant` leaves no timed effect, `bindsSkill` gives the effect a skill to be chosen,
+`givesControl` hands the target to the async's players (see "Control over another body" below), and
 `onReland(context)` runs after a pool point improved the result on a sleight that landed already.
 Both may run on a client that does not own the target - a willing target's landing runs on the
 async's - so they change the target through helpers that ask the active GM when this client may not,
@@ -1109,6 +1111,22 @@ Two landing rules use this. `"lendDisorder"` (Infectious Mind) asks the async fo
 disorders, and the target gets a copy through `lendItems` unless it bears a trait of that name
 already. `"calmDisorder"` (Tranquility) asks the async for one of the target's disorders and
 relieves the target of it. `disorderChoices(rule, async, target)` gives what either card offers.
+
+**Control over another body (3.0).** Any effect can hand its bearer to the players of another
+actor for as long as it works: it names that actor's uuid in `flags.eclipsephase.control`. The
+active GM's client follows such effects (`registerControlHooks`) and brings the bearer's ownership
+in line (`syncControl(actor)`): the player owners of the named actor become owners of the bearer,
+and whoever is no longer named gets back the level they had, kept meanwhile in
+`flags.eclipsephase.controlled`. An unlinked token is handed over alone: its own ownership becomes
+a copy of its world actor's plus those players. Foundry does not let a token drop its own ownership
+again, so the copy stays (`controlled.mirrors`) and follows the world actor's ownership from then
+on. An effect that is switched off or has run out hands nothing over; `controllers(actor)` lists
+who holds a bearer. A player's client lets go of an unlinked token that changed hands and draws it
+anew (`resetTokenControl`), as Foundry does by itself for a world actor only.
+
+A landing rule registered with `givesControl: true` puts the flag on the effect its sleight leaves
+on its target. The landing rule `"control"` (Animal Control) does only this, and tells the async's
+players and the GMs.
 
 **Healing.** `damage.mode` is `"damage"`, `"heal"` or `"none"`; empty, it reads as damage when a
 damage value is set (`sleightDamageMode`). A sleight whose mode is `"heal"` heals instead of attacking: `damage.target`

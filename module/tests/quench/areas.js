@@ -3,7 +3,7 @@ import { waitUntil, withTempActor, seedDice, restoreDice, uniformForFace, suppre
 import { RollCheck } from "../../rolls/dice.js";
 import { weaponPreparation, grenadePreparation } from "../../common/weapon-functions.js";
 import { SUPPRESSIVE_BEHAVIOR, strikeUnderSuppression, scatterBlast, trapOwnership, rollDefence, rollRemainingDefences, acceptSweep, yieldDefence } from "../../rolls/attacks.js";
-import { sensedBodies, sweepNewcomers, SWEPT_FLAG, FIELD_FLAG, endSustaining } from "../../rolls/psi.js";
+import { sensedBodies, sweepNewcomers, SWEPT_FLAG, FIELD_FLAG, CONTROL_FLAG, CONTROLLED_FLAG, endSustaining } from "../../rolls/psi.js";
 import { isActiveGM } from "../../common/socket.js";
 import { rollAttackDamage } from "../../rolls/damage.js";
 import { activeDoseFor } from "../../common/doses.js";
@@ -789,6 +789,125 @@ export function registerAreasBatch(quench) {
           assert.strictEqual(await endSustaining(caster, { itemId: caster.items.find(item => item.name === "Basilisk Aura").id }), 1);
           await waitUntil(() => !landed(near), 8000);
         });
+      });
+    });
+
+    describe("a sleight that gives control over its target", function () {
+      const OWNER = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
+
+      /**
+       * An async with the compendium's Animal Control that a player owns - one of the world's, or a
+       * temporary one. The tokens placed through it, every message and that player go afterwards.
+       * @param {Function} fn - fn({ caster, player, place, land, card, release })
+       * @returns {Promise<void>} Resolves once checked and cleaned up
+       */
+      async function withTamer(fn) {
+        const pack = game.packs.get("eclipsephase.psi-sleights");
+        const sleight = (await pack.getDocument(pack.index.find(entry => entry.name === "Animal Control")._id)).toObject();
+        delete sleight._id;
+        const existing = game.users.find(user => !user.isGM);
+        const player = existing ?? await User.create({ name: "Quench Player", role: CONST.USER_ROLES.PLAYER });
+        const posted = new Set(game.messages.contents.map(message => message.id));
+        const mine = key => game.messages.contents.filter(message => !posted.has(message.id) && message.getFlag("eclipsephase", key));
+        const tokens = [];
+        suppressDice3d();
+        try {
+          await withTempActor({ type: "goon", name: "Quench Async", ownership: { default: 0, [player.id]: OWNER }, system: { aptitudes: { wil: { value: 20 } } }, items: [sleight] }, async caster => {
+            await waitUntil(() => caster.getFlag("eclipsephase", "defaultMorphAdded"), 5000);
+            const itemId = caster.items.find(item => item.name === "Animal Control").id;
+            const place = async data => {
+              const made = await scene.createEmbeddedDocuments("Token", data);
+              tokens.push(...made.map(token => token.id));
+              return data.map(entry => scene.tokens.find(token => tokens.includes(token.id) && token.name === entry.name));
+            };
+            const land = async target => {
+              const before = mine("attackDefence").length;
+              seedDice([uniformForFace(50, 100)]);
+              await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: itemId, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0, preTargets: target.uuid } }, null, "psiSleight");
+              await waitUntil(() => mine("attackDefence").length === before + 1, 8000);
+              await yieldDefence(mine("attackDefence").at(-1), target.uuid);
+              await waitUntil(() => target.testUserPermission(player, "OWNER"), 8000);
+            };
+            const card = target => {
+              const told = game.i18n.format("ep2e.psi.control.given", { sleight: "Animal Control", target: target.name, async: caster.name });
+              return game.messages.contents.find(message => !posted.has(message.id) && message.content.includes(told));
+            };
+            const release = () => endSustaining(caster, { itemId });
+            await fn({ caster, player, place, land, card, release });
+          });
+        } finally {
+          restoreDice3d();
+          restoreDice();
+          const left = tokens.filter(id => scene.tokens.has(id));
+          if (left.length) await scene.deleteEmbeddedDocuments("Token", left);
+          const all = game.messages.contents.filter(message => !posted.has(message.id)).map(message => message.id);
+          if (all.length) await ChatMessage.deleteDocuments(all);
+          if (!existing) await player.delete();
+        }
+      }
+
+      const handedOver = actor => Array.from(actor.effects).find(effect => effect.getFlag("eclipsephase", CONTROL_FLAG));
+
+      it("the compendium's Animal Control hands one unlinked token to the async's player and takes it back, leaving its twin and their world actor alone; the token follows its world actor's ownership afterwards", async function () {
+        this.timeout(40000);
+        await withTamer(({ caster, player, place, land, card, release }) => withTempActor({ type: "goon", name: "Quench Dog", system: { aptitudes: { wil: { value: 10 } } } }, async dog => {
+          await waitUntil(() => dog.getFlag("eclipsephase", "defaultMorphAdded"), 5000);
+          const [taken, twin] = await place([
+            { actorId: dog.id, actorLink: false, name: "Quench Dog A", x: 1300, y: 1700 },
+            { actorId: dog.id, actorLink: false, name: "Quench Dog B", x: 1300, y: 2000 }
+          ]);
+          assert.isFalse(taken.actor.testUserPermission(player, "OWNER"), "the player owns no dog to begin with");
+          assert.isNotOk(taken.delta._source.ownership, "an unlinked token starts without ownership of its own");
+
+          await land(taken.actor);
+          assert.strictEqual(handedOver(taken.actor).getFlag("eclipsephase", CONTROL_FLAG), caster.uuid);
+          assert.isTrue(taken.testUserPermission(player, "OWNER"), "the token goes with its actor");
+          assert.strictEqual(taken.delta.getUserLevel(player), OWNER, "as the server judges it");
+          assert.isFalse(twin.actor.testUserPermission(player, "OWNER"), "the twin stays the GM's");
+          assert.isFalse(dog.testUserPermission(player, "OWNER"), "and so does their world actor");
+          assert.isTrue(taken.actor.getFlag("eclipsephase", CONTROLLED_FLAG).mirrors);
+          await waitUntil(() => card(taken.actor), 8000);
+          assert.include(card(taken.actor).whisper, player.id);
+
+          assert.strictEqual(await release(), 1);
+          await waitUntil(() => !handedOver(taken.actor), 8000);
+          await waitUntil(() => !taken.actor.testUserPermission(player, "OWNER"), 8000);
+          assert.deepEqual(taken.delta._source.ownership, dog.ownership, "the token keeps a copy of its world actor's ownership");
+          assert.strictEqual(taken.delta.getUserLevel(player), dog.getUserLevel(player), "as the server judges it");
+
+          await dog.update({ [`ownership.${player.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER });
+          await waitUntil(() => taken.delta._source.ownership[player.id] === CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER, 8000);
+          assert.isTrue(taken.actor.testUserPermission(player, "OBSERVER"), "the copy follows the world actor");
+          assert.isTrue(twin.actor.testUserPermission(player, "OBSERVER"), "as the untouched twin does by itself");
+          return null;
+        }));
+      });
+
+      it("a linked token's actor is handed over as a whole, and the player ends with exactly what it had before: nothing, or its earlier level", async function () {
+        this.timeout(40000);
+        const OBSERVER = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
+        await withTamer(({ player, place, land, release }) => withTempActor({ type: "goon", name: "Quench Cat" }, cat => withTempActor({ type: "goon", name: "Quench Owl", ownership: { default: 0, [player.id]: OBSERVER } }, async owl => {
+          await waitUntil(() => [cat, owl].every(actor => actor.getFlag("eclipsephase", "defaultMorphAdded")), 5000);
+          await place([
+            { actorId: cat.id, actorLink: true, name: "Quench Cat", x: 1300, y: 1700 },
+            { actorId: owl.id, actorLink: true, name: "Quench Owl", x: 1300, y: 2000 }
+          ]);
+          const before = foundry.utils.deepClone(cat.ownership);
+
+          await land(cat);
+          assert.deepEqual(cat.getFlag("eclipsephase", CONTROLLED_FLAG), { users: { [player.id]: null } });
+          assert.strictEqual(await release(), 1);
+          await waitUntil(() => !handedOver(cat) && !cat.testUserPermission(player, "OWNER"), 8000);
+          await waitUntil(() => !cat.getFlag("eclipsephase", CONTROLLED_FLAG), 8000);
+          assert.deepEqual(cat.ownership, before, "the player's entry is gone again");
+
+          await land(owl);
+          assert.deepEqual(owl.getFlag("eclipsephase", CONTROLLED_FLAG), { users: { [player.id]: OBSERVER } });
+          assert.strictEqual(await release(), 1);
+          await waitUntil(() => !handedOver(owl) && !owl.testUserPermission(player, "OWNER"), 8000);
+          assert.strictEqual(owl.ownership[player.id], OBSERVER, "the player is an observer again");
+          return null;
+        })));
       });
     });
   }, { displayName: "Eclipse Phase: Areas" });

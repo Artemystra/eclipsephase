@@ -7,11 +7,12 @@ import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQue
 import { sleightOverTime, scaledOverTime, settleSleightOverTime, registerSleightOverTime, wearsWare, overTimeHalvers } from "../../module/rolls/psi.js";
 import { sleightField, fieldTracked, bodiesWithin, fieldTargets, fieldPass, FIELD_FLAG, FIELD_EFFECT } from "../../module/rolls/psi.js";
 import { lendableSkills, disordersOf, disorderChoices } from "../../module/rolls/psi.js";
+import { controllers, syncControl, registerControlHooks, resetTokenControl, CONTROL_FLAG, CONTROLLED_FLAG } from "../../module/rolls/psi.js";
 import { registerGrantHooks } from "../../module/common/doses.js";
 import { skillFloorSource, lentItemSkill, ownItemSkill, itemSuppressor, LENT_SKILL_FLAG, GRANTED_BY_FLAG, SUPPRESSED_ITEM_FLAG } from "../../module/common/general-helper-functions.js";
 import { inducedChanges, raiseLentSkill } from "../../module/common/general-sheet-functions.js";
-import { _ep30_missingLentSkill, _ep30_missingDisorder } from "../../module/common/migration.js";
-import { registerLandingRule, listLandingRules, registerFailOption } from "../../module/api/registry.js";
+import { _ep30_missingLentSkill, _ep30_missingDisorder, _ep30_missingControl } from "../../module/common/migration.js";
+import { registerLandingRule, listLandingRules, registerFailOption, getLandingRule } from "../../module/api/registry.js";
 import { cardFailures } from "../../module/rolls/cards.js";
 import { refuseForFamily, defenceDataset } from "../../module/rolls/attacks.js";
 import { isEffectBlueprint } from "../../module/effects.js";
@@ -680,7 +681,7 @@ describe("landing rules", () => {
       getFlag: (scope, key) => key === "taskCard" ? { targets: [], ...state } : { actorUuid: ana.uuid, targetedAttack, alternatives: { originalResult: result } }
     });
     const ids = message => cardFailures(message).map(entry => entry.id);
-    globalThis.fromUuidSync = () => ana;
+    jest.spyOn(globalThis, "fromUuidSync").mockReturnValue(ana);
 
     expect(ids(card({ data: { resultClass: "success", skillKey: "guns" } }, 3))).toEqual(["plain", "superior"]);
     expect(ids(card({ data: { resultClass: "fail", skillKey: "guns" } }, 2))).toEqual(["superior"]);
@@ -1713,5 +1714,196 @@ describe("sleights about mental disorders", () => {
     expect(_ep30_missingDisorder({ name: "Tranquility", type: "aspect", system: { landingRule: "none" } })).toEqual({ "system.landingRule": "calmDisorder" });
     expect(_ep30_missingDisorder({ name: "Tranquility", type: "aspect", system: { landingRule: "recharge" } })).toBeNull();
     expect(_ep30_missingDisorder({ name: "Spam", type: "aspect", system: {} })).toBeNull();
+  });
+});
+
+describe("a sleight that gives control over its target", () => {
+  const OWNER = 3;
+  const PLAYER = { id: "player1", isGM: false };
+  const OTHER = { id: "player2", isGM: false };
+  let users;
+
+  /**
+   * An async a player owns, knowing the compendium's Animal Control.
+   * @returns {Promise<Actor>} The async
+   */
+  async function tamer() {
+    const caster = async();
+    await caster.createEmbeddedDocuments("Item", [{ ...loadPackItem("psi-sleights/Animal_Control_AmDEH045uuR3JMYP.json"), _id: "animal1" }]);
+    caster.ownership = { default: 0, [PLAYER.id]: OWNER };
+    return caster;
+  }
+
+  /**
+   * An animal nobody but the GM owns.
+   * @param {Object} [ownership] - Further ownership levels
+   * @returns {Actor} The animal
+   */
+  function animal(ownership = {}) {
+    const beast = makeActor({ type: "goon", name: "Smart Dog", system: { aptitudes: { wil: { value: 10 } } }, items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }] });
+    beast.ownership = { default: 0, ...ownership };
+    return beast;
+  }
+
+  const handedOver = actor => sleightEffects(actor).find(effect => effect.flags.eclipsephase[CONTROL_FLAG]);
+
+  beforeEach(() => {
+    users = game.users;
+    game.users = Object.assign([PLAYER, OTHER], { activeGM: { id: game.user.id }, get: id => [PLAYER, OTHER].find(user => user.id === id) ?? null });
+    registerControlHooks();
+  });
+
+  afterEach(() => {
+    game.users = users;
+  });
+
+  test("the compendium's Animal Control carries the rule, and the rule says that it gives control", () => {
+    expect(loadPackItem("psi-sleights/Animal_Control_AmDEH045uuR3JMYP.json").system.landingRule).toBe("control");
+    expect(getLandingRule("control").givesControl).toBe(true);
+  });
+
+  test("Animal Control makes the async's players owners of the target while it lasts, tells them and the GMs, and hands the target back", async () => {
+    const caster = await tamer();
+    const dog = animal({ [OTHER.id]: 2 });
+    await landOn(caster, "animal1", dog, 30);
+    await until(() => dog.ownership[PLAYER.id] === OWNER);
+
+    expect(handedOver(dog).flags.eclipsephase[CONTROL_FLAG]).toBe(caster.uuid);
+    expect(controllers(dog)).toEqual([PLAYER.id]);
+    expect(dog.ownership).toEqual({ default: 0, [OTHER.id]: 2, [PLAYER.id]: OWNER });
+    expect(dog.getFlag("eclipsephase", CONTROLLED_FLAG)).toEqual({ users: { [PLAYER.id]: null } });
+    const card = createdMessages.at(-1);
+    expect(card.content ?? JSON.stringify(card)).toContain("ep2e.psi.control.given");
+    expect(card.whisper).toEqual(expect.arrayContaining([PLAYER.id]));
+    expect(card.whisper).not.toContain(OTHER.id);
+
+    await dog.deleteEmbeddedDocuments("ActiveEffect", [handedOver(dog).id]);
+    await until(() => !(PLAYER.id in dog.ownership));
+    expect(dog.ownership).toEqual({ default: 0, [OTHER.id]: 2 });
+    expect(dog.getFlag("eclipsephase", CONTROLLED_FLAG)).toBeUndefined();
+  });
+
+  test("a player gets back the level it had, and an effect that is switched off hands nothing over", async () => {
+    const caster = await tamer();
+    const dog = animal({ [PLAYER.id]: 2 });
+    await landOn(caster, "animal1", dog, 30);
+    await until(() => dog.ownership[PLAYER.id] === OWNER);
+    expect(dog.getFlag("eclipsephase", CONTROLLED_FLAG).users).toEqual({ [PLAYER.id]: 2 });
+
+    await handedOver(dog).update({ disabled: true });
+    await until(() => dog.ownership[PLAYER.id] === 2);
+    expect(controllers(dog)).toEqual([]);
+    await handedOver(dog).update({ disabled: false });
+    await until(() => dog.ownership[PLAYER.id] === OWNER);
+    expect(dog.ownership[PLAYER.id]).toBe(OWNER);
+
+    await dog.deleteEmbeddedDocuments("ActiveEffect", [handedOver(dog).id]);
+    await until(() => dog.ownership[PLAYER.id] === 2);
+    expect(dog.ownership).toEqual({ default: 0, [PLAYER.id]: 2 });
+  });
+
+  test("the target stays handed over for as long as one effect names the players", async () => {
+    const caster = await tamer();
+    const dog = animal();
+    await landOn(caster, "animal1", dog, 30);
+    await until(() => dog.ownership[PLAYER.id] === OWNER);
+    const first = handedOver(dog);
+    const [second] = await dog.createEmbeddedDocuments("ActiveEffect", [{ name: "Leash", flags: { eclipsephase: { [CONTROL_FLAG]: caster.uuid } } }]);
+
+    await dog.deleteEmbeddedDocuments("ActiveEffect", [first.id]);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(dog.ownership[PLAYER.id]).toBe(OWNER);
+    await dog.deleteEmbeddedDocuments("ActiveEffect", [second.id]);
+    await until(() => !(PLAYER.id in dog.ownership));
+    expect(dog.ownership).toEqual({ default: 0 });
+  });
+
+  test("an unlinked token is handed over alone: it keeps a copy of its world actor's ownership, which follows that actor from then on", async () => {
+    const caster = await tamer();
+    const scene = { uuid: "Scene.s1", tokens: [] };
+    const data = { type: "goon", name: "Stray", ownership: { default: 0, [OTHER.id]: 2 }, system: { aptitudes: { wil: { value: 10 } } }, items: [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }] };
+    const husk = makeUnlinkedToken(scene, data);
+    const world = makeActor(data);
+    const mirrors = () => husk.getFlag("eclipsephase", CONTROLLED_FLAG)?.mirrors === true;
+    husk.token.baseActor = world;
+    husk.token.delta = { get _source() { return { ownership: mirrors() ? husk.ownership : null }; }, update: changes => husk.update(changes) };
+    jest.spyOn(world, "getDependentTokens").mockReturnValue([husk.token]);
+    expect(await syncControl(husk)).toBe(false);
+    expect(mirrors()).toBe(false);
+
+    await landOn(caster, "animal1", husk, 30);
+    await until(() => husk.ownership[PLAYER.id] === OWNER);
+    expect(husk.ownership).toEqual({ default: 0, [OTHER.id]: 2, [PLAYER.id]: OWNER });
+    expect(husk.getFlag("eclipsephase", CONTROLLED_FLAG)).toEqual({ mirrors: true });
+    expect(world.ownership).toEqual({ default: 0, [OTHER.id]: 2 });
+
+    await husk.deleteEmbeddedDocuments("ActiveEffect", [handedOver(husk).id]);
+    await until(() => !(PLAYER.id in husk.ownership));
+    expect(husk.ownership).toEqual({ default: 0, [OTHER.id]: 2 });
+    expect(mirrors()).toBe(true);
+
+    await world.update({ [`ownership.${OTHER.id}`]: OWNER });
+    await until(() => husk.ownership[OTHER.id] === OWNER);
+    expect(husk.ownership).toEqual({ default: 0, [OTHER.id]: OWNER });
+  });
+
+  test("a player's client lets go of an unlinked token that changed hands and draws it anew where the player lost it", () => {
+    const scene = { uuid: "Scene.s1", tokens: [] };
+    const husk = makeUnlinkedToken(scene, { type: "goon", name: "Stray" });
+    const world = makeActor({ type: "goon", name: "World" });
+    const drawn = (isOwner) => ({ isOwner, release: jest.fn(), renderFlags: { set: jest.fn() } });
+    const tokens = globalThis.canvas?.tokens;
+    const canvas = globalThis.canvas ?? (globalThis.canvas = {});
+    canvas.tokens = { cycleTokens: jest.fn() };
+    try {
+      husk.token.object = drawn(false);
+      resetTokenControl(husk, { ownership: {} });
+      expect(husk.token.object.release).not.toHaveBeenCalled();
+
+      game.user.isGM = false;
+      resetTokenControl(husk, { name: "Other" });
+      resetTokenControl(world, { ownership: {} });
+      expect(husk.token.object.release).not.toHaveBeenCalled();
+
+      resetTokenControl(husk, { ownership: {} });
+      expect(husk.token.object.release).toHaveBeenCalledTimes(1);
+      expect(husk.token.object.renderFlags.set).toHaveBeenCalledWith({ redraw: true });
+      expect(canvas.tokens.cycleTokens).toHaveBeenCalledWith(true, true);
+
+      husk.token.object = drawn(true);
+      resetTokenControl(husk, { ownership: {} });
+      expect(husk.token.object.release).toHaveBeenCalledTimes(1);
+      expect(husk.token.object.renderFlags.set).not.toHaveBeenCalled();
+    } finally {
+      game.user.isGM = true;
+      canvas.tokens = tokens;
+    }
+  });
+
+  test("an async no player owns hands nothing over and posts no card, and only the active GM's client changes ownership", async () => {
+    const caster = await tamer();
+    caster.ownership = { default: 0 };
+    const dog = animal();
+    const before = createdMessages.length;
+    await landOn(caster, "animal1", dog, 30);
+    await until(() => sleightEffects(dog).length === 1);
+    expect(controllers(dog)).toEqual([]);
+    expect(await syncControl(dog)).toBe(false);
+    expect(createdMessages.slice(before).some(message => (message.content ?? JSON.stringify(message)).includes("ep2e.psi.control"))).toBe(false);
+
+    caster.ownership = { default: 0, [PLAYER.id]: OWNER };
+    game.users.activeGM = { id: "another-gm" };
+    const cat = animal();
+    await landOn(caster, "animal1", cat, 30);
+    await until(() => sleightEffects(cat).length === 1);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(handedOver(cat)).toBeTruthy();
+    expect(cat.ownership).toEqual({ default: 0 });
+  });
+
+  test("an Animal Control placed before 3.0 gets its special effect, one set by hand does not", () => {
+    expect(_ep30_missingControl({ name: "Animal Control", type: "aspect", system: {} })).toEqual({ "system.landingRule": "control" });
+    expect(_ep30_missingControl({ name: "Animal Control", type: "aspect", system: { landingRule: "query" } })).toBeNull();
+    expect(_ep30_missingControl({ name: "Puppeteer", type: "aspect", system: {} })).toBeNull();
   });
 });

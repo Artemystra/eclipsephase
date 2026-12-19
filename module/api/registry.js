@@ -308,8 +308,9 @@ export function listFailOptions(actor, context = {}) {
  * Registers a special effect a sleight can have on landing, offered on the sleight's sheet.
  * @param {String} id - The value of the sleight's system.landingRule
  * @param {Object} definition - label (localization key), onLand(context), and optionally instant
- *   (leaves no timed effect), bindsSkill (the effect carries a chosen skill), onReland(context)
- *   after a pool point improved the result, choose(context) for the button on its card
+ *   (leaves no timed effect), bindsSkill (the effect carries a chosen skill), givesControl (the
+ *   async's players own the target while the effect works), onReland(context) after a pool point
+ *   improved the result, choose(context) for the button on its card
  * @returns {Boolean} True when registered
  */
 export function registerLandingRule(id, definition = {}) {

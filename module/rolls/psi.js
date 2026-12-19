@@ -268,6 +268,7 @@ export function registerPsiEffectSocket(){
     if (psiEffectSocketRegistered) return;
     psiEffectSocketRegistered = true;
     registerSleightOverTime();
+    registerControlHooks();
     registerSocketActions({ fieldPass: ({ sceneId }) => fieldPass(game.scenes?.get?.(sceneId) ?? globalThis.canvas?.scene), queryAnswer: answerQuery, psiLockOut: setLockOut, psiSensed: setSensed, sleightEffect: setSleightEffect, sustainTarget: setSustainTarget, sleightHealing: healFromSleight, sleightChoice: applySleightChoice, interferenceStrikes: ({ messageId }) => strikeWithInterference(messageId), controlInfluence: payload => inOrder(payload.messageId, () => settleControlledInfluence(payload)), endSustain: async ({ actorUuid, attackId }) => endSustaining(await fromUuid(actorUuid), { attackId }) });
     game.socket.on(PSI_SOCKET_NAME, async payload => {
         if (!game.user.isGM || payload?.action !== "rollPsiEffect") return;
@@ -1247,7 +1248,8 @@ export async function sleightEffectData(landing, potency, { target, onAsync = fa
                 overTimeState: { ticks: 0 },
                 choice: choosing ? { rule: landing.rule, skillKey: null, skillName: null } : null,
                 breaksContact: !onAsync && rule?.breaksContact === true
-            }
+            },
+            ...(!onAsync && rule?.givesControl === true && landing.asyncUuid ? { [CONTROL_FLAG]: landing.asyncUuid } : {})
         }
     });
 }
@@ -1698,6 +1700,141 @@ export async function applySleightChoice(request) {
     return true;
 }
 
+// The flag of an effect that hands its bearer to the players of another actor for as long as it
+// works: that actor's uuid. And the flag on the bearer that keeps what those players had before.
+export const CONTROL_FLAG = "control";
+export const CONTROLLED_FLAG = "controlled";
+
+/**
+ * The players an actor's running effects hand it to: the player owners of every actor such an
+ * effect names. An effect that is switched off or has run out hands nothing over.
+ * @param {Actor} actor - The controlled actor
+ * @returns {String[]} User ids
+ */
+export function controllers(actor) {
+    const ids = new Set();
+    for (const effect of actor?.effects ?? []) {
+        const uuid = effect.flags?.eclipsephase?.[CONTROL_FLAG];
+        if (!uuid || effect.disabled || effect.duration?.expired === true) continue;
+        const master = fromUuidSync(uuid);
+        if (master) defenders(master).forEach(id => ids.add(id));
+    }
+    return [...ids].sort();
+}
+
+/**
+ * Brings the ownership of an unlinked token that had none of its own in line: a copy of its world
+ * actor's, with the players its effects name as owners. Foundry does not let a token drop its own
+ * ownership again, so the copy stays, marked, and follows the world actor from then on. It is
+ * written to the token's own data: an update of the token's actor is compared with what the actor
+ * shows, and that follows the world actor by itself while the token's own data does not.
+ * @param {Actor} actor - The token's actor
+ * @param {String[]} wanted - The players its effects name
+ * @param {Boolean} marked - Whether the token is marked as mirroring already
+ * @returns {Promise<Boolean>} True when something changed
+ */
+async function mirrorControl(actor, wanted, marked) {
+    const delta = actor.token.delta;
+    const own = delta._source?.ownership ?? {};
+    const target = { ...(actor.token.baseActor?.ownership ?? {}), ...Object.fromEntries(wanted.map(id => [id, CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER])) };
+    const same = Object.keys(own).length === Object.keys(target).length && Object.entries(target).every(([id, level]) => own[id] === level);
+    if (same) return false;
+    const ownership = foundry.data.operators.ForcedReplacement.create(target);
+    await delta.update(marked ? { ownership } : { ownership, [`flags.eclipsephase.${CONTROLLED_FLAG}.mirrors`]: true });
+    return true;
+}
+
+/**
+ * Brings an actor's ownership in line with the effects that hand it over: the players they name
+ * become owners, and whoever is no longer named gets back what they had. An unlinked token is
+ * handed over alone, see mirrorControl. The ownership is always written as a whole, as Foundry's
+ * own dialog does: it takes no single entry away. Meant for a GM's client.
+ * @param {Actor} actor - The controlled actor
+ * @returns {Promise<Boolean>} True when something changed
+ */
+export async function syncControl(actor) {
+    const wanted = controllers(actor);
+    const kept = actor.getFlag("eclipsephase", CONTROLLED_FLAG) ?? null;
+    const mirrors = kept ? kept.mirrors === true : actor.isToken === true && !actor.token?.delta?._source?.ownership;
+    if (mirrors) return wanted.length || kept ? mirrorControl(actor, wanted, !!kept) : false;
+    const users = { ...(kept?.users ?? {}) };
+    const added = wanted.filter(id => !(id in users));
+    const dropped = Object.keys(users).filter(id => !wanted.includes(id));
+    if (!added.length && !dropped.length) return false;
+    const ownership = { ...actor.ownership };
+    for (const id of added) {
+        users[id] = ownership[id] ?? null;
+        ownership[id] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
+    }
+    for (const id of dropped) {
+        if (users[id] === null) delete ownership[id];
+        else ownership[id] = users[id];
+        delete users[id];
+    }
+    const { ForcedDeletion, ForcedReplacement } = foundry.data.operators;
+    await actor.update({ ownership: ForcedReplacement.create(ownership), [`flags.eclipsephase.${CONTROLLED_FLAG}`]: wanted.length ? ForcedReplacement.create({ users }) : new ForcedDeletion() });
+    return true;
+}
+
+// Per controlled actor the hand-over that is under way, so the next one starts from its result.
+const controlQueue = new Map();
+
+/**
+ * What Foundry does on a player's client when a world actor changes hands, done for an unlinked
+ * token's actor too, where Foundry leaves it out: the token is let go, drawn anew where the player
+ * no longer owns it, and the next owned token is taken up.
+ * @param {Actor} actor - The actor that changed
+ * @param {Object} changes - What changed
+ * @returns {void}
+ */
+export function resetTokenControl(actor, changes) {
+    if (game.user.isGM || !actor.isToken || !changes || !("ownership" in changes)) return;
+    const token = actor.token?.object;
+    if (!token) return;
+    token.release();
+    if (!token.isOwner) token.renderFlags.set({ redraw: true });
+    canvas.tokens.cycleTokens(true, true);
+}
+
+/**
+ * Follows the effects that hand an actor over, on the active GM's client: whenever one is placed,
+ * changed or removed, the actor's ownership is brought in line, one change after the other. A
+ * token whose ownership mirrors its world actor's follows that actor's ownership too. A player's
+ * client resets its hold on an unlinked token that changed hands.
+ * @returns {void}
+ */
+export function registerControlHooks() {
+    const queue = actor => {
+        const next = (controlQueue.get(actor.uuid) ?? Promise.resolve()).then(() => syncControl(actor)).catch(error => console.error("Eclipse Phase | The hand-over of an actor failed.", error));
+        controlQueue.set(actor.uuid, next);
+    };
+    const follow = effect => {
+        if (!isActiveGM() || !effect.flags?.eclipsephase?.[CONTROL_FLAG] || effect.parent?.documentName !== "Actor") return;
+        queue(effect.parent);
+    };
+    for (const event of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(event, follow);
+    Hooks.on("updateActor", resetTokenControl);
+    Hooks.on("updateActor", (actor, changes) => {
+        if (!isActiveGM() || actor.isToken || !changes || !("ownership" in changes)) return;
+        for (const token of actor.getDependentTokens?.() ?? []) {
+            if (!token.actorLink && token.actor?.getFlag("eclipsephase", CONTROLLED_FLAG)?.mirrors) queue(token.actor);
+        }
+    });
+}
+
+/**
+ * Tells the async's players and the GMs that a sleight handed its target over for as long as it
+ * lasts. An async no player owns gets no card.
+ * @param {Object} context - target, async and landing
+ * @returns {Promise<void>} Resolves once the card is posted
+ */
+async function landControl({ target, async, landing }) {
+    const players = async ? defenders(async) : [];
+    if (!players.length) return;
+    const headline = game.i18n.format("ep2e.psi.control.given", { sleight: landing.name, target: target.name, async: async.name });
+    await postCard(async, { icon: "fa-brain", color: "--iconBlue", headline }, {}, [...new Set([...players, ...gmList()])]);
+}
+
 const postLandingCard = ({ attack, target, async, landing, result }) => offerLandingChoice(attack, target, async, landing, result);
 registerLandingRule("shockEffect", { label: "ep2e.item.aspect.table.landingRule.shockEffect", instant: true, onLand: landShock });
 registerLandingRule("painEffect", { label: "ep2e.item.aspect.table.landingRule.painEffect", instant: true, onLand: landPain });
@@ -1708,6 +1845,7 @@ registerLandingRule("failSkill", { label: "ep2e.item.aspect.table.landingRule.fa
 registerLandingRule("boostSkill", { label: "ep2e.item.aspect.table.landingRule.boostSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseBoostedSkill });
 registerLandingRule("lendSkill", { label: "ep2e.item.aspect.table.landingRule.lendSkill", bindsSkill: true, onLand: postLandingCard, choose: chooseLentSkill });
 registerLandingRule("lendDisorder", { label: "ep2e.item.aspect.table.landingRule.lendDisorder", bindsChoice: true, onLand: postLandingCard, choose: chooseDisorder });
+registerLandingRule("control", { label: "ep2e.item.aspect.table.landingRule.control", givesControl: true, onLand: landControl });
 registerLandingRule("calmDisorder", { label: "ep2e.item.aspect.table.landingRule.calmDisorder", bindsChoice: true, onLand: postLandingCard, choose: chooseDisorder });
 registerLandingRule("recharge", { label: "ep2e.item.aspect.table.landingRule.recharge", instant: true, onLand: postLandingCard });
 registerLandingRule("query", { label: "ep2e.item.aspect.table.landingRule.query", instant: true, onLand: landQuery });

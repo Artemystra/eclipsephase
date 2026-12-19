@@ -995,6 +995,9 @@
         "damage": "伤害",
         "rollTitle": "已恢复"
       },
+      "control": {
+        "given": "{sleight}命中了{target}。在其持续期间，{async}的玩家代{target}行动：其指示物与角色卡归他们所有。"
+      },
       "choice": {
         "recharge": "{sleight}：{target} 可将下一个复杂动作用作短暂恢复，无需通常时间。不提供额外恢复。",
         "errorGM": "{sleight} 作用于 {target}：由你选择的一次技能检定失败。请在效果结束前使用检定卡片上的按钮。",
@@ -1358,6 +1361,7 @@
             "lendSkill": "借出异能者的一项技能",
             "lendDisorder": "分享异能者的一项障碍",
             "calmDisorder": "缓解目标的一项障碍",
+            "control": "交出对目标的控制",
             "blockSkill": "封锁技能",
             "failSkill": "诱发失误",
             "recharge": "快速恢复",

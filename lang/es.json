@@ -996,6 +996,9 @@
         "damage": "daño",
         "rollTitle": "Curado"
       },
+      "control": {
+        "given": "{sleight} ha alcanzado a {target}. Mientras dure, los jugadores de {async} actúan por {target}: su token y su hoja son suyos."
+      },
       "choice": {
         "recharge": "{sleight}: {target} puede usar su siguiente acción compleja como recarga corta, sin el tiempo habitual. No da una recarga adicional.",
         "errorGM": "{sleight} en {target}: una prueba de habilidad que elijas falla. Usa el botón de la tarjeta de la prueba antes de que acabe el efecto.",
@@ -1359,6 +1362,7 @@
             "lendSkill": "Prestar una habilidad del async",
             "lendDisorder": "Compartir un trastorno del async",
             "calmDisorder": "Aliviar un trastorno del objetivo",
+            "control": "Dar el control sobre el objetivo",
             "blockSkill": "Bloquear habilidad",
             "failSkill": "Inducir error",
             "recharge": "Recarga rápida",

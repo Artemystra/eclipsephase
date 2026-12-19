@@ -1014,6 +1014,9 @@
         "damage": "damage",
         "rollTitle": "Healed"
       },
+      "control": {
+        "given": "{sleight} landed on {target}. For as long as it lasts, the players of {async} act for {target}: its token and its sheet are theirs."
+      },
       "choice": {
         "recharge": "{sleight}: {target} may spend their next complex action as a short recharge, without the usual time. It gives no extra recharge.",
         "errorGM": "{sleight} on {target}: a skill test of your choice fails. Use the button on the test's card before the effect runs out.",
@@ -1381,6 +1384,7 @@
             "lendSkill": "Lend one of the async's skills",
             "lendDisorder": "Share one of the async's disorders",
             "calmDisorder": "Relieve the target of a disorder",
+            "control": "Give control over the target",
             "blockSkill": "Block a skill",
             "failSkill": "Induce an error",
             "recharge": "Quick recharge",

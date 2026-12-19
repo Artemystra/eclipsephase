@@ -996,6 +996,9 @@
         "damage": "dano",
         "rollTitle": "Curado"
       },
+      "control": {
+        "given": "{sleight} atingiu {target}. Enquanto durar, os jogadores de {async} agem por {target}: seu token e sua ficha são deles."
+      },
       "choice": {
         "recharge": "{sleight}: {target} pode usar a próxima ação complexa como recarga curta, sem o tempo habitual. Não concede recarga extra.",
         "errorGM": "{sleight} em {target}: um teste de perícia à sua escolha falha. Use o botão no cartão do teste antes do fim do efeito.",
@@ -1359,6 +1362,7 @@
             "lendSkill": "Emprestar uma perícia do async",
             "lendDisorder": "Compartilhar um transtorno do async",
             "calmDisorder": "Aliviar um transtorno do alvo",
+            "control": "Dar o controle sobre o alvo",
             "blockSkill": "Bloquear perícia",
             "failSkill": "Induzir erro",
             "recharge": "Recarga rápida",

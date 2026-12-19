@@ -1006,6 +1006,9 @@
         "damage": "Schaden",
         "rollTitle": "Geheilt"
       },
+      "control": {
+        "given": "{sleight} ist auf {target} gelandet. Solange der Sleight anhält, handeln die Spieler von {async} für {target}: Token und Sheet gehören ihnen."
+      },
       "choice": {
         "recharge": "{sleight}: {target} kann die nächste komplexe Aktion als kurze Erholung nutzen, ohne die übliche Zeit. Das gibt keine zusätzliche Erholung.",
         "errorGM": "{sleight} auf {target}: Ein Fertigkeitstest deiner Wahl schlägt fehl. Nutze den Button auf der Testkarte, bevor die Wirkung endet.",
@@ -1372,6 +1375,7 @@
             "lendSkill": "Einen Skill des Async verleihen",
             "lendDisorder": "Eine Störung des Async teilen",
             "calmDisorder": "Eine Störung des Ziels lindern",
+            "control": "Kontrolle über das Ziel geben",
             "blockSkill": "Fertigkeit sperren",
             "failSkill": "Fehler auslösen",
             "recharge": "Schnelle Erholung",

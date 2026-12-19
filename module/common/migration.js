@@ -4152,6 +4152,33 @@ export async function migrationPre30Disorders() {
   await game.settings.set("eclipsephase", "migrationVersion", DISORDER_MIGRATION);
 }
 
+export const CONTROL_MIGRATION = "2.9.0.17";
+
+/**
+ * The special effect an Animal Control placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingControl(item) {
+  if (item.type !== "aspect" || item.name !== "Animal Control") return null;
+  if (item.system?.landingRule && item.system.landingRule !== "none") return null;
+  return { "system.landingRule": "control" };
+}
+
+/**
+ * Lets every Animal Control placed before 3.0 give control over its target: the world's own items,
+ * every actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Control() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const control = _ep30_missingControl(item);
+    if (control) await item.update(control);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", CONTROL_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}

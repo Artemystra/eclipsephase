@@ -475,6 +475,7 @@ Hooks.once("ready", async function() {
   const beforeFields = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.FIELD_MIGRATION, gameVersion);
   const beforeLentSkill = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.LENT_SKILL_MIGRATION, gameVersion);
   const beforeDisorders = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.DISORDER_MIGRATION, gameVersion);
+  const beforeControl = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.CONTROL_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -832,6 +833,9 @@ Hooks.once("ready", async function() {
 
   // Mental disorders are marked on their traits.
   if (beforeDisorders && (!before29 || startMigration)) await update.migrationPre30Disorders();
+
+  // Animal Control gives control over its target.
+  if (beforeControl && (!before29 || startMigration)) await update.migrationPre30Control();
 
     if(endMigration){
       await migrationEnd(endMigration)

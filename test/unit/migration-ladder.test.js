@@ -2,7 +2,7 @@ import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } fr
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.16";
+const LATEST_MIGRATION = "2.9.0.17";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -1223,6 +1223,28 @@ describe("the 3.0 mark on mental disorders", () => {
       expect(updated.length).toBe(3);
     } finally {
       for (const entry of items) game.items.delete(entry.id);
+    }
+  });
+});
+
+describe("the 3.0 control Animal Control gives", () => {
+  test("a world past the disorder step lets an old Animal Control give control, leaves one set by hand alone, once", async () => {
+    const updated = [];
+    const sleight = (id, name, system = {}) => ({ id, name, type: "aspect", system, effects: [], update: async data => updated.push([id, data]) });
+    const items = [
+      sleight("animal", "Animal Control", { psiType: "gamma", duration: "sustained" }),
+      sleight("own", "Animal Control", { psiType: "gamma", duration: "sustained", landingRule: "query" }),
+      sleight("stab", "Psychic Stab", { psiType: "gamma", duration: "instant" })
+    ];
+    for (const item of items) game.items.set(item.id, item);
+    try {
+      expect(await runLadderFrom("2.9.0.16")).toEqual([]);
+      expect(updated).toEqual([["animal", { "system.landingRule": "control" }]]);
+      expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+      await runLadderFrom(LATEST_MIGRATION);
+      expect(updated.length).toBe(1);
+    } finally {
+      for (const item of items) game.items.delete(item.id);
     }
   });
 });
