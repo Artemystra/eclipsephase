@@ -2092,6 +2092,21 @@ export function sceneSightDefaults(data) {
   return Object.keys(defaults).length ? defaults : null;
 }
 
+/**
+ * What an existing scene with token vision still needs so that sight works in it as in a new one:
+ * daylight that goes out once the scene is set darker than dusk.
+ * @param {Scene} scene - The scene
+ * @returns {Object|null} The changes to make, null when it needs none
+ */
+export function sceneSightChanges(scene) {
+  if (!scene?.tokenVision) return null;
+  const light = scene.environment?.globalLight ?? {};
+  const changes = {};
+  if (light.enabled !== true) changes[GLOBAL_LIGHT] = true;
+  if (light.darkness?.max !== DUSK) changes[GLOBAL_LIGHT_ENDS] = DUSK;
+  return Object.keys(changes).length ? changes : null;
+}
+
 const shapes = new WeakMap();
 
 /**

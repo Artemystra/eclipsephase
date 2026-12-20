@@ -1715,13 +1715,13 @@
       },
       "visual": {
         "sensors": {
-          "notice": "{actor} trägt {count} Portable Sensor(s) ohne Art. Ein Portable Sensor ist jetzt ein Sensor einer Art und gibt die Sicht dieser Art. Wähle, welche Art jeder von ihnen ist.",
-          "button": "Sensorarten zuweisen",
+          "notice": "{actor} trägt {count} Portable Sensor(s) ohne Typ. Jeder Portable Sensor ist jetzt ein bestimmter Sensortyp und gibt die passende Sicht. Wähle für jeden einen Typ.",
+          "button": "Sensortypen wählen",
           "title": "Portable Sensors",
-          "hint": "Wähle die Art jedes Sensors. Ein Sensor ohne Art bleibt, wie er ist, und gibt keine Sicht.",
-          "none": "Noch keine Art",
+          "hint": "Wähle für jeden Sensor einen Typ. Ein Sensor ohne Typ bleibt, wie er ist, und gibt keine Sicht.",
+          "none": "Noch kein Typ",
           "assign": "Zuweisen",
-          "nothingLeft": "{actor} trägt keinen Portable Sensor ohne Art mehr."
+          "nothingLeft": "{actor} trägt keinen Portable Sensor ohne Typ mehr."
         },
         "headline": "Visual Modifier",
         "effectName": "Visual Modifier",
@@ -2912,7 +2912,7 @@
         "migrate": "Jetzt migrieren!",
         "close": "Ohne Migration schließen",
         "vision": "Migrieren und Sicht aktualisieren",
-        "visionHint": "„Migrieren und Sicht aktualisieren“ schaltet zusätzlich die Sicht aller bestehenden Charaktere und aller ausgesetzten Drohnen ein: bei ihren Tokens in allen Szenen und bei denen, die künftig platziert werden. Neue Charaktere und Drohnen sehen ohnehin selbst. Ohne das schaltest du die Sicht eines Tokens in seinen Einstellungen ein.",
+        "visionHint": "„Migrieren und Sicht aktualisieren“ schaltet zusätzlich die Sicht aller bestehenden Charaktere und aller ausgesetzten Drohnen ein: bei ihren Tokens in allen Szenen und bei denen, die künftig platziert werden. Jede Szene mit Tokensicht bekommt globale Beleuchtung, die über einer Dunkelheit von 0.4 erlischt, wie neue Szenen auch. Neue Charaktere und Drohnen sehen ohnehin selbst. Ohne das schaltest du die Sicht eines Tokens in seinen Einstellungen ein.",
         "unreadableRanges": "Diese Waffenreichweiten ließen sich nicht als Meter lesen und blieben unverändert. Bitte trag sie im Waffenbogen als Zahl ein:<br>{list}"
       }
     },

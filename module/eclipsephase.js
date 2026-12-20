@@ -477,6 +477,7 @@ Hooks.once("ready", async function() {
   const beforeDisorders = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.DISORDER_MIGRATION, gameVersion);
   const beforeControl = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.CONTROL_MIGRATION, gameVersion);
   const beforeMeshInserts = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.MESH_INSERTS_MIGRATION, gameVersion);
+  const beforeBadLuck = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.BAD_LUCK_MIGRATION, gameVersion);
   let sight = false;
   //For testing against the latest version: game.system.version
 
@@ -795,51 +796,53 @@ Hooks.once("ready", async function() {
     if (migration.cancelled) return;
     sight = !!migration.vision;
   }
-  // A world already on 2.9 when the conditions came along picks them up quietly.
-  if (!before29 && beforeConditions) await update.migrationPre29Conditions({ silent: true });
-  // Characters' items find their place with the inventory on bodies - unless an earlier step was
-  // put off, which must not be stamped past.
-  if (beforeInventory && (!before29 || startMigration)) await update.migrationPre30Inventory();
-  // Whoever was jamming the retired way is back in its own body.
-  if (beforeJam && (!before29 || startMigration)) await update.migrationPre30Jam();
-  // Items that give or hide from a sight or sense get what their compendium entries have.
-  if (beforeSenses && (!before29 || startMigration)) await update.migrationPre30Senses();
-  // Existing characters and drones see for themselves where the GM chose so.
-  if (before30 && (!before29 || startMigration)) await update.migrationPre30Vision(sight);
-  // Tacnets of before 3.0 become rows of the section Visual Modifier.
-  if (beforeTacnet && (!before29 || startMigration)) await update.migrationPre30Tacnet();
-  // Psi Defense and Psi Vulnerability traits change the defence against psi.
-  if (beforePsiDefense && (!before29 || startMigration)) await update.migrationPre30PsiDefense();
-  // Psi Camouflage traits make their bearer harder to find with psi.
-  if (beforePsiCamouflage && (!before29 || startMigration)) await update.migrationPre30PsiCamouflage();
-  // Psi-Kick lets someone without Psi default the Psi skill.
-  if (beforePsiKick && (!before29 || startMigration)) await update.migrationPre30PsiKick();
-  // Epsilon sleights are for NPCs and Threats only, and Strip Memory lasts days.
-  if (beforeEpsilon && (!before29 || startMigration)) await update.migrationPre30Epsilon();
-
-  // Sleights carry their optional bonuses, and Negative Refraction its invisibility.
-  if (beforeOptionalBonuses && (!before29 || startMigration)) await update.migrationPre30OptionalBonuses();
-
-  // Sense Infection asks its question.
-  if (beforeQuery && (!before29 || startMigration)) await update.migrationPre30Query();
-
-  // Pyrokinesis and Cryokinesis deal their damage over time.
-  if (beforeSleightOverTime && (!before29 || startMigration)) await update.migrationPre30SleightOverTime();
-
-  // Static and the epsilon fields work around the async.
-  if (beforeFields && (!before29 || startMigration)) await update.migrationPre30Fields();
-
-  // Implant Skill lends a skill.
-  if (beforeLentSkill && (!before29 || startMigration)) await update.migrationPre30LentSkill();
-
-  // Mental disorders are marked on their traits.
-  if (beforeDisorders && (!before29 || startMigration)) await update.migrationPre30Disorders();
-
-  // Animal Control gives control over its target.
-  if (beforeControl && (!before29 || startMigration)) await update.migrationPre30Control();
-
-  // Mesh Inserts are marked, so a deployed body that has them sends its owner what it sees.
-  if (beforeMeshInserts && (!before29 || startMigration)) await update.migrationPre30MeshInserts();
+  // What 3.0 changes runs step by step under one progress bar. Every step stamps the world, so a
+  // run that was cancelled goes on where it stopped. A world below 2.9 that put its migration off
+  // runs none of them, so it is not stamped past the earlier steps.
+  const steps30 = [
+    // A world already on 2.9 when the conditions came along picks them up here.
+    { due: !before29 && beforeConditions, name: "Conditions", run: () => update.migrationPre29Conditions({ silent: true }) },
+    // Characters' items find their place with the inventory on bodies.
+    { due: beforeInventory, name: "Inventory", run: () => update.migrationPre30Inventory() },
+    // Whoever was jamming the retired way is back in its own body.
+    { due: beforeJam, name: "Jamming", run: () => update.migrationPre30Jam() },
+    // Items that give or hide from a sight or sense get what their compendium entries have.
+    { due: beforeSenses, name: "Sights and senses", run: () => update.migrationPre30Senses() },
+    // Existing characters and drones see for themselves where the GM chose so.
+    { due: before30, name: "Sight", run: () => update.migrationPre30Vision(sight) },
+    // Tacnets of before 3.0 become rows of the section Visual Modifier.
+    { due: beforeTacnet, name: "TacNets", run: () => update.migrationPre30Tacnet() },
+    // Psi Defense and Psi Vulnerability traits change the defence against psi.
+    { due: beforePsiDefense, name: "Psi Defense", run: () => update.migrationPre30PsiDefense() },
+    // Psi Camouflage traits make their bearer harder to find with psi.
+    { due: beforePsiCamouflage, name: "Psi Camouflage", run: () => update.migrationPre30PsiCamouflage() },
+    // Psi-Kick lets someone without Psi default the Psi skill.
+    { due: beforePsiKick, name: "Psi-Kick", run: () => update.migrationPre30PsiKick() },
+    // Epsilon sleights are for NPCs and Threats only, and Strip Memory lasts days.
+    { due: beforeEpsilon, name: "Epsilon sleights", run: () => update.migrationPre30Epsilon() },
+    // Sleights carry their optional bonuses, and Negative Refraction its invisibility.
+    { due: beforeOptionalBonuses, name: "Optional bonuses", run: () => update.migrationPre30OptionalBonuses() },
+    // Sense Infection asks its question.
+    { due: beforeQuery, name: "Sense Infection", run: () => update.migrationPre30Query() },
+    // Pyrokinesis and Cryokinesis deal their damage over time.
+    { due: beforeSleightOverTime, name: "Damage over time", run: () => update.migrationPre30SleightOverTime() },
+    // Static and the epsilon fields work around the async.
+    { due: beforeFields, name: "Fields", run: () => update.migrationPre30Fields() },
+    // Implant Skill lends a skill.
+    { due: beforeLentSkill, name: "Implant Skill", run: () => update.migrationPre30LentSkill() },
+    // Mental disorders are marked on their traits.
+    { due: beforeDisorders, name: "Mental disorders", run: () => update.migrationPre30Disorders() },
+    // Animal Control gives control over its target.
+    { due: beforeControl, name: "Animal Control", run: () => update.migrationPre30Control() },
+    // Mesh Inserts are marked, so a deployed body that has them sends its owner what it sees.
+    { due: beforeMeshInserts, name: "Mesh Inserts", run: () => update.migrationPre30MeshInserts() },
+    // Bad Luck rules out the flip-flop.
+    { due: beforeBadLuck, name: "Bad Luck", run: () => update.migrationPre30BadLuck() }
+  ].filter(step => step.due && (!before29 || startMigration));
+  if (steps30.length) {
+    if (!(await update.runMigrationSteps(steps30, "Migration 3.0"))) return;
+    endMigration = true;
+  }
 
     if(endMigration){
       await migrationEnd(endMigration)

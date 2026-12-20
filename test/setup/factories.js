@@ -134,13 +134,14 @@ function resetWorld() {
  * actor it shares an id with, so the world actor keeps the plain actor uuid.
  * @param {Object} scene - A scene stand-in with a uuid and a tokens array
  * @param {Object} data - Actor data, as makeActor takes it
- * @param {Object} [tokenData] - The token's id and name
+ * @param {Object} [tokenData] - The token's id and name, and the ids of the items it has from its world actor instead of holding them itself
  * @returns {Actor} The token's actor copy
  */
-function makeUnlinkedToken(scene, data, { id = `token-${scene.tokens.length + 1}`, name } = {}) {
+function makeUnlinkedToken(scene, data, { id = `token-${scene.tokens.length + 1}`, name, inherited = [] } = {}) {
   const actor = makeActor(data);
   global.game.actors.delete(actor.id);
-  const token = { documentName: "Token", id, name: name ?? actor.name, actorLink: false, actor, uuid: `${scene.uuid}.Token.${id}` };
+  const delta = { items: { manages: itemId => !inherited.includes(itemId) } };
+  const token = { documentName: "Token", id, name: name ?? actor.name, actorLink: false, actor, delta, uuid: `${scene.uuid}.Token.${id}` };
   actor.parent = token;
   global.__ep.uuidRegistry.set(actor.uuid, actor);
   scene.tokens.push(token);

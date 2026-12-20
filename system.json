@@ -20,12 +20,18 @@
       {
         "id": "eclipsephase-shop",
         "type": "module",
-        "manifest": "https://github.com/Artemystra/eclipsephase-shop/releases/latest/download/module.json"
+        "manifest": "https://github.com/Artemystra/eclipsephase-shop/releases/latest/download/module.json",
+        "compatibility": {
+          "minimum": "1.3.0"
+        }
       },
       {
         "id": "eclipsephase-ki",
         "type": "module",
-        "manifest": "https://github.com/Artemystra/eclipsephase-ki/releases/latest/download/module.json"
+        "manifest": "https://github.com/Artemystra/eclipsephase-ki/releases/latest/download/module.json",
+        "compatibility": {
+          "minimum": "1.2.0"
+        }
       }
     ]
   },

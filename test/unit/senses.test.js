@@ -1,4 +1,5 @@
-import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, sightIsCalm, sightDisplayChanged, markFromAfar, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, SENSED_FLAG, sensedBy, sensedMark, markLabel, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, sceneSightChanges, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, sightIsCalm, sightDisplayChanged, markFromAfar, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, SENSED_FLAG, sensedBy, sensedMark, markLabel, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { switchOnSight } from "../../module/common/migration.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, fieldStamp, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
 
@@ -2713,6 +2714,63 @@ describe("what sets sight up anew beyond senses and sights", () => {
     fire("updateActor", {}, { system: { health: { physical: { value: 3 } } } });
     fire("updateActor", {}, { name: "Other" });
     expect(update).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("daylight in a scene of before 3.0", () => {
+  /**
+   * A scene as the world holds it, recording what it is updated with.
+   * @param {Object} [data] - tokenVision and the global light's settings
+   * @returns {Object} The scene
+   */
+  function oldScene({ tokenVision = true, enabled = false, max = 1 } = {}) {
+    return { tokenVision, environment: { globalLight: { enabled, darkness: { max } } }, tokens: [], update: jest.fn() };
+  }
+
+  test("a scene with token vision gets global illumination that goes out above dusk", () => {
+    expect(sceneSightChanges(oldScene())).toEqual({ "environment.globalLight.enabled": true, "environment.globalLight.darkness.max": DUSK });
+  });
+
+  test("only what differs is changed, and a scene that has both needs nothing", () => {
+    expect(sceneSightChanges(oldScene({ enabled: true }))).toEqual({ "environment.globalLight.darkness.max": DUSK });
+    expect(sceneSightChanges(oldScene({ max: DUSK }))).toEqual({ "environment.globalLight.enabled": true });
+    expect(sceneSightChanges(oldScene({ enabled: true, max: DUSK }))).toBeNull();
+  });
+
+  test("a scene without token vision is left as it is", () => {
+    expect(sceneSightChanges(oldScene({ tokenVision: false }))).toBeNull();
+  });
+
+  test("switching sight on for a world changes its scenes with token vision and no other", async () => {
+    const seen = oldScene();
+    const title = oldScene({ tokenVision: false });
+    const ready = oldScene({ enabled: true, max: DUSK });
+    game.scenes.contents = [seen, title, ready];
+    try {
+      await switchOnSight();
+    } finally {
+      delete game.scenes.contents;
+    }
+
+    expect(seen.update).toHaveBeenCalledWith({ "environment.globalLight.enabled": true, "environment.globalLight.darkness.max": DUSK });
+    expect(title.update).not.toHaveBeenCalled();
+    expect(ready.update).not.toHaveBeenCalled();
+  });
+
+  test("a scene that cannot be changed does not keep the next one from its daylight", async () => {
+    const broken = oldScene();
+    broken.update.mockRejectedValue(new Error("no id"));
+    const next = oldScene();
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    game.scenes.contents = [broken, next];
+    try {
+      await switchOnSight();
+    } finally {
+      delete game.scenes.contents;
+      jest.restoreAllMocks();
+    }
+
+    expect(next.update).toHaveBeenCalledTimes(1);
   });
 });
 

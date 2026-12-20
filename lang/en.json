@@ -1732,13 +1732,13 @@
       },
       "visual": {
         "sensors": {
-          "notice": "{actor} carries {count} Portable Sensor(s) without a kind. A Portable Sensor now is a sensor of one kind and gives the sight of that kind. Choose which kind each of them is.",
-          "button": "Assign Sensor Kinds",
+          "notice": "{actor} carries {count} Portable Sensor(s) without a type. Each Portable Sensor is now one specific type of sensor and grants the matching sight. Choose a type for each of them.",
+          "button": "Choose Sensor Types",
           "title": "Portable Sensors",
-          "hint": "Choose the kind of each sensor. A sensor left without a kind stays as it is and gives no sight.",
-          "none": "No kind yet",
+          "hint": "Choose a type for each sensor. A sensor left without a type stays as it is and grants no sight.",
+          "none": "No type yet",
           "assign": "Assign",
-          "nothingLeft": "{actor} carries no Portable Sensor without a kind any more."
+          "nothingLeft": "{actor} no longer carries a Portable Sensor without a type."
         },
         "headline": "Visual Modifier",
         "effectName": "Visual Modifier",
@@ -2959,7 +2959,7 @@
         "migrate": "Migrate Now!",
         "close": "Close Without Migration",
         "vision": "Migrate and Update Vision",
-        "visionHint": "“Migrate and Update Vision” also switches on the sight of every existing character and of every drone that is out: on their tokens in all scenes and on those placed from now on. New characters and drones see for themselves anyway. Without it, you switch a token’s sight on in its settings.",
+        "visionHint": "“Migrate and Update Vision” also switches on the sight of every existing character and of every drone that is out: on their tokens in all scenes and on those placed from now on. Every scene with token vision gets global illumination that goes out above a darkness of 0.4, as new scenes do. New characters and drones see for themselves anyway. Without it, you switch a token’s sight on in its settings.",
         "unreadableRanges": "These weapon ranges could not be read as metres and were left as they were. Please enter them as a number on the weapon sheet:<br>{list}"
       }
     },

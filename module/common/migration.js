@@ -4,6 +4,7 @@ import { defaultArmorUsed, weaponDataRepairs } from "./weapon-functions.js";
 import { TACNET_KEY, OLD_TACNET_KEY, MESH_INSERTS_MARKER, carriedItemPlacements, keepBodyDamage } from "./morp-functions.js";
 import { setAsideBodyConditions, bringBackBodyConditions } from "./conditions.js";
 import { isDrone } from "./drones.js";
+import { sceneSightChanges } from "../canvas/senses.js";
 
 // The migration notice from 2.7 on: one dialog, its fixed parts translated, each release bringing
 // only its own English text - a title, an introduction, the bullets of what changed and footnote
@@ -58,15 +59,24 @@ export const MIGRATION_NOTES = {
     ]
   },
   "3.0": {
-    title: "Release 3.0",
-    intro: "This text stands in for the release notes, which are still to be written.",
+    title: "What we see in the shadows...",
+    intro: "Feeling prepared, agent? No? Good, because you need to step up your game - and fast. TITAN is already waiting in the shadows. Don't see it? Then get your act together and your gear onto your body, switch to night vision and prepare your armor, or you will be taken by surprise, which will inevitably end in your own death. I have prepared a checklist for you, so you can keep track of all the things you need to keep track of:",
     bullets: [
-      "What your characters carry finds its place on their **bodies** or in the **Stash**.",
-      "Ware, gear and sleights on your sheets get their **sights and senses** from the compendium.",
-      "A **Portable Sensor** is a sensor of one kind: whoever carries an old one is asked in the chat which kind it is.",
-      "A **TacNet** is an entry of the section **Visual Modifier**: existing ones are converted."
+      "What your character carries is now attached to your morph: whatever you had at hand before this update moves into your sleeved morph's peripherals - the rest into the Stash, which replaces the general inventory system. Only things you equipped can be used during your missions, so check your gear before the next firefight!",
+      "Your vision has been updated as well. Tokens now see half a circle forward, clear up to 30 m and blurred beyond. If you bring a torchlight you might see in the dark, but to get a better understanding of your surroundings you might want to check out the different vision types you can now activate. New characters use this new system by default; old ones can be migrated with the secondary button down below.",
+      "Infrared, Lidar, T-Ray, X-Ray, Radar, Sonar, Electrical Sense and Ego Sense are sights and senses of their own, each with its own pros and cons on the map. Ware, gear and sleights on your sheets get theirs from the compendium.",
+      "A Portable Sensor is now one specific type of vision modifier: if you still carry an old one, you can now configure it in the chat.",
+      "A TacNet shares what its members see and hear, so you don't need to give your team observer rights to share vision with them.",
+      "To round everything up, you can now deploy vehicles and bots, and they receive a temporary sheet and a token of their own. Have a look at your options there and don't forget to equip them as well. Their token defaults to their chosen imagery.",
+      "Each of these bodies now keeps its own damage, wounds and conditions, as well as its own token. So while you can still define one token for your character the traditional way, you can also make your token reflect the morph you are currently sleeved in. And since the damage is saved, the morph you left behind is exactly as broken as you remember it.",
+      "Psi also got some of its missing pieces: influences the GM can choose, Checkout Time, Interference, fields, damage over time, psi-epsilon for your exsurgents, and sleights whose names stay hidden from your players to crank up the mystery factor.",
+      "As always, this dialog helps your existing world keep up, so there's no need to create new characters: just migrate your old items and everything will work seamlessly.",
+      "By popular demand we also corrected how pool points work after a roll, and added a little piece of code that shows you the reasoning behind the options we offer and why the rules support them."
     ],
-    comments: []
+    comments: [
+      "If you're using the Shop or the Ki module: there's an update for those too, each harmonised to work with v3.0 of this system.",
+      "Do you have issues with flashing lights, or are you using a slower machine? The vision settings have a calm Sight Display that shows every sight as a still picture."
+    ]
   }
 };
 
@@ -3620,8 +3630,20 @@ export async function assignPortableSensors(actorUuid) {
 }
 
 /**
+ * The items an actor holds itself: an unlinked token's actor holds only those its own token
+ * changed or added, the others are its world actor's.
+ * @param {Actor} actor - A world actor or an unlinked token's
+ * @returns {Item[]}
+ */
+export function _ep30_ownItems(actor) {
+  const items = Array.from(actor.items);
+  const delta = actor.isToken ? actor.token.delta.items : null;
+  return delta ? items.filter(item => delta.manages(item.id)) : items;
+}
+
+/**
  * The actors and items the 3.0 steps go over.
- * @returns {Promise<{actors: Actor[], items: Item[]}>} Every actor and every unlinked token's; the world's own items, those actors' and those of the world's item compendiums
+ * @returns {Promise<{actors: Actor[], items: Item[]}>} Every actor and every unlinked token's; the world's own items, the items those actors hold themselves and those of the world's item compendiums
  */
 async function _ep30_actorsAndItems() {
   const actors = [...game.actors];
@@ -3630,7 +3652,7 @@ async function _ep30_actorsAndItems() {
       if (!token.actorLink && token.actor) actors.push(token.actor);
     }
   }
-  const items = [...game.items, ...actors.flatMap(actor => Array.from(actor.items))];
+  const items = [...game.items, ...actors.flatMap(_ep30_ownItems)];
   for (const pack of game.packs.filter(each => each.metadata?.type === "Item" && each.metadata?.package === "world")) items.push(...await pack.getDocuments());
   return { actors, items };
 }
@@ -3651,7 +3673,7 @@ export async function migrationPre30Senses() {
     await item.createEmbeddedDocuments("ActiveEffect", result.effects);
   }, "Migration 3.0", true);
   for (const actor of actors) {
-    const count = actor.items.filter(_ep30_oldSensor).length;
+    const count = _ep30_ownItems(actor).filter(_ep30_oldSensor).length;
     if (count) await _ep30_sensorNotice(actor, count);
   }
   await game.settings.set("eclipsephase", "migrationVersion", SENSES_MIGRATION);
@@ -3662,19 +3684,22 @@ export const VISION_MIGRATION = "2.9.0.5";
 
 /**
  * Switches sight on for every character and every deployed drone: on the token each is placed
- * with and on their tokens in all scenes.
+ * with and on their tokens in all scenes. Every scene with token vision gets the daylight of a new
+ * scene.
  * @returns {Promise<void>}
  */
 export async function switchOnSight() {
   const sees = actor => actor?.type === "character" || isDrone(actor);
   await runOverDocuments(game.actors.filter(actor => sees(actor) && !actor.prototypeToken?.sight?.enabled),
     actor => actor.update({ "prototypeToken.sight.enabled": true }), "Migration 3.0", true);
-  for (const scene of game.scenes?.contents ?? []) {
+  await runOverDocuments(game.scenes?.contents ?? [], async scene => {
     const updates = Array.from(scene.tokens?.contents ?? scene.tokens ?? [])
       .filter(token => sees(token.actor) && !token.sight?.enabled)
       .map(token => ({ _id: token.id, "sight.enabled": true }));
     if (updates.length) await scene.updateEmbeddedDocuments("Token", updates);
-  }
+    const light = sceneSightChanges(scene);
+    if (light) await scene.update(light);
+  }, "Migration 3.0", true);
 }
 
 /**
@@ -4208,6 +4233,35 @@ export async function migrationPre30MeshInserts() {
   await game.settings.set("eclipsephase", "migrationVersion", MESH_INSERTS_MIGRATION);
 }
 
+// A world stamped with it has Bad Luck traits that rule out the flip-flop.
+export const BAD_LUCK_MIGRATION = "2.9.0.19";
+
+// The change through which the trait Bad Luck counts.
+const _ep30_NO_FLIP_FLOP_KEY = "system.additionalSystems.noFlipFlop";
+
+/**
+ * The effect a Bad Luck trait placed before 3.0 is missing, matched by name.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingBadLuck(item) {
+  return _ep30_missingNamedEffect(item, _ep30_NO_FLIP_FLOP_KEY, { "Bad Luck": true }, { changeType: "override" });
+}
+
+/**
+ * Gives the Bad Luck traits placed before 3.0 their effect: the world's own items, every actor's
+ * and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30BadLuck() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const effect = _ep30_missingBadLuck(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", BAD_LUCK_MIGRATION);
+}
+
 /**
  * Gives every TacNet its effect, without a dialog or progress bar.
  * @returns {Promise<void>}
@@ -4408,6 +4462,35 @@ async function runOverDocuments(documents, fn, label, silent = false) {
 
   uiBar?.done(`Finished (${completed}/${total})`);
   return { completed, total, cancelled: false, errors };
+}
+
+/**
+ * Runs the steps of one release in order under one progress dialog. A step that throws ends the
+ * run, so the world is not stamped past it; a run the GM cancels stops before the next step.
+ * @param {Array<{name: String, run: Function}>} steps - What to run: each step's name for the dialog and its async function
+ * @param {String} label - The progress dialog's title
+ * @returns {Promise<Boolean>} Whether every step ran
+ */
+export async function runMigrationSteps(steps, label) {
+  const total = steps.length;
+  const uiBar = epCreateProgressDialog(label);
+  let completed = 0;
+  try {
+    for (const step of steps) {
+      if (uiBar.state.cancelled) {
+        uiBar.fail(`Cancelled (${completed}/${total})`);
+        return false;
+      }
+      uiBar.set(Math.floor((completed / total) * 100), step.name, `${completed + 1}/${total}`);
+      await step.run();
+      completed++;
+    }
+  } catch (error) {
+    uiBar.fail(`Failed (${completed}/${total})`);
+    throw error;
+  }
+  uiBar.done(`Finished (${completed}/${total})`);
+  return true;
 }
 
 /**

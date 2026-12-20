@@ -2877,7 +2877,7 @@
         "migrate": "¡Migrar ahora!",
         "close": "Cerrar sin migrar",
         "vision": "Migrar y actualizar la visión",
-        "visionHint": "«Migrar y actualizar la visión» activa además la visión de todos los personajes existentes y de todos los drones desplegados: en sus fichas de todas las escenas y en las que se coloquen a partir de ahora. Los personajes y drones nuevos ven por sí mismos de todos modos. Sin ello, activas la visión de una ficha en sus ajustes.",
+        "visionHint": "«Migrar y actualizar la visión» activa además la visión de todos los personajes existentes y de todos los drones desplegados: en sus fichas de todas las escenas y en las que se coloquen a partir de ahora. Cada escena con visión de fichas recibe iluminación global que se apaga por encima de una oscuridad de 0,4, igual que las escenas nuevas. Los personajes y drones nuevos ven por sí mismos de todos modos. Sin ello, activas la visión de una ficha en sus ajustes.",
         "unreadableRanges": "Estos alcances de armas no se pudieron leer como metros y se dejaron como estaban. Introdúcelos como número en la hoja del arma:<br>{list}"
       }
     },

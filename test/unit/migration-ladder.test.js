@@ -1,8 +1,8 @@
-import { makeActor, makeActorFromFixture, fixtureNames, registerSystemPacks } from "../setup/factories.js";
+import { makeActor, makeActorFromFixture, makeUnlinkedToken, fixtureNames, registerSystemPacks } from "../setup/factories.js";
 
 // The version of the last migration step: what a world is stamped with once it has climbed the whole
 // ladder. A release that changes no data keeps it, so it can lag behind the system's own version.
-const LATEST_MIGRATION = "2.9.0.18";
+const LATEST_MIGRATION = "2.9.0.19";
 // The step before the inventory one.
 const CONDITIONS = "2.9.0.1";
 // The step before the question about existing characters' sight.
@@ -11,6 +11,8 @@ const SENSES = "2.9.0.4";
 const NOTICE = "notice:2.9+3.0";
 // What every world below 2.9 sees, whatever its data: that notice and its closing dialog.
 const ONLY_THE_NOTICE = [NOTICE, "ep2e.migration.done"];
+// What a world past the 3.0 notice sees when steps are left to run: the closing dialog alone.
+const ONLY_THE_CLOSING = ["ep2e.migration.done"];
 
 
 // module/eclipsephase.js pulls in the canvas/token classes at import time, which need a little more
@@ -94,9 +96,9 @@ describe("the migration ladder's closing dialog", () => {
     expect(rendered.map(entry => entry.copy)).toEqual(ONLY_THE_NOTICE);
   });
 
-  test("a new world gets no notice; one already on 2.9 gets the 3.0 notice alone, and is then done", async () => {
+  test("a new world gets no notice; one already on 2.9 gets the 3.0 notice and the closing dialog, and is then done", async () => {
     expect((await runLadderFrom("newInstall")).map(entry => entry.copy).filter(copy => copy.startsWith("notice:"))).toEqual([]);
-    expect((await runLadderFrom("2.9")).map(entry => entry.copy)).toEqual(["notice:3.0"]);
+    expect((await runLadderFrom("2.9")).map(entry => entry.copy)).toEqual(["notice:3.0", "ep2e.migration.done"]);
     expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
     expect(await runLadderFrom(LATEST_MIGRATION)).toEqual([]);
   });
@@ -704,6 +706,66 @@ describe("the 3.0 notice and the sight of existing characters", () => {
   });
 });
 
+describe("the steps of 3.0 under one progress bar", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  /**
+   * Lets a test press the progress dialog's Cancel button.
+   * @returns {Function} Presses Cancel on the dialog shown last
+   */
+  function cancelButton() {
+    let dialog = null;
+    jest.spyOn(foundry.applications.api.DialogV2.prototype, "render").mockImplementation(function () { dialog = this; return this; });
+    return () => dialog.options.buttons.find(button => button.action === "cancel").callback();
+  }
+
+  test("the steps run in order and the run says it went through", async () => {
+    const { runMigrationSteps } = await import("../../module/common/migration.js");
+    const ran = [];
+    const steps = ["first", "second", "third"].map(name => ({ name, run: async () => ran.push(name) }));
+
+    expect(await runMigrationSteps(steps, "Migration")).toBe(true);
+    expect(ran).toEqual(["first", "second", "third"]);
+  });
+
+  test("a run the GM cancels finishes its step and starts no other", async () => {
+    const { runMigrationSteps } = await import("../../module/common/migration.js");
+    const cancel = cancelButton();
+    const ran = [];
+    const steps = [{ name: "first", run: async () => { ran.push("first"); cancel(); } }, { name: "second", run: async () => ran.push("second") }];
+
+    expect(await runMigrationSteps(steps, "Migration")).toBe(false);
+    expect(ran).toEqual(["first"]);
+  });
+
+  test("a step that fails ends the run, so no later step stamps the world past it", async () => {
+    const { runMigrationSteps } = await import("../../module/common/migration.js");
+    const ran = [];
+    const steps = [{ name: "first", run: async () => { throw new Error("broken step"); } }, { name: "second", run: async () => ran.push("second") }];
+
+    await expect(runMigrationSteps(steps, "Migration")).rejects.toThrow("broken step");
+    expect(ran).toEqual([]);
+  });
+
+  test("a world whose step fails keeps the stamp of the step before and is not told it is done", async () => {
+    jest.spyOn(game.packs, "filter").mockImplementation(() => { throw new Error("broken step"); });
+
+    await expect(runLadderFrom("2.9.0.5")).rejects.toThrow("broken step");
+    expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual("2.9.0.5");
+  });
+
+  test("a world that cancels during the steps goes on where it stopped the next time, and is told it is done then", async () => {
+    const cancel = cancelButton();
+    const pressed = jest.spyOn(game.packs, "filter").mockImplementationOnce(() => { cancel(); return []; });
+
+    expect(await runLadderFrom("2.9.0.5")).toEqual([]);
+    expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual("2.9.0.6");
+    expect((await runLadderFrom("2.9.0.6")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
+    expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
+    expect(pressed).toHaveBeenCalled();
+  });
+});
+
 describe("the whole ladder on an old world", () => {
   afterEach(() => {
     game.actors.clear();
@@ -978,13 +1040,44 @@ describe("the 3.0 tacnets as rows of the section Visual Modifier", () => {
     };
     game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom(VISION)).toEqual([]);
+      expect((await runLadderFrom(VISION)).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(calls).toEqual([["update", "ActiveEffect", [{ _id: "rows", "system.changes": [change(NEW)] }]], ["delete", "ActiveEffect", ["old"]]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
       expect(calls).toHaveLength(2);
     } finally {
       game.items.delete(item.id);
+    }
+  });
+
+  test("an unlinked token's actor holds only the items its own token changed or added", async () => {
+    const { _ep30_ownItems } = await import("../../module/common/migration.js");
+    const tacnet = { _id: "tacnet", name: "TacNet", type: "gear" };
+    const scene = { uuid: "Scene.s1", tokens: [] };
+    const copy = makeUnlinkedToken(scene, { _id: "pc", type: "character", items: [tacnet, { _id: "grenade", name: "Frag", type: "gear" }] }, { inherited: ["tacnet"] });
+    const world = makeActor({ _id: "pc", type: "character", items: [tacnet] });
+
+    expect(_ep30_ownItems(copy).map(item => item.id)).toEqual(["grenade"]);
+    expect(_ep30_ownItems(world).map(item => item.id)).toEqual(["tacnet"]);
+    game.actors.clear();
+  });
+
+  test("a tacnet an unlinked token has from its world actor is converted once, on the world actor", async () => {
+    const tacnet = { _id: "tacnet", name: "TacNet", type: "gear", effects: [{ _id: "old", name: "old", system: { changes: [change(OLD)] } }] };
+    const scene = { uuid: "Scene.s1", tokens: [] };
+    const copy = makeUnlinkedToken(scene, { _id: "pc", type: "character", items: [tacnet] }, { inherited: ["tacnet"] });
+    const world = makeActor({ _id: "pc", type: "character", items: [tacnet] });
+    const onCopy = copy.items.get("tacnet").updateEmbeddedDocuments = jest.fn();
+    const onWorld = world.items.get("tacnet").updateEmbeddedDocuments = jest.fn();
+    game.scenes.contents = [scene];
+    try {
+      expect((await runLadderFrom(VISION)).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
+      expect(onWorld).toHaveBeenCalledTimes(1);
+      expect(onWorld.mock.calls[0][1]).toMatchObject([{ _id: "old", "system.changes": [change(NEW)] }]);
+      expect(onCopy).not.toHaveBeenCalled();
+    } finally {
+      delete game.scenes.contents;
+      game.actors.clear();
     }
   });
 });
@@ -995,7 +1088,7 @@ describe("the 3.0 Psi Defense and Psi Vulnerability traits", () => {
     const item = { id: "defense", name: "Psi Defense II", type: "traits", effects: [], createEmbeddedDocuments: async (type, data) => created.push([type, data]) };
     game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.6")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.6")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(created).toEqual([["ActiveEffect", [expect.objectContaining({ name: "Psi Defense II", changes: [{ key: "system.mods.psiDefenseMod", value: 20, priority: null, type: "add" }] })]]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
@@ -1012,7 +1105,7 @@ describe("the 3.0 Psi Camouflage traits", () => {
     const item = { id: "camouflage", name: "Psi Camouflage I", type: "traits", effects: [], createEmbeddedDocuments: async (type, data) => created.push([type, data]) };
     game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.7")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.7")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(created).toEqual([["ActiveEffect", [expect.objectContaining({ name: "Psi Camouflage I", changes: [{ key: "system.mods.psiCamouflageMod", value: -10, priority: null, type: "add" }] })]]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
@@ -1029,7 +1122,7 @@ describe("the 3.0 Psi-Kick", () => {
     const item = { id: "kick", name: "Psi-Kick", type: "drug", effects: [], createEmbeddedDocuments: async (type, data) => created.push([type, data]) };
     game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.8")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.8")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(created).toEqual([["ActiveEffect", [expect.objectContaining({ name: "Psi-Kick", changes: [{ key: "system.mods.psiDefaultMod", value: 2, priority: null, type: "override" }] })]]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
@@ -1052,7 +1145,7 @@ describe("the 3.0 epsilon sleights", () => {
     const items = [sleight("strip", "Strip Memory", "epsilon", "sustained"), sleight("puppet", "Puppeteer", "epsilon", "sustained"), sleight("stab", "Psychic Stab", "gamma", "instant")];
     for (const item of items) game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.9")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.9")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(created.map(([id, type, data]) => [id, type, data[0].disabled, data[0].changes])).toEqual([
         ["strip", "ActiveEffect", true, [{ key: "flags.eclipsephase.npcOnly", value: "true", priority: null, type: "override" }]],
         ["puppet", "ActiveEffect", true, [{ key: "flags.eclipsephase.npcOnly", value: "true", priority: null, type: "override" }]]
@@ -1085,7 +1178,7 @@ describe("the 3.0 optional bonuses of sleights", () => {
     ];
     for (const item of items) game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.10")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.10")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(updated).toEqual([
         ["mimic", { "system.rollOptions": [{ id: "impersonate", label: "ep2e.psi.option.impersonate", value: 10, appliesTo: ["deceive"] }], "system.repeatPerSuperior": true, "system.affects": "async" }],
         ["pattern", { "system.rollOptions": [{ id: "patterns", label: "ep2e.psi.option.patterns", value: 10, appliesTo: ["infosec", "perceive", "research"] }] }]
@@ -1114,7 +1207,7 @@ describe("the 3.0 question of Sense Infection", () => {
     ];
     for (const item of items) game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.11")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.11")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       const question = { "system.landingRule": "query", "system.query": { recipient: "async", rows: [{ kind: "strainFamily", name: "psi", tier: 1 }, { kind: "trait", name: "Exsurgent", tier: 1 }] } };
       expect(updated).toEqual([["sense", question], ["bare", question]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
@@ -1138,7 +1231,7 @@ describe("the 3.0 damage over time of sleights", () => {
     ];
     for (const item of items) game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.12")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.12")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(updated).toEqual([
         ["pyro", { "system.overTime": { damage: { d10: 1, d6: null, bonus: null }, interval: "turn", pain: true, halvedBy: "Thermogenic Protection" } }],
         ["cryo", { "system.overTime": { damage: { d10: 4, d6: null, bonus: null }, interval: "minute", pain: false, halvedBy: "Cryogenic Protection" } }]
@@ -1165,7 +1258,7 @@ describe("the 3.0 fields of sleights", () => {
     ];
     for (const item of items) game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.13")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.13")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(updated).toEqual([
         ["static", { "system.field": { active: true, radius: 10, unresisted: true }, "system.affects": "both" }],
         ["aura", { "system.field": { active: true, radius: 10, unresisted: false } }]
@@ -1191,7 +1284,7 @@ describe("the 3.0 skill Implant Skill lends", () => {
     ];
     for (const item of items) game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.14")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.14")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(updated).toEqual([["implant", { "system.landingRule": "lendSkill" }]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
@@ -1216,7 +1309,7 @@ describe("the 3.0 mark on mental disorders", () => {
     ];
     for (const entry of items) game.items.set(entry.id, entry);
     try {
-      expect(await runLadderFrom("2.9.0.15")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.15")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(updated).toEqual([["paranoia", { "system.disorder": true }], ["phobia", { "system.disorder": true }], ["infect", { "system.landingRule": "lendDisorder" }]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);
@@ -1238,7 +1331,7 @@ describe("the 3.0 control Animal Control gives", () => {
     ];
     for (const item of items) game.items.set(item.id, item);
     try {
-      expect(await runLadderFrom("2.9.0.16")).toEqual([]);
+      expect((await runLadderFrom("2.9.0.16")).map(entry => entry.copy)).toEqual(ONLY_THE_CLOSING);
       expect(updated).toEqual([["animal", { "system.landingRule": "control" }]]);
       expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
       await runLadderFrom(LATEST_MIGRATION);

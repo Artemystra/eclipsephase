@@ -2892,7 +2892,7 @@
         "migrate": "Migrar agora!",
         "close": "Fechar sem migrar",
         "vision": "Migrar e atualizar a visão",
-        "visionHint": "“Migrar e atualizar a visão” também liga a visão de todos os personagens existentes e de todos os drones em campo: nos tokens deles em todas as cenas e nos que forem colocados daqui em diante. Personagens e drones novos já enxergam por conta própria. Sem isso, você liga a visão de um token nas configurações dele.",
+        "visionHint": "“Migrar e atualizar a visão” também liga a visão de todos os personagens existentes e de todos os drones em campo: nos tokens deles em todas as cenas e nos que forem colocados daqui em diante. Cada cena com visão de tokens recebe iluminação global que se apaga acima de uma escuridão de 0,4, como as cenas novas. Personagens e drones novos já enxergam por conta própria. Sem isso, você liga a visão de um token nas configurações dele.",
         "unreadableRanges": "Estes alcances de armas não puderam ser lidos como metros e foram mantidos. Insira-os como número na ficha da arma:<br>{list}"
       }
     },

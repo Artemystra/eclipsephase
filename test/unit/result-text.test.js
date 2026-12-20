@@ -1,7 +1,8 @@
 import { TaskRoll, TASK_RESULT_TEXT, HOMEBREW_TASK_RESULT_TEXT, TASK_RESULT, rollCalc } from "../../module/rolls/dice.js";
 import { outcomeAlternatives, nextResultAt } from "../../module/rolls/pools.js";
 import { registerTaskResultText, resetRegistry } from "../../module/api/registry.js";
-import { resetWorld } from "../setup/factories.js";
+import { _ep30_missingBadLuck } from "../../module/common/migration.js";
+import { resetWorld, loadPackItem } from "../setup/factories.js";
 
 /**
  * A TaskRoll whose die value is fixed, so its result and text can be checked deterministically.
@@ -149,5 +150,16 @@ describe("what a pool point can make of a roll afterwards (Core p.34)", () => {
     expect((await after(14, 60, "success", unlucky)).usageType).toBe("upgraded");
     expect((await after(14, 60, "success", unlucky)).alternative).toBeNull();
     expect((await after(71, 60, "fail", unlucky)).options.available).toBe(false);
+  });
+
+  test("a Bad Luck trait placed before 3.0 gets the compendium's effect, one that has it and any other item do not", () => {
+    const current = loadPackItem("traits/Bad_Luck_LjSKY6vALOdq2cza.json");
+    const [{ key, value, type }] = current.effects[0].system.changes;
+    const missing = _ep30_missingBadLuck({ type: "traits", name: "Bad Luck", effects: [] });
+
+    expect(missing).toMatchObject({ name: "Bad Luck", disabled: false, transfer: true, changes: [{ key, value, type }] });
+    expect(_ep30_missingBadLuck({ ...current, effects: current.effects.map(effect => ({ ...effect, changes: effect.system.changes })) })).toBeNull();
+    expect(_ep30_missingBadLuck({ type: "traits", name: "Good Luck", effects: [] })).toBeNull();
+    expect(_ep30_missingBadLuck({ type: "gear", name: "Bad Luck", effects: [] })).toBeNull();
   });
 });
