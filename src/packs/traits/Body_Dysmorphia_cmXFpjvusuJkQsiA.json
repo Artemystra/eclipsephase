@@ -14,7 +14,8 @@
     "statChange": null,
     "traitType": "flaw",
     "ego": true,
-    "morph": false
+    "morph": false,
+    "disorder": true
   },
   "effects": [
     {

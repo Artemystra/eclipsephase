@@ -15,26 +15,49 @@
                             <div class="label truncateMulti">{{body.morphdetails.0.name}}</div>
                             <div class="state">{{localize "ep2e.morph.currentMorph.sleevedLabel"}}</div>
                         </a>
-                    {{else if (eq @root.actor.system.activeJam body.morphdetails.0.id)}}
+                    {{else if body.morphdetails.0.deployed}}
                         <a data-action="tab" data-group="morph" data-tab="{{body.morphdetails.0.id}}" class="item {{#if (eq @root.tabGroups.morph body.morphdetails.0.id)}}active{{/if}}">
                             <div class="label truncateMulti">{{body.morphdetails.0.name}}</div>
-                            <!-- Jammed: state label and Unjam button share one slot so the tab doesn't resize when toggling active -->
+                            <!-- Out as a drone for a jam: state label and its buttons share one slot -->
                             <div class="jam-slot">
-                                <div class="state jammed-state">{{localize "ep2e.morph.jamming.jammed"}}</div>
-                                <button type="button"
-                                    class="resource-label button sheetButton unjammButton"
-                                    title="{{localize 'ep2e.actorSheet.button.unjamVehicle'}}"
-                                    data-item-id="{{body.morphdetails.0.id}}"
-                                    data-actorid="{{@root.actor.id}}">
-                                    {{localize "ep2e.actorSheet.button.unjamVehicle"}}
-                                </button>
+                                <div class="state jammed-state">{{#if body.morphdetails.0.droneJammed}}{{localize "ep2e.morph.jamming.jammed"}}{{else}}{{localize "ep2e.morph.drone.deployed"}}{{/if}}</div>
+                                <div class="droneButtons">
+                                    {{#if body.morphdetails.0.droneJammed}}
+                                        <button type="button" class="resource-label button sheetButton droneButton unjamDroneButton">
+                                            {{localize "ep2e.actorSheet.button.unjamVehicle"}}
+                                        </button>
+                                    {{else}}
+                                        {{#if body.morphdetails.0.droneJamBlock}}
+                                            <div class="wantToKnowMore droneButton" style="max-width: none;">
+                                                <button type="button" class="resource-label button sheetButton droneButton droneButtonDisabled" disabled style="width: 100%;">
+                                                    {{localize "ep2e.actorSheet.button.jamVehicle"}}
+                                                </button>
+                                                <span class="tooltipText">{{body.morphdetails.0.droneJamBlock}}</span>
+                                            </div>
+                                        {{else}}
+                                            <button type="button" class="resource-label button sheetButton droneButton jamDroneButton" data-item-id="{{body.morphdetails.0.id}}">
+                                                {{localize "ep2e.actorSheet.button.jamVehicle"}}
+                                            </button>
+                                        {{/if}}
+                                        <button type="button" class="resource-label button sheetButton droneButton recallDroneButton" data-item-id="{{body.morphdetails.0.id}}">
+                                            {{#if body.morphdetails.0.droneDown}}{{localize "ep2e.morph.drone.writeOff"}}{{else}}{{localize "ep2e.morph.drone.recall"}}{{/if}}
+                                        </button>
+                                    {{/if}}
+                                </div>
                             </div>
                         </a>
                     {{else}}
                         <a data-action="tab" data-group="morph" data-tab="{{body.morphdetails.0.id}}" class="item {{#if (eq @root.tabGroups.morph body.morphdetails.0.id)}}active{{/if}}">
                             <div class="label truncateMulti">{{body.morphdetails.0.name}}</div>
                             <div style="min-height: 20px; width: 100%; display: flex; gap: 4px;">
-                                {{#if body.morphdetails.0.hasPuppetSock}}
+                                {{#if body.morphdetails.0.jamBlock}}
+                                    <div class="wantToKnowMore jammButton" style="flex: 1; max-width: none;">
+                                        <button type="button" class="resource-label button sheetButton jammButton jammButtonDisabled" disabled style="width: 100%;">
+                                            {{localize "ep2e.actorSheet.button.jamVehicle"}}
+                                        </button>
+                                        <span class="tooltipText">{{body.morphdetails.0.jamBlock}}</span>
+                                    </div>
+                                {{else if body.morphdetails.0.hasPuppetSock}}
                                     <button type="button"
                                         class="resource-label button sheetButton jammButton"
                                         title="{{localize 'ep2e.actorSheet.button.jamVehicle'}}"
@@ -52,7 +75,7 @@
                                         <span class="tooltipText">{{localize "ep2e.actorSheet.popUp.needPuppetSockToJam"}}</span>
                                     </div>
                                 {{/if}}
-                                {{#unless @root.actor.system.activeJam}}
+                                {{#unless @root.actor.flags.eclipsephase.jammedDrone}}
                                     <button type="button"
                                         class="resource-label button sheetButton sleeveButton"
                                         title="{{localize 'ep2e.actorSheet.button.sleeveMorph'}}"
@@ -75,38 +98,75 @@
                     {{#each actor.remoteVehicles as |vehicle|}}
                         <a data-action="tab" data-group="morph" data-tab="{{vehicle.id}}" class="item {{#if (eq @root.tabGroups.morph vehicle.id)}}active{{/if}}">
                             <div class="label truncateMulti">{{vehicle.name}}</div>
-                            {{#if (eq @root.actor.system.activeJam vehicle.id)}}
-                                <!-- Jammed: state label and Unjam button share one slot so the tab doesn't resize when toggling active -->
+                            {{#if vehicle.deployed}}
+                                <!-- Out as a drone: state label and the button to bring it home share one slot -->
                                 <div class="jam-slot">
-                                    <div class="state jammed-state">{{localize "ep2e.morph.jamming.jammed"}}</div>
-                                    <button type="button"
-                                        class="resource-label button sheetButton unjammButton"
-                                        title="{{localize 'ep2e.actorSheet.button.unjamVehicle'}}"
-                                        data-item-id="{{vehicle.id}}"
-                                        data-actorid="{{@root.actor.id}}">
-                                        {{localize "ep2e.actorSheet.button.unjamVehicle"}}
-                                    </button>
+                                    <div class="state jammed-state">{{#if vehicle.droneJammed}}{{localize "ep2e.morph.jamming.jammed"}}{{else}}{{localize "ep2e.morph.drone.deployed"}}{{/if}}</div>
+                                    <div class="droneButtons">
+                                        {{#if vehicle.droneJammed}}
+                                            <button type="button" class="resource-label button sheetButton droneButton unjamDroneButton">
+                                                {{localize "ep2e.actorSheet.button.unjamVehicle"}}
+                                            </button>
+                                        {{else}}
+                                            {{#if vehicle.droneJamBlock}}
+                                                <div class="wantToKnowMore droneButton" style="max-width: none;">
+                                                    <button type="button" class="resource-label button sheetButton droneButton droneButtonDisabled" disabled style="width: 100%;">
+                                                        {{localize "ep2e.actorSheet.button.jamVehicle"}}
+                                                    </button>
+                                                    <span class="tooltipText">{{vehicle.droneJamBlock}}</span>
+                                                </div>
+                                            {{else}}
+                                                <button type="button" class="resource-label button sheetButton droneButton jamDroneButton" data-item-id="{{vehicle.id}}">
+                                                    {{localize "ep2e.actorSheet.button.jamVehicle"}}
+                                                </button>
+                                            {{/if}}
+                                            <button type="button" class="resource-label button sheetButton droneButton recallDroneButton" data-item-id="{{vehicle.id}}">
+                                                {{#if vehicle.droneDown}}{{localize "ep2e.morph.drone.writeOff"}}{{else}}{{localize "ep2e.morph.drone.recall"}}{{/if}}
+                                            </button>
+                                        {{/if}}
+                                    </div>
                                 </div>
                             {{else}}
-                                <!-- Not jammed: Jam button (CSS shows only when tab active) -->
-                                <div style="min-height: 20px; width: 100%;">
-                                    {{#if vehicle.hasPuppetSock}}
+                                <!-- Not jammed: Jam and Deploy buttons (CSS shows them only when the tab is active) -->
+                                <div style="min-height: 20px; width: 100%; display: flex; gap: 4px;">
+                                    {{#if vehicle.jamBlock}}
+                                        <div class="wantToKnowMore jammButton" style="flex: 1; max-width: none;">
+                                            <button type="button" class="resource-label button sheetButton jammButton jammButtonDisabled" disabled style="width: 100%;">
+                                                {{localize "ep2e.actorSheet.button.jamVehicle"}}
+                                            </button>
+                                            <span class="tooltipText">{{vehicle.jamBlock}}</span>
+                                        </div>
+                                    {{else if vehicle.hasPuppetSock}}
                                         <button type="button"
                                             class="resource-label button sheetButton jammButton"
                                             title="{{localize 'ep2e.actorSheet.button.jamVehicle'}}"
                                             data-item-id="{{vehicle.id}}"
                                             data-name="{{vehicle.name}}"
                                             data-actorid="{{@root.actor.id}}"
-                                            style="width: 100%;">
+                                            style="flex: 1;">
                                             {{localize "ep2e.actorSheet.button.jamVehicle"}}
                                         </button>
                                     {{else}}
-                                        <div class="wantToKnowMore jammButton" style="width: 100%; max-width: none;">
+                                        <div class="wantToKnowMore jammButton" style="flex: 1; max-width: none;">
                                             <button type="button" class="resource-label button sheetButton jammButton jammButtonDisabled" disabled style="width: 100%;">
                                                 {{localize "ep2e.actorSheet.button.jamVehicle"}}
                                             </button>
                                             <span class="tooltipText">{{localize "ep2e.actorSheet.popUp.needPuppetSockToJam"}}</span>
                                         </div>
+                                    {{/if}}
+                                    {{#if (eq @root.actor.type "character")}}
+                                        {{#if vehicle.destroyed}}
+                                            <div class="wantToKnowMore droneButton" style="flex: 1; max-width: none;">
+                                                <button type="button" class="resource-label button sheetButton droneButton droneButtonDisabled" disabled style="width: 100%;">
+                                                    {{localize "ep2e.morph.drone.deploy"}}
+                                                </button>
+                                                <span class="tooltipText">{{localize "ep2e.morph.drone.destroyed"}}</span>
+                                            </div>
+                                        {{else}}
+                                            <button type="button" class="resource-label button sheetButton droneButton deployDroneButton" data-item-id="{{vehicle.id}}" style="flex: 1;">
+                                                {{localize "ep2e.morph.drone.deploy"}}
+                                            </button>
+                                        {{/if}}
                                     {{/if}}
                                 </div>
                             {{/if}}
@@ -132,17 +192,20 @@
                                     <img src="{{body.morphdetails.0.img}}" class="body-portrait"/>
                                     <div style="display: flex;">
                                         <button type="button" class="item-edit resource-label button sheetButton" title="{{localize 'ep2e.actorSheet.button.edit'}}"><i class="far fa-edit awesomeIcon"></i>{{localize "ep2e.actorSheet.button.edit"}}</button>
-                                        {{#if (and (ne @root.actor.system.activeMorph body.morphdetails.0.id) (ne @root.actor.system.activeJam body.morphdetails.0.id))}}
+                                        {{#if (ne @root.actor.system.activeMorph body.morphdetails.0.id)}}{{#unless body.morphdetails.0.deployed}}
                                             <button type="button" class="item-delete resource-label button sheetButton" title="{{localize 'ep2e.actorSheet.button.delete'}}"><i class="far fa-times-circle awesomeIcon"></i>{{localize "ep2e.actorSheet.button.delete"}}</button>
-                                        {{/if}}
+                                        {{/unless}}{{/if}}
                                     </div>
                                 </div>
                                 <div style="flex: 0.7;">
                                     <div class="itemRowHeader">
-                                        <div class="itemGroup wantToKnowMore">
-                                            <i class="fa-solid fa-heart-pulse awesomeIcon icon-small"></i>
-                                            <label class="tooltipTextB resource-value">{{localize "ep2e.morph.currentMorph.durabilityLabel"}}</label>
-                                            <label class="resource-value">{{body.morphdetails.0.system.dur}}</label>
+                                        <div class="itemGroup ep-body-damage" data-body-id="{{body.morphdetails.0.id}}">
+                                            <span class="wantToKnowMore"><i class="fa-solid fa-heart-pulse awesomeIcon icon-small"></i><label class="tooltipTextB resource-value">{{localize "ep2e.morph.currentMorph.damageLabel"}}</label></span>
+                                            {{#if body.damage.locked}}<label class="resource-value">{{body.damage.value}}</label>{{else if @root.isGM}}<input class="input-xs ep-body-damage-input" type="number" data-part="value" value="{{body.damage.value}}" onFocus="this.select()"/>{{else}}<label class="resource-value">{{body.damage.value}}</label>{{/if}}
+                                            <label class="resource-value">/ {{body.damage.dur}} (</label>
+                                            {{#if body.damage.locked}}<label class="resource-value">{{body.damage.wounds}}</label>{{else if @root.isGM}}<input class="input-xs ep-body-damage-input" type="number" data-part="wounds" value="{{body.damage.wounds}}" onFocus="this.select()"/>{{else}}<label class="resource-value">{{body.damage.wounds}}</label>{{/if}}
+                                            <label class="resource-value">)</label>
+                                            {{#if @root.editable}}{{#unless body.damage.locked}}<span class="wantToKnowMore ep-body-heal-wrap"><span class="tooltipTextB">{{localize (concat "ep2e.morph.currentMorph.heal." body.damage.kind)}}</span><button type="button" class="ep-body-heal"><i class="fa-solid {{#if (eq body.damage.kind "bio")}}fa-heart-circle-plus{{else}}fa-wrench{{/if}}"></i></button></span>{{/unless}}{{/if}}
                                         </div>
                                         <div class="itemGroup wantToKnowMore">
                                             <img src="systems/eclipsephase/resources/icons/bodyType.webp" class="icon-small"/>
@@ -186,22 +249,6 @@
                                     {{#if body.morphdetails.0.system.flex}}{{body.morphdetails.0.system.flex}}{{else}}0{{/if}}
                                 </div>
                             </div>
-                            <div class="contentBox">
-                                <div class="flexrow subheader">
-                                    <h3 class="subheader">{{localize "ep2e.morph.armorLabel"}}</h3>
-                                    <div class="alignRight flexGrowThreeQuarter">
-                                    </div>
-                                </div>
-                                {{#if body.armorCount}}
-                                    <div class="itemBackground" style="padding: 10px 0.5em;">
-                                        {{> systems/eclipsephase/templates/global-partials/armor-row-list.hbs item=body.morpharmor}}
-                                    </div>
-                                {{else}}
-                                    <div class="itemBackground minSize">
-                                        {{localize "ep2e.morph.noMorphArmor"}}
-                                    </div>
-                                {{/if}}
-                            </div>
                             {{#if body.hasMovement}}
                             <div class="contentBox">
                                 <div class="flexrow subheader">
@@ -238,56 +285,17 @@
                                 </div>
                             </div>
                             {{/if}}
-                            <div class="contentBox">
-                                <div class="flexrow subheader">
-                                    <h3 class="subheader">{{localize "ep2e.morph.traitsLabel"}}</h3>
-                                    <div class="alignRight flexGrowThreeQuarter">
+                            {{#if body.morphdetails.0.deployed}}
+                                <!-- Out as a drone for a jam: what it carries is on the drone's own sheet -->
+                                <div class="contentBox">
+                                    <div class="itemBackground ep-drone-out">
+                                        <span><i class="fa-solid fa-satellite-dish awesomeIcon"></i> {{localize "ep2e.morph.drone.outNote"}}</span>
+                                        <button type="button" class="resource-label button sheetButton openDroneSheet" data-item-id="{{body.morphdetails.0.id}}">{{localize "ep2e.morph.drone.openSheet"}}</button>
                                     </div>
                                 </div>
-                                {{#if body.traitsCount}}
-                                    <div class="itemBackground" style="padding: 0 0.5em;">
-                                        <div class="grid grid-2col">
-                                            {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=body.morphtraits}}
-                                        </div>
-                                    </div>
-                                    {{#if body.flawsCount}}
-                                        <div class="itemBackground" style="padding: 0 0.5em;">
-                                            <div class="grid grid-2col">
-                                                {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=body.morphflaws}}
-                                            </div>
-                                        </div>
-                                    {{/if}}
-                                {{else if body.flawsCount}}
-                                    <div class="itemBackground" style="padding: 0 0.5em;">
-                                        <div class="grid grid-2col">
-                                            {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=body.morphflaws}}
-                                        </div>
-                                    </div>
-                                {{else}}
-                                    <div class="itemBackground minSize">
-                                        {{localize "ep2e.morph.noMorphTraits"}}
-                                    </div>
-                                {{/if}}  
-
-                            </div>
-                            <div class="contentBox">
-                                    <div class="flexrow subheader">
-                                        <h3 class="subheader">{{localize "ep2e.morph.wareLabel"}}</h3>
-                                        <div class="alignRight flexGrowThreeQuarter">
-                                        </div>
-                                    </div>
-                                    {{#if body.gearCount}}
-                                        <div class="itemBackground" style="padding: 0 0.5em;">
-                                            <div class="grid grid-2col">
-                                                {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=body.morphgear}}
-                                            </div>
-                                        </div>
-                                    {{else}}
-                                        <div class="itemBackground minSize">
-                                            {{localize "ep2e.morph.noMorphWare"}}
-                                        </div>
-                                    {{/if}}
-                            </div>
+                            {{else}}
+                                {{> systems/eclipsephase/templates/actor/partials/body-inventory.html body=body bodyKey=key}}
+                            {{/if}}
                         </div>
                     </div>
             {{/if}}
@@ -301,17 +309,20 @@
                                 <img src="{{vehicle.img}}" class="body-portrait"/>
                                 <div style="display: flex;">
                                     <button type="button" class="item-edit resource-label button sheetButton" title="{{localize 'ep2e.actorSheet.button.edit'}}"><i class="far fa-edit awesomeIcon"></i>{{localize "ep2e.actorSheet.button.edit"}}</button>
-                                    {{#if (ne @root.actor.system.activeJam vehicle.id)}}
+                                    {{#unless vehicle.deployed}}
                                         <button type="button" class="item-delete resource-label button sheetButton" title="{{localize 'ep2e.actorSheet.button.delete'}}"><i class="far fa-times-circle awesomeIcon"></i>{{localize "ep2e.actorSheet.button.delete"}}</button>
-                                    {{/if}}
+                                    {{/unless}}
                                 </div>
                             </div>
                             <div style="flex: 0.7;">
-                                <div class="itemRowHeader" style="display: grid; grid-template-columns: repeat(3, 1fr); justify-items: start;">
-                                    <div class="itemGroup wantToKnowMore">
-                                        <i class="fa-solid fa-heart-pulse awesomeIcon icon-small"></i>
-                                        <label class="tooltipTextB resource-value">{{localize "ep2e.morph.currentMorph.durabilityLabel"}}</label>
-                                        <label class="resource-value">{{vehicle.system.dur}}</label>
+                                <div class="itemRowHeader" style="display: grid; grid-template-columns: max-content 1fr max-content; column-gap: 20px; justify-items: start;">
+                                    <div class="itemGroup ep-body-damage" data-body-id="{{vehicle.id}}">
+                                        <span class="wantToKnowMore"><i class="fa-solid fa-heart-pulse awesomeIcon icon-small"></i><label class="tooltipTextB resource-value">{{localize "ep2e.morph.currentMorph.damageLabel"}}</label></span>
+                                        {{#if vehicle.damage.locked}}<label class="resource-value">{{vehicle.damage.value}}</label>{{else if @root.isGM}}<input class="input-xs ep-body-damage-input" type="number" data-part="value" value="{{vehicle.damage.value}}" onFocus="this.select()"/>{{else}}<label class="resource-value">{{vehicle.damage.value}}</label>{{/if}}
+                                        <label class="resource-value">/ {{vehicle.damage.dur}} (</label>
+                                        {{#if vehicle.damage.locked}}<label class="resource-value">{{vehicle.damage.wounds}}</label>{{else if @root.isGM}}<input class="input-xs ep-body-damage-input" type="number" data-part="wounds" value="{{vehicle.damage.wounds}}" onFocus="this.select()"/>{{else}}<label class="resource-value">{{vehicle.damage.wounds}}</label>{{/if}}
+                                        <label class="resource-value">)</label>
+                                        {{#if @root.editable}}{{#unless vehicle.damage.locked}}<span class="wantToKnowMore ep-body-heal-wrap"><span class="tooltipTextB">{{localize (concat "ep2e.morph.currentMorph.heal." vehicle.damage.kind)}}</span><button type="button" class="ep-body-heal"><i class="fa-solid {{#if (eq vehicle.damage.kind "bio")}}fa-heart-circle-plus{{else}}fa-wrench{{/if}}"></i></button></span>{{/unless}}{{/if}}
                                     </div>
                                     <div class="itemGroup wantToKnowMore">
                                         {{#if (eq vehicle.system.chassisType "vehicle")}}
@@ -395,23 +406,6 @@
                             </div>
                         </div>
                         {{/if}}
-                        <!-- Armor -->
-                        <div class="contentBox">
-                            <div class="flexrow subheader">
-                                <h3 class="subheader">{{localize "ep2e.peripherals.armorLabel"}}</h3>
-                                <div class="alignRight flexGrowThreeQuarter">
-                                </div>
-                            </div>
-                            {{#if vehicle.armorCount}}
-                                <div class="itemBackground" style="padding: 10px 0.5em;">
-                                    {{> systems/eclipsephase/templates/global-partials/armor-row-list.hbs item=vehicle.morpharmor}}
-                                </div>
-                            {{else}}
-                                <div class="itemBackground minSize">
-                                    {{localize "ep2e.peripherals.noArmor"}}
-                                </div>
-                            {{/if}}
-                        </div>
                         <!-- Movement -->
                         {{#if vehicle.hasMovement}}
                         <div class="contentBox">
@@ -456,10 +450,11 @@
                                 <div class="alignRight flexGrowThreeQuarter">
                                 </div>
                             </div>
-                            {{#if (eq @root.actor.system.activeJam vehicle.id)}}
-                                <div class="itemBackground" style="padding: 10px; text-align: center; color: var(--inactive);">
-                                    <i class="fa-solid fa-satellite-dish awesomeIcon"></i>
-                                    {{localize "ep2e.morph.jamming.noSkillsWhileJammed"}}
+                            {{#if vehicle.deployed}}
+                                <!-- Out as a drone: it rolls, and carries what it carries, on its own sheet -->
+                                <div class="itemBackground ep-drone-out">
+                                    <span><i class="fa-solid fa-satellite-dish awesomeIcon"></i> {{localize "ep2e.morph.drone.outNote"}}</span>
+                                    <button type="button" class="resource-label button sheetButton openDroneSheet" data-item-id="{{vehicle.id}}">{{localize "ep2e.morph.drone.openSheet"}}</button>
                                 </div>
                             {{else}}
                                 <div class="listBackground edgeAbler" style="display: grid; grid-template-columns: 1fr 1fr; gap: 2px;">
@@ -472,64 +467,21 @@
                                                 <label class="resource-label truncate input-largeSpec">
                                                     {{#if skill.specname}}{{skill.specname}}{{else}}<span style="color: var(--inactive); text-transform: capitalize;">{{localize 'ep2e.skills.placeholders.additionalSpec'}}</span>{{/if}}
                                                 </label>
-                                                <img src="icons/svg/d10-grey.svg" class="info icon-dice icon-hidden vehicle-task-check" data-name="{{skill.name}}" data-rollvalue="{{skill.value}}" data-specname="{{skill.specname}}"/>
+                                                {{#if vehicle.rollBlock}}
+                                                    <i class="fa-solid fa-triangle-exclamation awesomeIcon" style="color: var(--negative);" data-tooltip="{{vehicle.rollBlock}}"></i>
+                                                {{else}}
+                                                    <img src="icons/svg/d10-grey.svg" class="info icon-dice icon-hidden vehicle-task-check" data-name="{{skill.name}}" data-rollvalue="{{skill.value}}" data-specname="{{skill.specname}}"/>
+                                                {{/if}}
                                             </div>
                                         {{/if}}
                                     {{/each}}
                                 </div>
                             {{/if}}
                         </div>
-                        <!-- Traits & Flaws -->
-                        <div class="contentBox">
-                            <div class="flexrow subheader">
-                                <h3 class="subheader">{{localize "ep2e.peripherals.traitsLabel"}}</h3>
-                                <div class="alignRight flexGrowThreeQuarter">
-                                </div>
-                            </div>
-                            {{#if vehicle.traitsCount}}
-                                <div class="itemBackground" style="padding: 0 0.5em;">
-                                    <div class="grid grid-2col">
-                                        {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=vehicle.morphtraits}}
-                                    </div>
-                                </div>
-                                {{#if vehicle.flawsCount}}
-                                    <div class="itemBackground" style="padding: 0 0.5em;">
-                                        <div class="grid grid-2col">
-                                            {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=vehicle.morphflaws}}
-                                        </div>
-                                    </div>
-                                {{/if}}
-                            {{else if vehicle.flawsCount}}
-                                <div class="itemBackground" style="padding: 0 0.5em;">
-                                    <div class="grid grid-2col">
-                                        {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=vehicle.morphflaws}}
-                                    </div>
-                                </div>
-                            {{else}}
-                                <div class="itemBackground minSize">
-                                    {{localize "ep2e.peripherals.noTraits"}}
-                                </div>
-                            {{/if}}
-                        </div>
-                        <!-- Ware -->
-                        <div class="contentBox">
-                            <div class="flexrow subheader">
-                                <h3 class="subheader">{{localize "ep2e.peripherals.wareLabel"}}</h3>
-                                <div class="alignRight flexGrowThreeQuarter">
-                                </div>
-                            </div>
-                            {{#if vehicle.gearCount}}
-                                <div class="itemBackground" style="padding: 0 0.5em;">
-                                    <div class="grid grid-2col">
-                                        {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=vehicle.morphgear}}
-                                    </div>
-                                </div>
-                            {{else}}
-                                <div class="itemBackground minSize">
-                                    {{localize "ep2e.peripherals.noWare"}}
-                                </div>
-                            {{/if}}
-                        </div>
+                        <!-- Peripherals & Internals; out as a drone, they are on the drone's own sheet -->
+                        {{#unless vehicle.deployed}}
+                            {{> systems/eclipsephase/templates/actor/partials/body-inventory.html body=vehicle bodyKey=vehicle.bodyKey}}
+                        {{/unless}}
                     </div>
                 </div>
             {{/each}}

@@ -2,7 +2,53 @@
   "name": "Pyrokinesis",
   "type": "aspect",
   "img": "systems/eclipsephase/resources/icons/mushroom%20cloud.png",
-  "effects": [],
+  "effects": [
+    {
+      "name": "NPC only",
+      "img": "/icons/svg/mystery-man.svg",
+      "_id": "23t1SS8ksUrkxcIZ",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "flags.eclipsephase.npcOnly",
+            "value": "true",
+            "priority": null,
+            "type": "override"
+          }
+        ]
+      },
+      "disabled": true,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "Data-only marker, never applied: player characters cannot take this item.",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!YNjVvxjSsKLIwJpe.23t1SS8ksUrkxcIZ"
+    }
+  ],
   "folder": "e1OyVs1AMGsaTyXj",
   "flags": {
     "core": {}
@@ -17,7 +63,17 @@
     "psiType": "epsilon",
     "strainFamily": "psi",
     "actionType": "complex",
-    "duration": "sustained"
+    "duration": "sustained",
+    "overTime": {
+      "damage": {
+        "d10": 1,
+        "d6": null,
+        "bonus": null
+      },
+      "interval": "turn",
+      "pain": true,
+      "halvedBy": "Thermogenic Protection"
+    }
   },
   "_stats": {
     "systemId": "eclipsephase",

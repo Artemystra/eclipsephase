@@ -33,6 +33,92 @@
         </select>
     </label>
 </div>
+{{!-- A sleight that works on everybody within a radius around the async instead of on picked targets. --}}
+<div class="flexrow subheader" data-tooltip="{{localize 'ep2e.item.aspect.table.field.tip'}}">
+    <h3 class="subheader dialog">{{localize "ep2e.item.aspect.table.field.headline"}}</h3>
+</div>
+<div class="ep-sheet-grid ep-sheet-grid-3 sleight-field">
+    <div class="ep-field" data-tooltip="{{localize 'ep2e.item.aspect.table.field.activeTip'}}">
+        <label class="resource-label" for="fieldActive-{{item._id}}">{{localize "ep2e.item.aspect.table.field.active"}}</label>
+        <input type="checkbox" class="sheet" name="system.field.active" id="fieldActive-{{item._id}}" {{checked item.system.field.active}}/>
+    </div>
+    {{#if field.active}}
+    <label class="ep-field" data-tooltip="{{localize 'ep2e.item.aspect.table.field.radiusTip'}}">
+        <span class="resource-label">{{localize "ep2e.item.aspect.table.field.radius"}}</span>
+        <input onFocus="this.select()" type="number" name="system.field.radius" id="fieldRadius-{{item._id}}" min="1" value="{{item.system.field.radius}}" placeholder="10"/>
+    </label>
+    <div class="ep-field" data-tooltip="{{localize 'ep2e.item.aspect.table.field.unresistedTip'}}">
+        <label class="resource-label" for="fieldUnresisted-{{item._id}}">{{localize "ep2e.item.aspect.table.field.unresisted"}}</label>
+        <input type="checkbox" class="sheet" name="system.field.unresisted" id="fieldUnresisted-{{item._id}}" {{checked item.system.field.unresisted}}/>
+    </div>
+    {{/if}}
+</div>
+{{#if query}}
+{{!-- What the sleight asks of its target: who gets the answer, then one row per thing looked for and an empty row
+     to start the next. The controls carry ids so a re-render keeps the keyboard where it was. --}}
+<div class="effect-section sleight-query">
+    <div class="flexrow subheader" data-tooltip="{{localize 'ep2e.item.query.tip'}}">
+        <h3 class="subheader dialog">{{localize "ep2e.item.query.headline"}}</h3>
+    </div>
+    <div class="ep-sheet-grid ep-sheet-grid-3">
+        <label class="ep-field" data-tooltip="{{localize 'ep2e.item.query.recipientTip'}}">
+            <span class="resource-label">{{localize "ep2e.item.query.recipient"}}</span>
+            <select name="system.query.recipient" data-type="String">
+                {{selectOptions query.recipients selected=query.recipient localize=true}}
+            </select>
+        </label>
+    </div>
+    {{#each query.rows as |row|}}
+    <div class="query-row ep-sheet-grid ep-sheet-grid-3" data-query-index="{{row.index}}">
+        <label class="ep-field">
+            <span class="resource-label">{{localize "ep2e.item.query.kind"}}</span>
+            <select class="query-kind" id="query-{{row.index}}-kind"{{#unless @root.editable}} disabled{{/unless}}>
+                {{#if row.open}}<option value="" selected>{{localize "ep2e.item.aspect.table.landingRule.select"}}</option>{{/if}}
+                {{#each row.kinds as |kind|}}
+                <option value="{{kind.value}}" {{#if kind.selected}}selected{{/if}}>{{kind.label}}</option>
+                {{/each}}
+            </select>
+        </label>
+        {{#unless row.open}}
+        <label class="ep-field">
+            <span class="resource-label">{{localize "ep2e.item.query.name"}}</span>
+            {{#if row.choices}}
+            <select class="query-name" id="query-{{row.index}}-name"{{#unless @root.editable}} disabled{{/unless}}>
+                {{#unless row.name}}<option value="" selected>{{localize "ep2e.item.aspect.table.landingRule.select"}}</option>{{/unless}}
+                {{#each row.choices as |choice|}}
+                <option value="{{choice.value}}" {{#if choice.selected}}selected{{/if}}>{{choice.label}}</option>
+                {{/each}}
+            </select>
+            {{else}}
+            <input type="text" class="query-name" id="query-{{row.index}}-name" onFocus="this.select()" value="{{row.name}}"{{#unless @root.editable}} disabled{{/unless}}/>
+            {{/if}}
+        </label>
+        {{#if row.tiers}}
+        <label class="ep-field">
+            <span class="resource-label">{{localize "ep2e.item.query.tier"}}</span>
+            <select class="query-tier" id="query-{{row.index}}-tier"{{#unless @root.editable}} disabled{{/unless}}>
+                {{#each row.tiers as |tier|}}
+                <option value="{{tier.value}}" {{#if tier.selected}}selected{{/if}}>{{tier.label}}</option>
+                {{/each}}
+            </select>
+        </label>
+        {{/if}}
+        {{/unless}}
+        {{!-- Always there, so the empty row is as high as the others. --}}
+        <p class="footnote query-footnote {{#if row.open}}query-footnote-off{{/if}}">{{#if row.open}}&nbsp;{{else}}{{row.footnote}}{{/if}}</p>
+        {{#if @root.editable}}
+        <div class="query-controls-row">
+            {{#if row.open}}
+            <span class="ep-control-disabled"><i class="far fa-times-circle awesomeIcon"></i></span>
+            {{else}}
+            <a class="query-delete" data-tooltip="{{localize 'ep2e.item.query.remove'}}"><i class="far fa-times-circle awesomeIcon"></i></a>
+            {{/if}}
+        </div>
+        {{/if}}
+    </div>
+    {{/each}}
+</div>
+{{/if}}
 <div class="flexrow subheader">
     <h3 class="subheader dialog">{{localize "ep2e.item.aspect.table.damage.label"}}</h3>
 </div>
@@ -61,4 +147,33 @@
     </label>
     {{/if}}
 </div>
+{{#if overTime}}
+{{!-- What a lasting sleight deals to its target tick by tick. --}}
+<div class="flexrow subheader" data-tooltip="{{localize 'ep2e.item.aspect.table.overTime.tip'}}">
+    <h3 class="subheader dialog">{{localize "ep2e.item.aspect.table.overTime.headline"}}</h3>
+</div>
+<div class="ep-sheet-grid ep-sheet-grid-3 sleight-over-time">
+    {{> systems/eclipsephase/templates/item/partials/field-dice.hbs label="ep2e.item.aspect.table.overTime.damage" path="system.overTime.damage" values=item.system.overTime.damage}}
+    <label class="ep-field">
+        <span class="resource-label">{{localize "ep2e.item.aspect.table.overTime.interval"}}</span>
+        <select name="system.overTime.interval" data-type="String">
+            {{selectOptions config.sleightOverTimeIntervals selected=item.system.overTime.interval localize=true}}
+        </select>
+    </label>
+    <label class="ep-field" data-tooltip="{{localize 'ep2e.item.aspect.table.overTime.halvedByTip'}}">
+        <span class="resource-label">{{localize "ep2e.item.aspect.table.overTime.halvedBy"}}</span>
+        <select name="system.overTime.halvedBy" data-type="String">
+            <option value="">{{localize "ep2e.item.aspect.table.landingRule.select"}}</option>
+            {{#each overTime.halvers as |ware|}}
+            <option value="{{ware.value}}" {{#if ware.selected}}selected{{/if}}>{{ware.label}}</option>
+            {{/each}}
+        </select>
+    </label>
+    <div class="ep-field" data-tooltip="{{localize 'ep2e.item.aspect.table.overTime.painTip'}}">
+        <label class="resource-label" for="overTimePain-{{item._id}}">{{localize "ep2e.item.aspect.table.overTime.pain"}}</label>
+        <input type="checkbox" class="sheet" name="system.overTime.pain" id="overTimePain-{{item._id}}" {{checked item.system.overTime.pain}}/>
+    </div>
+</div>
 {{/if}}
+{{/if}}
+{{> systems/eclipsephase/templates/item/partials/roll-options.hbs}}

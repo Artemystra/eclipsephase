@@ -94,6 +94,20 @@ describe("pool options", () => {
     expect(markup).toContain("(ep2e.skills.pool.moxie)");
   });
 
+  test("an option can be greyed out, and renders disabled with nothing added to its text", () => {
+    registerPoolOption({ value: "held", label: "ep2e.held", disabled: ctx => ctx.immune });
+    expect(applicablePoolOptions({ immune: false })[0].greyed).toBe(false);
+    const [option] = applicablePoolOptions({ immune: true });
+    expect(option.greyed).toBe(true);
+    expect(renderPoolOptions([option], "ep2e.skills.pool.moxie")).toBe('<option value="held" disabled>ep2e.held (ep2e.skills.pool.moxie)</option>');
+    expect(registerPoolOption({ value: "bad", label: "x", disabled: "yes" })).toBe(false);
+  });
+
+  test("a disabled check that throws leaves the option open", () => {
+    registerPoolOption({ value: "shaky", label: "x", disabled: () => { throw new Error("boom"); } });
+    expect(applicablePoolOptions({})[0].greyed).toBe(false);
+  });
+
   test("options render without a suffix when no pool name is given", () => {
     const markup = renderPoolOptions([{ value: "x", label: "ep2e.x" }], "");
     expect(markup).toEqual('<option value="x">ep2e.x</option>');

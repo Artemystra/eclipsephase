@@ -5,7 +5,7 @@ import { strainSubstrate } from "../common/morp-functions.js";
 import { getStrainFamily } from "./strain-families.js";
 import { getRollSource, applicablePoolOptions, getTaskResultText, rollBlockReason } from "../api/registry.js";
 import { rollBlockContext, conditionSkillModifiers, isUnder, targetsUnder } from "../common/conditions.js";
-import { doseRollOptions, wareRollOptions, sleightRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, drugPsiPenalties, globalModifiers, rollScope, scopeModKey } from "./modifiers.js";
+import { doseRollOptions, wareRollOptions, sleightRollOptions, traitRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, drugPsiPenalties, globalModifiers, rollScope, scopeModKey } from "./modifiers.js";
 import { TASK_RESULT_TEMPLATE, taskCardState, damageCardState } from "./cards.js";
 import { wirePreRollTargets, measuredDistances } from "../common/targeting.js";
 import { attackPicking, chosenTargets, blindAttacker, rollBlindPerceive, rollBlindAttack } from "./attacks.js";
@@ -188,55 +188,6 @@ async function poolCalc(actorType, actorModel, aptType, poolType, rollType, roll
 
     let calcPool = {poolType: pool.poolType, useMessage: pool.useMessage, skillPoolValue: eval(pool.skillPoolValue), updatePoolPath: pool.updatePoolPath, flexPoolValue: eval(pool.flexPoolValue), updateFlexPath: pool.updateFlexPath, poolUsageCount: pool.poolUsageCount}
 
-    // While jamming, offer the real body's stashed pools as an "own body" variant that spends from the
-    // backup flag. Integration Tests are the exception: they represent the real Ego struggling to
-    // integrate, so they always draw from the real body's stashed pool directly (no Remote/Own choice -
-    // the freshly-jammed body's own pool wouldn't make sense here).
-    if (actorModel?.additionalSystems?.isJamming && rolledFrom !== "vehicleSkill" && actorType !== "goon") {
-        const ownPools = actorModel.additionalSystems.jamming?.ownBodyPools ?? { vigor: 0, insight: 0, moxie: 0, flex: 0 };
-        let ownSkillPoolValue = 0;
-        let updateOwnPoolPath = "";
-        switch (pool.poolType) {
-            case "ep2e.skills.insightSkills.poolHeadline":
-                ownSkillPoolValue = ownPools.insight;
-                updateOwnPoolPath = "flags.eclipsephase.jamHealthBackup.insight";
-              break;
-            case "ep2e.skills.vigorSkills.poolHeadline":
-                ownSkillPoolValue = ownPools.vigor;
-                updateOwnPoolPath = "flags.eclipsephase.jamHealthBackup.vigor";
-              break;
-            case "ep2e.skills.moxieSkills.poolHeadline":
-                ownSkillPoolValue = ownPools.moxie;
-                updateOwnPoolPath = "flags.eclipsephase.jamHealthBackup.moxie";
-              break;
-            default:
-              break;
-        }
-        if (updateOwnPoolPath) {
-            // Flex spends draw the body's stashed share first; once that's gone they fall through to the
-            // live shared Ego Flex on the drone's side, so both perspectives spend the same points.
-            const bodyFlexRemaining = ownPools.bodyFlexRemaining ?? 0;
-            const updateOwnFlexPath = bodyFlexRemaining > 0
-                ? "flags.eclipsephase.jamHealthBackup.bodyFlexValue"
-                : "system.pools.flex.value";
-            const ownPool = {
-                poolType: pool.poolType,
-                useMessage: pool.useMessage,
-                skillPoolValue: ownSkillPoolValue,
-                updatePoolPath: updateOwnPoolPath,
-                flexPoolValue: ownPools.flex,
-                updateFlexPath: updateOwnFlexPath,
-                poolUsageCount: 0
-            };
-            if (rolledFrom === "integration") {
-                calcPool = ownPool;
-            }
-            else {
-                calcPool.own = ownPool;
-            }
-        }
-    }
-
     return calcPool
 }
 
@@ -244,7 +195,7 @@ async function poolCalc(actorType, actorModel, aptType, poolType, rollType, roll
  * The fields a roll dialog's values are read from, by their form names: a field the form names
  * otherwise is never read.
  */
-export const DIALOG_FIELDS = ['globalMod', 'usePool', 'useSpec', 'rangedFray', 'behindCover', 'fullDefense', 'raiseInfection', 'push', 'favorMod', 'burnMod', 'attackMode', 'sizeDifference', 'calledShot', 'numberOfTargets', 'touchOnly', 'smartlink', 'running', 'superiorPosition', 'inMelee', 'coverAttacker', 'aim', 'size', 'range', 'prone', 'hiddenDefender', 'coverDefender', 'visualImpairment', 'attackMode', 'ammoEffect', 'biomorphTarget', 'weaponFixated', 'rollMode', 'preTargets', 'measuredRanges', 'placedArea', 'vacuum', 'trigger', 'timerValue', 'timerUnit', 'proximityRadius', 'blastRadius', 'blastReduction', 'willing', 'psiTouch', "exoticMorphology", "jammingRollTarget", "jammingUsePoolRemote", "jammingUsePoolOwn"];
+export const DIALOG_FIELDS = ['globalMod', 'usePool', 'useSpec', 'rangedFray', 'behindCover', 'fullDefense', 'raiseInfection', 'push', 'favorMod', 'burnMod', 'attackMode', 'sizeDifference', 'calledShot', 'numberOfTargets', 'touchOnly', 'smartlink', 'running', 'superiorPosition', 'inMelee', 'coverAttacker', 'aim', 'size', 'range', 'prone', 'hiddenDefender', 'coverDefender', 'visualImpairment', 'attackMode', 'ammoEffect', 'biomorphTarget', 'weaponFixated', 'rollMode', 'preTargets', 'measuredRanges', 'placedArea', 'vacuum', 'trigger', 'timerValue', 'timerUnit', 'proximityRadius', 'blastRadius', 'blastReduction', 'willing', 'psiTouch', "exoticMorphology"];
 
 async function defineRoll(dataset, actorWhole, rolledFrom){
 
@@ -269,7 +220,8 @@ async function defineRoll(dataset, actorWhole, rolledFrom){
             sleight.duration = sleightItem.system.durationName
             sleight.infection = sleightItem.system.infection
             sleight.sleightID = dataset.itemid
-            sleight.gamma = sleightItem.system.psiType === "gamma"
+            sleight.gamma = ["gamma", "epsilon"].includes(sleightItem.system.psiType)
+            sleight.epsilon = sleightItem.system.psiType === "epsilon"
             if (sleightItem.system.damage?.d10 || sleightItem.system.damage?.d6 || sleightItem.system.damage?.bonus) {
                 sleight.damage = (await damageValueCalc(sleightItem, sleightItem.system.damage, null, "ammo")).dv
                 sleight.damageTarget = sleightItem.system.damage.target
@@ -559,7 +511,7 @@ export class TaskRoll {
     if(this.modifiers.length > 0) {
       for(let mod of this.modifiers) {
         if(mod.value !== 0)
-          data.modifiers.push({text: mod.text, value: mod.formattedValue, comment: mod.comment})
+          data.modifiers.push({text: mod.text, value: mod.formattedValue, comment: mod.comment, mention: mod.mention})
       }
     }
 
@@ -572,10 +524,19 @@ export class TaskRoll {
  * calculating the final result, and displaying the results to the user.
  */
 export class TaskRollModifier {
-  constructor(text, value, comment) {
+  constructor(text, value, comment, mention) {
     this._text = text
     this._value = value
     this._comment = comment
+    this._mention = mention
+  }
+
+  /**
+   * A sleight's name as the card shows it, each reader seeing it as they may know it.
+   * @type {String|undefined}
+   */
+  get mention() {
+    return this._mention
   }
 
   /**
@@ -621,7 +582,7 @@ export class TaskRollModifier {
 
 
 // Reads the same base skill/aptitude value the sheet would set as data-rollvalue, but off an
-// arbitrary actorSystem/items pair - lets getOwnBodyEffectDelta diff the real actor vs. a clone.
+// arbitrary actorSystem/items pair.
 export function resolveSkillRollValue(actorSystem, items, dataset, rolledFrom) {
     const registered = getRollSource(rolledFrom)?.skillRoll?.(actorSystem, items, dataset);
     if (registered?.rollvalue !== undefined && registered?.rollvalue !== null) return registered.rollvalue;
@@ -655,34 +616,9 @@ export function resolveSkillRollValue(actorSystem, items, dataset, rolledFrom) {
     return null;
 }
 
-// "Own body" jamming roll: skill values are baked from the persistent activeJam state, so a roll
-// representing the real body would otherwise still carry the drone's (un)suppressed effects.
-// Clones the actor with activeJam nulled (no DB write, prepareData runs sync) and diffs the value.
-function getOwnBodyEffectDelta(actorWhole, dataset, rolledFrom) {
-    let ownClone;
-    try {
-        // keepId: false is deliberate - EPactor.prepareData() has ungated update() calls (e.g.
-        // _poolUpdate) that a same-_id clone would fire straight through to the live actor. Nothing
-        // in the suppression/skill-calc chain reads the actor's own id, only its embedded items'
-        // (unaffected by keepId), so a fresh id just makes any such write target nothing.
-        ownClone = actorWhole.clone({
-            "system.activeJam": null,
-            "flags.eclipsephase.resleeving": false,
-            // Psi never works while jamming (see effects.js Case C) - nulling activeJam above would
-            // otherwise re-enable Psi effects on the clone, leaking Chi bonuses into this delta.
-            "flags.eclipsephase.psiJamSuppression": true
-        }, { keepId: false });
-    } catch (err) {
-        console.error("[EP2e] own-body effect delta: failed to clone actor for jamming roll", err);
-        return 0;
-    }
-
-    const liveValue = resolveSkillRollValue(actorWhole.system, actorWhole.items.contents, dataset, rolledFrom);
-    const ownValue = resolveSkillRollValue(ownClone.system, ownClone.items.contents, dataset, rolledFrom);
-
-    if (liveValue == null || ownValue == null) return 0;
-    return Number(ownValue) - Number(liveValue);
-}
+// A dialog holding several checks, and how wide each of its columns is.
+const SIDE_BY_SIDE_DIALOG_TEMPLATE = "systems/eclipsephase/templates/chat/side-by-side-dialog.html";
+const SIDE_BY_SIDE_COLUMN_WIDTH = 300;
 
 /**
  * Performs a roll against any given skill or aptitude. Prints it's result
@@ -697,10 +633,88 @@ function getOwnBodyEffectDelta(actorWhole, dataset, rolledFrom) {
  */
 
 export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, weaponSelected, rolledFrom) {
-    let proceed
-    let options = {}
-    let specName = dataset.specname || "";
-    let roll = await defineRoll(dataset, actorWhole, rolledFrom)
+    const prepared = await prepareRollCheck(dataset, actorModel, actorWhole, weaponSelected, rolledFrom)
+    if (!prepared) return
+    const values = systemOptions?.skipDialog
+        ? { cancelled: false, ...systemOptions.presetOptions }
+        : await showOptionsDialog(prepared.roll, prepared.roll.type, prepared.specName, prepared.pool, actorWhole, weaponSelected ? weaponSelected.weaponTraits : null, rolledFrom, dataset, prepared.rollContext)
+    if (values.cancelled) return
+    return finishRollCheck(prepared, values, systemOptions)
+}
+
+/**
+ * Several checks asked for in one dialog, side by side: each column is the roll dialog that check
+ * opens alone, without its own roll mode; below them is what they share - one roll mode and any
+ * further fields the caller adds. Then each check is rolled with its column's values and the shared
+ * roll mode, one after the other.
+ * @param {Object[]} checks - Per check: dataset, actorModel, actorWhole, rolledFrom, and optionally
+ *   weaponSelected and heading (the column's title)
+ * @param {Object} [options] - title of the dialog; shared: content (HTML) and read(root) for further
+ *   shared fields, noBlind to offer no blind roll; systemOptions as RollCheck takes them
+ * @returns {Promise<Object|null>} results (each check's RollCheck result, in order), rollMode and
+ *   shared (what read returned), or null when cancelled or a check is refused
+ */
+export async function rollChecksSideBySide(checks, { title = "", shared = {}, systemOptions = {} } = {}) {
+    const prepared = [];
+    for (const check of checks) {
+        const entry = await prepareRollCheck(check.dataset, check.actorModel, check.actorWhole, check.weaponSelected ?? null, check.rolledFrom);
+        if (!entry) return null;
+        prepared.push(entry);
+    }
+    const columns = [];
+    for (const [index, entry] of prepared.entries()) {
+        const traits = entry.weaponSelected ? entry.weaponSelected.weaponTraits : null;
+        const content = await renderOptionsContent(entry.roll, entry.roll.type, entry.specName, entry.pool, entry.actorWhole, traits, entry.rolledFrom, entry.dataset, entry.rollContext, { noRollMode: true });
+        // A dialog template is a form of its own. As a column it must not stay one: Enter would send
+        // it the browser's way, reloading the page with its fields in the address.
+        columns.push({ heading: checks[index].heading ?? "", content: content.replace(/<\/?form\b[^>]*>/gi, "") });
+    }
+    const content = await foundry.applications.handlebars.renderTemplate(SIDE_BY_SIDE_DIALOG_TEMPLATE, { columns, shared: shared.content ?? "", noBlind: shared.noBlind === true });
+    const read = form => {
+        const parts = Array.from(form.querySelectorAll(".ep-dialog-column"));
+        const sharedRoot = form.querySelector(".ep-dialog-shared");
+        return {
+            values: prepared.map((entry, index) => readDialogValues(parts[index], entry.roll.names)),
+            rollMode: readDialogValues(sharedRoot, ["rollMode"]).rollMode,
+            shared: shared.read ? shared.read(sharedRoot) : {}
+        };
+    };
+    const answer = await foundry.applications.api.DialogV2.wait({
+        window: { title },
+        classes: ["ep2e-primary-right", "ep-dialog-side-by-side"],
+        content,
+        buttons: [
+            { action: "roll", label: game.i18n.localize("ep2e.roll.dialog.button.roll"), default: true, callback: (event, button) => read(button.form) },
+            { action: "cancel", label: game.i18n.localize("ep2e.roll.dialog.button.cancel"), callback: () => ({ cancelled: true }) }
+        ],
+        modal: true,
+        rejectClose: false,
+        render: (event, dialog) => {
+            for (const part of dialog.element?.querySelectorAll(".ep-dialog-column") ?? []) wireOptionsDialog(part, dialog, false);
+        },
+        position: { width: columns.length * SIDE_BY_SIDE_COLUMN_WIDTH }
+    });
+    if (!answer || answer.cancelled) return null;
+    const results = [];
+    for (const [index, entry] of prepared.entries()) {
+        results.push(await finishRollCheck(entry, { cancelled: false, ...answer.values[index], rollMode: answer.rollMode }, systemOptions));
+    }
+    return { results, rollMode: answer.rollMode, shared: answer.shared ?? {} };
+}
+
+/**
+ * Everything a check needs before its dialog: what is rolled, whether anything refuses it, and the
+ * pools it may draw on. Nothing is rolled or spent yet.
+ * @param {Object} dataset - What is rolled, as a sheet button gives it
+ * @param {Object} actorModel - The actor's system data
+ * @param {Actor} actorWhole - The actor
+ * @param {Object|null} weaponSelected - The weapon, when one is used
+ * @param {String} rolledFrom - Where the roll comes from
+ * @returns {Promise<Object|null>} The prepared check, or null when it is refused
+ */
+async function prepareRollCheck(dataset, actorModel, actorWhole, weaponSelected, rolledFrom) {
+    const specName = dataset.specname || "";
+    const roll = await defineRoll(dataset, actorWhole, rolledFrom)
 
     // Brain/nervous-system rules, plus Psi's jamming block
     if (roll.type === "psi" && dataset.itemid) {
@@ -731,15 +745,22 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
         return
     }
 
-    let pool = await poolCalc(actorWhole.type, actorModel, dataset.apttype, dataset.pooltype, roll.type, rolledFrom)
+    const pool = await poolCalc(actorWhole.type, actorModel, dataset.apttype, dataset.pooltype, roll.type, rolledFrom)
     rollContext.pool = pool
-    const isJammingRoll = actorModel?.additionalSystems?.isJamming && rolledFrom !== "integration" && rolledFrom !== "vehicleSkill";
-    let values = systemOptions?.skipDialog
-        ? { cancelled: false, ...systemOptions.presetOptions }
-        : await showOptionsDialog(roll, roll.type, specName, pool, actorWhole, weaponSelected ? weaponSelected.weaponTraits : null, rolledFrom, dataset, rollContext)
+    return { dataset, actorModel, actorWhole, weaponSelected, rolledFrom, roll, rollContext, pool, specName }
+}
 
-    if(values.cancelled)
-        return
+/**
+ * Rolls a prepared check with the values its dialog was answered with, and posts its card.
+ * @param {Object} prepared - What prepareRollCheck returned
+ * @param {Object} values - The dialog's values
+ * @param {Object} [systemOptions] - As RollCheck takes them
+ * @returns {Promise<Object|undefined>} What posting the card returned, as RollCheck does
+ */
+async function finishRollCheck(prepared, values, systemOptions) {
+    const { dataset, actorModel, actorWhole, weaponSelected, rolledFrom, roll, rollContext, pool } = prepared
+    let proceed
+    let options = {}
 
     if (roll.type === "psi" && await psi.startTouch(rollContext, values))
         return
@@ -748,7 +769,7 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
         options[entry] = values[entry] || false
     }
 
-    const doseChoices = chosenRollOptions([...doseRollOptions(actorWhole, dataset), ...wareRollOptions(actorWhole, dataset), ...sleightRollOptions(actorWhole, dataset)], values)
+    const doseChoices = chosenRollOptions([...doseRollOptions(actorWhole, dataset), ...wareRollOptions(actorWhole, dataset), ...sleightRollOptions(actorWhole, dataset), ...traitRollOptions(actorWhole, dataset)], values)
     options.doseChoices = await Promise.all(doseChoices.map(async entry => ({ ...entry, value: await optionValue(entry.option) })))
 
     // A caller may pre-compute the favor difficulty and lock the dropdown (general-modifiers.html
@@ -760,11 +781,6 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
 
     let numberOfTargets = 1
     if(options.numberOfTargets) numberOfTargets = parseInt(options.numberOfTargets);
-
-    // Computed once (not per target) - see getOwnBodyEffectDelta for why this is needed at all.
-    if (isJammingRoll && options.jammingRollTarget === "own") {
-        options.ownBodyEffectDelta = getOwnBodyEffectDelta(actorWhole, dataset, rolledFrom);
-    }
 
     // Several melee targets are separate attacks (Core p.205): each is rolled on its own, at its own
     // target, and a pool point chosen before the roll is spent on each of them in turn - one per
@@ -786,17 +802,14 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
         if (blindAttacker(actorWhole, rolledFrom, weaponSelected, options)) {
             const perceived = await rollBlindPerceive(actorWhole)
             if (perceived === null) return
-            if (!perceived && await rollBlindAttack(actorWhole, weaponSelected?.weaponName ?? dataset.name, rollVisibility(options, dataset))) {
+            if (!perceived && await rollBlindAttack(actorWhole, weaponSelected?.weaponName ?? dataset.name, rollVisibility(options, dataset, actorWhole))) {
                 if (rolledFrom === "rangedWeapon" && await checkAmmo(actorWhole, weaponSelected, options.attackMode) === "cancel") return
                 continue
             }
         }
 
-        // While jamming, the pool choice comes from the jam-aware dropdowns and "own body" spends from the backup flag
-        let activePoolChoice = isJammingRoll
-            ? (options.jammingRollTarget === "own" ? options.jammingUsePoolOwn : options.jammingUsePoolRemote)
-            : options.usePool;
-        const activePool = (isJammingRoll && options.jammingRollTarget === "own" && pool.own) ? pool.own : pool;
+        let activePoolChoice = options.usePool;
+        const activePool = pool;
 
         if (activePoolChoice && repitition > 1 && !poolLeft(activePoolChoice, activePool)) activePoolChoice = ""
 
@@ -816,7 +829,10 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
             }
         }
 
-        if(roll.type === "psi" && actorWhole.type != "goon")
+        if(psi.raisesInfection(roll.type, rolledFrom) && options.push && psi.exsurgentPush(actorWhole) && !await psi.spendExsurgentPush(actorWhole))
+            options.push = false
+
+        if(psi.raisesInfection(roll.type, rolledFrom) && psi.catchesInfection(actorWhole))
             options.totalInfection = await psi.infectionUpdate(actorWhole, options)
 
         if(activePoolChoice != "poolIgnore" && activePoolChoice != "flexIgnore")
@@ -848,7 +864,9 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
 
         outputData.skillKey = roll.type
         if (roll.type === "psi") outputData.infectionLabel = getStrainFamily(psi.actorStrainFamily(actorWhole)).labels?.infection ?? null
-        outputData.alternatives = await pools.outcomeAlternatives(outputData, activePool, systemOptions)
+        if (psi.raisesInfection(roll.type, rolledFrom) && psi.catchesInfection(actorWhole)) outputData.infectionImmuneNote = psi.immunityRiseKey(actorWhole)
+        if (roll.type === "psi") outputData.exsurgent = psi.isExsurgent(actorWhole)
+        outputData.alternatives = await pools.outcomeAlternatives(outputData, activePool, systemOptions, actorWhole)
         if(rollContext.forcedResult != null) outputData.alternatives.options = {swap: false, upgrade: false, mitigate: false}
         outputData.rollContext = buildRollContext(outputData, actorWhole, options, itemData)
         if(Object.keys(rollContext.flags).length) Object.assign(outputData.rollContext, rollContext.flags)
@@ -860,7 +878,7 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
         else if(roll.type === "muse" && !actorModel.muse.name)
             actingPerson = game.i18n.localize("ep2e.muse.museOf") + " " + actorWhole.name
 
-        const { blind, recipientList } = rollVisibility(options, dataset)
+        const { blind, recipientList } = rollVisibility(options, dataset, actorWhole)
 
         if(rolledFrom === "rangedWeapon")
         proceed = await checkAmmo(actorWhole, weaponSelected, options.attackMode)
@@ -878,7 +896,7 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
         Hooks.callAll("eclipsephase.postRoll", rollContext)
 
 
-        if (!outputData.alternatives.options.available && outputData.skillKey === "psi" && actorWhole.type != "goon" && activePoolChoice != "ignoreInfection")
+        if ((!outputData.alternatives.options.available || outputData.infectionImmuneNote) && psi.raisesInfection(outputData.skillKey, rolledFrom) && psi.catchesInfection(actorWhole) && activePoolChoice != "ignoreInfection")
             await psi.rollPsiEffect(actorWhole, game.user._id, options.push, systemOptions, undefined, options.rollMode)
     }
 
@@ -889,11 +907,12 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
  * Who sees a roll's card: as the dialog's roll mode says, unless the caller set its visibility.
  * @param {Object} options - The dialog's values
  * @param {Object} dataset - The roll's dataset
+ * @param {Actor} actor - The rolling actor; a private roll also reaches its player owners
  * @returns {Object} blind and recipientList (user ids, empty for public)
  */
-function rollVisibility(options, dataset) {
+function rollVisibility(options, dataset, actor) {
     if (dataset.visibility) return { blind: dataset.visibility.blind === true, recipientList: [...(dataset.visibility.whisper ?? [])] }
-    return { blind: options.rollMode === "blind", recipientList: prepareRecipients(options.rollMode) }
+    return { blind: options.rollMode === "blind", recipientList: prepareRecipients(options.rollMode, actor) }
 }
 
 /**
@@ -909,67 +928,8 @@ function rollVisibility(options, dataset) {
  * @returns {Promise<Object>} - The values of the form when submitted
  */
 async function showOptionsDialog(rollData, rollType, specName, pool, actorWhole, traits, rolledFrom, dataset, rollContext) {
-let specialEffects;
-const actorType = actorWhole.type;
-
-if (traits) {
-    specialEffects = Object.keys(traits.confirmationEffects).length;
-}
-
-const poolOptions = applicablePoolOptions({rollType, rolledFrom, actor: actorWhole});
-const doseOptions = tickableRollOptions(doseRollOptions(actorWhole, dataset));
-const wareOptions = tickableRollOptions(wareRollOptions(actorWhole, dataset));
-const sleightOptions = tickableRollOptions(sleightRollOptions(actorWhole, dataset));
-rollData.names.push(...doseOptions.map(entry => entry.field), ...wareOptions.map(entry => entry.field), ...sleightOptions.map(entry => entry.field));
-
-const attackModes = firingAttackModes(rollContext?.weapon);
-const content = await foundry.applications.handlebars.renderTemplate(rollData.template, {
-    attackModes,
-    singleAttackMode: attackModes.length === 1,
-    specName,
-    pool,
-    actorWhole,
-    actorType,
-    rollType,
-    traits,
-    specialEffects,
-    rolledFrom,
-    rollData,
-    dataset,
-    poolOptions,
-    doseOptions,
-    wareOptions,
-    sleightOptions,
-    rollContext,
-    sightBlind: isUnder(actorWhole, "blinded")
-});
-
-function extractFormValues(form) {
-    const values = {};
-
-    for (const name of rollData.names) {
-    const field = form?.elements?.[name];
-
-    if (field === undefined || field === null) {
-        values[name] = null;
-        continue;
-    }
-
-    if (field instanceof RadioNodeList) {
-        values[name] = field.value ?? null;
-        continue;
-    }
-
-    if (field.type === "checkbox") {
-        values[name] = field.checked;
-        continue;
-    }
-
-    values[name] = field.value;
-    }
-
-    return values;
-}
+const content = await renderOptionsContent(rollData, rollType, specName, pool, actorWhole, traits, rolledFrom, dataset, rollContext);
+const extractFormValues = form => readDialogValues(form, rollData.names);
 
 const cancelButton = new Localizer("ep2e.roll.dialog.button.cancel");
 const rollButton = new Localizer("ep2e.roll.dialog.button.roll");
@@ -995,31 +955,128 @@ const result = await foundry.applications.api.DialogV2.wait({
     modal: true,
     rejectClose: false,
     render: (event, dialog) => {
-        const root = dialog.element;
-        if (!root) return;
-
-        // Jamming: switch the pool dropdown between the remote body's live pools and the own body's stashed pools
-        const jamTargetSelect = root.querySelector('select[name="jammingRollTarget"]');
-        const remotePoolContainer = root.querySelector("#jamming-pool-remote");
-        const ownPoolContainer = root.querySelector("#jamming-pool-own");
-
-        if (jamTargetSelect && remotePoolContainer && ownPoolContainer) {
-            jamTargetSelect.addEventListener("change", e => {
-                const ownSelected = e.currentTarget.value === "own";
-                remotePoolContainer.style.display = ownSelected ? "none" : "";
-                ownPoolContainer.style.display = ownSelected ? "" : "none";
-            });
-        }
-
-        wirePreRollTargets(root, dialog, picking);
-        wireSuppressiveFields(root);
-        wireTriggerFields(root);
+        if (dialog.element) wireOptionsDialog(dialog.element, dialog, picking);
     },
     ...(rollData.templateSize?.width ? { position: { width: rollData.templateSize.width } } : {}),
     ...(rollData.templateSize && !rollData.templateSize.width ? rollData.templateSize : {})
 });
 
 return result ?? { cancelled: true };
+}
+
+/**
+ * A roll dialog's content: the template of what is rolled with its pools, modifiers and the options
+ * of doses, ware and sleights, whose fields are added to the names the dialog is read by.
+ * @param {Object} rollData - What defineRoll returned
+ * @param {String} rollType - The roll's key
+ * @param {String} specName - The specialization's name, if any
+ * @param {Object} pool - The pools the roll may draw on
+ * @param {Actor} actorWhole - The actor
+ * @param {Object|null} traits - The weapon's traits, if any
+ * @param {String} rolledFrom - Where the roll comes from
+ * @param {Object} dataset - What is rolled
+ * @param {Object} rollContext - The roll context
+ * @param {Object} [extra] - Further template data, e.g. noRollMode to leave the roll mode out
+ * @returns {Promise<String>} The HTML
+ */
+async function renderOptionsContent(rollData, rollType, specName, pool, actorWhole, traits, rolledFrom, dataset, rollContext, extra = {}) {
+let specialEffects;
+const actorType = actorWhole.type;
+
+if (traits) {
+    specialEffects = Object.keys(traits.confirmationEffects).length;
+}
+
+const poolOptions = applicablePoolOptions({rollType, rolledFrom, actor: actorWhole});
+const doseOptions = tickableRollOptions(doseRollOptions(actorWhole, dataset));
+const wareOptions = tickableRollOptions(wareRollOptions(actorWhole, dataset));
+const offeredSleights = tickableRollOptions(sleightRollOptions(actorWhole, dataset));
+const sleightOptions = offeredSleights.filter(entry => !entry.foreign);
+const foreignOptions = offeredSleights.filter(entry => entry.foreign);
+const traitOptions = tickableRollOptions(traitRollOptions(actorWhole, dataset));
+rollData.names.push(...doseOptions.map(entry => entry.field), ...wareOptions.map(entry => entry.field), ...offeredSleights.map(entry => entry.field), ...traitOptions.map(entry => entry.field));
+
+const attackModes = firingAttackModes(rollContext?.weapon);
+const content = await foundry.applications.handlebars.renderTemplate(rollData.template, {
+    attackModes,
+    singleAttackMode: attackModes.length === 1,
+    specName,
+    pool,
+    actorWhole,
+    actorType,
+    rollType,
+    traits,
+    specialEffects,
+    rolledFrom,
+    rollData,
+    dataset,
+    poolOptions,
+    doseOptions,
+    wareOptions,
+    sleightOptions,
+    foreignOptions,
+    traitOptions,
+    rollContext,
+    sightBlind: isUnder(actorWhole, "blinded"),
+    infectionImmuneNote: psi.raisesInfection(rollType, rolledFrom) && psi.catchesInfection(actorWhole) ? psi.immunityRiseKey(actorWhole) : null,
+    psiInfection: psi.raisesInfection(rollType, rolledFrom),
+    exsurgentPush: psi.raisesInfection(rollType, rolledFrom) ? psi.exsurgentPush(actorWhole) : null,
+    ...extra
+});
+return content;
+}
+
+/**
+ * Reads a roll dialog's fields by their names, from the whole form or from one part of it - a
+ * column of a dialog holding several checks.
+ * @param {HTMLElement} root - The form, or the part to read
+ * @param {String[]} names - The field names
+ * @returns {Object} name to value: a checkbox's state, a radio group's choice, any other field's value; null for a missing field
+ */
+export function readDialogValues(root, names) {
+    const values = {};
+    for (const name of names) {
+        const fields = Array.from(root?.querySelectorAll?.(`[name="${name}"]`) ?? []);
+        if (!fields.length) values[name] = null;
+        else if (fields[0].type === "radio") values[name] = fields.find(field => field.checked)?.value ?? "";
+        else if (fields[0].type === "checkbox") values[name] = fields[0].checked;
+        else values[name] = fields[0].value;
+    }
+    return values;
+}
+
+/**
+ * Wires a roll dialog's fields that act on each other: the targets picked before the roll,
+ * suppressive fire and a throw's trigger.
+ * @param {HTMLElement} root - The dialog, or one column of it
+ * @param {Object} dialog - The dialog
+ * @param {Boolean} picking - Whether the attack picks its targets
+ * @returns {void}
+ */
+function wireOptionsDialog(root, dialog, picking) {
+    wirePreRollTargets(root, dialog, picking);
+    wireSuppressiveFields(root);
+    wireTriggerFields(root);
+    wireExsurgentPush(root);
+}
+
+/**
+ * Lets an exsurgent's push and a pool option exclude each other: each spends a pool point, and a
+ * test takes only one (Core p.35). Choosing one greys out the other until it is unchosen.
+ * @param {HTMLElement} root - The dialog's element, or one column of it
+ * @returns {void}
+ */
+export function wireExsurgentPush(root) {
+    const push = root?.querySelector?.('select[name="push"].ep-exsurgent-push')
+    const pool = root?.querySelector?.('select[name="usePool"]')
+    if (!push || !pool || push.disabled || pool.disabled) return
+    const sync = () => {
+        pool.disabled = !!push.value
+        push.disabled = !!pool.value
+    }
+    push.addEventListener("change", sync)
+    pool.addEventListener("change", sync)
+    sync()
 }
 
 /**
@@ -1139,11 +1196,6 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
     let wounds = 10*(parseInt(actorModel.physical.wounds)+eval(actorModel.mods.woundMod) + (actorModel.mods.woundChiMod ? (eval(actorModel.mods.woundChiMod)*actorModel.mods.psiMultiplier) : 0))*eval(actorModel.mods.woundMultiplier)
     let trauma = 10*(parseInt(actorModel.mental.trauma)+eval(actorModel.mods.traumaMod) + (actorModel.mods.traumaChiMod ? (eval(actorModel.mods.traumaChiMod)*actorModel.mods.psiMultiplier) : 0))
 
-    // isJammingRoll is needed by several unrelated suppression checks below (wounds, armor malus) -
-    // computed once here so they all agree on the same definition.
-    const isJammingRoll = actorModel?.additionalSystems?.isJamming && rolledFrom !== "integration" && rolledFrom !== "vehicleSkill";
-    const isOwnBodyJammingRoll = isJammingRoll && options.jammingRollTarget === "own";
-
     if(options.rangedFray)
         task.addModifier(new TaskRollModifier('ep2e.roll.announce.combat.ranged.fray', eval(null), "Skill base value halved"))
 
@@ -1159,13 +1211,8 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
     if(options.favorMod)
         task.addModifier(new TaskRollModifier('ep2e.roll.announce.favor', eval(options.favorMod)))
 
-    // Wounds are suppressed for an "Own Body" jamming roll - "wounds" reflects the currently
-    // jammed body (see EPactor.js's jammed _calculatePhysicalHealth branch), and the "Resleeving &
-    // Jamming" block further down already applies the real body's own stashed ownBodyWoundMod
-    // instead, so counting both here would double it up. Trauma is NOT suppressed - it's ego-level,
-    // not body-level, so it applies regardless of which body is rolling.
     const woundsFrom = task.modifiers.length
-    if(wounds > 0 && rolledFrom !== "vehicleSkill" && !isOwnBodyJammingRoll)
+    if(wounds > 0 && rolledFrom !== "vehicleSkill")
         task.addModifier(new TaskRollModifier('ep2e.roll.announce.woundModifier', -wounds))
 
     if(trauma > 0 && rolledFrom !== "vehicleSkill")
@@ -1183,13 +1230,9 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
 
     /* Encumberance (Armor) Malus */
 
-    // Armor's share is suppressed for an "Own Body" jamming roll - that's the currently jammed
-    // body's malus, and the branch below already applies the real body's own stashed armor malus
-    // (ownBodyArmorMalus) instead, so counting both here would double it up.
-    const suppressArmorMalusHere = isOwnBodyJammingRoll;
-    const additionalArmorMalusHere = suppressArmorMalusHere ? 0 : actorModel.physical.additionalArmorMalus;
-    const mainArmorMalusHere = suppressArmorMalusHere ? 0 : actorModel.physical.mainArmorMalus;
-    const armorSomMalusHere = suppressArmorMalusHere ? 0 : actorModel.physical.armorSomMalus;
+    const additionalArmorMalusHere = actorModel.physical.additionalArmorMalus;
+    const mainArmorMalusHere = actorModel.physical.mainArmorMalus;
+    const armorSomMalusHere = actorModel.physical.armorSomMalus;
 
     // totalWeaponMalus/totalGearMalus are only ever set for characters (see EPactor.js's
     // _calculateHomebrewEncumberance, still character-only) - npc/goon leave them undefined,
@@ -1428,49 +1471,13 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
 
     /* Resleeving & Jamming */
 
-    if (isJammingRoll) {
-        if (options.jammingRollTarget === "own") {
-            modValue = -30;
-            announce = "ep2e.roll.announce.jamming.ownBodyPenalty";
-            task.addModifier(new TaskRollModifier(announce, modValue));
-
-            // Own-body Trait/Ware delta, see getOwnBodyEffectDelta.
-            if (options.ownBodyEffectDelta) {
-                announce = "ep2e.roll.announce.jamming.ownBodyTraits";
-                task.addModifier(new TaskRollModifier(announce, options.ownBodyEffectDelta));
-            }
-
-            // Rolling with the real body instead of the drone: its stashed wounds and its own
-            // worn-armor encumbrance apply again, since neither affects the drone while jamming.
-            if (actorModel?.additionalSystems?.jamming?.ownBodyWoundMod) {
-                modValue = actorModel.additionalSystems.jamming.ownBodyWoundMod;
-                announce = "ep2e.roll.announce.jamming.ownBodyWounds";
-                task.addModifier(new TaskRollModifier(announce, modValue));
-            }
-            if (scope === "body" && actorModel?.additionalSystems?.jamming?.ownBodyArmorMalus) {
-                modValue = actorModel.additionalSystems.jamming.ownBodyArmorMalus;
-                announce = "ep2e.roll.announce.jamming.ownBodyArmor";
-                task.addModifier(new TaskRollModifier(announce, modValue));
-            }
-
-            // The Homebrew weapon/gear/bulky/consumable encumbrance is suppressed on the drone's own
-            // rolls (see _calculateHomebrewEncumberance), so the real body's stashed values apply here instead.
-            if (scope === "body" && actorModel?.homebrew) {
-                const weapon = actorModel.additionalSystems?.jamming?.ownBodyWeaponMalus || 0;
-                const gear = actorModel.additionalSystems?.jamming?.ownBodyGearMalus || 0;
-                const homebrewEncumbrance = (weapon + gear) * -1;
-                if (homebrewEncumbrance) {
-                    modValue = homebrewEncumbrance;
-                    announce = "ep2e.roll.announce.jamming.ownBodyEncumbrance";
-                    task.addModifier(new TaskRollModifier(announce, modValue));
-                }
-            }
-        }
-        else if (!actorModel?.additionalSystems?.jamming?.ignorePenalty) {
-            modValue = -10;
-            announce = "ep2e.roll.announce.jamming.penalty";
-            task.addModifier(new TaskRollModifier(announce, modValue));
-        }
+    // A drone the ego jams rolls at -10, unless a Drone Rig takes that off; meanwhile whatever the
+    // ego does with its own body is at -30.
+    if (actorModel?.additionalSystems?.droneJam && !actorModel.additionalSystems.jamming?.ignorePenalty) {
+        task.addModifier(new TaskRollModifier("ep2e.roll.announce.jamming.penalty", -10));
+    }
+    if (actorWhole?.flags?.eclipsephase?.jammedDrone && rolledFrom !== "integration") {
+        task.addModifier(new TaskRollModifier("ep2e.roll.announce.jamming.ownBodyPenalty", -30));
     }
 
     if (actorModel?.additionalSystems?.sleeving?.integrationIssues !== undefined && rolledFrom !== "vehicleSkill"){
@@ -1481,23 +1488,23 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
 
     if (rolledFrom !== "vehicleSkill"){
         const exclude = replacedDrugs(options.doseChoices ?? [])
-        for (const { label, modifier, comment } of globalModifiers(actorWhole, { exclude }))
-            task.addModifier(new TaskRollModifier(label, modifier, comment))
+        for (const { label, modifier, comment, mention } of globalModifiers(actorWhole, { exclude }))
+            task.addModifier(new TaskRollModifier(label, modifier, comment, mention))
         const scopeKey = scopeModKey(scope)
         if (scopeKey)
-            for (const { label, modifier, comment } of globalModifiers(actorWhole, { exclude, key: scopeKey }))
-                task.addModifier(new TaskRollModifier(label, modifier, comment))
+            for (const { label, modifier, comment, mention } of globalModifiers(actorWhole, { exclude, key: scopeKey }))
+                task.addModifier(new TaskRollModifier(label, modifier, comment, mention))
         for (const { label, modifier } of conditionSkillModifiers(actorWhole, rollType))
             task.addModifier(new TaskRollModifier(label, modifier))
         for (const choice of options.doseChoices ?? [])
-            task.addModifier(new TaskRollModifier(choice.drug, choice.value, choice.option.label))
+            task.addModifier(choice.name ? new TaskRollModifier(choice.name, choice.value, undefined, choice.mention) : new TaskRollModifier(choice.drug, choice.value, choice.option.label))
     }
 
     if (rolledFrom === "integration"){
         // For a real resleeve, check the newly sleeved Morph. For a jam, check the body actually
-        // being jammed into instead - activeMorph never changes during a jam, so checking it here
-        // meant the aversion check silently never fired for jamming (Vehicle or Morph target alike).
-        const targetId = actorModel.activeJam || actorModel.activeMorph;
+        // being jammed instead - activeMorph never changes during a jam.
+        const jammedId = game.actors.get(actorWhole.flags?.eclipsephase?.jammedDrone)?.flags?.eclipsephase?.drone?.vehicle;
+        const targetId = jammedId || actorModel.activeMorph;
         const targetBody = actorWhole.items.get(targetId);
         const targetType = targetBody
             ? (targetBody.type === "vehicle"
@@ -1704,6 +1711,11 @@ export function initiativeRollClass() {
  */
 export function combatantClass(InitiativeRoll) {
     return class EPcombatant extends foundry.documents.Combatant {
+        // An unconscious combatant is out of the fight like a dead one: greyed in the tracker and skipped in the turn order.
+        get isDefeated() {
+            return super.isDefeated || !!this.actor?.statuses?.has("unconscious");
+        }
+
         getInitiativeRoll(formula) {
             return new InitiativeRoll(formula || this._getInitiativeFormula(), this.actor?.getRollData() || {})
         }

@@ -161,6 +161,7 @@ eclipsephase.duration = {
     action: "ep2e.item.aspect.table.duration.action",
     minutes: "ep2e.item.aspect.table.duration.minutes",
     hours: "ep2e.item.aspect.table.duration.hours",
+    days: "ep2e.item.aspect.table.duration.days",
     sustained: "ep2e.item.aspect.table.duration.sustained"
 }
 
@@ -280,6 +281,12 @@ eclipsephase.drugCheckFailures = {
 eclipsephase.drugOverTimeIntervals = {
     turn: "ep2e.item.drug.mechanics.intervals.turn",
     hour: "ep2e.item.drug.mechanics.intervals.hour"
+}
+
+eclipsephase.sleightOverTimeIntervals = {
+    turn: "ep2e.item.aspect.table.overTime.intervals.turn",
+    minute: "ep2e.item.aspect.table.overTime.intervals.minute",
+    hour: "ep2e.item.aspect.table.overTime.intervals.hour"
 }
 
 eclipsephase.drugHealingAdditions = {

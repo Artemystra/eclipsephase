@@ -2,7 +2,53 @@
   "name": "Kinetic Friction",
   "type": "aspect",
   "img": "systems/eclipsephase/resources/icons/mushroom%20cloud.png",
-  "effects": [],
+  "effects": [
+    {
+      "name": "NPC only",
+      "img": "/icons/svg/mystery-man.svg",
+      "_id": "CC4hkznx3euL6Z9e",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "flags.eclipsephase.npcOnly",
+            "value": "true",
+            "priority": null,
+            "type": "override"
+          }
+        ]
+      },
+      "disabled": true,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "Data-only marker, never applied: player characters cannot take this item.",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!eX5TZY7gxBpqV1uq.CC4hkznx3euL6Z9e"
+    }
+  ],
   "folder": "e1OyVs1AMGsaTyXj",
   "flags": {
     "core": {}
@@ -17,7 +63,12 @@
     "psiType": "epsilon",
     "strainFamily": "psi",
     "actionType": "complex",
-    "duration": "sustained"
+    "duration": "sustained",
+    "field": {
+      "active": true,
+      "radius": 10,
+      "unresisted": true
+    }
   },
   "_stats": {
     "systemId": "eclipsephase",

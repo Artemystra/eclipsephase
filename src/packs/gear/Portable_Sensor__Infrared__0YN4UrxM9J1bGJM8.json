@@ -1,0 +1,86 @@
+{
+  "name": "Portable Sensor (Infrared)",
+  "type": "gear",
+  "flags": {},
+  "img": "systems/eclipsephase/resources/icons/technical-support.png",
+  "effects": [
+    {
+      "name": "Visual Modifier",
+      "img": "systems/eclipsephase/resources/icons/technical-support.png",
+      "_id": "visualModifier00",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "system.additionalSystems.senses.infrared",
+            "value": true,
+            "priority": null,
+            "type": "override"
+          }
+        ]
+      },
+      "disabled": false,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {
+        "eclipsephase": {
+          "visualModifier": true
+        }
+      },
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!0YN4UrxM9J1bGJM8.visualModifier00"
+    }
+  ],
+  "_id": "0YN4UrxM9J1bGJM8",
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "coreVersion": "14.360",
+    "systemId": "eclipsephase",
+    "systemVersion": "3.0",
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null,
+    "exportSource": null
+  },
+  "ownership": {
+    "default": 0,
+    "4j5oR1x1MdY89nTc": 3
+  },
+  "system": {
+    "additionalSystems": {},
+    "description": "Portable/wearable infrared sensor system.",
+    "active": true,
+    "displayCategory": "gear",
+    "updated": "",
+    "cost": "moderate",
+    "slotType": "accessory",
+    "quantity": 1
+  },
+  "folder": "5MWGmQszLn4SFvtG",
+  "sort": 200000,
+  "_key": "!items!0YN4UrxM9J1bGJM8"
+}

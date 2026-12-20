@@ -3,10 +3,10 @@ import { spentOrOriginalResult, settleOnRoll } from "./cards.js";
 import { confirmation, gmList, isChecked, timedEffectData } from "../common/general-sheet-functions.js";
 import { targetKinds, sealedAgainst } from "../common/morp-functions.js";
 import { getStrainFamily } from "./strain-families.js";
-import { gammaSleight, gammaPushes, sleightModifiers, sleightTargeting, sustainModifiers, psiRangeBand, pushesRange, refuseLockedOut, setLockOut, breakContact, PSI_CURSOR } from "./psi.js";
+import { gammaSleight, gammaPushes, sleightModifiers, sleightTargeting, sustainModifiers, psiRangeBand, pushesRange, refuseLockedOut, setLockOut, breakContact, targetAwareness, isAsync, IDENTIFY_ROLL, sweepSense, castField, sweepModifier, sweptRoll, countSensed, PSI_CURSOR } from "./psi.js";
 import { pickTokensOnCanvas, attackerToken, NO_GM_ATTACK, OUTER_ZONE_COLOR, tokenGap, pointGap, areaPolygon, createShadowedArea, createPrivateArea, wholeShapes, spotShapes, clearAreas, shapeContains, unitsToPixels, scatterPoint, areaSquares, MELEE_CURSOR, TARGET_COLOR, AREA_FLAG, iconImage, sheetsAside, cellCentre, spotTop, hasCells, createCloudArea, clearCloudLights, cloudOutline } from "../common/targeting.js";
 import { registerCard, renderCard, updateCard, inOrder } from "../common/chat-cards.js";
-import { relayToActiveGM } from "../common/socket.js";
+import { relayToActiveGM, isActiveGM } from "../common/socket.js";
 import { rollBlockReason } from "../api/registry.js";
 import { rollBlockContext, isUnder } from "../common/conditions.js";
 import { ANY_TARGETS, ATTACK_MODES, minimumTargets, attackTargetCount, weaponRange, rangeBand, rangeRefusal, isConeWeapon, blastReach, PROXIMITY_ARMING, CONE_MAX_TARGETS, SUPPRESSIVE_WIDTH, CLOUD_COLORS } from "../common/weapon-functions.js";
@@ -24,7 +24,10 @@ const WAITING_PERCEIVE = new Map();
 
 registerCard("attackDefence", {
   render: renderDefenceCard,
-  mutations: { markOutcome: (state, { targetUuid, outcome, lockedOut = false, cover = false }) => ({ ...state, entries: state.entries.map(entry => entry.uuid === targetUuid ? { ...entry, outcome, lockedOut, cover } : entry) }) }
+  mutations: {
+    markOutcome: (state, { targetUuid, outcome, lockedOut = false, cover = false, aware = null, source = null, identify = null, yielded = false }) => ({ ...state, entries: state.entries.map(entry => entry.uuid === targetUuid ? { ...entry, outcome, lockedOut, cover, aware, source, identify, yielded } : entry) }),
+    markIdentified: (state, { targetUuid, identified }) => ({ ...state, entries: state.entries.map(entry => entry.uuid === targetUuid ? { ...entry, identify: identified ? "yes" : "no" } : entry) })
+  }
 });
 
 /**
@@ -74,12 +77,26 @@ export function chosenTargets(options) {
 
 /**
  * The attack roll a defence is measured against: the die and result the attack card shows now, a
- * pool point spent on it included.
+ * pool point spent on it included, and the target number it was rolled against.
  * @param {ChatMessage} message - The attack card
- * @returns {Object} value (the die) and result (the tier)
+ * @returns {Object} value (the die), result (the tier) and target
  */
 export function attackRoll(message) {
-  return { value: Number(message.getFlag("eclipsephase", "taskCard")?.data?.rollResult) || null, result: spentOrOriginalResult(message.getFlag("eclipsephase", "roll") ?? {}) };
+  const data = message.getFlag("eclipsephase", "taskCard")?.data;
+  return { value: Number(data?.rollResult) || null, result: spentOrOriginalResult(message.getFlag("eclipsephase", "roll") ?? {}), target: Number(data?.targetNumber) || null };
+}
+
+/**
+ * The attack a defence is measured against now: with the roll its card shows, and for a sense's
+ * opposed test that roll as it counts against this target.
+ * @param {Object} state - The defence card's attackDefence flag
+ * @param {Actor|null} target - The target
+ * @returns {Object} The attack
+ */
+function measuredAttack(state, target) {
+  const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) : null;
+  const attack = origin ? { ...state.attack, roll: attackRoll(origin) } : state.attack;
+  return attack.sweep && target ? { ...attack, roll: sweptRoll(attack.roll, sweepModifier(attack.sweep, target, attack.actorUuid ? fromUuidSync(attack.actorUuid) : null)) } : attack;
 }
 
 /**
@@ -218,11 +235,20 @@ export async function applyTargetedAttack(message, { pick = pickTokensOnCanvas, 
   if (message.getFlag("eclipsephase", "taskCard")) await updateCard(message, "taskCard", "targets", { names, uuids }, { extra: delivered });
   else await message.update(delivered);
   const sent = { ...attack, delivered: true, targetNames: names, roll, messageId: message.id };
+  const missed = sleightMissed(sent);
   const own = attack.defence === "will" && attacker ? targets.filter(target => target.uuid === attacker.uuid) : [];
-  for (const target of own) await handlers?.resolve?.(sent, target, "hit", { kind: "self" });
+  if (!missed) for (const target of own) await handlers?.resolve?.(sent, target, "hit", { kind: "self" });
+  if (sent.sweep && attacker) {
+    if (!missed) await sweepSense(message, sent, attacker);
+    return targets;
+  }
+  if (sent.field?.tracked && attacker) {
+    if (!missed) await castField(sent, attacker);
+    return targets;
+  }
   const others = targets.filter(target => !own.includes(target));
   if (attack.willing) {
-    for (const target of others) await handlers?.resolve?.(sent, target, "hit", { kind: "willing" });
+    if (!missed) for (const target of others) await handlers?.resolve?.(sent, target, "hit", { kind: "willing" });
   }
   else if (others.length) await postDefenceCards(sent, others);
   return targets;
@@ -230,17 +256,36 @@ export async function applyTargetedAttack(message, { pick = pickTokensOnCanvas, 
 
 /**
  * Sends an attack to the targets picked before its roll, once its card shows a hit - straight
- * after the roll, or when a pool point turns a miss into one.
+ * after the roll, or when a pool point turns a miss into one. A sleight resisted with WIL goes out
+ * on a miss as well, so that its targets may notice it. A sense's sweep waits while a pool point
+ * could still change its roll, until the roll is accepted or the point spent, and goes out only on
+ * a hit.
  * @param {ChatMessage} message - The attack card
+ * @param {Object} [options] - byPool: a pool point was just spent; accepted: the roll was accepted
  * @returns {Promise<Actor[]|null>} The targets, or null when nothing was sent
  */
-export async function deliverToChosen(message) {
+export async function deliverToChosen(message, { byPool = false, accepted = false } = {}) {
   const context = message?.getFlag?.("eclipsephase", "roll");
   const attack = context?.targetedAttack;
-  if (!attack?.preTargets?.length || attack.delivered || !isHit(spentOrOriginalResult(context))) return null;
+  if (!attack?.preTargets?.length || attack.delivered) return null;
+  if (attack.sweep && !byPool && !accepted && message.getFlag("eclipsephase", "taskCard")?.data?.alternatives?.options?.available === true) return null;
+  if (attack.sweep && byPool && !message.getFlag("eclipsephase", "taskCard")?.accepted) await updateCard(message, "taskCard", "accepted");
+  if (!isHit(spentOrOriginalResult(context)) && (attack.defence !== "will" || attack.sweep || attack.field?.tracked)) return null;
   const actors = (await Promise.all(attack.preTargets.map(uuid => fromUuid(uuid)))).filter(Boolean);
   if (!actors.length) return null;
   return applyTargetedAttack(message, { pick: async () => actors.map(actor => ({ actor })), confirm: async () => true });
+}
+
+/**
+ * Accepts a sense's roll as it stands, so that its sweep goes out on a hit.
+ * @param {ChatMessage} message - The async's roll card
+ * @returns {Promise<Actor[]|null>} What deliverToChosen returned, or null when there is nothing to accept
+ */
+export async function acceptSweep(message) {
+  const attack = message?.getFlag?.("eclipsephase", "roll")?.targetedAttack;
+  if (!attack?.sweep || attack.delivered || message.getFlag("eclipsephase", "taskCard")?.accepted) return null;
+  await updateCard(message, "taskCard", "accepted");
+  return deliverToChosen(message, { accepted: true });
 }
 
 /**
@@ -323,7 +368,8 @@ function defenceChoices(attack, entry) {
  */
 function defenceControls(attack, entries) {
   const remaining = entries.filter(entry => !entry.outcome);
-  if (attack.defence === "will" || !remaining.length) return [];
+  if (!remaining.length) return [];
+  if (attack.defence === "will") return remaining.length > 1 ? [defenceButton("defenceRollAll", "ep2e.chat.defence.resistRest", { uuid: remaining[0].uuid, primary: true })] : [];
   if (entries.length === 1) return [defenceButton("defenceYield", "ep2e.chat.defence.soak", { target: remaining[0].uuid })];
   const first = remaining[0].uuid;
   return [
@@ -343,8 +389,9 @@ function defenceControls(attack, entries) {
 export function renderDefenceCard(state) {
   const attack = state.attack;
   const behindWalls = state.entries.length > 0 && attack.area === true && state.entries.every(entry => entry.shadow === true);
+  const resolved = attack.defence === "will" && state.entries.length > 0 && state.entries.every(entry => entry.outcome);
   return foundry.applications.handlebars.renderTemplate(DEFENCE_TEMPLATE, {
-    headline: game.i18n.format(behindWalls ? "ep2e.chat.defence.headlineCover" : "ep2e.chat.defence.headline", { weapon: attack.weaponName }),
+    headline: resolved ? "" : defenceHeadline(attack, behindWalls),
     effectLabel: attack.effectLabel ?? "",
     effectInfo: attack.effectInfo ?? null,
     icon: attack.defence === "will" ? "fa-brain" : "fa-crosshairs",
@@ -354,11 +401,29 @@ export function renderDefenceCard(state) {
       outcome: entry.outcome,
       lockedOut: entry.lockedOut,
       note: [blastNote(entry), entry.helpless ?? ""].filter(Boolean).join(" · "),
+      awareness: entry.aware ? game.i18n.format(`ep2e.chat.defence.aware.${entry.aware}`, { source: entry.source ?? "" }) : "",
+      identifyButton: entry.identify === "open" ? defenceButton("defenceIdentify", "ep2e.chat.defence.identify", { target: entry.uuid, primary: true }) : null,
+      willResult: attack.defence === "will" && entry.outcome ? game.i18n.localize(entry.yielded || entry.outcome !== "none" ? "ep2e.chat.defence.notResisted" : "ep2e.chat.defence.resisted") : "",
+      identified: identifiedLine(entry),
+      sleightName: entry.identify === "yes" ? attack.sleightName ?? "" : "",
       outcomeLabel: entry.cover ? game.i18n.localize(COVER_LABELS[entry.cover] ?? COVER_LABELS.moved) : outcomeLabel(entry.outcome, attack.defence),
       ...(entry.outcome ? {} : defenceChoices(attack, entry))
     })),
     controls: defenceControls(attack, state.entries)
   });
+}
+
+/**
+ * What a defence card's headline says: against a sleight or a touch only what the target can know,
+ * otherwise the weapon, and from behind an obstacle when every target on it stands behind a wall.
+ * @param {Object} attack - The attack
+ * @param {Boolean} behindWalls - Whether every target on the card stands behind a wall
+ * @returns {String} The headline
+ */
+export function defenceHeadline(attack, behindWalls = false) {
+  if (attack.defence === "will") return game.i18n.localize("ep2e.chat.defence.headlineWill");
+  if (attack.touch) return game.i18n.localize("ep2e.chat.defence.headlineTouch");
+  return game.i18n.format(behindWalls ? "ep2e.chat.defence.headlineCover" : "ep2e.chat.defence.headline", { weapon: attack.weaponName });
 }
 
 /**
@@ -423,7 +488,7 @@ export async function postDefenceCards(attack, targets, { gmOnly = false, detail
   const origin = attack.messageId ? game.messages.get(attack.messageId) ?? null : null;
   const cards = [];
   for (const group of defenceGroups(targets)) {
-    const state = { attack, entries: group.targets.map(target => {
+    const state = { attack, ...(gmOnly ? { secret: true } : {}), entries: group.targets.map(target => {
       const helpless = helplessReason(target, attack);
       return { uuid: target.uuid, name: target.name, outcome: null, ...(details.get(target.uuid) ?? {}), ...(helpless ? { helpless } : {}) };
     }) };
@@ -560,7 +625,7 @@ export function helplessReason(actor, attack) {
  */
 export async function yieldHelpless(message) {
   const state = message?.getFlag?.("eclipsephase", "attackDefence");
-  if (!state || !game.users?.activeGM?.isSelf) return;
+  if (!state || !isActiveGM()) return;
   for (const entry of state.entries.filter(candidate => candidate.helpless && !candidate.outcome)) await yieldDefence(message, entry.uuid);
 }
 
@@ -611,8 +676,8 @@ export async function rollDefence(message, targetUuid, kind = "dodge", systemOpt
   const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) ?? null : null;
   const dataset = {
     ...defenceDataset(actor, state.attack, kind),
-    visibility: { whisper: followUpVisibility(origin ?? message, [actor]).whisper, blind: false },
-    contextFlags: { attackDefence: { messageId: message.id, targetUuid, attackId: state.attack.id, defenceId: foundry.utils.randomID(), behindCover: false, kind } }
+    ...(state.secret ? {} : { visibility: { whisper: followUpVisibility(origin ?? message, [actor]).whisper, blind: false } }),
+    contextFlags: { attackDefence: { messageId: message.id, targetUuid, attackId: state.attack.id, defenceId: foundry.utils.randomID(), behindCover: false, kind }, ...(state.secret ? { privateRoll: true } : {}) }
   };
   return RollCheck(dataset, actor.system, actor, systemOptions, null, "skill");
 }
@@ -625,7 +690,7 @@ export async function rollDefence(message, targetUuid, kind = "dodge", systemOpt
  */
 export async function rollRemainingDefences(message) {
   const state = message?.getFlag?.("eclipsephase", "attackDefence");
-  const presetOptions = { rangedFray: state?.attack?.defence === "ranged", behindCover: false, fullDefense: false, rollMode: "public", usePool: "", globalMod: 0 };
+  const presetOptions = { rangedFray: state?.attack?.defence === "ranged", behindCover: false, fullDefense: false, rollMode: state?.secret ? "private" : "public", usePool: "", globalMod: 0 };
   const remaining = (state?.entries ?? []).filter(entry => !entry.outcome);
   const kind = state?.attack?.defence === "will" ? "will" : "dodge";
   await Promise.all(remaining.map(entry => rollDefence(message, entry.uuid, kind, { skipDialog: true, presetOptions })));
@@ -635,12 +700,14 @@ export async function rollRemainingDefences(message) {
  * What a defence does to the attack. A failed defence lets it hit. Against a blast a successful
  * dodge still lets half through, unless the defender was behind cover or at its edge (Core p.218).
  * Otherwise it is an opposed test (Core p.202): when both succeed, a critical success beats one that
- * is not, and between equals the higher die wins - a tie goes to the defender.
+ * is not, and between equals the higher die wins - a tie goes to the defender. A sleight whose Psi
+ * Test missed reaches no one.
  * @param {Object} attack - The attack, with roll ({ value, result }) once its targets were chosen
  * @param {Object} defence - passed, result (tier), value (die) and behindCover
  * @returns {String} "hit", "half" or "none"
  */
 export function defenceOutcome(attack, { passed, result, value, behindCover = false } = {}) {
+  if (sleightMissed(attack)) return "none";
   if (!passed) return "hit";
   if (attack.area === true) return attack.defence === "ranged" && !behindCover ? "half" : "none";
   const roll = attack.roll;
@@ -651,16 +718,28 @@ export function defenceOutcome(attack, { passed, result, value, behindCover = fa
 }
 
 /**
+ * Whether a sleight resisted with WIL missed its Psi Test. It still reaches its targets, who may
+ * notice it (Core p.276), but it cannot land.
+ * @param {Object} attack - The attack, with roll ({ value, result }) once its targets were chosen
+ * @returns {Boolean} True when it missed
+ */
+export function sleightMissed(attack) {
+  return attack?.defence === "will" && Number.isFinite(attack?.roll?.result) && !isHit(attack.roll.result);
+}
+
+/**
  * Notes a target's outcome on its defence card. Once another attack has met it - not one the GM
  * resolved as not reaching it - a sleight held on it by eye contact is broken (Core p.281).
  * @param {ChatMessage} message - The defence card
  * @param {String} targetUuid - The target
  * @param {String} outcome - "hit", "half" or "none"
- * @param {Object} [options] - lockedOut: the target won with a critical success against psi
+ * @param {Object} [options] - lockedOut: the target won with a critical success against psi; aware
+ *   and source: what the target of a sleight notices, as targetAwareness has it; identify: "open"
+ *   when the target may try to identify the sleight; yielded: the target chose not to resist
  * @returns {Promise<Boolean>} What updateCard reported
  */
-export async function markDefenceRolled(message, targetUuid, outcome, { lockedOut = false, cover = false } = {}) {
-  const marked = await updateCard(message, "attackDefence", "markOutcome", { targetUuid, outcome, lockedOut, cover });
+export async function markDefenceRolled(message, targetUuid, outcome, { lockedOut = false, cover = false, aware = null, source = null, identify = null, yielded = false } = {}) {
+  const marked = await updateCard(message, "attackDefence", "markOutcome", { targetUuid, outcome, lockedOut, cover, aware, source, identify, yielded });
   const target = cover === "spared" ? null : await fromUuid(targetUuid);
   if (target) await breakContact(target, { except: message?.getFlag?.("eclipsephase", "attackDefence")?.attack?.id ?? null });
   return marked;
@@ -721,7 +800,8 @@ export async function soakRemaining(message) {
 
 /**
  * A target's choice not to resist (Core p.276: a willing target who knows what is happening): the
- * attack lands without a defence roll. Against a weapon this is soaking the damage.
+ * attack lands without a defence roll, unless it is a sleight that missed. Against a weapon this is
+ * soaking the damage.
  * @param {ChatMessage} message - The defence card
  * @param {String} targetUuid - The target
  * @returns {Promise<Boolean>} True once noted, false when it was not this user's to choose
@@ -732,9 +812,67 @@ export async function yieldDefence(message, targetUuid) {
   if (!entry || entry.outcome) return false;
   const target = await fromUuid(targetUuid);
   if (!target?.isOwner) return false;
-  await markDefenceRolled(message, targetUuid, "hit");
-  await EFFECTS.get(state.attack.effect)?.resolve?.(state.attack, target, "hit", { kind: "yield" });
+  const measured = measuredAttack(state, target);
+  const outcome = sleightMissed(measured) ? "none" : "hit";
+  await markDefenceRolled(message, targetUuid, outcome, { yielded: true });
+  await EFFECTS.get(state.attack.effect)?.resolve?.(state.attack, target, outcome, { kind: "yield", roll: measured.roll });
+  if (entry.npc) await countSensed(state.attack.messageId);
   return true;
+}
+
+// The flag a Psi Test to identify an influence carries, naming the defence card and the target.
+const IDENTIFY_KEY = "psiIdentify";
+
+/**
+ * Whether the target of a sleight may try to identify it (Core p.276): it noticed the influence,
+ * it is an async itself, and the attack knows which sleight it was.
+ * @param {Object} attack - The attack
+ * @param {Object} awareness - What targetAwareness reported
+ * @param {Actor|null} target - The target
+ * @returns {Boolean} True when it may
+ */
+export function mayIdentify(attack, awareness, target) {
+  return attack?.defence === "will" && ["something", "source"].includes(awareness?.aware) && !!attack.sleightName && isAsync(target);
+}
+
+/**
+ * The line a target's identification shows on its defence card, above the sleight once
+ * identified: nothing before it was tried.
+ * @param {Object} entry - The target's entry
+ * @returns {String} The line
+ */
+function identifiedLine(entry) {
+  if (entry.identify === "yes") return game.i18n.localize("ep2e.chat.defence.identified");
+  return entry.identify === "no" ? game.i18n.localize("ep2e.chat.defence.notIdentified") : "";
+}
+
+/**
+ * Rolls a target's Psi Test to identify the sleight it noticed, from its defence card. The test
+ * raises no Infection and cannot be pushed; the roll is seen as the defence was.
+ * @param {ChatMessage} message - The defence card
+ * @param {String} targetUuid - The target
+ * @param {Object} [systemOptions] - Passed on to RollCheck
+ * @returns {Promise<*>} Whatever the roll returned, or nothing when it is not this user's to roll
+ */
+export async function rollIdentify(message, targetUuid, systemOptions = {}) {
+  const state = message?.getFlag?.("eclipsephase", "attackDefence");
+  const entry = state?.entries?.find(candidate => candidate.uuid === targetUuid);
+  if (entry?.identify !== "open") return null;
+  const actor = await fromUuid(targetUuid);
+  if (!actor?.isOwner) return null;
+  const skill = actor.system.skillsMox?.psi ?? {};
+  const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) ?? null : null;
+  const dataset = {
+    type: "skill",
+    key: "psi",
+    name: game.i18n.localize(skill.name ?? "ep2e.skills.moxieSkills.psi"),
+    rollvalue: Number(skill.roll) || 0,
+    specname: skill.specname,
+    pooltype: "Moxie",
+    visibility: { whisper: followUpVisibility(origin ?? message, [actor]).whisper, blind: false },
+    contextFlags: { [IDENTIFY_KEY]: { messageId: message.id, targetUuid } }
+  };
+  return RollCheck(dataset, actor.system, actor, systemOptions, null, IDENTIFY_ROLL);
 }
 
 // What an attack that leaves its attacker open is marked by on the attacker.
@@ -792,6 +930,7 @@ export function registerTargetedAttackHooks() {
     if (context?.flags?.targetedAttack?.id) return;
     const attack = attackFor(context);
     if (attack) context.flags.targetedAttack = attack;
+    if (attack?.sweep) context.flags.acceptResult = true;
   });
 
   Hooks.on("createChatMessage", message => yieldHelpless(message));
@@ -807,22 +946,29 @@ export function registerTargetedAttackHooks() {
     const message = context?.messageId ? game.messages.get(context.messageId) : null;
     const attack = message?.getFlag?.("eclipsephase", "roll")?.targetedAttack;
     if (attack?.blast?.origin) return detonateBlast(message);
-    if (attack?.preTargets?.length) return deliverToChosen(message);
+    if (attack?.preTargets?.length) return deliverToChosen(message, { byPool: true });
+  });
+
+  settleOnRoll(IDENTIFY_KEY, async (check, passed) => {
+    const card = game.messages.get(check.messageId);
+    if (card) await updateCard(card, "attackDefence", "markIdentified", { targetUuid: check.targetUuid, identified: passed });
   });
 
   settleOnRoll("attackDefence", async (defence, passed, { byPool, result, value }) => {
     const card = game.messages.get(defence.messageId);
     const state = card?.getFlag?.("eclipsephase", "attackDefence");
     if (!state) return;
-    const origin = state.attack.messageId ? game.messages.get(state.attack.messageId) : null;
-    const attack = origin ? { ...state.attack, roll: attackRoll(origin) } : state.attack;
     const entry = state.entries.find(candidate => candidate.uuid === defence.targetUuid);
+    const target = await fromUuid(defence.targetUuid);
+    const attack = measuredAttack(state, target);
     const outcome = defenceOutcome(attack, { passed, result, value, behindCover: defence.behindCover || entry?.nearEdge === true || entry?.shadow === true });
     const lockedOut = attack.defence === "will" && outcome === "none" && isCriticalSuccess(result);
-    await markDefenceRolled(card, defence.targetUuid, outcome, { lockedOut });
+    const awareness = attack.defence === "will" ? await targetAwareness(attack, passed) : {};
+    const identify = mayIdentify(attack, awareness, target) ? "open" : null;
+    await markDefenceRolled(card, defence.targetUuid, outcome, { lockedOut, ...awareness, identify });
     if (attack.defence === "will") await setLockOut({ actorUuid: state.attack.actorUuid, targetUuid: defence.targetUuid, attackId: state.attack.id, locked: lockedOut });
-    const target = await fromUuid(defence.targetUuid);
-    if (target) await EFFECTS.get(state.attack.effect)?.resolve?.(state.attack, target, outcome, { byPool, defenceId: defence.defenceId, kind: defence.kind ?? "dodge" });
+    if (target) await EFFECTS.get(state.attack.effect)?.resolve?.(state.attack, target, outcome, { byPool, defenceId: defence.defenceId, kind: defence.kind ?? "dodge", roll: attack.roll });
+    if (entry?.npc) await countSensed(state.attack.messageId);
   });
 }
 
@@ -1066,7 +1212,7 @@ export async function suppressOnTurn(token, scene) {
  * @returns {Promise<Number>} How many Regions were removed
  */
 export function endSuppression(combat) {
-  if (!game.user.isActiveGM) return Promise.resolve(0);
+  if (!isActiveGM()) return Promise.resolve(0);
   return clearAreas(flag => flag.suppressive === true || flag.blast === true, combat?.scene ?? canvas?.scene);
 }
 
@@ -1096,7 +1242,7 @@ export function registerSuppressiveFire() {
      * @returns {Promise<void>} Resolves once noted
      */
     static async onMove(event) {
-      if (!game.user.isActiveGM) return;
+      if (!isActiveGM()) return;
       const card = game.messages.get(this.messageId);
       const token = event.data?.token;
       const position = event.data?.movement?.destination ?? token;
@@ -1114,7 +1260,7 @@ export function registerSuppressiveFire() {
   Hooks.on("deleteCombat", combat => endSuppression(combat));
   Hooks.on("combatTurnChange", async combat => {
     const actor = combat?.combatant?.actor;
-    if (!game.user.isActiveGM || !actor) return;
+    if (!isActiveGM() || !actor) return;
     const scene = combat.scene ?? canvas?.scene;
     await clearAreas(flag => (flag.suppressive === true || flag.blast === true) && flag.actorUuid === actor.uuid, scene);
     await suppressOnTurn(combat.combatant.token, scene);
@@ -1197,6 +1343,32 @@ export const BLAST_EDGE = 2;
 const BLAST_LINGER = 3000;
 
 /**
+ * The Regions of every scene, or of one - so what lies on a scene is found whichever scene is in
+ * view. A world without scenes, as in tests, offers the viewed one.
+ * @param {Scene} [scene] - The scene to look in, all by default
+ * @returns {Object[]} The Regions
+ */
+function sceneRegions(scene = null) {
+  const scenes = scene ? [scene] : game.scenes?.size ? Array.from(game.scenes) : [globalThis.canvas?.scene].filter(Boolean);
+  return scenes.flatMap(entry => Array.from(entry.regions ?? []));
+}
+
+/**
+ * Removes the areas that match from whichever scenes they lie on.
+ * @param {Function} match - match(areaFlag) for the areas to remove
+ * @returns {Promise<Number>} How many were removed here
+ */
+async function clearAreasEverywhere(match) {
+  const scenes = new Set(sceneRegions().filter(region => {
+    const flag = region.getFlag?.("eclipsephase", AREA_FLAG);
+    return flag && match(flag);
+  }).map(region => region.parent ?? globalThis.canvas?.scene).filter(Boolean));
+  let removed = 0;
+  for (const scene of scenes) removed += await clearAreas(match, scene);
+  return removed;
+}
+
+/**
  * Clears a blast's area once it has done its work. A blast that leaves something behind, such as
  * smoke or a gas cloud, stays.
  * @param {Object} attack - The attack, with id and blast
@@ -1206,7 +1378,7 @@ const BLAST_LINGER = 3000;
 export async function clearBlast(attack, delay = 0) {
   if (!attack?.blast || attack.blast.lingers) return 0;
   if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-  return clearAreas(flag => flag.attackId === attack.id && flag.blast === true);
+  return clearAreasEverywhere(flag => flag.attackId === attack.id && flag.blast === true);
 }
 
 /**
@@ -1367,7 +1539,7 @@ function breatheIn(cloud, actor) {
  */
 export async function gasReaches(region, actor) {
   const flag = region?.getFlag?.("eclipsephase", AREA_FLAG);
-  if (!game.user.isActiveGM || flag?.cloud !== "gas" || !actor || [...(flag.dosed ?? []), ...(flag.sealed ?? [])].includes(actor.uuid)) return false;
+  if (!isActiveGM() || flag?.cloud !== "gas" || !actor || [...(flag.dosed ?? []), ...(flag.sealed ?? [])].includes(actor.uuid)) return false;
   const list = sealedAgainst(actor, "inhalation") ? "sealed" : "dosed";
   await region.update({ [`flags.eclipsephase.${AREA_FLAG}.${list}`]: [...(flag[list] ?? []), actor.uuid] });
   const attack = game.messages.get(flag.messageId)?.getFlag?.("eclipsephase", "roll")?.targetedAttack;
@@ -1384,10 +1556,9 @@ export async function gasReaches(region, actor) {
  * @returns {Promise<Number>} How many clouds took them off their list
  */
 export async function unsealedInClouds(actor) {
-  if (!game.user.isActiveGM || !actor || sealedAgainst(actor, "inhalation")) return 0;
-  const scenes = game.scenes?.size ? Array.from(game.scenes) : [canvas.scene].filter(Boolean);
+  if (!isActiveGM() || !actor || sealedAgainst(actor, "inhalation")) return 0;
   let reopened = 0;
-  for (const region of scenes.flatMap(scene => Array.from(scene.regions ?? []))) {
+  for (const region of sceneRegions()) {
     const flag = region.getFlag?.("eclipsephase", AREA_FLAG);
     if (flag?.cloud !== "gas" || !(flag.sealed ?? []).includes(actor.uuid)) continue;
     await region.update({ [`flags.eclipsephase.${AREA_FLAG}.sealed`]: flag.sealed.filter(uuid => uuid !== actor.uuid) });
@@ -1520,7 +1691,7 @@ export function trapOwnership(actor) {
  * @returns {Promise<void>} Resolves once updated
  */
 export async function applyTrapVisibility() {
-  if (!game.user.isActiveGM) return;
+  if (!isActiveGM()) return;
   for (const scene of Array.from(game.scenes ?? [])) {
     const updates = Array.from(scene.regions ?? []).filter(region => region.getFlag?.("eclipsephase", AREA_FLAG)?.armed)
       .map(region => ({ _id: region.id, ownership: trapOwnership(fromUuidSync(region.getFlag("eclipsephase", AREA_FLAG).actorUuid)) }));
@@ -1809,29 +1980,33 @@ export function drawCloudOutlines() {
 }
 
 /**
- * The armed explosives on the viewed scene of one part, each with its Region and area flag.
+ * The armed explosives of one part on every scene, each with its Region and area flag.
  * @param {String} part - "marker" or "sensor"
  * @returns {Object[]} region and flag of each
  */
 function armedOnScene(part) {
-  return Array.from(canvas.scene?.regions ?? []).map(region => ({ region, flag: region.getFlag?.("eclipsephase", AREA_FLAG) })).filter(({ flag }) => flag?.armed && flag.part === part);
+  return sceneRegions().map(region => ({ region, flag: region.getFlag?.("eclipsephase", AREA_FLAG) })).filter(({ flag }) => flag?.armed && flag.part === part);
 }
 
 /**
  * Sets off the timers that are due, brings the proximity sensors that are ready live and lets the
- * clouds whose time is up disperse, on the viewed scene: in a combat once its round comes - at the
- * end of the thrower's turn in that round - and outside combat on the world clock. Done on the
+ * clouds whose time is up disperse, on every scene: in a combat once its round comes - at the end
+ * of the thrower's turn in that round - and outside combat on the world clock. A blast needs its
+ * scene in view to go off, so a timer due elsewhere goes off once its scene is viewed. Done on the
  * active GM's client.
  * @param {Object} [moment] - combat, and prior ({ round, combatantId }), the turn that just ended
  * @returns {Promise<void>} Resolves once done
  */
 export async function tickArmed({ combat = null, prior = null } = {}) {
-  if (!game.user.isActiveGM) return;
+  if (!isActiveGM()) return;
   const now = Number(game.time?.worldTime) || 0;
   const reached = flag => {
     if (flag.combatId) {
+      if (flag.part === "sensor") {
+        const fight = combat?.id === flag.combatId ? combat : game.combats?.get?.(flag.combatId);
+        return !!fight?.started && fight.round >= flag.round;
+      }
       if (!combat || combat.id !== flag.combatId) return false;
-      if (flag.part === "sensor") return combat.round >= flag.round;
       const ended = combat.combatants?.get?.(prior?.combatantId)?.actor?.uuid;
       const throwerFights = Array.from(combat.combatants ?? []).some(combatant => combatant.actor?.uuid === flag.actorUuid);
       return (prior?.round > flag.round) || (prior?.round === flag.round && ended === flag.actorUuid) || (!throwerFights && combat.round > flag.round);
@@ -1841,15 +2016,16 @@ export async function tickArmed({ combat = null, prior = null } = {}) {
   for (const { region, flag } of armedOnScene("sensor")) {
     if (!flag.live && reached(flag)) await region.update({ color: TARGET_COLOR, [`flags.eclipsephase.${AREA_FLAG}.live`]: true });
   }
-  for (const { flag } of armedOnScene("marker")) {
+  for (const { region, flag } of armedOnScene("marker")) {
     if (flag.trigger !== "timer" || !reached(flag)) continue;
+    if ((region.parent ?? canvas.scene)?.id !== canvas.scene?.id) continue;
     const message = game.messages.get(flag.messageId);
     if (message) await detonateArmed(message);
   }
-  const gone = Array.from(canvas.scene?.regions ?? []).map(region => region.getFlag?.("eclipsephase", AREA_FLAG)).filter(flag => flag?.cloud && reached({ ...flag, part: "marker" }));
-  for (const flag of gone) {
-    await clearAreas(other => other.attackId === flag.attackId && !!other.cloud);
-    await clearCloudLights(other => other.attackId === flag.attackId);
+  const gone = sceneRegions().map(region => ({ scene: region.parent ?? canvas.scene, flag: region.getFlag?.("eclipsephase", AREA_FLAG) })).filter(({ flag }) => flag?.cloud && reached({ ...flag, part: "marker" }));
+  for (const { scene, flag } of gone) {
+    await clearAreas(other => other.attackId === flag.attackId && !!other.cloud, scene);
+    await clearCloudLights(other => other.attackId === flag.attackId, scene);
   }
 }
 
@@ -1903,10 +2079,10 @@ export async function panToCloud(attackId) {
  * @returns {Promise<void>} Resolves once moved
  */
 export async function armedAfterCombat(combat) {
-  if (!game.user.isActiveGM) return;
+  if (!isActiveGM()) return;
   const now = Number(game.time?.worldTime) || 0;
   const turn = Number(CONFIG.time?.roundTime) || 3;
-  const clouds = Array.from(canvas.scene?.regions ?? []).map(region => ({ region, flag: region.getFlag?.("eclipsephase", AREA_FLAG) })).filter(({ flag }) => flag?.cloud);
+  const clouds = sceneRegions().map(region => ({ region, flag: region.getFlag?.("eclipsephase", AREA_FLAG) })).filter(({ flag }) => flag?.cloud);
   for (const { region, flag } of clouds) {
     if (flag.combatId !== combat?.id) continue;
     const left = Math.max(0, flag.round - combat.round + 1);
@@ -1950,7 +2126,7 @@ export function registerArmedBlasts() {
      * @returns {Promise<void>} Resolves once done
      */
     static async onMove(event) {
-      if (!game.user.isActiveGM || !this.region?.getFlag?.("eclipsephase", AREA_FLAG)?.live) return;
+      if (!isActiveGM() || !this.region?.getFlag?.("eclipsephase", AREA_FLAG)?.live) return;
       const card = game.messages.get(this.messageId);
       if (card) await detonateArmed(card);
     }
@@ -1980,7 +2156,7 @@ export function registerArmedBlasts() {
      * @returns {Promise<void>} Resolves once done
      */
     static async onMove(event) {
-      if (!game.user.isActiveGM) return;
+      if (!isActiveGM()) return;
       const actor = event.data?.token?.actor;
       if (actor) await gasReaches(this.region, actor);
     }
@@ -1994,8 +2170,8 @@ export function registerArmedBlasts() {
   CONFIG.RegionBehavior.typeIcons[CLOUD_BEHAVIOR] = "fa-solid fa-smog";
   Hooks.on("combatTurnChange", async combat => {
     const token = combat?.combatant?.token;
-    if (!game.user.isActiveGM || !token?.actor) return;
-    for (const region of Array.from(canvas.scene?.regions ?? [])) {
+    if (!isActiveGM() || !token?.actor) return;
+    for (const region of sceneRegions(token.parent ?? combat.scene ?? null)) {
       if (region.getFlag?.("eclipsephase", AREA_FLAG)?.cloud === "gas" && region.tokens?.has?.(token)) await gasReaches(region, token.actor);
     }
   });
@@ -2008,7 +2184,7 @@ export function registerArmedBlasts() {
   const sealMayChange = document => {
     let actor = document;
     while (actor && actor.documentName !== "Actor") actor = actor.parent;
-    if (!game.user.isActiveGM || !actor) return;
+    if (!isActiveGM() || !actor) return;
     resealed.add(actor);
     checkSeals();
   };

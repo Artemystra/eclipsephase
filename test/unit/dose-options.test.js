@@ -1,4 +1,5 @@
-import { checkKeys, doseRollOptions, wareRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs } from "../../module/rolls/modifiers.js";
+import { checkKeys, doseRollOptions, wareRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, rollOptionTests, rollOptionTestsText, rollOptionRows, editRollOption, removeRollOption, specialSkillsContent } from "../../module/rolls/modifiers.js";
+import EPactor from "../../module/actor/EPactor.js";
 import { globalModifiers } from "../../module/rolls/modifiers.js";
 import { makeActor, resetWorld, seedRolls } from "../setup/factories.js";
 
@@ -25,6 +26,87 @@ describe("what a check answers to", () => {
     expect([...checkKeys(actor, { key: "perceive" })]).toEqual(["perceive"]);
     expect([...checkKeys(actor, { key: "system.aptitudes.wil.value", apttype: "wil" })]).toContain("wil");
     expect([...checkKeys(actor, { key: "Know: Chemistry", apttype: "cog" })]).toEqual(expect.arrayContaining(["know", "cog"]));
+  });
+
+  test("a special skill as special, whatever it is called, and never as a Know skill", () => {
+    const actor = makeActor({ type: "character", items: [{ name: "HW: Robotics", type: "specialSkill", system: { aptitude: "cog" } }] });
+
+    expect([...checkKeys(actor, { key: "HW: Robotics", apttype: "cog" })]).toEqual(expect.arrayContaining(["special", "cog"]));
+    expect([...checkKeys(actor, { key: "HW: Robotics" })]).not.toContain("know");
+    expect([...checkKeys(actor, { key: "research" })]).toEqual(["research"]);
+  });
+});
+
+describe("the optional bonuses an item's sheet edits", () => {
+  test("every fixed skill and every aptitude can be picked, plus Know and special skills as kinds", () => {
+    const tests = rollOptionTests();
+
+    expect(tests.filter(entry => entry.group === "skills").map(entry => entry.key).sort()).toEqual(EPactor.SKILL_DATA.map(entry => entry.skill).sort());
+    expect(tests.filter(entry => entry.group === "aptitudes").map(entry => entry.key)).toEqual(["cog", "int", "ref", "sav", "som", "wil"]);
+    expect(tests.filter(entry => entry.group === "kinds").map(entry => entry.key)).toEqual(["know", "special"]);
+    for (const skill of EPactor.SKILL_DATA) {
+      expect(tests.find(entry => entry.key === skill.skill).label).toBe(`ep2e.skills.${skill.category}Skills.${skill.skill}`);
+    }
+  });
+
+  test("the tests read as names: every test without a list, a name of one's own as written, picked special skills by name", () => {
+    expect(rollOptionTestsText({ appliesTo: [] })).toBe("ep2e.item.rollOptions.everyTest");
+    expect(rollOptionTestsText({ appliesTo: ["deceive", "WIL", "know", "hw: robotics"] })).toBe("ep2e.skills.moxieSkills.deceive, ep2e.actorSheet.aptitudes.wil, ep2e.item.rollOptions.knowSkills, hw: robotics");
+    expect(rollOptionTestsText({ appliesTo: [], specialSkill: "hardware", specialSkills: ["HW: Robotics"] })).toBe("HW: Robotics");
+    expect(rollOptionTestsText({ appliesTo: [], specialSkill: "hardware", specialSkills: [] })).toBe("ep2e.item.ware.skillSetup.none");
+  });
+
+  test("the rows show each bonus and end with an empty one to write the next into", () => {
+    const open = index => ({ index, open: true, name: "", value: "", tests: "" });
+    const rows = rollOptionRows([{ id: "a", label: "Climbing", value: 30, appliesTo: ["athletics"] }]);
+
+    expect(rows).toEqual([{ index: 0, open: false, name: "Climbing", value: 30, tests: "ep2e.skills.vigorSkills.athletics" }, open(1)]);
+    expect(rollOptionRows(undefined)).toEqual([open(0)]);
+  });
+
+  test("the empty row waits until the last bonus has its name and its value, and a sheet that cannot be edited has none", () => {
+    const climbing = { id: "a", label: "Climbing", value: 30, appliesTo: [] };
+
+    expect(rollOptionRows([climbing, { id: "b", label: "Sprinting", value: 0, appliesTo: [] }])).toHaveLength(2);
+    expect(rollOptionRows([climbing, { id: "b", label: "", value: 20, appliesTo: [] }])).toHaveLength(2);
+    expect(rollOptionRows([climbing, { id: "b", label: "Sprinting", value: -10, appliesTo: [] }])).toHaveLength(3);
+    expect(rollOptionRows([climbing], false)).toHaveLength(1);
+    expect(rollOptionRows([], false)).toEqual([]);
+  });
+
+  test("a bonus to a kind of special skill also asks which of its bearer's special skills are of that kind", () => {
+    const option = { id: "hw", label: "Fine work", value: 10, appliesTo: [], specialSkill: "hardware", specialSkills: ["HW: Robotics"] };
+    const skill = name => ({ name, type: "specialSkill", system: { aptitude: "cog" } });
+    const bearer = makeActor({ type: "character", items: [skill("Medicine: Trauma"), skill("HW: Robotics")] });
+    const boxes = (bonus, item) => Array.from(specialSkillsContent(bonus, item).matchAll(/name="specialSkill" value="([^"]*)"( checked)?/g)).map(box => [box[1], !!box[2]]);
+
+    expect(boxes(option, { name: "Fractal Digits", parent: bearer })).toEqual([["HW: Robotics", true], ["Medicine: Trauma", false]]);
+    expect(specialSkillsContent(option, { name: "Fractal Digits", parent: bearer })).toContain("ep2e.dialog.wareSkills.kind.hardware");
+    expect(specialSkillsContent(option, { name: "Fractal Digits", parent: null })).toBe("");
+    expect(specialSkillsContent({ ...option, specialSkill: undefined }, { name: "Fractal Digits", parent: bearer })).toBe("");
+    const unskilled = specialSkillsContent(option, { name: "Fractal Digits", parent: makeActor({ type: "character" }) });
+    expect(unskilled).toContain("ep2e.dialog.wareSkills.noSkills");
+    expect(unskilled).not.toContain("name=\"specialSkill\"");
+  });
+
+  test("editing a row changes only what was edited and keeps what else the bonus carries", () => {
+    const options = [{ id: "studied", label: "ep2e.item.ware.rollOptions.mimicry", value: 30, appliesTo: ["deceive"], replacesFlat: 10 }];
+
+    expect(editRollOption(options, 0, { value: 20 })).toEqual([{ ...options[0], value: 20 }]);
+    expect(editRollOption(options, 0, { appliesTo: ["deceive", "kinesics"] })[0]).toMatchObject({ label: "ep2e.item.ware.rollOptions.mimicry", replacesFlat: 10, appliesTo: ["deceive", "kinesics"] });
+    expect(options[0].value).toBe(30);
+  });
+
+  test("a row past the last starts a new bonus for every test, and dropping a row leaves the others", () => {
+    const options = [{ id: "a", label: "Climbing", value: 30, appliesTo: ["athletics"] }];
+    const added = editRollOption(options, 1, { label: "Sprinting" }, "new1");
+
+    expect(added).toEqual([options[0], { id: "new1", label: "Sprinting", value: 0, appliesTo: [] }]);
+    expect(editRollOption([], 0, { label: "First" }, "new1")).toEqual([{ id: "new1", label: "First", value: 0, appliesTo: [] }]);
+    expect(removeRollOption(added, 0)).toEqual([added[1]]);
+    expect(removeRollOption(added, 1)).toEqual(options);
+    expect(removeRollOption(undefined, 0)).toEqual([]);
+    expect(added).toHaveLength(2);
   });
 });
 

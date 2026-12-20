@@ -12,11 +12,15 @@ import  { eclipsephase } from "./config.js";
 import  * as effectsPrep from "./effects.js"
 import  * as sheetFunction from "./common/general-sheet-functions.js"
 import  * as helperFunction from "./common/general-helper-functions.js"
-import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch } from "./rolls/psi.js"
+import { electActingTab, registerTabMarks, whenTabElected } from "./common/socket.js";
+import { registerSleevingSocket } from "./rolls/resleeving.js";
+import  { registerPsiEffectSocket, registerSleightAttacks, registerPsiTouch, registerExsurgentTraits, isAsync, influenceImmune, raisesInfection, catchesInfection } from "./rolls/psi.js"
 import { HOMEBREW_TASK_RESULT_TEXT, initiativeRollClass, combatantClass } from "./rolls/dice.js";
 import  * as update from "./common/migration.js";
-import EPtoken, { refreshSharedSight, registerTacnetVision, tacnetVisionShader } from "./canvas/EPtoken.js";
-import { PLAIN_TACNET_VISION, TACNET_VISION } from "./common/morp-functions.js";
+import EPtoken, { EPtokenDocument, registerDrawBuffers, registerSightSwitch, registerTacnetVision } from "./canvas/EPtoken.js";
+import { CALM, registerRuleSight, sightDisplayChanged } from "./canvas/senses.js";
+import { registerSightFilter, setFeedLook } from "./canvas/sight-filter.js";
+import { ANNOUNCE_KINDS, carriedItemPlacements, isCarried, locationOf, registerBodyTokens } from "./common/morp-functions.js";
 import EPtokenRuler from "./canvas/EPtokenRuler.js";
 import { registerRegistryHelpers, registerRollSource, registerPoolOption, registerTaskResultText, registerPayloadSource } from "./api/registry.js";
 import { registerCoreStrainFamilies } from "./rolls/strain-families.js";
@@ -29,7 +33,8 @@ import { api } from "./api/index.js";
 import "./tests/quench/index.js";
 import { registerWeaponAttacks, registerWeaponAttackSocket } from "./rolls/damage.js";
 import { registerAreaSocket } from "./common/targeting.js";
-import { registerConditions } from "./common/conditions.js";
+import { registerConditions, registerConditionSocket, registerDamageConditions } from "./common/conditions.js";
+import { registerDrones } from "./common/drones.js";
 
 async function registerSystemSettings() {
   game.settings.register("eclipsephase", "showTaskOptions", {
@@ -98,6 +103,18 @@ async function registerSystemSettings() {
     },
   });
 
+  // Which kinds of item taken out of the Stash onto a body are announced in the chat.
+  game.settings.register("eclipsephase", "equipAnnouncements", {
+    config: true,
+    scope: "world",
+    name: "SETTINGS.equipAnnouncements.name",
+    hint: "SETTINGS.equipAnnouncements.hint",
+    type: new foundry.data.fields.SetField(new foundry.data.fields.StringField({
+      choices: Object.fromEntries(ANNOUNCE_KINDS.map(kind => [kind, kind === "weapons" ? "ep2e.inventory.weaponsLabel" : `TYPES.Item.${kind}`]))
+    })),
+    default: ["armor", "weapons"]
+  });
+
   game.settings.register("eclipsephase", "hideNPCs", {
     config: true,
     scope: "world",
@@ -145,7 +162,18 @@ async function registerSystemSettings() {
     hint: 'SETTINGS.visionEffects.hint',
     type: Boolean,
     default: true,
-    onChange: () => refreshSharedSight()
+    onChange: value => setFeedLook(value)
+  });
+
+  game.settings.register("eclipsephase", "sightDisplay", {
+    config: true,
+    scope: "client",
+    name: "SETTINGS.sightDisplay.name",
+    hint: "SETTINGS.sightDisplay.hint",
+    type: String,
+    choices: { immersive: "SETTINGS.sightDisplay.immersive", [CALM]: "SETTINGS.sightDisplay.calm" },
+    default: "immersive",
+    onChange: () => sightDisplayChanged()
   });
 
   game.settings.register("eclipsephase", "editAll", {
@@ -186,6 +214,9 @@ async function registerSystemSettings() {
 }
 
 Hooks.once('init', async function() {
+  // Of a user's tabs in this browser, one acts; this tab's own changes carry its mark.
+  electActingTab();
+  registerTabMarks();
 
   game.eclipsephase = {
     EPactor,
@@ -224,31 +255,22 @@ Hooks.once('init', async function() {
   registerTargetedAttackHooks();
   registerDrugHooks();
   registerConditions();
+  registerDamageConditions();
   registerPayloadSource("eclipsephase.drugs-and-toxins", { label: "ep2e.item.weapon.table.payload.sources.drugs" });
   registerWeaponAttacks();
   registerSleightAttacks();
   registerSuppressiveFire();
   registerArmedBlasts();
   registerPsiTouch();
+  registerExsurgentTraits();
   CONFIG.Item.documentClass = EPitem;
   CONFIG.Token.objectClass = EPtoken;
-  const VisionMode = foundry.canvas.perception?.VisionMode;
-  if (VisionMode) {
-    CONFIG.Canvas.visionModes[TACNET_VISION] = new VisionMode({
-      id: TACNET_VISION,
-      label: "ep2e.targeting.tacnetVision",
-      tokenConfig: false,
-      vision: { background: { shader: tacnetVisionShader() }, darkness: { adaptive: false }, defaults: { attenuation: 0, contrast: 0, saturation: 0, brightness: 0 }, preferred: false }
-    });
-    // The same sight without picture effects, for users who turned them off.
-    CONFIG.Canvas.visionModes[PLAIN_TACNET_VISION] = new VisionMode({
-      id: PLAIN_TACNET_VISION,
-      label: "ep2e.targeting.tacnetVision",
-      tokenConfig: false,
-      vision: { darkness: { adaptive: false }, defaults: { attenuation: 0, contrast: 0, saturation: 0, brightness: 0 }, preferred: false }
-    });
-  }
+  CONFIG.Token.documentClass = EPtokenDocument;
+  registerRuleSight();
+  registerSightFilter();
   registerTacnetVision();
+  registerDrawBuffers();
+  registerSightSwitch();
   CONFIG.Token.rulerClass = EPtokenRuler;
 
   // Register sheet application classes
@@ -296,7 +318,11 @@ Hooks.once('init', async function() {
     "systems/eclipsephase/templates/global-partials/item-row-list.hbs",
     "systems/eclipsephase/templates/global-partials/armor-row-list.hbs",
     "systems/eclipsephase/templates/global-partials/armor-stash-row-list.hbs",
+    "systems/eclipsephase/templates/global-partials/carried-row-list.hbs",
+    "systems/eclipsephase/templates/global-partials/carried-controls.hbs",
+    "systems/eclipsephase/templates/actor/partials/body-inventory.html",
     "systems/eclipsephase/templates/chat/partials/general-modifiers.html",
+    "systems/eclipsephase/templates/chat/partials/roll-mode.html",
     "systems/eclipsephase/templates/chat/partials/roll-results.html",
     "systems/eclipsephase/templates/chat/partials/card-header.html",
     "systems/eclipsephase/templates/item/partials/weapon-mode.hbs",
@@ -305,9 +331,11 @@ Hooks.once('init', async function() {
     "systems/eclipsephase/templates/item/partials/sheet-tabs.hbs",
     "systems/eclipsephase/templates/item/partials/sheet-description.hbs",
     "systems/eclipsephase/templates/item/partials/sheet-effects.hbs",
+    "systems/eclipsephase/templates/item/partials/visual-modifier.hbs",
     "systems/eclipsephase/templates/item/partials/field-dice.hbs",
     "systems/eclipsephase/templates/item/partials/field-cost.hbs",
     "systems/eclipsephase/templates/item/partials/induced-changes.hbs",
+    "systems/eclipsephase/templates/item/partials/roll-options.hbs",
     "systems/eclipsephase/templates/item/partials/aspect-mechanics.hbs",
     "systems/eclipsephase/templates/item/partials/weapon-choice-pills.hbs",
     "systems/eclipsephase/templates/item/partials/grenade-details.hbs",
@@ -357,10 +385,12 @@ Hooks.once("ready", () => {
 
 /**
  * Registers the roll sources and pool options the core system owns, so the roll pipeline resolves
- * them through the same registry an external module would use.
+ * them through the same registry an external module would use. Ignore Infection is offered on a
+ * psi roll only to an actor that has Psi and is neither a goon nor an exsurgent, as neither rolls an
+ * Infection Test, and is greyed out while the actor is immune to influence effects.
  * @returns {void}
  */
-function registerCoreRollSources() {
+export function registerCoreRollSources() {
   registerRollSource("rangedWeapon", {
     skillRoll: actorSystem => ({
       rollvalue: actorSystem.skillsVig?.guns?.roll,
@@ -385,65 +415,24 @@ function registerCoreRollSources() {
   registerPoolOption({
     value: "ignoreInfection",
     label: "ep2e.roll.dialog.ignoreInfection",
-    when: context => context.rollType === "psi"
+    when: context => raisesInfection(context.rollType, context.rolledFrom) && catchesInfection(context.actor) && isAsync(context.actor),
+    disabled: context => influenceImmune(context.actor)
   });
 }
 
 /**
- * Helper to build itemlists of all traits/flaws/wares available via compendiums for various items 
- * they might be needed for (just morphs for now)
+ * Builds the Enhancement and Frame dropdowns of morph and vehicle sheets and the names a sleight's
+ * query picks from, out of the compendium index, without loading a single item.
  **/
 Hooks.once("ready", async () => {
-  const compendiumList = {};
-  compendiumList.ware = {"none":"--Select--"};
-  compendiumList.flaw = {"none":"--Select--"};
-  compendiumList.trait = {"none":"--Select--"};
-  compendiumList.frame = {"none":"No Frame"};
-  const traitsPack = game.packs.get("eclipsephase.traits");
-  const traitsIndex = await traitsPack.getIndex();
-  const warePack = game.packs.get("eclipsephase.ware");
-  const wareIndex = await warePack.getIndex();
-  const armorPack = game.packs.get("eclipsephase.armor");
-  const armorIndex = await armorPack.getIndex();
-  const joinedIndex = [...wareIndex, ...traitsIndex, ...armorIndex]
-
-  for(const entry of joinedIndex){
-    const fullItem = await fromUuid(entry.uuid);
-    switch (fullItem.type) {
-      case "traits":
-        // These lists only feed body-bound Enhancement slots (Morphs/Vehicles) - an ego-only
-        // trait/flaw (morph: false) can't attach to a body, so it doesn't belong here.
-        if (fullItem.system.morph !== true) break;
-        fullItem.system.traitType === "trait" ? compendiumList.trait[fullItem.uuid] = fullItem.name : compendiumList.flaw[fullItem.uuid] = fullItem.name;
-        break;
-      case "ware":
-        compendiumList.ware[fullItem.uuid] = fullItem.name;
-        break;
-      case "armor":
-        // Only the three Frame items (Light/Medium/Heavy) feed the Synthmorph Frame dropdown -
-        // regular Armor items in this same pack aren't relevant here.
-        if (fullItem.system.isFrame === true) compendiumList.frame[fullItem.uuid] = fullItem.name;
-        break;
-      default: break
-    }
-  }
-  compendiumList.ware = helperFunction.sortObjectByValue(compendiumList.ware)
-  compendiumList.flaw = helperFunction.sortObjectByValue(compendiumList.flaw)
-  compendiumList.trait = helperFunction.sortObjectByValue(compendiumList.trait)
-  // Frame is ordered by size (Select, Light, Medium, Heavy) rather than alphabetically - alpha
-  // order would put Heavy before Light before Medium, which reads oddly for a size progression.
-  const frameOrder = { "No Frame": 0, "Light Frame Armor": 1, "Medium Frame Armor": 2, "Heavy Frame Armor": 3 };
-  compendiumList.frame = Object.fromEntries(
-    Object.entries(compendiumList.frame).sort(([, a], [, b]) => (frameOrder[a] ?? 99) - (frameOrder[b] ?? 99))
-  );
-
-  CONFIG.compendiumList = compendiumList;
+  const indexes = await Promise.all(helperFunction.BODY_LIST_PACKS.map(id => game.packs.get(id)?.getIndex({ fields: helperFunction.BODY_LIST_FIELDS }) ?? []));
+  CONFIG.compendiumList = helperFunction.bodyCompendiumList(indexes.flatMap(index => Array.from(index)));
 })
 
 Hooks.once("ready", async function() {
-  //Prevents players from migrating unintentionally 
-  //(or better "at all")
-  if (!game.user.isGM) return;
+  // Only the active GM migrates: never a player, and never a second GM or a second tab at the same time.
+  await whenTabElected();
+  if (!helperFunction.isActiveGM()) return;
   //Migration script if actorSheets are changing
   const gameVersion = game.settings.get("eclipsephase", "migrationVersion");
   const currentVersion = game.system.version
@@ -471,6 +460,25 @@ Hooks.once("ready", async function() {
   let before27 = foundry.utils.isNewerVersion("2.7", gameVersion);
   const before29 = gameVersion !== "newInstall" && foundry.utils.isNewerVersion("2.9", gameVersion);
   const beforeConditions = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.CONDITIONS_MIGRATION, gameVersion);
+  const beforeInventory = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.INVENTORY_MIGRATION, gameVersion);
+  const beforeJam = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.JAM_MIGRATION, gameVersion);
+  const beforeSenses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SENSES_MIGRATION, gameVersion);
+  const before30 = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.VISION_MIGRATION, gameVersion);
+  const beforeTacnet = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.TACNET_MIGRATION, gameVersion);
+  const beforePsiDefense = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_DEFENSE_MIGRATION, gameVersion);
+  const beforePsiCamouflage = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_CAMOUFLAGE_MIGRATION, gameVersion);
+  const beforePsiKick = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.PSI_KICK_MIGRATION, gameVersion);
+  const beforeEpsilon = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.EPSILON_MIGRATION, gameVersion);
+  const beforeOptionalBonuses = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.OPTIONAL_BONUS_MIGRATION, gameVersion);
+  const beforeQuery = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.QUERY_MIGRATION, gameVersion);
+  const beforeSleightOverTime = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.SLEIGHT_OVER_TIME_MIGRATION, gameVersion);
+  const beforeFields = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.FIELD_MIGRATION, gameVersion);
+  const beforeLentSkill = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.LENT_SKILL_MIGRATION, gameVersion);
+  const beforeDisorders = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.DISORDER_MIGRATION, gameVersion);
+  const beforeControl = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.CONTROL_MIGRATION, gameVersion);
+  const beforeMeshInserts = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.MESH_INSERTS_MIGRATION, gameVersion);
+  const beforeBadLuck = gameVersion !== "newInstall" && foundry.utils.isNewerVersion(update.BAD_LUCK_MIGRATION, gameVersion);
+  let sight = false;
   //For testing against the latest version: game.system.version
 
 
@@ -773,16 +781,68 @@ Hooks.once("ready", async function() {
 
   // Every world below 2.9 runs these again, even if stamped past them: they only fill what is missing.
   if (before29) {
-    const migration = await update.migrationNotice("2.9");
+    const migration = await update.migrationNotice(["2.9", "3.0"], { vision: true });
     if (migration.cancelled) return;
     startMigration = migration.start;
+    sight = !!migration.vision;
     endMigration = (await update.migrationPre28(startMigration))["endMigration"] || endMigration;
     endMigration = (await update.migrationPre285(startMigration))["endMigration"] || endMigration;
     if (startMigration) await update.migrationPre29();
     if (startMigration) await update.migrationPre29Conditions();
   }
-  // A world already on 2.9 when the conditions came along picks them up quietly.
-  else if (beforeConditions) await update.migrationPre29Conditions({ silent: true });
+  // A world on 2.9 is asked about 3.0 before anything of it changes.
+  else if (before30) {
+    const migration = await update.migrationNotice("3.0", { vision: true });
+    if (migration.cancelled) return;
+    sight = !!migration.vision;
+  }
+  // What 3.0 changes runs step by step under one progress bar. Every step stamps the world, so a
+  // run that was cancelled goes on where it stopped. A world below 2.9 that put its migration off
+  // runs none of them, so it is not stamped past the earlier steps.
+  const steps30 = [
+    // A world already on 2.9 when the conditions came along picks them up here.
+    { due: !before29 && beforeConditions, name: "Conditions", run: () => update.migrationPre29Conditions({ silent: true }) },
+    // Characters' items find their place with the inventory on bodies.
+    { due: beforeInventory, name: "Inventory", run: () => update.migrationPre30Inventory() },
+    // Whoever was jamming the retired way is back in its own body.
+    { due: beforeJam, name: "Jamming", run: () => update.migrationPre30Jam() },
+    // Items that give or hide from a sight or sense get what their compendium entries have.
+    { due: beforeSenses, name: "Sights and senses", run: () => update.migrationPre30Senses() },
+    // Existing characters and drones see for themselves where the GM chose so.
+    { due: before30, name: "Sight", run: () => update.migrationPre30Vision(sight) },
+    // Tacnets of before 3.0 become rows of the section Visual Modifier.
+    { due: beforeTacnet, name: "TacNets", run: () => update.migrationPre30Tacnet() },
+    // Psi Defense and Psi Vulnerability traits change the defence against psi.
+    { due: beforePsiDefense, name: "Psi Defense", run: () => update.migrationPre30PsiDefense() },
+    // Psi Camouflage traits make their bearer harder to find with psi.
+    { due: beforePsiCamouflage, name: "Psi Camouflage", run: () => update.migrationPre30PsiCamouflage() },
+    // Psi-Kick lets someone without Psi default the Psi skill.
+    { due: beforePsiKick, name: "Psi-Kick", run: () => update.migrationPre30PsiKick() },
+    // Epsilon sleights are for NPCs and Threats only, and Strip Memory lasts days.
+    { due: beforeEpsilon, name: "Epsilon sleights", run: () => update.migrationPre30Epsilon() },
+    // Sleights carry their optional bonuses, and Negative Refraction its invisibility.
+    { due: beforeOptionalBonuses, name: "Optional bonuses", run: () => update.migrationPre30OptionalBonuses() },
+    // Sense Infection asks its question.
+    { due: beforeQuery, name: "Sense Infection", run: () => update.migrationPre30Query() },
+    // Pyrokinesis and Cryokinesis deal their damage over time.
+    { due: beforeSleightOverTime, name: "Damage over time", run: () => update.migrationPre30SleightOverTime() },
+    // Static and the epsilon fields work around the async.
+    { due: beforeFields, name: "Fields", run: () => update.migrationPre30Fields() },
+    // Implant Skill lends a skill.
+    { due: beforeLentSkill, name: "Implant Skill", run: () => update.migrationPre30LentSkill() },
+    // Mental disorders are marked on their traits.
+    { due: beforeDisorders, name: "Mental disorders", run: () => update.migrationPre30Disorders() },
+    // Animal Control gives control over its target.
+    { due: beforeControl, name: "Animal Control", run: () => update.migrationPre30Control() },
+    // Mesh Inserts are marked, so a deployed body that has them sends its owner what it sees.
+    { due: beforeMeshInserts, name: "Mesh Inserts", run: () => update.migrationPre30MeshInserts() },
+    // Bad Luck rules out the flip-flop.
+    { due: beforeBadLuck, name: "Bad Luck", run: () => update.migrationPre30BadLuck() }
+  ].filter(step => step.due && (!before29 || startMigration));
+  if (steps30.length) {
+    if (!(await update.runMigrationSteps(steps30, "Migration 3.0"))) return;
+    endMigration = true;
+  }
 
     if(endMigration){
       await migrationEnd(endMigration)
@@ -902,7 +962,12 @@ Hooks.once("ready", () => {
   helperFunction.registerItemTransferSocket();
   registerPsiEffectSocket();
   registerDoseSocket();
+  registerConditionSocket();
+  registerDrones();
   registerCardSocket();
+  registerSleevingSocket();
+  registerBodyTokens();
+  sheetFunction.registerItemReceivedSocket();
   registerWeaponAttackSocket();
   registerAreaSocket();
 });
@@ -910,15 +975,10 @@ Hooks.once("ready", () => {
 // Both Infection thresholds are handled by whoever raised or lowered the rating, whether by a roll
 // or by editing the field, so neither the dialog nor the pool write happens on every client at once.
 Hooks.on("updateActor", async (actor, changed, options, userId) => {
-  if (userId !== game.user.id) return;
+  if (!helperFunction.madeHere(userId, options)) return;
   if (foundry.utils.getProperty(changed, "system.psiStrain.infection") === undefined) return;
   await actor.applyChiBoostCrossing?.();
   await actor.requestGammaAutoPushOnCrossing?.();
-});
-
-// Clears a character's shop sell-limit lockouts when they take a long rest.
-Hooks.once("ready", () => {
-  helperFunction.registerRestLockoutReset();
 });
 
 // Delivers pending "your Armor moved to your Stash" notices from the 2.0 migration
@@ -972,6 +1032,21 @@ Hooks.on("renderChatMessageHTML", (message, html, data) => {
   EPchat.playerVision(html, data);
   EPchat.doseHarmVision(message, html);
   EPchat.drawFailButtons(message, html);
+  helperFunction.revealSleightMentions(html);
+});
+
+// A sleight identified on a defence card shows its name from then on: on the cards already in the
+// chat log, in the Effects panel and on the sheet of whoever identified it.
+Hooks.on("updateChatMessage", (message, changes) => {
+  const state = changes?.flags?.eclipsephase?.attackDefence;
+  if (!state) return;
+  helperFunction.revealSleightMentions(ui.chat?.element);
+  EPtimePanel.refresh();
+  for (const entry of message.getFlag("eclipsephase", "attackDefence")?.entries ?? []) {
+    if (entry.identify !== "yes") continue;
+    const actor = fromUuidSync(entry.uuid);
+    if (actor?.sheet?.rendered) actor.sheet.render();
+  }
 });
 
 //Renders the ChatLog according to given visibility options
@@ -1106,12 +1181,36 @@ Hooks.on("preCreateActor", (actor, data, options, userId) => {
   // null, not omission: system.json's secondaryTokenAttribute would otherwise give every type a bar2.
   update["prototypeToken.bar2.attribute"] = data.type === "character" ? "health.mental" : null;
   update["prototypeToken.actorLink"] = data.type !== "goon";
+  // A character's token sees for itself; an NPC's only when the GM switches its sight on.
+  if (data.type === "character") update["prototypeToken.sight.enabled"] = true;
+  // A character brought in from a compendium or a file gets its carried items placed like the
+  // inventory migration places them.
+  if (data.type === "character" && Array.isArray(data.items)) {
+    const homes = new Map(carriedItemPlacements(data.items, data.system?.activeMorph)
+      .filter(placement => placement._id)
+      .map(placement => [placement._id, placement["system.boundTo"]]));
+    if (homes.size) {
+      update.items = data.items.map(item => homes.has(item._id)
+        ? foundry.utils.mergeObject(foundry.utils.deepClone(item), { system: { boundTo: homes.get(item._id) } })
+        : item);
+    }
+  }
   actor.updateSource(update);
 });
 
+// A carried item a character gets lies where it was put, or in the Stash: a place that is not one of
+// the character's bodies - none at all, or a body of whoever had it before - becomes the Stash.
+Hooks.on("preCreateItem", (item, data) => {
+  const actor = item.parent;
+  if (actor?.type !== "character" || !isCarried(item)) return;
+  const home = locationOf(actor, item);
+  if (item.system?.boundTo !== home) item.updateSource({ "system.boundTo": home });
+});
+
 //Gives every character a flat-morph from start using the compendiumpack as a source
+// Only the creating client adds it; the others may not change the new actor.
 Hooks.on("createActor", async (actor, options, userId) => {
-  if (!EPactor.MANAGED_TYPES.includes(actor.type)) return;
+  if (!helperFunction.madeHere(userId, options) || !EPactor.MANAGED_TYPES.includes(actor.type)) return;
   if (actor.system.activeMorph || actor.system.activeID) {
     await actor.setFlag("eclipsephase", "defaultIdAdded", true);
     await actor.setFlag("eclipsephase", "defaultMorphAdded", true);
@@ -1179,25 +1278,10 @@ Hooks.on("getActorContextOptions", (directory, menuItems) => {
 });
 
 Hooks.on("createItem", async (item, options, userId) => {
-  if (item.type === "morph" && !item.parent){
+  if (helperFunction.madeHere(userId, options) && item.type === "morph" && !item.parent){
     await item.update ({"img": "systems/eclipsephase/resources/img/anObjectificationByMichaelSilverRIP.jpg"})
   }
 });
-
-Hooks.on("preCreateItem", (item, data, options, userId) => {
-  if(item.type === "morphTrait" || item.type === "morphFlaw" || item.type === "trait" || item.type === "flaw"){
-    const popUpTitle = game.i18n.localize("ep2e.actorSheet.dialogHeadline.confirmationNeeded");
-    const popUpHeadline = game.i18n.localize("ep2e.actorSheet.popUp.itemDeprecatedHeadline");
-    const popUpCopy = game.i18n.localize("ep2e.actorSheet.popUp.itemDeprecatedCopy");
-    const popUpInfo = game.i18n.localize("ep2e.actorSheet.popUp.itemDeprecatedInfo");
-    const popUpTarget = null
-    const popUpPrimary = game.i18n.localize("ep2e.actorSheet.button.thankYouLaph");
-    const singleButton = true
-    sheetFunction.confirmation(popUpTitle, popUpHeadline, popUpCopy, popUpInfo, popUpTarget, popUpPrimary, singleButton);
-    return false;
-  }
-});
-
 
 //Active Effects Suppression
 Hooks.once('init', () => {

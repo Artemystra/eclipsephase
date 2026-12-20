@@ -1,5 +1,9 @@
 
 <div class="alignCenter">
+    <!-- A short note: a jam broken off, a drone sent out or brought home -->
+    {{#if (eq type "note")}}
+        <p>{{copy}}</p>
+    {{/if}}
     <!-- Sleeving -->
     {{#if (eq type "resleeve")}}
         <p>{{localize "ep2e.morph.sleeving.announce.title.sleeved"}}<span class="resource-value"></span></p>

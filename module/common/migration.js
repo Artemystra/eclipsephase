@@ -1,7 +1,10 @@
 import { wareAwaitingSetup } from "../rolls/modifiers.js";
 import { normaliseDrugSystem } from "./drugs.js";
 import { defaultArmorUsed, weaponDataRepairs } from "./weapon-functions.js";
-import { TACNET_KEY } from "./morp-functions.js";
+import { TACNET_KEY, OLD_TACNET_KEY, MESH_INSERTS_MARKER, carriedItemPlacements, keepBodyDamage } from "./morp-functions.js";
+import { setAsideBodyConditions, bringBackBodyConditions } from "./conditions.js";
+import { isDrone } from "./drones.js";
+import { sceneSightChanges } from "../canvas/senses.js";
 
 // The migration notice from 2.7 on: one dialog, its fixed parts translated, each release bringing
 // only its own English text - a title, an introduction, the bullets of what changed and footnote
@@ -54,6 +57,26 @@ export const MIGRATION_NOTES = {
     comments: [
       "Using the Ki module? Update it to 1.1 together with the system. Ki sleights already on your sheets keep their old data: drop them on the sheet again from the compendium to get the new effects."
     ]
+  },
+  "3.0": {
+    title: "What we see in the shadows...",
+    intro: "Feeling prepared, agent? No? Good, because you need to step up your game - and fast. TITAN is already waiting in the shadows. Don't see it? Then get your act together and your gear onto your body, switch to night vision and prepare your armor, or you will be taken by surprise, which will inevitably end in your own death. I have prepared a checklist for you, so you can keep track of all the things you need to keep track of:",
+    bullets: [
+      "What your character carries is now attached to your morph: whatever you had at hand before this update moves into your sleeved morph's peripherals - the rest into the Stash, which replaces the general inventory system. Only things you equipped can be used during your missions, so check your gear before the next firefight!",
+      "Your vision has been updated as well. Tokens now see half a circle forward, clear up to 30 m and blurred beyond. If you bring a torchlight you might see in the dark, but to get a better understanding of your surroundings you might want to check out the different vision types you can now activate. New characters use this new system by default; old ones can be migrated with the secondary button down below.",
+      "Infrared, Lidar, T-Ray, X-Ray, Radar, Sonar, Electrical Sense and Ego Sense are sights and senses of their own, each with its own pros and cons on the map. Ware, gear and sleights on your sheets get theirs from the compendium.",
+      "A Portable Sensor is now one specific type of vision modifier: if you still carry an old one, you can now configure it in the chat.",
+      "A TacNet shares what its members see and hear, so you don't need to give your team observer rights to share vision with them.",
+      "To round everything up, you can now deploy vehicles and bots, and they receive a temporary sheet and a token of their own. Have a look at your options there and don't forget to equip them as well. Their token defaults to their chosen imagery.",
+      "Each of these bodies now keeps its own damage, wounds and conditions, as well as its own token. So while you can still define one token for your character the traditional way, you can also make your token reflect the morph you are currently sleeved in. And since the damage is saved, the morph you left behind is exactly as broken as you remember it.",
+      "Psi also got some of its missing pieces: influences the GM can choose, Checkout Time, Interference, fields, damage over time, psi-epsilon for your exsurgents, and sleights whose names stay hidden from your players to crank up the mystery factor.",
+      "As always, this dialog helps your existing world keep up, so there's no need to create new characters: just migrate your old items and everything will work seamlessly.",
+      "By popular demand we also corrected how pool points work after a roll, and added a little piece of code that shows you the reasoning behind the options we offer and why the rules support them."
+    ],
+    comments: [
+      "If you're using the Shop or the Ki module: there's an update for those too, each harmonised to work with v3.0 of this system.",
+      "Do you have issues with flashing lights, or are you using a slower machine? The vision settings have a calm Sight Display that shows every sight as a still picture."
+    ]
   }
 };
 
@@ -70,10 +93,12 @@ export function noticeText(text) {
  * Asks whether to migrate to a release, showing what the release brings. Several releases a world
  * takes at once share one notice: the first one's title and introduction, and everything they bring.
  * @param {String|String[]} versions - The release, or releases, keys of MIGRATION_NOTES
- * @param {Object} [options] - extra: a further note for this world only
- * @returns {Promise<Object>} { start: true } to migrate, { cancelled: true } otherwise
+ * @param {Object} [options] - extra: a further note for this world only; vision: offer to switch
+ *   sight on for existing characters as well
+ * @returns {Promise<Object>} { start: true } to migrate, with vision: true to switch sight on as
+ *   well; { cancelled: true } otherwise
  */
-export async function migrationNotice(versions, { extra = "" } = {}) {
+export async function migrationNotice(versions, { extra = "", vision = false } = {}) {
   const list = [versions].flat();
   const notes = list.map(version => MIGRATION_NOTES[version] ?? {});
   const content = await foundry.applications.handlebars.renderTemplate(MIGRATION_NOTICE_TEMPLATE, {
@@ -84,14 +109,17 @@ export async function migrationNotice(versions, { extra = "" } = {}) {
     bullets: notes.flatMap(note => note.bullets ?? []).map(noticeText),
     comments: notes.flatMap(note => note.comments ?? []).map(noticeText),
     extra: extra ? noticeText(extra) : "",
+    vision,
     links: SUPPORT_LINKS
   });
+  const withSight = { action: "vision", label: game.i18n.localize("ep2e.migration.notice.vision"), callback: () => ({ start: true, vision: true }) };
   const result = await foundry.applications.api.DialogV2.wait({
     window: { title: game.i18n.localize("ep2e.migration.notice.windowTitle") },
     classes: ["ep2e-primary-right", "ep-migration-dialog"],
     content,
     buttons: [
       { action: "start", label: game.i18n.localize("ep2e.migration.notice.migrate"), default: true, callback: () => ({ start: true }) },
+      ...(vision ? [withSight] : []),
       { action: "cancel", label: game.i18n.localize("ep2e.migration.notice.close"), callback: () => ({ cancelled: true }) }
     ],
     modal: true,
@@ -3300,8 +3328,8 @@ export async function migrationPre285(startMigration) {
  */
 export function _ep29_tacnetEffects(item) {
   if (item.type !== "gear" || item.name?.toLowerCase() !== "tacnet") return [];
-  if (Array.from(item.effects ?? []).some(effect => Array.from(effect.system?.changes ?? effect.changes ?? []).some(change => change.key === TACNET_KEY))) return [];
-  return [{ name: "TacNet", img: "icons/svg/aura.svg", type: "base", transfer: true, disabled: false, system: { changes: [{ key: TACNET_KEY, value: true, priority: null, type: "override" }] } }];
+  if (Array.from(item.effects ?? []).some(effect => Array.from(effect.system?.changes ?? effect.changes ?? []).some(change => [OLD_TACNET_KEY, TACNET_KEY].includes(change.key)))) return [];
+  return [{ name: "TacNet", img: "icons/svg/aura.svg", type: "base", transfer: true, disabled: false, system: { changes: [{ key: OLD_TACNET_KEY, value: true, priority: null, type: "override" }] } }];
 }
 
 // The stamp of the conditions' migration: a world stamped 2.9 before the conditions came along picks
@@ -3365,6 +3393,873 @@ export async function migrationPre29Conditions({ silent = false } = {}) {
     if (effects.length) await item.createEmbeddedDocuments("ActiveEffect", effects);
   }, { label: "Migration 2.9", filter: item => ["traits", "ware", "aspect"].includes(item.type), includeCompendiums: true, silent });
   await game.settings.set("eclipsephase", "migrationVersion", CONDITIONS_MIGRATION);
+}
+
+// A world stamped with it has its characters' items placed with the inventory.
+export const INVENTORY_MIGRATION = "2.9.0.2";
+
+/**
+ * Places every character's carried items with the inventory on bodies: what was at hand goes onto
+ * the sleeved morph, everything else into the Stash, and an item whose body is gone into the Stash.
+ * Items that already have a place keep it, so it can run again. Covers the unlinked tokens of
+ * characters too.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Inventory() {
+  const actors = game.actors.filter(actor => actor.type === "character");
+  for (const scene of game.scenes?.contents ?? []) {
+    for (const token of scene.tokens?.contents ?? scene.tokens ?? []) {
+      if (!token.actorLink && token.actor?.type === "character") actors.push(token.actor);
+    }
+  }
+  await runOverDocuments(actors, async actor => {
+    const updates = carriedItemPlacements(actor.items, actor.system?.activeMorph);
+    if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", INVENTORY_MIGRATION);
+}
+
+// The last migration step: a world stamped with it has nobody left jamming the retired way.
+export const JAM_MIGRATION = "2.9.0.3";
+
+/**
+ * Brings an actor that was jamming the retired way - its sheet turned into the jammed body - back
+ * into its own body: its damage, wounds and pools return from where they were put aside, the jammed
+ * body keeps what it took, and each body has its own conditions again.
+ * @param {Actor} actor - The actor
+ * @returns {Promise<void>}
+ */
+export async function endRetiredJam(actor) {
+  const backup = actor.flags?.eclipsephase?.jamHealthBackup;
+  const jammed = actor.items.get(actor.system?.activeJam);
+  const update = { "system.activeJam": null };
+  if (backup) {
+    if (jammed) {
+      await keepBodyDamage(jammed, actor.system.health.physical.value, actor.system.physical.wounds);
+      await setAsideBodyConditions(actor, jammed);
+      await bringBackBodyConditions(actor, actor.items.get(actor.system.activeMorph));
+    }
+    const egoFlex = Number(actor.system.ego?.egoFlex) || 0;
+    Object.assign(update, {
+      "system.health.physical.value": Number(backup.value) || 0,
+      "system.physical.wounds": Number(backup.wounds) || 0,
+      "system.pools.vigor.value": Number(backup.vigor) || 0,
+      "system.pools.insight.value": Number(backup.insight) || 0,
+      "system.pools.moxie.value": Number(backup.moxie) || 0,
+      "system.pools.flex.value": (Number(backup.bodyFlexValue) || 0) + egoFlex,
+      "flags.eclipsephase.jamHealthBackup": new foundry.data.operators.ForcedDeletion()
+    });
+  }
+  // The wounds are the body's own from before, not new ones to check for.
+  await actor.update(update, { eclipsephase: { woundCheck: false } });
+}
+
+/**
+ * Ends every jam of the retired kind, on world actors and the unlinked tokens' copies alike.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Jam() {
+  const jamming = actor => !!(actor?.system?.activeJam || actor?.flags?.eclipsephase?.jamHealthBackup);
+  const actors = game.actors.filter(jamming);
+  for (const scene of game.scenes?.contents ?? []) {
+    for (const token of scene.tokens?.contents ?? scene.tokens ?? []) {
+      if (!token.actorLink && jamming(token.actor)) actors.push(token.actor);
+    }
+  }
+  await runOverDocuments(actors, endRetiredJam, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", JAM_MIGRATION);
+}
+
+// A world stamped with it has the sights and senses of its items from the compendiums.
+export const SENSES_MIGRATION = "2.9.0.4";
+
+// The compendiums whose entries say which sights and senses an item gives or hides from.
+const _ep30_SENSE_PACKS = ["eclipsephase.ware", "eclipsephase.gear", "eclipsephase.psi-sleights"];
+
+// What the changes that give a sight or sense, or hide from one, write to.
+const _ep30_SENSE_KEYS = ["system.additionalSystems.senses.", "system.additionalSystems.hiddenFrom."];
+
+// The portable sensor of no kind that left the compendium, and the sensors of one kind in its place.
+const _ep30_OLD_SENSOR = Object.freeze({ id: "IiA1uIjBE2oL0p02", name: "Portable Sensor", type: "gear" });
+export const PORTABLE_SENSORS = Object.freeze({
+  lowLight: "dA45rUIVGsGW88J3", infrared: "0YN4UrxM9J1bGJM8", lidar: "hF6zmlOZLcRmSA79", tRay: "JjWzNzdA626yEzRH",
+  xRay: "CgWIEJLVjtQpT3Y9", radar: "KB1iUIl6OzsB2orT", sonar: "9HCuajCL3MEmFdEZ"
+});
+
+/**
+ * Whether an effect gives or hides from a sight or sense.
+ * @param {Object} effect - The effect, or its data
+ * @returns {Boolean} True when the editor keeps it or one of its changes writes a sight, a sense or a hiding
+ */
+function _ep30_sightEffect(effect) {
+  if (effect?.flags?.eclipsephase?.visualModifier) return true;
+  return Array.from(effect?.system?.changes ?? effect?.changes ?? []).some(change => _ep30_SENSE_KEYS.some(key => change.key?.startsWith(key)));
+}
+
+/**
+ * The compendium entry an item was made from.
+ * @param {Item} item - The item
+ * @returns {String} The entry's id, empty when the item names none
+ */
+function _ep30_sourceId(item) {
+  return String(item?._stats?.compendiumSource ?? item?._source?._stats?.compendiumSource ?? "").split(".").pop();
+}
+
+/**
+ * An effect's data without its id, to make a new effect from.
+ * @param {Object} effect - The effect, or its data
+ * @returns {Object} The data
+ */
+function _ep30_effectData(effect) {
+  const data = typeof effect.toObject === "function" ? effect.toObject() : foundry.utils.deepClone(effect);
+  delete data._id;
+  return data;
+}
+
+/**
+ * Reads which sights and senses the system compendiums' entries give or hide from.
+ * @returns {Promise<{byId: Map<String, Object>, byName: Map<String, Object>}>} Per entry its sight effects and, for a sleight, its target rule: by the entry's id and by type and name
+ */
+async function _ep30_senseCatalogue() {
+  const catalogue = { byId: new Map(), byName: new Map() };
+  for (const id of _ep30_SENSE_PACKS) {
+    const pack = game.packs.get(id);
+    if (!pack) continue;
+    for (const item of await pack.getDocuments()) {
+      const effects = Array.from(item.effects ?? []).filter(_ep30_sightEffect).map(_ep30_effectData);
+      if (!effects.length) continue;
+      const entry = { effects, targetRule: item._source?.system?.targetRule ?? null };
+      catalogue.byId.set(item.id, entry);
+      catalogue.byName.set(`${item.type}:${item.name}`, entry);
+    }
+  }
+  return catalogue;
+}
+
+/**
+ * What an item placed before 3.0 lacks of the sights and senses its compendium entry has: found by
+ * the entry it was made from, or by its type and exact name. An item with a sight effect of its
+ * own keeps it.
+ * @param {Item} item - The item
+ * @param {{byId: Map<String, Object>, byName: Map<String, Object>}} catalogue - What _ep30_senseCatalogue read
+ * @returns {{update: Object|null, effects: Object[]}|null} The item update and the effects to create, null when it lacks nothing
+ */
+export function _ep30_senseUpdate(item, catalogue) {
+  if (Array.from(item.effects ?? []).some(_ep30_sightEffect)) return null;
+  const entry = catalogue.byId.get(_ep30_sourceId(item)) ?? catalogue.byName.get(`${item.type}:${item.name}`);
+  if (!entry) return null;
+  const rule = item._source?.system?.targetRule ?? item.system?.targetRule ?? "any";
+  const update = entry.targetRule && rule === "any" ? { "system.targetRule": entry.targetRule } : null;
+  return { update, effects: entry.effects.map(data => foundry.utils.deepClone(data)) };
+}
+
+/**
+ * Whether an item is a portable sensor of no kind: made from the entry that left the compendium or
+ * of its exact name, and without a sight of its own.
+ * @param {Item} item - The item
+ * @returns {Boolean} True when it is
+ */
+export function _ep30_oldSensor(item) {
+  if (item?.type !== _ep30_OLD_SENSOR.type || Array.from(item.effects ?? []).some(_ep30_sightEffect)) return false;
+  return _ep30_sourceId(item) === _ep30_OLD_SENSOR.id || item.name === _ep30_OLD_SENSOR.name;
+}
+
+/**
+ * Tells whoever plays an actor, or the GMs where nobody does, that it carries portable sensors of
+ * no kind, with a button to give each its kind.
+ * @param {Actor} actor - The actor
+ * @param {Number} count - How many such sensors it carries
+ * @returns {Promise<void>}
+ */
+async function _ep30_sensorNotice(actor, count) {
+  const players = game.users.filter(user => !user.isGM && actor.testUserPermission(user, "OWNER"));
+  const readers = players.length ? players : game.users.filter(user => user.isGM);
+  const text = game.i18n.format("ep2e.item.visual.sensors.notice", { actor: Handlebars.escapeExpression(actor.name), count });
+  const button = `<button type="button" class="chatButton assignSensors ep-chat-primary" data-actor-uuid="${actor.uuid}">${game.i18n.localize("ep2e.item.visual.sensors.button")}</button>`;
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    whisper: readers.map(user => user.id),
+    content: `<p>${text}</p><div class="chatControls ep-chat-stack">${button}</div>`
+  });
+}
+
+/**
+ * Asks which kind each of an actor's portable sensors of no kind is, and makes each one chosen the
+ * compendium's sensor of that kind: its name, its description and its sight. One left without a
+ * kind stays as it is.
+ * @param {String} actorUuid - The actor
+ * @returns {Promise<void>}
+ */
+export async function assignPortableSensors(actorUuid) {
+  const actor = actorUuid ? await fromUuid(actorUuid) : null;
+  if (!actor?.isOwner) return;
+  const sensors = actor.items.filter(_ep30_oldSensor);
+  if (!sensors.length) {
+    ui.notifications.info(game.i18n.format("ep2e.item.visual.sensors.nothingLeft", { actor: actor.name }));
+    return;
+  }
+  const kinds = Object.keys(PORTABLE_SENSORS).map(id => ({ value: id, label: game.i18n.localize(`ep2e.senses.${id}`) }));
+  const content = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/item/assign-sensors-dialog.hbs", {
+    actor: actor.name, kinds, sensors: sensors.map(item => ({ id: item.id, name: item.name }))
+  });
+  const chosen = await foundry.applications.api.DialogV2.wait({
+    window: { title: game.i18n.localize("ep2e.item.visual.sensors.title") },
+    classes: ["ep2e-primary-right"],
+    content,
+    buttons: [
+      {
+        action: "assign",
+        label: game.i18n.localize("ep2e.item.visual.sensors.assign"),
+        default: true,
+        callback: (event, button) => Array.from(button.form.querySelectorAll("select[data-item-id]"), select => [select.dataset.itemId, select.value]).filter(([, kind]) => kind)
+      },
+      { action: "cancel", label: game.i18n.localize("ep2e.roll.dialog.button.cancel"), callback: () => null }
+    ],
+    position: { width: 420 },
+    modal: true,
+    rejectClose: false
+  });
+  const pack = game.packs.get("eclipsephase.gear");
+  for (const [itemId, kind] of chosen ?? []) {
+    const item = actor.items.get(itemId);
+    const entry = await pack?.getDocument(PORTABLE_SENSORS[kind]);
+    if (!item || !entry) continue;
+    await item.update({ name: entry.name, "system.description": entry.system.description, "_stats.compendiumSource": entry.uuid });
+    await item.createEmbeddedDocuments("ActiveEffect", Array.from(entry.effects).filter(_ep30_sightEffect).map(_ep30_effectData));
+  }
+}
+
+/**
+ * The items an actor holds itself: an unlinked token's actor holds only those its own token
+ * changed or added, the others are its world actor's.
+ * @param {Actor} actor - A world actor or an unlinked token's
+ * @returns {Item[]}
+ */
+export function _ep30_ownItems(actor) {
+  const items = Array.from(actor.items);
+  const delta = actor.isToken ? actor.token.delta.items : null;
+  return delta ? items.filter(item => delta.manages(item.id)) : items;
+}
+
+/**
+ * The actors and items the 3.0 steps go over.
+ * @returns {Promise<{actors: Actor[], items: Item[]}>} Every actor and every unlinked token's; the world's own items, the items those actors hold themselves and those of the world's item compendiums
+ */
+async function _ep30_actorsAndItems() {
+  const actors = [...game.actors];
+  for (const scene of game.scenes?.contents ?? []) {
+    for (const token of scene.tokens?.contents ?? scene.tokens ?? []) {
+      if (!token.actorLink && token.actor) actors.push(token.actor);
+    }
+  }
+  const items = [...game.items, ...actors.flatMap(_ep30_ownItems)];
+  for (const pack of game.packs.filter(each => each.metadata?.type === "Item" && each.metadata?.package === "world")) items.push(...await pack.getDocuments());
+  return { actors, items };
+}
+
+/**
+ * Gives the items placed before 3.0 the sights and senses their compendium entries have: the
+ * world's own items, every actor's and every unlinked token's, and the world's item compendiums.
+ * Whoever carries a portable sensor of no kind is told so in the chat.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Senses() {
+  const catalogue = await _ep30_senseCatalogue();
+  const { actors, items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const result = _ep30_senseUpdate(item, catalogue);
+    if (!result) return;
+    if (result.update) await item.update(result.update);
+    await item.createEmbeddedDocuments("ActiveEffect", result.effects);
+  }, "Migration 3.0", true);
+  for (const actor of actors) {
+    const count = _ep30_ownItems(actor).filter(_ep30_oldSensor).length;
+    if (count) await _ep30_sensorNotice(actor, count);
+  }
+  await game.settings.set("eclipsephase", "migrationVersion", SENSES_MIGRATION);
+}
+
+// A world stamped with it has been asked whether its characters' tokens should see.
+export const VISION_MIGRATION = "2.9.0.5";
+
+/**
+ * Switches sight on for every character and every deployed drone: on the token each is placed
+ * with and on their tokens in all scenes. Every scene with token vision gets the daylight of a new
+ * scene.
+ * @returns {Promise<void>}
+ */
+export async function switchOnSight() {
+  const sees = actor => actor?.type === "character" || isDrone(actor);
+  await runOverDocuments(game.actors.filter(actor => sees(actor) && !actor.prototypeToken?.sight?.enabled),
+    actor => actor.update({ "prototypeToken.sight.enabled": true }), "Migration 3.0", true);
+  await runOverDocuments(game.scenes?.contents ?? [], async scene => {
+    const updates = Array.from(scene.tokens?.contents ?? scene.tokens ?? [])
+      .filter(token => sees(token.actor) && !token.sight?.enabled)
+      .map(token => ({ _id: token.id, "sight.enabled": true }));
+    if (updates.length) await scene.updateEmbeddedDocuments("Token", updates);
+    const light = sceneSightChanges(scene);
+    if (light) await scene.update(light);
+  }, "Migration 3.0", true);
+}
+
+/**
+ * Closes the 3.0 migration, switching sight on for existing characters where the GM chose so.
+ * @param {Boolean} [sight] - Whether to switch sight on
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Vision(sight = false) {
+  if (sight) await switchOnSight();
+  await game.settings.set("eclipsephase", "migrationVersion", VISION_MIGRATION);
+}
+
+// A world stamped with it has its tacnets as rows of the section Visual Modifier.
+export const TACNET_MIGRATION = "2.9.0.6";
+
+/**
+ * What turns the effects that joined a tacnet before 3.0 into the tacnet row of the section
+ * Visual Modifier. An item's effect that does nothing else becomes the effect the section keeps,
+ * or gives its row to the one the item has; any other effect only writes to the new key.
+ * @param {Object[]} effects - The effects of an item or actor
+ * @param {String} [name] - For an item the name of the effect the section keeps
+ * @returns {{updates: Object[], remove: String[]}} The effect updates and the ids of the effects to delete
+ */
+export function _ep30_tacnetChanges(effects, name = null) {
+  const changesOf = effect => Array.from(effect.system?.changes ?? effect.changes ?? [], change => ({ ...change }));
+  const idOf = effect => effect.id ?? effect._id;
+  const joins = change => change.key === TACNET_KEY;
+  const updates = new Map();
+  const remove = [];
+  let kept = name ? effects.find(effect => effect.flags?.eclipsephase?.visualModifier) : null;
+  let rows = kept ? changesOf(kept) : null;
+  for (const effect of effects) {
+    const changes = changesOf(effect);
+    const old = changes.find(change => change.key === OLD_TACNET_KEY);
+    if (!old) continue;
+    const rest = changes.filter(change => change.key !== OLD_TACNET_KEY);
+    const row = { ...old, key: TACNET_KEY };
+    if (!name || rest.length || effect === kept) {
+      updates.set(idOf(effect), { ...updates.get(idOf(effect)), _id: idOf(effect), "system.changes": rest.some(joins) ? rest : [...rest, row] });
+      if (effect === kept) rows = updates.get(idOf(effect))["system.changes"];
+      continue;
+    }
+    if (!kept) {
+      kept = effect;
+      rows = [row];
+      updates.set(idOf(effect), { _id: idOf(effect), name, "system.changes": rows, "flags.eclipsephase.visualModifier": true });
+      continue;
+    }
+    if (!rows.some(joins)) {
+      rows = [...rows, row];
+      updates.set(idOf(kept), { ...updates.get(idOf(kept)), _id: idOf(kept), "system.changes": rows });
+    }
+    remove.push(idOf(effect));
+  }
+  return { updates: [...updates.values()], remove };
+}
+
+/**
+ * Turns the tacnets of before 3.0 into rows of the section Visual Modifier: on the world's own
+ * items, every actor's and every unlinked token's, the world's item compendiums, and in the
+ * effects actors have of their own. Without a dialog or progress bar.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Tacnet() {
+  const name = game.i18n.localize("ep2e.item.visual.effectName");
+  const { actors, items } = await _ep30_actorsAndItems();
+  const convert = async (owner, keeps) => {
+    const { updates, remove } = _ep30_tacnetChanges(Array.from(owner.effects ?? []), keeps);
+    if (updates.length) await owner.updateEmbeddedDocuments("ActiveEffect", updates);
+    if (remove.length) await owner.deleteEmbeddedDocuments("ActiveEffect", remove);
+  };
+  await runOverDocuments(items, item => convert(item, name), "Migration 3.0", true);
+  await runOverDocuments(actors, actor => convert(actor, null), "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", TACNET_MIGRATION);
+}
+
+// A world stamped with it has Psi Defense and Psi Vulnerability traits that change the defence against psi.
+export const PSI_DEFENSE_MIGRATION = "2.9.0.7";
+
+// The change through which the traits Psi Defense and Psi Vulnerability count, and its value per trait.
+const _ep30_PSI_DEFENSE_KEY = "system.mods.psiDefenseMod";
+const _ep30_PSI_DEFENSE = { "Psi Defense I": 10, "Psi Defense II": 20, "Psi Vulnerability I": -10, "Psi Vulnerability II": -20 };
+
+/**
+ * The effect a Psi Defense or Psi Vulnerability trait placed before 3.0 is missing, matched by name.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingPsiDefense(item) {
+  return _ep30_missingTraitEffect(item, _ep30_PSI_DEFENSE_KEY, _ep30_PSI_DEFENSE);
+}
+
+/**
+ * The effect a trait placed before 3.0 is missing: one change of a value its name decides.
+ * @param {Item} item - The item
+ * @param {String} key - The change's key
+ * @param {Object} values - The change's value per trait name
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+function _ep30_missingTraitEffect(item, key, values) {
+  return _ep30_missingNamedEffect(item, key, values);
+}
+
+/**
+ * The effect an item placed before 3.0 is missing: one change of a value its name decides.
+ * @param {Item} item - The item
+ * @param {String} key - The change's key
+ * @param {Object} values - The change's value per item name
+ * @param {Object} [options] - type: the item type it holds for; changeType: how the change is applied
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+function _ep30_missingNamedEffect(item, key, values, { type = "traits", changeType = "add" } = {}) {
+  const value = item.type === type ? values[item.name] : undefined;
+  if (value === undefined) return null;
+  if (Array.from(item.effects ?? []).some(effect => (effect.changes ?? effect.system?.changes ?? []).some(change => change.key === key))) return null;
+  const changes = [{ key, value, priority: null, type: changeType }];
+  return { name: item.name, img: "/icons/svg/mystery-man.svg", disabled: false, transfer: true, changes, flags: {}, system: { changes } };
+}
+
+/**
+ * Gives the Psi Defense and Psi Vulnerability traits placed before 3.0 their effect: the world's own
+ * items, every actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30PsiDefense() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const effect = _ep30_missingPsiDefense(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", PSI_DEFENSE_MIGRATION);
+}
+
+// A world stamped with it has Psi Camouflage traits that make their bearer harder to find with psi.
+export const PSI_CAMOUFLAGE_MIGRATION = "2.9.0.8";
+
+// The change through which the trait Psi Camouflage counts, and its value per level.
+const _ep30_PSI_CAMOUFLAGE_KEY = "system.mods.psiCamouflageMod";
+const _ep30_PSI_CAMOUFLAGE = { "Psi Camouflage I": -10, "Psi Camouflage II": -20 };
+
+/**
+ * The effect a Psi Camouflage trait placed before 3.0 is missing, matched by name.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingPsiCamouflage(item) {
+  return _ep30_missingTraitEffect(item, _ep30_PSI_CAMOUFLAGE_KEY, _ep30_PSI_CAMOUFLAGE);
+}
+
+/**
+ * Gives the Psi Camouflage traits placed before 3.0 their effect: the world's own items, every
+ * actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30PsiCamouflage() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const effect = _ep30_missingPsiCamouflage(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", PSI_CAMOUFLAGE_MIGRATION);
+}
+
+// A world stamped with it has a Psi-Kick that lets someone without Psi default the Psi skill.
+export const PSI_KICK_MIGRATION = "2.9.0.9";
+
+// The change through which the drug Psi-Kick counts, and how often it lets WIL count.
+const _ep30_PSI_DEFAULT_KEY = "system.mods.psiDefaultMod";
+const _ep30_PSI_DEFAULT = { "Psi-Kick": 2 };
+
+/**
+ * The effect a Psi-Kick placed before 3.0 is missing, matched by name.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingPsiKick(item) {
+  return _ep30_missingNamedEffect(item, _ep30_PSI_DEFAULT_KEY, _ep30_PSI_DEFAULT, { type: "drug", changeType: "override" });
+}
+
+/**
+ * Gives the Psi-Kick drugs placed before 3.0 their effect: the world's own items, every actor's
+ * and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30PsiKick() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const effect = _ep30_missingPsiKick(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", PSI_KICK_MIGRATION);
+}
+
+// A world stamped with it has epsilon sleights that player characters cannot take.
+export const EPSILON_MIGRATION = "2.9.0.10";
+
+// The change through which an item marks itself as not for player characters.
+const _ep30_NPC_ONLY_KEY = "flags.eclipsephase.npcOnly";
+
+/**
+ * The marker an epsilon sleight placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingNpcOnlyMarker(item) {
+  if (item.type !== "aspect" || item.system?.psiType !== "epsilon") return null;
+  if (Array.from(item.effects ?? []).some(effect => [...(effect.changes ?? []), ...(effect.system?.changes ?? [])].some(change => change?.key === _ep30_NPC_ONLY_KEY))) return null;
+  const changes = [{ key: _ep30_NPC_ONLY_KEY, value: "true", priority: null, type: "override" }];
+  return { name: "NPC only", img: "/icons/svg/mystery-man.svg", disabled: true, transfer: true, changes, flags: {}, system: { changes } };
+}
+
+/**
+ * The duration a Strip Memory placed before 3.0 needs: days instead of sustained (Core p.387).
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_stripMemoryDuration(item) {
+  if (item.type !== "aspect" || item.name !== "Strip Memory" || item.system?.psiType !== "epsilon" || item.system?.duration !== "sustained") return null;
+  return { "system.duration": "days" };
+}
+
+/**
+ * Gives the epsilon sleights placed before 3.0 the marker that keeps them from player characters,
+ * and Strip Memory its duration: the world's own items, every actor's and every unlinked token's,
+ * and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Epsilon() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const marker = _ep30_missingNpcOnlyMarker(item);
+    if (marker) await item.createEmbeddedDocuments("ActiveEffect", [marker]);
+    const duration = _ep30_stripMemoryDuration(item);
+    if (duration) await item.update(duration);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", EPSILON_MIGRATION);
+}
+
+// A world stamped with it has sleights that carry their optional bonuses and their invisibility.
+export const OPTIONAL_BONUS_MIGRATION = "2.9.0.11";
+
+// The optional bonuses the sleights of 3.0 carry, and what else each needs to hand them on.
+const _ep30_SLEIGHT_BONUSES = {
+  "Mimic": { "system.rollOptions": [{ id: "impersonate", label: "ep2e.psi.option.impersonate", value: 10, appliesTo: ["deceive"] }], "system.repeatPerSuperior": true, "system.affects": "async" },
+  "Enhanced Creativity": { "system.rollOptions": [{ id: "creativity", label: "ep2e.psi.option.creativity", value: 10, appliesTo: ["know", "special", "infosec", "interface", "program", "research"] }] },
+  "Pattern Recognition": { "system.rollOptions": [{ id: "patterns", label: "ep2e.psi.option.patterns", value: 10, appliesTo: ["infosec", "perceive", "research"] }] }
+};
+
+// The sights Negative Refraction hides its target from, as an invisibility cloak does.
+const _ep30_HIDDEN_KEY = "system.additionalSystems.hiddenFrom.";
+const _ep30_REFRACTED_SIGHTS = ["sight", "infrared", "lidar", "tRay"];
+
+/**
+ * The optional bonus a sleight placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingSleightBonus(item) {
+  const update = item.type === "aspect" ? _ep30_SLEIGHT_BONUSES[item.name] : null;
+  if (!update || (item.system?.rollOptions ?? []).length) return null;
+  return foundry.utils.deepClone(update);
+}
+
+/**
+ * The invisibility a Negative Refraction placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingRefraction(item) {
+  if (item.type !== "aspect" || item.name !== "Negative Refraction") return null;
+  if (Array.from(item.effects ?? []).some(effect => [...(effect.changes ?? []), ...(effect.system?.changes ?? [])].some(change => String(change?.key ?? "").startsWith(_ep30_HIDDEN_KEY)))) return null;
+  const changes = _ep30_REFRACTED_SIGHTS.map(sight => ({ key: `${_ep30_HIDDEN_KEY}${sight}`, value: true, priority: null, type: "override" }));
+  return { name: "Visual Modifier", img: item.img, disabled: false, transfer: true, changes, flags: { eclipsephase: { visualModifier: true } }, system: { changes } };
+}
+
+/**
+ * Gives the sleights placed before 3.0 their optional bonuses, and Negative Refraction its
+ * invisibility: the world's own items, every actor's and every unlinked token's, and the world's
+ * item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30OptionalBonuses() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const bonus = _ep30_missingSleightBonus(item);
+    if (bonus) await item.update(bonus);
+    const refraction = _ep30_missingRefraction(item);
+    if (refraction) await item.createEmbeddedDocuments("ActiveEffect", [refraction]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", OPTIONAL_BONUS_MIGRATION);
+}
+
+export const QUERY_MIGRATION = "2.9.0.12";
+
+// The question Sense Infection asks since 3.0: an async of any level, or an exsurgent.
+const _ep30_SENSE_INFECTION = {
+  "system.landingRule": "query",
+  "system.query": { recipient: "async", rows: [{ kind: "strainFamily", name: "psi", tier: 1 }, { kind: "trait", name: "Exsurgent", tier: 1 }] }
+};
+
+/**
+ * The question a Sense Infection placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingQuery(item) {
+  if (item.type !== "aspect" || item.name !== "Sense Infection") return null;
+  if (item.system?.landingRule && item.system.landingRule !== "none") return null;
+  return foundry.utils.deepClone(_ep30_SENSE_INFECTION);
+}
+
+/**
+ * Gives every Sense Infection placed before 3.0 its question: the world's own items, every
+ * actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Query() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const query = _ep30_missingQuery(item);
+    if (query) await item.update(query);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", QUERY_MIGRATION);
+}
+
+export const SLEIGHT_OVER_TIME_MIGRATION = "2.9.0.13";
+
+// The damage over time two sleights deal since 3.0 (Core p.386).
+const _ep30_SLEIGHT_OVER_TIME = {
+  Pyrokinesis: { damage: { d10: 1, d6: null, bonus: null }, interval: "turn", pain: true, halvedBy: "Thermogenic Protection" },
+  Cryokinesis: { damage: { d10: 4, d6: null, bonus: null }, interval: "minute", pain: false, halvedBy: "Cryogenic Protection" }
+};
+
+/**
+ * The damage over time a Pyrokinesis or Cryokinesis placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingSleightOverTime(item) {
+  const overTime = item.type === "aspect" ? _ep30_SLEIGHT_OVER_TIME[item.name] : null;
+  if (!overTime) return null;
+  const set = item.system?.overTime?.damage ?? {};
+  if (Number(set.d10) || Number(set.d6) || Number(set.bonus)) return null;
+  return { "system.overTime": foundry.utils.deepClone(overTime) };
+}
+
+/**
+ * Gives every Pyrokinesis and Cryokinesis placed before 3.0 its damage over time: the world's own
+ * items, every actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30SleightOverTime() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const overTime = _ep30_missingSleightOverTime(item);
+    if (overTime) await item.update(overTime);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", SLEIGHT_OVER_TIME_MIGRATION);
+}
+
+export const FIELD_MIGRATION = "2.9.0.14";
+
+// The sleights that work as a field around the async since 3.0, and whether those inside resist.
+const _ep30_FIELDS = {
+  "Static": { unresisted: true, affects: "both" },
+  "Basilisk Aura": { unresisted: false },
+  "Anti-Electronics Field": { unresisted: true },
+  "Diffusion": { unresisted: true },
+  "Kinetic Friction": { unresisted: true }
+};
+
+// The change through which Static impedes ranged sleights, and by how much.
+const _ep30_PSI_RANGED_KEY = "system.mods.psiRangedMod";
+const _ep30_PSI_RANGED = { "Static": -30 };
+
+/**
+ * The field a sleight placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingField(item) {
+  const field = item.type === "aspect" ? _ep30_FIELDS[item.name] : null;
+  if (!field || item.system?.field?.active === true) return null;
+  return { "system.field": { active: true, radius: 10, unresisted: field.unresisted }, ...(field.affects ? { "system.affects": field.affects } : {}) };
+}
+
+/**
+ * The effect a Static placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingStaticEffect(item) {
+  return _ep30_missingNamedEffect(item, _ep30_PSI_RANGED_KEY, _ep30_PSI_RANGED, { type: "aspect" });
+}
+
+/**
+ * Gives the field sleights placed before 3.0 their field, and Static its effect: the world's own
+ * items, every actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Fields() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const field = _ep30_missingField(item);
+    if (field) await item.update(field);
+    const effect = _ep30_missingStaticEffect(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", FIELD_MIGRATION);
+}
+
+export const LENT_SKILL_MIGRATION = "2.9.0.15";
+
+/**
+ * The special effect an Implant Skill placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingLentSkill(item) {
+  if (item.type !== "aspect" || item.name !== "Implant Skill") return null;
+  if (item.system?.landingRule && item.system.landingRule !== "none") return null;
+  return { "system.landingRule": "lendSkill" };
+}
+
+/**
+ * Lets every Implant Skill placed before 3.0 lend a skill: the world's own items, every actor's and
+ * every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30LentSkill() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const lent = _ep30_missingLentSkill(item);
+    if (lent) await item.update(lent);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", LENT_SKILL_MIGRATION);
+}
+
+export const DISORDER_MIGRATION = "2.9.0.16";
+
+const _ep30_DISORDERS = ["Alien Behavior Disorder", "Anxiety", "Atavism", "Attention Deficit Hyperactivity Disorder (ADHD)", "Autophagy", "Bipolar Disorder", "Body Dysmorphia", "Conversion Disorder", "Cosmic Anxiety Disorder", "Depression", "Disassociative Personality Disorder", "Fugue", "Impulse Control Disorder", "Insomnia", "Narcissistic Personality Disorder", "Paramnesia", "Paranoia", "Phobia", "Post Traumatic Stress Disorder (PTSD)", "Reiterative Schizophrenia"];
+const _ep30_DISORDER_RULES = { "Infectious Mind": "lendDisorder", "Tranquility": "calmDisorder" };
+
+/**
+ * What an item placed before 3.0 is missing about mental disorders: the mark on a trait that bears
+ * a disorder's name, alone or followed by what it is about, and the special effect of the two
+ * sleights about disorders.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingDisorder(item) {
+  const name = String(item.name ?? "").trim();
+  if (item.type === "traits") {
+    if (item.system?.disorder === true) return null;
+    const named = _ep30_DISORDERS.some(disorder => name === disorder || (name.startsWith(disorder) && /^[\s:(\[-]/.test(name.slice(disorder.length))));
+    return named ? { "system.disorder": true } : null;
+  }
+  const rule = item.type === "aspect" ? _ep30_DISORDER_RULES[name] : null;
+  if (!rule || (item.system?.landingRule && item.system.landingRule !== "none")) return null;
+  return { "system.landingRule": rule };
+}
+
+/**
+ * Marks the mental disorders among the traits placed before 3.0 and gives Infectious Mind and
+ * Tranquility their special effect: the world's own items, every actor's and every unlinked
+ * token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Disorders() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const disorder = _ep30_missingDisorder(item);
+    if (disorder) await item.update(disorder);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", DISORDER_MIGRATION);
+}
+
+export const CONTROL_MIGRATION = "2.9.0.17";
+
+/**
+ * The special effect an Animal Control placed before 3.0 is missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The item update, or null when the item needs none
+ */
+export function _ep30_missingControl(item) {
+  if (item.type !== "aspect" || item.name !== "Animal Control") return null;
+  if (item.system?.landingRule && item.system.landingRule !== "none") return null;
+  return { "system.landingRule": "control" };
+}
+
+/**
+ * Lets every Animal Control placed before 3.0 give control over its target: the world's own items,
+ * every actor's and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30Control() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const control = _ep30_missingControl(item);
+    if (control) await item.update(control);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", CONTROL_MIGRATION);
+}
+
+export const MESH_INSERTS_MIGRATION = "2.9.0.18";
+
+/**
+ * The marker effect Mesh Inserts placed before 3.0 are missing.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect's data, or null when the item needs none
+ */
+export function _ep30_missingMeshMarker(item) {
+  if (item.type !== "ware" || item.name !== "Mesh Inserts") return null;
+  if (Array.from(item.effects ?? []).some(effect => Array.from(effect.changes ?? effect.system?.changes ?? []).some(change => change.key === MESH_INSERTS_MARKER))) return null;
+  const changes = [{ key: MESH_INSERTS_MARKER, value: "true", priority: null, type: "override" }];
+  return { name: item.name, img: "/icons/svg/mystery-man.svg", disabled: true, transfer: true, changes, flags: {}, system: { changes } };
+}
+
+/**
+ * Marks the Mesh Inserts placed before 3.0, so a deployed body that has them sends its owner what
+ * it sees: the world's own items, every actor's and every unlinked token's, and the world's item
+ * compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30MeshInserts() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const marker = _ep30_missingMeshMarker(item);
+    if (marker) await item.createEmbeddedDocuments("ActiveEffect", [marker]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", MESH_INSERTS_MIGRATION);
+}
+
+// A world stamped with it has Bad Luck traits that rule out the flip-flop.
+export const BAD_LUCK_MIGRATION = "2.9.0.19";
+
+// The change through which the trait Bad Luck counts.
+const _ep30_NO_FLIP_FLOP_KEY = "system.additionalSystems.noFlipFlop";
+
+/**
+ * The effect a Bad Luck trait placed before 3.0 is missing, matched by name.
+ * @param {Item} item - The item
+ * @returns {Object|null} The effect data, or null when the item needs none
+ */
+export function _ep30_missingBadLuck(item) {
+  return _ep30_missingNamedEffect(item, _ep30_NO_FLIP_FLOP_KEY, { "Bad Luck": true }, { changeType: "override" });
+}
+
+/**
+ * Gives the Bad Luck traits placed before 3.0 their effect: the world's own items, every actor's
+ * and every unlinked token's, and the world's item compendiums.
+ * @returns {Promise<void>}
+ */
+export async function migrationPre30BadLuck() {
+  const { items } = await _ep30_actorsAndItems();
+  await runOverDocuments(items, async item => {
+    const effect = _ep30_missingBadLuck(item);
+    if (effect) await item.createEmbeddedDocuments("ActiveEffect", [effect]);
+  }, "Migration 3.0", true);
+  await game.settings.set("eclipsephase", "migrationVersion", BAD_LUCK_MIGRATION);
 }
 
 /**
@@ -3567,6 +4462,35 @@ async function runOverDocuments(documents, fn, label, silent = false) {
 
   uiBar?.done(`Finished (${completed}/${total})`);
   return { completed, total, cancelled: false, errors };
+}
+
+/**
+ * Runs the steps of one release in order under one progress dialog. A step that throws ends the
+ * run, so the world is not stamped past it; a run the GM cancels stops before the next step.
+ * @param {Array<{name: String, run: Function}>} steps - What to run: each step's name for the dialog and its async function
+ * @param {String} label - The progress dialog's title
+ * @returns {Promise<Boolean>} Whether every step ran
+ */
+export async function runMigrationSteps(steps, label) {
+  const total = steps.length;
+  const uiBar = epCreateProgressDialog(label);
+  let completed = 0;
+  try {
+    for (const step of steps) {
+      if (uiBar.state.cancelled) {
+        uiBar.fail(`Cancelled (${completed}/${total})`);
+        return false;
+      }
+      uiBar.set(Math.floor((completed / total) * 100), step.name, `${completed + 1}/${total}`);
+      await step.run();
+      completed++;
+    }
+  } catch (error) {
+    uiBar.fail(`Failed (${completed}/${total})`);
+    throw error;
+  }
+  uiBar.done(`Finished (${completed}/${total})`);
+  return true;
 }
 
 /**

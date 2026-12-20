@@ -1,6 +1,17 @@
-import { TACNET_KEY, seesThroughTacnet, sharedSightMode } from "../common/morp-functions.js";
+import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
+import { feedsOwner } from "../common/drones.js";
+import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, lampLight, lampOff, markFromAfar, markLabel, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesByItself, seesPlainly, sharedTokenShown, sightChoices, tokenSeenFromAfar } from "./senses.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
+
+// A token recognises others only as far as the rules let it see. Every token is ready for it:
+// one of an NPC or goon may see by what its actor has, without sight being set up on it.
+export class EPtokenDocument extends foundry.documents.TokenDocument {
+  _prepareDetectionModes() {
+    super._prepareDetectionModes();
+    ruleDetection(this.detectionModes);
+  }
+}
 
 const OVERFLOW_BY_ATTRIBUTE = {
   "health.physical": { key: "death", colors: [0xa72727, 0x711616] },
@@ -31,67 +42,254 @@ function drawApproximatedFill(bar, baseWidth, overflowWidth, baseFill, overflowF
 }
 
 /**
- * The background shader of a tacnet's shared sight: the picture with shifted colours and scanlines, as a camera feed has.
- * @returns {Function} The shader class
- */
-export function tacnetVisionShader() {
-  const BackgroundVisionShader = foundry.canvas.rendering.shaders.BackgroundVisionShader;
-  return class TacnetVisionShader extends BackgroundVisionShader {
-    static FRAGMENT_END = `
-    vec2 colorShift = vec2(3.0 / screenDimensions.x, 0.0);
-    finalColor.r = texture2D(primaryTexture, vSamplerUvs + colorShift).r;
-    finalColor.b = texture2D(primaryTexture, vSamplerUvs - colorShift).b;
-    finalColor *= 1.0 - 0.25 * (0.5 + 0.5 * sin(gl_FragCoord.y * 1.0472));
-    ${super.FRAGMENT_END}
-    `;
-
-    get isRequired() {
-      return true;
-    }
-  };
-}
-
-/**
- * Rebuilds every token's sight, so shared sight follows who is on a tacnet and how the user wants it drawn.
- * @returns {void}
- */
-export function refreshSharedSight() {
-  if (!canvas?.ready) return;
-  for (const token of canvas.tokens.placeables) token.initializeVisionSource();
-  canvas.perception.update({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
-}
-
-/**
  * Keeps what a user sees through tacnets current when someone joins or leaves one.
  * @returns {void}
  */
 export function registerTacnetVision() {
-  const refresh = foundry.utils.debounce(refreshSharedSight, 50);
+  const refresh = foundry.utils.debounce(seeAnew, 50);
   const carriesTacnet = effect => Array.from(effect?.changes ?? effect?.system?.changes ?? []).some(change => change.key === TACNET_KEY);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, effect => { if (carriesTacnet(effect)) refresh(); });
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, item => { if (Array.from(item.effects ?? []).some(carriesTacnet)) refresh(); });
   Hooks.on("controlToken", refresh);
 }
 
+/**
+ * Whether a graphics chip is one of Apple's.
+ * @param {String} renderer - The chip as its driver names it
+ * @returns {Boolean} True for an Apple chip
+ */
+export const isAppleChip = renderer => /apple/i.test(String(renderer ?? ""));
+
+/**
+ * Lets an Apple graphics chip draw every run of what is drawn together from a buffer of its own.
+ * Such a chip stalls when one buffer is filled again and again within a frame, which costs most
+ * of the frames in a scene with many tokens; PIXI knows this of phones and tablets only.
+ * @returns {void}
+ */
+export function registerDrawBuffers() {
+  Hooks.on("canvasReady", () => {
+    const gl = canvas.app.renderer.gl;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    if (info && isAppleChip(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) PIXI.BatchRenderer.canUploadSameBuffer = false;
+  });
+}
+
+const SIGHT_PALETTE = "epSight";
+
+// The icon each sight has on a token's controls.
+const SIGHT_ICONS = Object.freeze({
+  normal: "fa-solid fa-eye", lowLight: "fa-solid fa-moon", infrared: "fa-solid fa-temperature-high", lidar: "fa-solid fa-vector-polygon",
+  tRay: "fa-solid fa-wave-square", xRay: "fa-solid fa-x-ray", radar: "fa-solid fa-radar", sonar: "fa-solid fa-waveform-lines"
+});
+
+/**
+ * A control for a token's controls, as Foundry builds its own.
+ * @param {String} icon - The icon's classes
+ * @param {String} title - The key of the text shown on hovering
+ * @returns {HTMLButtonElement} The control
+ */
+function hudControl(icon, title) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "control-icon";
+  button.dataset.tooltip = title;
+  const glyph = button.appendChild(document.createElement("i"));
+  glyph.className = icon;
+  glyph.inert = true;
+  return button;
+}
+
+/**
+ * The sight choice on a token's controls: one button showing the chosen sight, which opens a row
+ * of buttons for the others to its left.
+ * @param {Object} hud - The token's controls
+ * @param {HTMLElement} column - The left column
+ * @param {{id: String, label: String, active: Boolean, effect: String}[]} choices - The sights offered, as sightChoices gives them
+ * @param {Function} choose - Called with the sight picked
+ * @returns {void}
+ */
+function sightFlyout(hud, column, choices, choose) {
+  const chosen = choices.find(choice => choice.active);
+  const holder = column.appendChild(document.createElement("div"));
+  Object.assign(holder.style, { position: "relative", display: "flex", flex: "none" });
+  const open = holder.appendChild(hudControl(SIGHT_ICONS[chosen.effect ?? chosen.id], chosen.label));
+  open.dataset.action = "togglePalette";
+  open.dataset.palette = SIGHT_PALETTE;
+  open.dataset.epSightChosen = chosen.id;
+  const row = holder.appendChild(document.createElement("div"));
+  row.className = "palette";
+  row.dataset.palette = SIGHT_PALETTE;
+  Object.assign(row.style, { display: "flex", gap: "8px", padding: "8px", right: "calc(100% + 8px)", top: "50%", transform: "translateY(-50%)" });
+  for (const choice of choices.filter(other => !other.active)) {
+    const button = row.appendChild(hudControl(SIGHT_ICONS[choice.effect ?? choice.id], choice.label));
+    button.style.height = "var(--control-size)";
+    button.dataset.epSight = choice.id;
+    button.addEventListener("click", () => {
+      hud.togglePalette(SIGHT_PALETTE, false);
+      choose(choice.id);
+    });
+  }
+}
+
+/**
+ * Puts the lamp switch and the sight choice on the controls of a token that sees.
+ * @returns {void}
+ */
+export function registerSightSwitch() {
+  Hooks.on("renderTokenHUD", (hud, html) => {
+    const token = hud.object;
+    if (!token.hasSight) return;
+    const column = html.querySelector(".col.left");
+
+    const choices = sightChoices(token);
+    if (choices.length > 1) sightFlyout(hud, column, choices, id => token.document.setFlag("eclipsephase", SIGHT_FLAG, id));
+
+    const off = lampOff(token);
+    const lamp = column.appendChild(hudControl("fa-solid fa-flashlight", off ? "ep2e.senses.hud.lampOff" : "ep2e.senses.hud.lampOn"));
+    lamp.dataset.epControl = "lamp";
+    lamp.classList.toggle("active", !off);
+    lamp.addEventListener("click", () => token.document.setFlag("eclipsephase", LAMP_FLAG, off));
+  });
+}
+
 export default class EPtoken extends Token {
   /**
-   * Whether this token is only a source of sight through a tacnet, not one of the user's own.
-   * @returns {Boolean} True for a tacnet's shared sight
+   * Whether this token only shares its sight with the user: through a tacnet, or as a drone whose
+   * owner the user looks through.
+   * @returns {Boolean} True for shared sight
    */
   get #sharedSight() {
     if (!canvas.visibility.tokenVision || !this.hasSight || this.document.hidden || super._isVisionSource()) return false;
-    return seesThroughTacnet(this, this.layer.placeables, game.user);
+    return seesThroughTacnet(this, this.layer.placeables, game.user) || feedsOwner(this, this.layer.placeables);
   }
 
   _isVisionSource() {
     return super._isVisionSource() || this.#sharedSight;
   }
 
-  // Shared sight has its own look, unless the user turned sight effects off. A token without a range of its own still needs one, or it draws nothing.
+  // Whether this token's sight is shared, through a tacnet or by a drone with its owner, as of the
+  // last time its sight was set up. The map filter draws such sight with its own look.
+  sightIsShared = false;
+
+  // Every token sees by the rules, shared sight too.
   _getVisionSourceData() {
-    const data = super._getVisionSourceData();
-    if (!this.#sharedSight) return data;
-    return { ...data, visionMode: sharedSightMode(game.settings.get("eclipsephase", "visionEffects")), radius: data.radius || data.lightRadius };
+    this.sightIsShared = this.#sharedSight;
+    return ruleSight(super._getVisionSourceData(), metres => this.getLightRadius(metres), { allRound: seesAllRound(this.actor), plain: seesPlainly(this), clear: clearSight(this) });
+  }
+
+  // A token of an NPC or goon with a sight, sense, state or tacnet has sight by itself.
+  get hasSight() {
+    return super.hasSight || seesByItself(this.actor);
+  }
+
+  // A token that shares its sight is not simply shown: the user's own sight says how. In the
+  // calm state a token seen only from afar gets its mark.
+  get isVisible() {
+    const visible = super.isVisible;
+    const shown = visible && this.sightIsShared && !this.controlled && !this.isPreview && this.vision?.active ? sharedTokenShown(this) : visible;
+    if (shown) markFromAfar(this);
+    return shown;
+  }
+
+  /**
+   * Whether this token lights its way with a lamp right now.
+   * @returns {Boolean} True as carriesLamp says
+   */
+  get #lamp() {
+    return carriesLamp({ sight: this.hasSight, hidden: this.document.hidden, light: this.document.light, daylight: daylight(), off: lampOff(this) });
+  }
+
+  _isLightSource() {
+    return super._isLightSource() || this.#lamp;
+  }
+
+  _getLightSourceData() {
+    const data = super._getLightSourceData();
+    return this.#lamp ? lampLight(data, metres => this.getLightRadius(metres)) : data;
+  }
+
+  // Draws the token's mark as readyMark sets it up. A blip is a sprite of its own, no filter.
+  _renderDetectionFilter(renderer) {
+    const mark = this.detectionFilter;
+    const filter = readyMark(this);
+    if (!filter) return;
+    this.detectionFilter = filter;
+    super._renderDetectionFilter(renderer);
+    this.detectionFilter = mark;
+  }
+
+  // Sight by the rules always has a limited angle, so turning the token turns its sight.
+  get hasLimitedSourceAngle() {
+    return this.hasSight || super.hasLimitedSourceAngle;
+  }
+
+  // The token shows neither name nor bars: seen only from afar, or only heard.
+  #nameless = false;
+  // Only the token's mark is drawn, not its picture: a blip, or an outline on ground nobody sees.
+  #filterOnly = false;
+
+  // The token shows as a blip; its frame takes the blip's colour and strength.
+  #blipped = false;
+  // The token shows an aura.
+  #aura = false;
+  // Found by an opposed sense: what its nameplate shows on hover, empty for nothing; otherwise undefined.
+  #label = undefined;
+
+  _refreshVisibility() {
+    super._refreshVisibility();
+    const nameless = this.visible && (!!this.detectionFilter?.nameless || tokenSeenFromAfar(this));
+    const blipped = this.visible && !!this.detectionFilter?.alone;
+    const aura = this.visible && !!this.detectionFilter?.aura;
+    const filterOnly = this.visible && filtersToken(this.detectionFilter) && (blipped || !groundSeen({ ...this.center, elevation: this.document.elevation ?? 0 }));
+    const label = blipped ? markLabel(this) : undefined;
+    if (nameless === this.#nameless && filterOnly === this.#filterOnly && blipped === this.#blipped && aura === this.#aura && label === this.#label) return;
+    const relabel = label !== this.#label;
+    this.#nameless = nameless;
+    this.#filterOnly = filterOnly;
+    this.#blipped = blipped;
+    this.#aura = aura;
+    this.#label = label;
+    if (relabel) this._refreshNameplate();
+    this._refreshState();
+    this.renderFlags.set({ refreshState: true });
+  }
+
+  _refreshState() {
+    super._refreshState();
+    if (this.#nameless) this.nameplate.visible = this.bars.visible = false;
+    if (this.#label !== undefined) {
+      this.bars.visible = false;
+      this.nameplate.visible = !!this.#label && this.hover;
+    }
+    if (this.#filterOnly && this.mesh) this.mesh.alpha = 0;
+    if (!this.#blipped) {
+      this.border.alpha = 1;
+      if (this.blip && !this.blip.destroyed) this.blip.visible = false;
+    }
+    if (!this.#aura && this.aura && !this.aura.destroyed) this.aura.visible = false;
+    if (!this.tooltip.text) this.tooltip.visible = false;
+  }
+
+  // An elevation label without text is not drawn: drawn empty it still takes each token out of
+  // the run the tokens are drawn in, which costs frames in a scene with many tokens.
+  _refreshTooltip() {
+    super._refreshTooltip();
+    this.tooltip.visible = !!this.tooltip.text && !this.document.isSecret;
+  }
+
+  // A token an opposed sense found shows what the sense knows of it, not its name.
+  _refreshNameplate() {
+    super._refreshNameplate();
+    if (this.#label) this.nameplate.text = this.#label;
+  }
+
+  _getBorderColor() {
+    return this.detectionFilter?.alone ? this.detectionFilter.tint : super._getBorderColor();
+  }
+
+  _refreshMesh() {
+    super._refreshMesh();
+    if (this.#filterOnly && this.mesh) this.mesh.alpha = 0;
   }
 
   // Per bar index: displayed/target scalar (0..combinedMax) driving the fill animation.

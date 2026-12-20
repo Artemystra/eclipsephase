@@ -1,5 +1,5 @@
 import { damageValueCalc } from "../../module/common/general-sheet-functions.js";
-import { applySuccessTierBonus, takeDamage, applyDamage } from "../../module/rolls/damage.js";
+import { applySuccessTierBonus, takeDamage, applyDamage, keepsTrack } from "../../module/rolls/damage.js";
 import { damageFormula, dropDice } from "../../module/rolls/damage-formula.js";
 import { resetWorld, makeActor } from "../setup/factories.js";
 
@@ -275,6 +275,14 @@ describe("applyDamage", () => {
     expect(actor.system.physical.wounds).toBe(2);
     expect(actor.system.health.physical.value).toBe(3 * threshold - 1);
     expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  test("a goon keeps a track for damage but none for stress; characters and NPCs keep both", () => {
+    const morph = [{ _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } }];
+    const of = type => makeActor({ type, system: { activeMorph: "morph1", aptitudes: { wil: { value: 15 } } }, items: morph });
+    const tracks = actor => [keepsTrack(actor), keepsTrack(actor, "mental")];
+
+    expect([tracks(body()), tracks(of("npc")), tracks(of("goon"))]).toEqual([[true, true], [true, true], [true, false]]);
   });
 });
 

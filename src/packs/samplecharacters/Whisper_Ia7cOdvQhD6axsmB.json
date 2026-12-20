@@ -328,7 +328,69 @@
       "name": "Enhanced Vision",
       "type": "ware",
       "img": "systems/eclipsephase/resources/icons/sensory.png",
-      "effects": [],
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/sensory.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.enhancedVision",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              },
+              {
+                "key": "system.additionalSystems.senses.lowLight",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              },
+              {
+                "key": "system.additionalSystems.senses.infrared",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!Ia7cOdvQhD6axsmB.f4gctm45t0whBKbN.visualModifier00"
+        }
+      ],
       "flags": {
         "core": {}
       },
@@ -368,7 +430,53 @@
       "name": "Mesh Inserts",
       "type": "ware",
       "img": "systems/eclipsephase/resources/icons/everyday.png",
-      "effects": [],
+      "effects": [
+        {
+          "_id": "meshMarkerAE0001",
+          "disabled": true,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "flags": {},
+          "_stats": {
+            "coreVersion": "14.356",
+            "systemId": null,
+            "systemVersion": null,
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "exportSource": null
+          },
+          "name": "Mesh Inserts",
+          "img": "/icons/svg/mystery-man.svg",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "flags.eclipsephase.grantsMeshInserts",
+                "value": "true",
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "description": "Data-only marker read directly off this effect's changes (never applied - kept disabled on purpose). Identifies this Ware as giving whatever body it's bound to Mesh Inserts: a deployed body with them sends its owner what it sees.",
+          "statuses": [],
+          "sort": 0,
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!Ia7cOdvQhD6axsmB.fw4mORCXJm7sg8QJ.meshMarkerAE0001"
+        }
+      ],
       "flags": {
         "core": {}
       },
@@ -1036,7 +1144,57 @@
       "type": "gear",
       "flags": {},
       "img": "systems/eclipsephase/resources/icons/cpu.png",
-      "effects": [],
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/cpu.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.tacnet",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!Ia7cOdvQhD6axsmB.oz211gY9PkhtuU6o.visualModifier00"
+        }
+      ],
       "_id": "oz211gY9PkhtuU6o",
       "_stats": {
         "coreVersion": "13.346",
@@ -1213,7 +1371,57 @@
         "core": {}
       },
       "img": "systems/eclipsephase/resources/icons/bond.png",
-      "effects": [],
+      "effects": [
+        {
+          "name": "Visual Modifier",
+          "img": "systems/eclipsephase/resources/icons/bond.png",
+          "_id": "visualModifier00",
+          "type": "base",
+          "system": {
+            "changes": [
+              {
+                "key": "system.additionalSystems.senses.egoSense",
+                "value": true,
+                "priority": null,
+                "type": "override"
+              }
+            ]
+          },
+          "disabled": false,
+          "duration": {
+            "value": null,
+            "units": "seconds",
+            "expiry": null,
+            "expired": false
+          },
+          "description": "",
+          "origin": null,
+          "tint": "#ffffff",
+          "transfer": true,
+          "statuses": [],
+          "sort": 0,
+          "flags": {
+            "eclipsephase": {
+              "visualModifier": true
+            }
+          },
+          "_stats": {
+            "compendiumSource": null,
+            "duplicateSource": null,
+            "coreVersion": "14.360",
+            "systemId": "eclipsephase",
+            "systemVersion": "3.0",
+            "createdTime": null,
+            "modifiedTime": null,
+            "lastModifiedBy": null,
+            "exportSource": null
+          },
+          "start": null,
+          "showIcon": 1,
+          "folder": null,
+          "_key": "!actors.items.effects!Ia7cOdvQhD6axsmB.ZelcLMTXap3Y9JUK.visualModifier00"
+        }
+      ],
       "system": {
         "additionalSystems": {},
         "description": "You detect the presence and location (rough direction from yourself ) of other sentient and biological life forms (i.e., egos and animals) within Close range. \n\nEach life form makes an opposed test against your roll.\nYou suffer modifiers for size, the same as for ranged attacks. Superior successes provide additional details: approximate size, exact distance, type of creature, etc. If the target moves during the duration (WIL ÷ 5 action turns), you will have a rough idea of their speed and bearing.",
@@ -1224,7 +1432,8 @@
         "psiType": "gamma",
         "strainFamily": "psi",
         "actionType": "complex",
-        "duration": "Actions Turns"
+        "duration": "Actions Turns",
+        "targetRule": "self"
       },
       "folder": null,
       "_stats": {

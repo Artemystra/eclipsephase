@@ -1,10 +1,11 @@
 import { eclipsephase } from "../config.js"
 import { applyDamage } from "../rolls/damage.js"
-import { endAllChiPushes, sustainSummary, actorStrainFamily } from "../rolls/psi.js"
+import { endAllChiPushes, sustainSummary, actorStrainFamily, psiDefaultMultiplier } from "../rolls/psi.js"
 import { getStrainFamily } from "../rolls/strain-families.js"
-import { chainHasWareMarker, CYBERBRAIN_MARKER } from "../common/morp-functions.js"
+import { chainHasWareMarker, CYBERBRAIN_MARKER, locationOf, bodyKind } from "../common/morp-functions.js"
 import { globalModifiers, modifierSummary, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../rolls/modifiers.js";
 import { removeReplacedConditions, conditionNotes } from "../common/conditions.js";
+import { jammingEgo, applyEgoOverlay, egoEffects } from "../common/drones.js";
 
 const gammaAutoPushInFlight = new Set();
 
@@ -57,8 +58,19 @@ export default class EPactor extends Actor {
   }
 
   /**
-   * Toggles a status effect, and lets a condition set this way replace the others of its group, so
-   * only one Impaired level is ever on.
+   * The effects that apply to this actor. A deployed drone an ego jams also feels what belongs to
+   * that ego: its ego traits, its integration result and what changes how it jams.
+   * @returns {Generator<ActiveEffect>} The effects
+   */
+  *allApplicableEffects() {
+    yield* super.allApplicableEffects();
+    const ego = jammingEgo(this);
+    if (ego) yield* egoEffects(ego);
+  }
+
+  /**
+   * Toggles a status effect, and lets a condition set this way replace the others of its group and an
+   * older one of its own, so each condition and only one Impaired level is ever on.
    * @param {String} statusId - The status id
    * @param {Object} [options] - Foundry's options: active, overlay
    * @returns {Promise<ActiveEffect|Boolean|undefined>} What Foundry's toggle returned
@@ -66,7 +78,7 @@ export default class EPactor extends Actor {
   async toggleStatusEffect(statusId, options = {}) {
     const result = await super.toggleStatusEffect(statusId, options);
     // Foundry returns the new effect when it set one, a Boolean otherwise.
-    if (result && typeof result === "object") await removeReplacedConditions(this, statusId);
+    if (result && typeof result === "object") await removeReplacedConditions(this, statusId, result.id);
     return result;
   }
 
@@ -101,22 +113,19 @@ export default class EPactor extends Actor {
     const actorWhole = this;
     const actorModel = actorWhole.system;
     const actorPools = actorModel.pools
+    // A deployed drone an ego jams acts with that ego's aptitudes, skills and Ego Flex.
+    const jammer = jammingEgo(actorWhole);
+    if (jammer) applyEgoOverlay(actorModel, jammer);
     const activeMorph = actorModel.activeMorph;
     let morphData = null;
     if(activeMorph){
       morphData = actorWhole.items.get(actorModel.activeMorph);
     }
-    const morphValues = morphData?.system ?? EPactor.STANDARD_MORPH;
-
-    // Jamming: resolve jammed vehicle and flag it for pools & dice
-    const activeJam = actorModel.activeJam;
-    let jammedVehicleData = null;
-    if (activeJam) {
-      jammedVehicleData = actorWhole.items.get(activeJam);
-      if (jammedVehicleData) {
-        actorModel.additionalSystems.isJamming = true;
-      }
-    }
+    // An NPC's or goon's body may be a vehicle, whose make-up stands in for a morph's type.
+    const morphValues = morphData?.type === "vehicle"
+      ? { ...morphData.system, type: bodyKind(morphData) }
+      : morphData?.system ?? EPactor.STANDARD_MORPH;
+    const ownVehicle = morphData?.type === "vehicle" ? morphData : null;
 
     const flags = actorModel.flags;
     const items = this.items;
@@ -175,34 +184,21 @@ export default class EPactor extends Actor {
 
     actorModel.additionalSystems.hasCyberbrainChain = chainHasWareMarker(actorWhole, CYBERBRAIN_MARKER);
 
-    // When jamming, Durability/Armor come from the jammed body instead of the sleeved morph. A
-    // jammed Vehicle has no "type" of its own (drones/vehicles/robots count as synth, animals as
-    // bio); a jammed Morph keeps its own real type (bio/synth/info) instead.
-    const jammedHealthValues = jammedVehicleData
-      ? {
-          dur: jammedVehicleData.system.dur,
-          type: jammedVehicleData.type === "morph"
-            ? jammedVehicleData.system.type
-            : (jammedVehicleData.system.chassisType === "animal" ? "bio" : "synth")
-        }
-      : null;
-    this._calculatePhysicalHealth(actorModel, jammedHealthValues || morphValues, chiMultiplier);
-    this._calculateArmor(actorModel, actorWhole, jammedVehicleData);
+    this._calculatePhysicalHealth(actorModel, morphValues, chiMultiplier);
+    this._calculateArmor(actorModel, actorWhole, ownVehicle);
     this._calculateMentalArmor(actorModel);
-    // Mirrors jammedHealthValues: when jamming, movement comes from the jammed body, not the sleeved
-    // morph. Exposed on the actor (not just the item) so canvas/token code can read it directly
-    // without re-resolving which body/movement slot is active itself.
-    this._calculateMovement(actorModel, jammedVehicleData?.system ?? morphValues);
+    // Exposed on the actor (not just the item) so canvas/token code can read it directly without
+    // re-resolving which movement slot is active itself.
+    this._calculateMovement(actorModel, morphValues);
     this._calculateInitiative(actorModel, chiMultiplier);
     this._calculateRez(actorModel)
 
     // The SideCar (armor/weapon summaries) renders for every actor type, so its
     // "is anything equipped" flags have to be derived for npc/goon too.
-    this._calculateSideCart(actorModel, items, jammedVehicleData);
+    this._calculateSideCart(actorModel, items, ownVehicle);
 
     if (this.type === "character"){
       this._calculateHomebrewEncumberance(actorModel);
-      this._poolUpdate(actorModel);
     }
 
     // The SideCar's Current Status box renders for every actor type, so its sums have to
@@ -212,38 +208,7 @@ export default class EPactor extends Actor {
     // ever surfaces wounds, trauma (npc-only in practice) and armor maluses.
     this._modificationListCreator(actorModel, actorWhole, chiMultiplier);
     if (this.type === "npc" || this.type === "character"){
-      // When jamming, body-bound pools (including the body's own Flex, if any) come from the drone
-      // instead of the morph. Ego Flex is unaffected either way, since it's added separately below.
-      const poolSource = jammedVehicleData
-        ? {
-            vigor:   Number(jammedVehicleData.system.vigor)  || 0,
-            insight: Number(jammedVehicleData.system.insight) || 0,
-            moxie:   Number(jammedVehicleData.system.moxie)  || 0,
-            flex:    Number(jammedVehicleData.system.flex)   || 0
-          }
-        : morphValues;
-      this._calculatePools(actorModel, poolSource, chiMultiplier)
-      if (jammedVehicleData) {
-        // Pass the real body's stashed pools through as derived data so the roll dialog can offer them.
-        // Ego Flex is shared between both perspectives, so work out how much of it is still unspent from
-        // the drone's live combined value - same Body-Flex-first back-derivation as jamBody/unjamBody.
-        const backup = actorWhole.getFlag("eclipsephase", "jamHealthBackup");
-        const egoFlex = Number(actorModel.ego.egoFlex) || 0;
-        const droneTotalFlex = Number(actorModel.pools.flex.totalFlex) || 0;
-        const droneBodyFlexMax = droneTotalFlex - egoFlex;
-        const droneFlexSpent = droneTotalFlex - (Number(actorModel.pools.flex.value) || 0);
-        const egoFlexSpent = Math.max(0, droneFlexSpent - droneBodyFlexMax);
-        const egoFlexRemaining = Math.max(0, egoFlex - egoFlexSpent);
-        const bodyFlexRemaining = backup?.bodyFlexValue ?? 0;
-        actorModel.additionalSystems.jamming ??= {};
-        actorModel.additionalSystems.jamming.ownBodyPools = {
-          vigor: backup?.vigor ?? 0,
-          insight: backup?.insight ?? 0,
-          moxie: backup?.moxie ?? 0,
-          bodyFlexRemaining: bodyFlexRemaining,
-          flex: bodyFlexRemaining + egoFlexRemaining
-        };
-      }
+      this._calculatePools(actorModel, morphValues, chiMultiplier)
       this._calculateMentalHealth(actorModel, chiMultiplier)
       this._minimumInfection(actorModel);
     }
@@ -266,7 +231,7 @@ export default class EPactor extends Actor {
     if (familyLabel && actorModel.skillsMox.psi) actorModel.skillsMox.psi.name = familyLabel;
     for (let [key, skill] of Object.entries(actorModel.skillsMox)) {
       skill.mod = eval(skill.mod) + (skill.chiMod ? (eval(skill.chiMod)*chiMultiplier) : 0);
-      this._calculateSkillValue(key,skill,actorModel,this.type);
+      this._calculateSkillValue(key,skill,actorModel,this.type, key === "psi" ? psiDefaultMultiplier(actorWhole) : null);
     }
 
     // Vigor skills
@@ -522,95 +487,16 @@ export default class EPactor extends Actor {
   _calculateHomebrewEncumberance(actorModel) {
    //HOMEBREW - Encumbrance through weapons & gear
    if(actorModel.homebrew === true && this.type === "character"){
-    //Weapon Variables
-    let weaponScore = 0;
-    let weaponScoreMod = actorModel.mods.weaponScoreMod ? eval(actorModel.mods.weaponScoreMod) : 0;
-    let bulkyWeaponCount = 0;
-    let weaponMalus = 0;
-    let weaponItems = this.items.filter(i => i.type === "rangedWeapon" || i.type === "ccWeapon");
-    //Gear Variables
-    let gearItems = this.items.filter(i => i.type === "gear");
-    let accessoryCount = 0;
-    let accessoryCountMod = actorModel.mods.accessoryCountMod ? eval(actorModel.mods.accessoryCountMod) : 0;
-    let accessoryMalus = 0;
-    let bulkyCount = 0;
-    let bulkyCountMod = actorModel.mods.bulkyCountMod ? eval(actorModel.mods.bulkyCountMod) : 0;
-    let bulkyMalus = 0;
-    //Consumable Encumberance
-    let consumableItems = this.items.filter(i => i.system.slotType === "consumable");
-    let consumableCount = 0;
-    let consumableCountMod = actorModel.mods.consumableCountMod ? eval(actorModel.mods.consumableCountMod) : 0;
-    let consumableMalus = 0;
-    //Weapon loop
-    for(let weaponCheck of weaponItems){
-        if(weaponCheck.system.active && weaponCheck.system.slotType === "sidearm"){
-          weaponScore++;
-        } 
-        else if(weaponCheck.system.active && weaponCheck.system.slotType === "oneHanded"){
-          weaponScore += 2;
-        }
-        else if(weaponCheck.system.active && weaponCheck.system.slotType === "twoHanded"){
-          weaponScore += 4;
-        }
-        else if(weaponCheck.system.active && weaponCheck.system.slotType === "bulky"){
-          bulkyWeaponCount++;
-        }
-    }
-    //Gear loop
-    for(let gearCheck of gearItems){
-      if(gearCheck.system.active && gearCheck.system.slotType === "accessory"){
-        for(let i=0; i<gearCheck.system.quantity; i++){
-          accessoryCount++;
-        }
-      }
-      else if(gearCheck.system.active && gearCheck.system.slotType === "bulky"){
-        for(let i=0; i<gearCheck.system.quantity; i++){
-          bulkyCount++;
-        }
-      }
-    }
-    //Consumable loop
-    for(let consumCheck of consumableItems){
-      if (consumCheck.system.active){
-        for(let i=0; i<consumCheck.system.quantity; i++){
-          consumableCount++;
-        }
-      }
-    }
-    //Modification Calculator
-    if(accessoryCount + accessoryCountMod > 4){
-      accessoryMalus = Math.ceil((accessoryCount + accessoryCountMod -4)/4)*10;
-    }
-    if(weaponScore + weaponScoreMod > 5){
-      weaponMalus = (Math.ceil((weaponScore + weaponScoreMod -5)/5)*10);
-    }
-    if(bulkyCount + bulkyWeaponCount + bulkyCountMod >= 1){
-      bulkyMalus = (bulkyCount + bulkyWeaponCount + bulkyCountMod)*20;
-    }
-    if(consumableCount + consumableCountMod > 3){
-      consumableMalus = Math.ceil((consumableCount + consumableCountMod -3)/3)*10;
-    }
+    // What a body carries weighs on that body only, and the Stash on none.
+    const actingBody = actorModel.activeMorph;
+    const carriedOn = body => this.items.filter(item => body && locationOf(this, item) === body);
+    const acting = this._encumbranceOf(actorModel, carriedOn(actingBody));
 
-    // While jamming, the real body's carried weapons/gear stay behind and must not encumber the
-    // drone's own rolls; stash the values instead, for use by rolls made with the real body (-30).
-    if (actorModel.additionalSystems?.isJamming) {
-      actorModel.additionalSystems.jamming ??= {};
-      actorModel.additionalSystems.jamming.ownBodyWeaponMalus = weaponMalus;
-      actorModel.additionalSystems.jamming.ownBodyGearMalus = bulkyMalus + accessoryMalus + consumableMalus;
-
-      actorModel.physical.totalWeaponMalus = 0;
-      actorModel.physical.totalGearMalus = 0;
-      actorModel.currentStatus.bulkyModifier = 0;
-      actorModel.currentStatus.gearModifier = 0;
-      actorModel.currentStatus.consumableModifier = 0;
-    }
-    else {
-      actorModel.physical.totalWeaponMalus = weaponMalus;
-      actorModel.physical.totalGearMalus = bulkyMalus + accessoryMalus + consumableMalus;
-      actorModel.currentStatus.bulkyModifier = bulkyMalus;
-      actorModel.currentStatus.gearModifier = accessoryMalus;
-      actorModel.currentStatus.consumableModifier = consumableMalus;
-    }
+    actorModel.physical.totalWeaponMalus = acting.weaponMalus;
+    actorModel.physical.totalGearMalus = acting.bulkyMalus + acting.accessoryMalus + acting.consumableMalus;
+    actorModel.currentStatus.bulkyModifier = acting.bulkyMalus;
+    actorModel.currentStatus.gearModifier = acting.accessoryMalus;
+    actorModel.currentStatus.consumableModifier = acting.consumableMalus;
   }
   //In case "Homebrew" is ticked off, this prevents a NaN failure in the dice roll
   else {
@@ -619,7 +505,46 @@ export default class EPactor extends Actor {
   }
   }
 
-  _calculateSideCart(actorModel, items, jammedVehicleData) {
+  /**
+   * The homebrew encumbrance of a set of carried items: weapons by how they are carried, accessories,
+   * bulky things and consumables by how many there are, each beyond what is carried freely.
+   * @param {Object} actorModel - The actor's system data, for its encumbrance modifiers
+   * @param {Item[]} items - The items carried
+   * @returns {Object} weaponMalus, bulkyMalus, accessoryMalus and consumableMalus
+   */
+  _encumbranceOf(actorModel, items) {
+    const weaponScoreMod = actorModel.mods.weaponScoreMod ? eval(actorModel.mods.weaponScoreMod) : 0;
+    const accessoryCountMod = actorModel.mods.accessoryCountMod ? eval(actorModel.mods.accessoryCountMod) : 0;
+    const bulkyCountMod = actorModel.mods.bulkyCountMod ? eval(actorModel.mods.bulkyCountMod) : 0;
+    const consumableCountMod = actorModel.mods.consumableCountMod ? eval(actorModel.mods.consumableCountMod) : 0;
+    const count = item => Math.max(0, Math.floor(Number(item.system.quantity) || 0));
+    const weaponScores = { sidearm: 1, oneHanded: 2, twoHanded: 4 };
+
+    let weaponScore = 0;
+    let bulkyWeaponCount = 0;
+    let accessoryCount = 0;
+    let bulkyCount = 0;
+    let consumableCount = 0;
+    for (const item of items) {
+      if (item.type === "rangedWeapon" || item.type === "ccWeapon") {
+        if (item.system.slotType === "bulky") bulkyWeaponCount++;
+        else weaponScore += weaponScores[item.system.slotType] ?? 0;
+      }
+      else if (item.type === "gear" && item.system.slotType === "accessory") accessoryCount += count(item);
+      else if (item.type === "gear" && item.system.slotType === "bulky") bulkyCount += count(item);
+      if (item.system.slotType === "consumable") consumableCount += count(item);
+    }
+
+    return {
+      weaponMalus: weaponScore + weaponScoreMod > 5 ? Math.ceil((weaponScore + weaponScoreMod - 5) / 5) * 10 : 0,
+      accessoryMalus: accessoryCount + accessoryCountMod > 4 ? Math.ceil((accessoryCount + accessoryCountMod - 4) / 4) * 10 : 0,
+      bulkyMalus: bulkyCount + bulkyWeaponCount + bulkyCountMod >= 1 ? (bulkyCount + bulkyWeaponCount + bulkyCountMod) * 20 : 0,
+      consumableMalus: consumableCount + consumableCountMod > 3 ? Math.ceil((consumableCount + consumableCountMod - 3) / 3) * 10 : 0
+    };
+  }
+
+  // vehicleBody: the vehicle an NPC or goon is, whose own armour counts.
+  _calculateSideCart(actorModel, items, vehicleBody) {
     //Checks for certain item types to be equipped to dynamically change the side cart content
     let rangedCount = 0;
     let ccCount = 0;
@@ -660,8 +585,8 @@ export default class EPactor extends Actor {
     if(ccCount>0){
       actorModel.additionalSystems.ccEquipped = true;
     }
-    // While jamming, armor comes from the drone's own rating instead of worn armor items - see _calculateArmor()
-    if(armorCount>0 || jammedVehicleData){
+    // A vehicle body has armour of its own, worn or not - see _calculateArmor()
+    if(armorCount>0 || vehicleBody){
       actorModel.additionalSystems.armorEquipped = true;
     }
     if(gearCount>0){
@@ -672,67 +597,11 @@ export default class EPactor extends Actor {
     }
   }
 
-  _poolUpdate(actorModel) {
-    actorModel.pools.update.possible = true;
-    let insightUpdate = actorModel.pools.update.insight;
-    let vigorUpdate = actorModel.pools.update.vigor;
-    let moxieUpdate = actorModel.pools.update.moxie;
-    let flexUpdate = actorModel.pools.update.flex;
-    const curInsight = actorModel.pools.insight.value;
-    const curVigor = actorModel.pools.vigor.value;
-    const curMoxie = actorModel.pools.moxie.value;
-    const curFlex = actorModel.pools.flex.value;
-    const maxInsight = actorModel.pools.insight.totalInsight;
-    const maxVigor = actorModel.pools.vigor.totalVigor;
-    const maxMoxie = actorModel.pools.moxie.totalMoxie;
-    const maxFlex = actorModel.pools.flex.totalFlex;
-    const restValue = actorModel.rest.restValue;
-    const updateTotal = insightUpdate + vigorUpdate + moxieUpdate + flexUpdate;
-    restValue ? actorModel.rest.restValueUpdate = restValue - updateTotal : 0;
-    const restValueUpdate = actorModel.rest.restValueUpdate;
-
-    if (insightUpdate + curInsight > maxInsight){
-      insightUpdate = maxInsight - curInsight;
-      return this.update({"system.pools.update.insight" : insightUpdate});
-    }
-    if (vigorUpdate + curVigor > maxVigor){
-      vigorUpdate = maxVigor - curVigor;
-      return this.update({"system.pools.update.vigor" : vigorUpdate});
-    }
-    if (moxieUpdate + curMoxie > maxMoxie){
-      moxieUpdate = maxMoxie - curMoxie;
-      return this.update({"system.pools.update.moxie" : moxieUpdate});
-    }
-    if (flexUpdate + curFlex > maxFlex){
-      flexUpdate = maxFlex - curFlex;
-      return this.update({"system.pools.update.flex" : flexUpdate});
-    }
-
-    if (restValueUpdate === 0){
-      actorModel.pools.update.possible = 0;
-    }
-    if (restValueUpdate < 0){
-      actorModel.pools.update.possible = 2;
-    }
-    if (restValueUpdate > 0){
-      actorModel.pools.update.possible = 1;
-    }
-  }
-
   _modificationListCreator(actorModel, actorWhole, chiMultiplier){
     //Wounds + wound mods are getting calculated
     let wounds = actorModel.physical.wounds
     let ignoreWounds = actorModel.mods.woundMod + (actorModel.mods.woundChiMod ? (eval(actorModel.mods.woundChiMod)*chiMultiplier) : 0)
     let woundsCalc = wounds + ignoreWounds > 0 ? (wounds + ignoreWounds) * -10 * actorModel.mods.woundMultiplier : 0;
-
-    // While jamming, actorModel.physical.wounds reflects the fresh drone, not the real body. Work out
-    // what the wound modifier would be for the stashed real body, for rolls made with it (-30 own body).
-    if (actorModel.additionalSystems?.isJamming) {
-      const ownWounds = actorWhole.getFlag("eclipsephase", "jamHealthBackup")?.wounds ?? 0;
-      const ownWoundsCalc = ownWounds + ignoreWounds > 0 ? (ownWounds + ignoreWounds) * -10 * actorModel.mods.woundMultiplier : 0;
-      actorModel.additionalSystems.jamming ??= {};
-      actorModel.additionalSystems.jamming.ownBodyWoundMod = ownWoundsCalc;
-    }
 
     //Trauma + trauma mods are getting calculated
     let trauma = actorModel.mental.trauma;
@@ -792,6 +661,14 @@ export default class EPactor extends Actor {
       actorModel.currentStatus.specialModifiers.push({"label" : actorModel.additionalSystems.sleeving.integrationIssues.title, "modifier" : actorModel.additionalSystems.sleeving.integrationIssues.value, "flag" : actorModel.additionalSystems.sleeving.integrationIssues.identifier});
     }
 
+    // A jammed drone acts at -10 unless a Drone Rig takes that off; the ego's own body at -30 meanwhile.
+    if (actorModel.additionalSystems?.droneJam && !actorModel.additionalSystems.jamming?.ignorePenalty) {
+      actorModel.currentStatus.specialModifiers.push({ label: "ep2e.roll.announce.jamming.penalty", modifier: -10, flag: "jamming" });
+    }
+    if (actorWhole.flags?.eclipsephase?.jammedDrone) {
+      actorModel.currentStatus.specialModifiers.push({ label: "ep2e.roll.announce.jamming.ownBodyPenalty", modifier: -30, flag: "jamming" });
+    }
+
     for (const { label, modifier, comment } of globalModifiers(actorWhole)) {
       actorModel.currentStatus.specialModifiers.push({ label, modifier, comment, flag: "globalMod" });
     }
@@ -837,101 +714,17 @@ export default class EPactor extends Actor {
     actorModel.mental.armorTotal = psiArmor + (Number(actorModel.mods?.mentalArmorMod) || 0);
   }
 
-  _calculateArmor(actorModel, actorWhole, jammedVehicleData) {
-    // While jamming, armor comes from the drone's own rating instead of the character's worn armor
-    if (jammedVehicleData) {
-      // Ware bound to the drone boosts armor the same way worn armor's mods do on a Morph (see the
-      // non-jammed branch below) - without this, drone-bound armor Ware (e.g. Bioweave) is ignored.
-      // Armor items boundTo the jammed body stack additively on top of its intrinsic rating, same
-      // as a Morph's intrinsic armor stacks with its worn Armor items.
-      let energyTotal = Number(jammedVehicleData.system.armor?.energy) || 0;
-      let kineticTotal = Number(jammedVehicleData.system.armor?.kinetic) || 0;
-      let mainArmorAmount = 0;
-
-      for (let armor of this.items.filter(i => i.type === "armor" && i.system.boundTo === jammedVehicleData.id)) {
-        // Same npc/goon "no equip toggle" bypass as the non-jammed branch below - otherwise a
-        // jamming npc/goon's drone-bound armor would silently stop counting while jammed.
-        if (actorWhole.type !== "character" || armor.system.active) {
-          energyTotal += Number(armor.system.energy) || 0;
-          kineticTotal += Number(armor.system.kinetic) || 0;
-          if (armor.system.slotType === "main") mainArmorAmount++;
-        }
-      }
-
-      actorModel.physical.energyArmorTotal = energyTotal + eval(actorModel.mods.energyMod);
-      actorModel.physical.kineticArmorTotal = kineticTotal + eval(actorModel.mods.kineticMod);
-      actorModel.physical.mainArmorTotal = mainArmorAmount;
-      actorModel.physical.additionalArmorTotal = 0;
-      actorModel.physical.mainArmorMalus = 0;
-      actorModel.physical.additionalArmorMalus = 0;
-      actorModel.physical.armorMalusTotal = 0;
-      actorModel.physical.armorSomMalus = 0;
-      actorModel.physical.armorDurAnnounce = "";
-
-      if (mainArmorAmount > 1) {
-        actorModel.physical.mainArmorMalus = (mainArmorAmount - 1) * 20;
-      }
-
-      const armorSomCheck = Math.max(actorModel.physical.energyArmorTotal, actorModel.physical.kineticArmorTotal);
-      const actorSom = actorModel.aptitudes.som.value;
-      if (actorWhole.type === "character" && armorSomCheck > actorSom && actorModel.homebrew){
-        actorModel.physical.armorSomMalus = 20;
-      }
-      else if (actorWhole.type === "character" && armorSomCheck > actorSom && mainArmorAmount > 1){
-        actorModel.physical.armorSomMalus = 20;
-      }
-
-      actorModel.physical.armorMalusTotal = actorModel.physical.mainArmorMalus + actorModel.physical.armorSomMalus;
-
-      if (actorModel.health.physical.max < armorSomCheck){
-        actorModel.physical.armorDurAnnounce = 1;
-      }
-      if (armorSomCheck > 11){
-        actorModel.physical.armorVisibilityAnnounce = 1;
-      }
-
-      // Also work out what the real body's own worn-armor encumbrance would be, for rolls
-      // made with the real body instead of the drone (see dice.js "jammingRollTarget: own").
-      // Can't use armor.system.active here - EPitem.js already makes that jam-aware, so bound
-      // armor on the real (unjammed) morph would incorrectly read as inactive right now.
-      const activeMorph = actorWhole.system?.activeMorph;
-      let ownEnergyTotal = 0;
-      let ownKineticTotal = 0;
-      let ownMainArmorAmount = 0;
-      for (let armor of this.items.filter(i => i.type === "armor")) {
-        const boundTo = armor.system.boundTo;
-        const countsForOwnBody = boundTo ? boundTo === activeMorph : armor.system.active;
-        if (countsForOwnBody) {
-          ownEnergyTotal += Number(armor.system.energy);
-          ownKineticTotal += Number(armor.system.kinetic);
-          if (armor.system.slotType === "main") ownMainArmorAmount++;
-        }
-      }
-      ownEnergyTotal += eval(actorModel.mods.energyMod);
-      ownKineticTotal += eval(actorModel.mods.kineticMod);
-
-      let ownMainArmorMalus = 0;
-      if (ownMainArmorAmount > 1) {
-        ownMainArmorMalus = (ownMainArmorAmount - 1) * 20;
-      }
-
-      const ownArmorSomCheck = ownEnergyTotal > ownKineticTotal ? ownEnergyTotal : ownKineticTotal;
-      let ownArmorSomMalus = 0;
-      if (actorWhole.type === "character" && ownArmorSomCheck > actorSom && actorModel.homebrew){
-        ownArmorSomMalus = 20;
-      }
-      else if (actorWhole.type === "character" && ownArmorSomCheck > actorSom && ownMainArmorAmount > 1){
-        ownArmorSomMalus = 20;
-      }
-
-      actorModel.additionalSystems.jamming ??= {};
-      actorModel.additionalSystems.jamming.ownBodyArmorMalus = (ownMainArmorMalus + ownArmorSomMalus) * -1;
-
-      return;
-    }
-
-    let energyTotal = 0;
-    let kineticTotal = 0;
+  /**
+   * The armour the actor's body has: what it wears and what effects add or take, never below nothing.
+   * @param {Object} actorModel - The actor's system data
+   * @param {Actor} actorWhole - The actor
+   * @param {Item|null} [ownVehicle] - The vehicle an NPC or goon is
+   * @returns {void}
+   */
+  _calculateArmor(actorModel, actorWhole, ownVehicle = null) {
+    // A vehicle an NPC or goon is brings its own armour, under what it wears.
+    let energyTotal = Number(ownVehicle?.system?.armor?.energy) || 0;
+    let kineticTotal = Number(ownVehicle?.system?.armor?.kinetic) || 0;
     let mainArmorAmount = 0;
     let additionalArmorAmount = 0;
     let armorSomCheck = null;
@@ -952,8 +745,8 @@ export default class EPactor extends Actor {
       }
     }
 
-    actorModel.physical.energyArmorTotal = energyTotal + eval(actorModel.mods.energyMod);
-    actorModel.physical.kineticArmorTotal = kineticTotal + eval(actorModel.mods.kineticMod);
+    actorModel.physical.energyArmorTotal = Math.max(0, energyTotal + eval(actorModel.mods.energyMod));
+    actorModel.physical.kineticArmorTotal = Math.max(0, kineticTotal + eval(actorModel.mods.kineticMod));
     actorModel.physical.mainArmorTotal = mainArmorAmount;
     actorModel.physical.additionalArmorTotal = additionalArmorAmount;
     actorModel.physical.mainArmorMalus = 0;
@@ -992,16 +785,20 @@ export default class EPactor extends Actor {
     }
   }
 
-  _calculateSkillValue(key, skill, data, actorType) {
+  _calculateSkillValue(key, skill, data, actorType, multiplier = null) {
     let skillData = EPactor.SKILL_DATA.find(element => element.skill == key)
     let skillValue = data.aptitudes[skillData.aptitude].value
     let skillCap = 100 + Number(skill.capMod ? skill.capMod : 0)
-    skill.total = skill.value + skillValue * skillData.multiplier;
+    skill.total = skill.value + skillValue * (multiplier ?? skillData.multiplier);
 
     if(actorType === 'character' || actorType === 'npc')
       skill.derived =  (skill.total < skillCap ? skill.total : skillCap) + Number(skill.mod);
     else
       skill.derived = skill.value + Number(skill.mod)
+
+    const floor = Number(skill.floor) || 0
+    skill.lent = floor > Number(skill.derived)
+    if (skill.lent) skill.derived = floor
 
     skill.roll = Number(skill.derived)
     skill.specialized = skill.roll + 10

@@ -1,5 +1,6 @@
-import { RollCheck, rollToChat, TaskRoll, TaskRollModifier, rollCalc } from "../rolls/dice.js";
+import { RollCheck, rollChecksSideBySide, rollToChat, TaskRoll, TaskRollModifier, rollCalc } from "../rolls/dice.js";
 import { usePoolFromChat } from "../rolls/pools.js";
+import { isActiveGM, isActingTab, madeHere, relayToActiveGM, registerSocketActions, runOrRelay } from "../common/socket.js";
 import { applySuccessTierBonus } from "../rolls/damage.js";
 import {
   prepareRecipients,
@@ -39,7 +40,12 @@ import {
   getBodyBindingInfo,
   resolveBodyForItem,
   applyStandardEnhancements,
-  applyFrame
+  applyFrame,
+  STASH,
+  locationOf,
+  isUsable,
+  itemsOn,
+  moveItem
 } from "../common/morp-functions.js";
 import {
   registerRollSource,
@@ -56,10 +62,10 @@ import {
   registerLandingRule,
   listLandingRules
 } from "./registry.js";
-import { sleightPotency } from "../rolls/psi.js";
+import { sleightPotency, mentionFor } from "../rolls/psi.js";
 import { registerStrainFamily, getStrainFamily, listStrainFamilies, hasStrainFamily } from "../rolls/strain-families.js";
 import { takeDose, offerDose, forceDose, activeDoseFor, doseSubstrate, doseEffectData, chemicalPayload } from "../common/doses.js";
-import { registerAttackEffect, applyTargetedAttack, postDefenceCards, rollDefence, defenceOutcome, followUpVisibility, yieldDefence, unsuitableTarget, blastTargets, detonateArmed, defuseArmed, acceptBlindPerceive } from "../rolls/attacks.js";
+import { registerAttackEffect, applyTargetedAttack, postDefenceCards, rollDefence, defenceOutcome, followUpVisibility, yieldDefence, unsuitableTarget, defenders, blastTargets, detonateArmed, defuseArmed, acceptBlindPerceive } from "../rolls/attacks.js";
 import { tokenAt, pickTokensOnCanvas, attackerToken, drawTargetMarker, placeArea, areaPolygon, tokensInArea, scatterPoint, wallBetween, createAreaRegion, createShadowedArea, areaSquares, squareShapes, clearAreas } from "../common/targeting.js";
 import { chemicalDoses, chooseMunition, needsMunitionChoice, munitionLabel } from "../common/weapon-functions.js";
 import { runningDoses, drugBlockingPsi, drugPsiPenalties, rollScope } from "../rolls/modifiers.js";
@@ -71,6 +77,7 @@ import { registerCard, renderCard, updateCard } from "../common/chat-cards.js";
  */
 export const rolls = {
   RollCheck,
+  rollChecksSideBySide,
   rollToChat,
   TaskRoll,
   TaskRollModifier,
@@ -100,6 +107,11 @@ export const actors = {
   resolveBodyForItem,
   applyStandardEnhancements,
   applyFrame,
+  STASH,
+  locationOf,
+  isUsable,
+  itemsOn,
+  moveItem,
   transferItemBetweenActors,
   mergeOrCreateItem,
   chooseMunition,
@@ -219,7 +231,8 @@ export const drugs = {
 
 /**
  * Attacks on targets: picked before the roll or after the hit, each target defending from a card
- * of its own (2.7); follow-up visibility, not resisting and unsuitable targets (2.8).
+ * of its own (2.7); follow-up visibility, not resisting and unsuitable targets (2.8); a sleight's
+ * name as each reader of a card about its target may know it, and the target's players (3.0).
  * @since 2.7
  */
 export const attacks = {
@@ -233,13 +246,29 @@ export const attacks = {
   yieldDefence,
   unsuitableTarget,
   sleightPotency,
+  sleightMention: mentionFor,
+  defenders,
   detonateArmed,
   defuseArmed,
   acceptBlindPerceive
 };
 
 /**
+ * Which client acts: the active GM's one acting tab for what only one client may do, the tab a
+ * change came from, and asking the active GM for what a client may not do itself.
+ * @since 3.0
+ */
+export const socket = {
+  isActiveGM,
+  isActingTab,
+  madeHere,
+  relayToActiveGM,
+  registerSocketActions,
+  runOrRelay
+};
+
+/**
  * The full game.eclipsephase.api surface, grouped by area.
  * @since 2.5
  */
-export const api = { rolls, actors, ui, chat, migration, registry, drugs, attacks };
+export const api = { rolls, actors, ui, chat, migration, registry, drugs, attacks, socket };

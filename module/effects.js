@@ -1,13 +1,11 @@
-import { strainSubstrate, boundToActiveBody } from "./common/morp-functions.js";
+import { strainSubstrate, boundToActiveBody, isCarried, locationOf } from "./common/morp-functions.js";
 import { endExpiredChiPushes } from "./rolls/psi.js";
 import { deleteRunOutTempEffects } from "./common/general-sheet-functions.js";
 import { endRunOutDoses } from "./common/doses.js";
 import { durationRunOut, TEMP_EFFECT_FLAGS } from "./common/time.js";
 import { owningActor } from "./rolls/pools.js";
-
-const EP2eActiveEffectBaseDataModel =
-  foundry.data?.ActiveEffectTypeDataModel ??
-  foundry.abstract.TypeDataModel;
+import { isActiveGM, madeHere } from "./common/socket.js";
+import { itemSuppressor } from "./common/general-helper-functions.js";
 
 /**
  * Whether an item's own effects are a blueprint rather than effects that ever apply by themselves.
@@ -24,14 +22,7 @@ export function isEffectBlueprint(item) {
 }
 
 //Effect-Supression on Morph Switch
-export class EP2eActiveEffectData extends EP2eActiveEffectBaseDataModel {
-  static defineSchema() {
-    if (foundry.data?.ActiveEffectTypeDataModel) {
-      return super.defineSchema();
-    }
-    return {};
-  }
-
+export class EP2eActiveEffectData extends foundry.data.ActiveEffectTypeDataModel {
   /**
    * Whether this effect should be left out of the actor's data. An effect whose duration has run
    * out is suppressed whatever else is true of it - that is how a timed effect stops applying,
@@ -44,8 +35,9 @@ export class EP2eActiveEffectData extends EP2eActiveEffectBaseDataModel {
   }
 
   /**
-   * The system's own suppression rules: morph binding for ware and traits, the equipped flag for
-   * carried items, and the nervous-system rules for sleights.
+   * The system's own suppression rules: morph binding for ware and traits, a trait an effect
+   * relieves its bearer of, the equipped flag for carried items, and the nervous-system rules for
+   * sleights.
    * @returns {boolean}
    */
   #suppressedByBodyRules() {
@@ -61,6 +53,7 @@ export class EP2eActiveEffectData extends EP2eActiveEffectBaseDataModel {
 
     // --- Case A: Traits / Ware are morph-bound
     // (only suppress when item is boundTo a different active morph)
+    if (t === "traits" && itemSuppressor(actor, item)) return true;
     if (t === "traits" || t === "ware") return !boundToActiveBody(actor, item);
 
     if (isEffectBlueprint(item)) return true;
@@ -70,6 +63,10 @@ export class EP2eActiveEffectData extends EP2eActiveEffectBaseDataModel {
     // keeps it in sync with whether the body it's boundTo is the currently active/jammed one,
     // so this check alone already covers body-relevance without a separate case here.
     if (t === "gear" || t === "weapon" || t === "armor" || t === "rangedWeapon" || t === "ccWeapon" || t === "ammo" || t === "grenade") {
+      // A character's item helps only the body it lies on, and only while the ego is sleeved in it.
+      if (actor.type === "character" && isCarried(item)) {
+        return locationOf(actor, item) !== actor.system?.activeMorph;
+      }
       // Change this path to whatever you actually store: active, equipped, carried, worn, etc.
       const isActive = !!item.system?.active; // or item.system.equipped / item.system.worn / etc.
 
@@ -135,7 +132,7 @@ export async function sweepTokenCopies(actor, effect) {
  */
 export function registerExpiryCleanup() {
   Hooks.on("updateActiveEffect", (effect, changes, options, userId) => {
-    if (userId !== game.user.id) return;
+    if (!madeHere(userId, options)) return;
     const expired = changes?.["duration.expired"] ?? foundry.utils.getProperty(changes ?? {}, "duration.expired");
     if (expired !== true) return;
     cleanUpExpired(effect);
@@ -170,7 +167,7 @@ export function overdueByClock(effects) {
  * @returns {Promise<void>} Resolves once they are marked
  */
 export async function expireOverdue() {
-  if (!game.users?.activeGM?.isSelf) return;
+  if (!isActiveGM()) return;
   for (const effect of overdueByClock(trackedEffects())) {
     if (!stillExists(effect)) continue;
     try {

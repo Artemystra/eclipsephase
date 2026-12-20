@@ -1,7 +1,7 @@
 import * as SHEET from "./general-sheet-functions.js"
 import * as MORPHFUNCTION from "./morp-functions.js"
-import { SYSTEM_SOCKET } from "./socket.js";
-export { SYSTEM_SOCKET, isActiveGM, registerSocketActions, relayToActiveGM, runOrRelay } from "./socket.js";
+import { SYSTEM_SOCKET, isActiveGM } from "./socket.js";
+export { SYSTEM_SOCKET, isActiveGM, isActingTab, madeHere, registerSocketActions, relayToActiveGM, runOrRelay } from "./socket.js";
 
 /**
  * Sorts an object list alphabetically
@@ -15,6 +15,41 @@ export function sortObjectByValue(obj) {
       a.localeCompare(b, game.i18n.lang)
     )
   );
+}
+
+// The packs whose index feeds the Enhancement and Frame dropdowns of morphs and vehicles, and the
+// fields of each entry those lists read.
+export const BODY_LIST_PACKS = ["eclipsephase.ware", "eclipsephase.traits", "eclipsephase.armor", "eclipsephase.drugs-and-toxins"];
+export const BODY_LIST_FIELDS = ["type", "system.morph", "system.traitType", "system.isFrame"];
+// Frames are listed by size, not alphabetically.
+const FRAME_ORDER = { "No Frame": 0, "Light Frame Armor": 1, "Medium Frame Armor": 2, "Heavy Frame Armor": 3 };
+
+/**
+ * The Enhancement and Frame dropdowns of morph and vehicle sheets, read from the compendium index:
+ * ware, the traits and flaws a body can carry (not ego-only ones), and the three Frame armors. An
+ * entry the index cannot tell the type of is left out. With them come the plain names of every
+ * trait, ware and drug, for lists that pick one by its name.
+ * @param {Object[]} entries - Index entries with uuid, name, type and the fields of BODY_LIST_FIELDS
+ * @returns {Object} ware, flaw, trait and frame, each uuid to name, and names with the sorted
+ *   names of trait, ware and dose
+ */
+export function bodyCompendiumList(entries) {
+  const list = { ware: { none: "--Select--" }, flaw: { none: "--Select--" }, trait: { none: "--Select--" }, frame: { none: "No Frame" } };
+  const names = { trait: new Set(), ware: new Set(), dose: new Set() };
+  const named = { traits: "trait", ware: "ware", drug: "dose" };
+  for (const entry of entries) {
+    if (named[entry?.type] && entry.name) names[named[entry.type]].add(entry.name);
+    if (entry?.type === "traits" && entry.system?.morph === true) list[entry.system.traitType === "trait" ? "trait" : "flaw"][entry.uuid] = entry.name;
+    else if (entry?.type === "ware") list.ware[entry.uuid] = entry.name;
+    else if (entry?.type === "armor" && entry.system?.isFrame === true) list.frame[entry.uuid] = entry.name;
+  }
+  return {
+    ware: sortObjectByValue(list.ware),
+    flaw: sortObjectByValue(list.flaw),
+    trait: sortObjectByValue(list.trait),
+    frame: Object.fromEntries(Object.entries(list.frame).sort(([, a], [, b]) => (FRAME_ORDER[a] ?? 99) - (FRAME_ORDER[b] ?? 99))),
+    names: Object.fromEntries(Object.entries(names).map(([kind, found]) => [kind, [...found].sort((a, b) => a.localeCompare(b))]))
+  };
 }
 
 /**
@@ -211,7 +246,8 @@ export function registerItemTransferSocket() {
   if (transferSocketRegistered) return;
   transferSocketRegistered = true;
   game.socket.on(SOCKET_NAME, async payload => {
-    if (!game.user.isGM) return;
+    // Only the active GM's acting tab carries a transfer out, so a second GM tab does not repeat it.
+    if (!isActiveGM()) return;
     if (!payload) return;
 
     // Shop actors are usually GM-owned - a buying player can't write the loyalty flag directly,
@@ -228,9 +264,6 @@ export function registerItemTransferSocket() {
       quantity,
       userId
     } = payload;
-
-    const primaryGM = game.users.activeGM;
-    if (primaryGM && primaryGM.id !== game.user.id) return;
 
     // Resolved via uuid, not game.actors.get() - an actor placed as an (unlinked) scene token has
     // its own item collection separate from the world-actor entry that a bare id would resolve to,
@@ -279,14 +312,10 @@ export function registerItemTransferSocket() {
     // (no dialog possible here - this runs unattended on the GM's client, not the requesting
     // player's) - if they have none, leave boundTo as-is rather than guessing.
     let boundToOverride;
-    if (item.type === "armor") {
-      if (targetActor.type === "character") {
-        boundToOverride = "stash";
-      } else {
-        const { bodies, boundToFor } = MORPHFUNCTION.getBodyBindingInfo(targetActor);
-        if (bodies.length > 0) {
-          boundToOverride = boundToFor(bodies[0]);
-        }
+    if (item.type === "armor" && targetActor.type !== "character") {
+      const { bodies, boundToFor } = MORPHFUNCTION.getBodyBindingInfo(targetActor);
+      if (bodies.length > 0) {
+        boundToOverride = boundToFor(bodies[0]);
       }
     }
 
@@ -296,7 +325,8 @@ export function registerItemTransferSocket() {
         targetActor,
         item,
         quantity,
-        boundToOverride
+        boundToOverride,
+        giverId: userId
       });
 
       // Morphs from an unmanaged source (a shop's stock) come with unfilled Enhancement slots -
@@ -330,20 +360,6 @@ function _replyToUser(userId, payload) {
     action: "transferItemResult",
     userId,
     ...payload
-  });
-}
-
-// Sell-limit lockouts live on the CHARACTER (flags.eclipsephase.shopLockouts.<shopId>), not the
-// shop - a character always owns their own document, so clearing it on a long rest never needs a
-// GM relay the way shop-owned flags (e.g. Loyalty) do. Fires on every connected client, but only
-// the client(s) that actually own the affected character (or a GM) can write the update; everyone
-// else's call silently no-ops on the permission check.
-export function registerRestLockoutReset() {
-  Hooks.on("updateActor", (actor, changes) => {
-    if (actor.type !== "character") return;
-    if (!actor.isOwner) return;
-    if (!foundry.utils.hasProperty(changes, "system.rest.long")) return;
-    actor.unsetFlag("eclipsephase", "shopLockouts");
   });
 }
 
@@ -405,4 +421,234 @@ export function requestGMItemTransfer({
 export function effectRuleKey(labelKey) {
   if (typeof labelKey !== "string" || !labelKey.startsWith("ep2e.") || labelKey.endsWith(".")) return "";
   return "ep2e.rule." + labelKey.slice("ep2e.".length);
+}
+
+// Skills an effect lends. A fixed skill is raised by an effect row on its floor: the skill is rolled
+// at least at that value, and the highest floor counts. A Know or special skill is an item, so the
+// effect names it in a flag instead, and a body without the skill gets a copy marked as lent by the
+// effect, which goes again with it.
+
+// The flag on an effect that lends a Know or special skill: type, name and value.
+export const LENT_SKILL_FLAG = "lentSkill";
+// The flag on an item an effect lent, holding the effect's id.
+export const GRANTED_BY_FLAG = "grantedBy";
+const SKILL_GROUPS = ["skillsIns", "skillsMox", "skillsVig"];
+
+/**
+ * The key of the effect row that sets the least value a fixed skill is rolled at.
+ * @param {String} group - "skillsIns", "skillsMox" or "skillsVig"
+ * @param {String} key - The skill's key
+ * @returns {String} The key, to be used with the type "upgrade"
+ */
+export function skillFloorKey(group, key) {
+  return `system.${group}.${key}.floor`;
+}
+
+/**
+ * The effects at work on an actor, its items' included.
+ * @param {Actor} actor - The actor
+ * @returns {ActiveEffect[]} The active effects
+ */
+function workingEffects(actor) {
+  const all = typeof actor?.allApplicableEffects === "function" ? Array.from(actor.allApplicableEffects()) : Array.from(actor?.effects ?? []);
+  return all.filter(effect => effect.active !== false && !effect.disabled);
+}
+
+/**
+ * What an effect is known by to this user: its drug, its sleight, or its own name. A sleight the
+ * user may not know reads as an outside influence.
+ * @param {ActiveEffect} effect - The effect
+ * @returns {String} The name
+ */
+export function effectSourceName(effect) {
+  const flags = effect?.flags?.eclipsephase ?? {};
+  const parent = effect?.parent?.documentName === "Item" ? effect.parent.name : null;
+  if (flags.sleight) return shownSleightName({ ...flags.sleight, sleightName: flags.sleight.sleightName ?? effect.name });
+  return flags.dose?.name ?? parent ?? effect?.name ?? "";
+}
+
+// A sleight's name is known to the GMs, the async's players and those it works on willingly; anybody
+// else it works on reads an outside influence until they identify the sleight on their defence card.
+
+// What stands for a sleight's name where the user may not know it.
+export const FOREIGN_NAME = "ep2e.psi.foreign.name";
+// The class of a sleight's name on a card, which each client shows as its user may know it.
+export const MENTION_CLASS = "ep-sleight-mention";
+
+/**
+ * Whether a target identified the sleight of an attack, as its defence card says.
+ * @param {String} attackId - The attack
+ * @param {String} targetUuid - The target
+ * @returns {Boolean} True once identified
+ */
+export function identifiedSleight(attackId, targetUuid) {
+  if (!attackId || !targetUuid) return false;
+  return Array.from(game.messages ?? []).some(message => {
+    const state = message.getFlag?.("eclipsephase", "attackDefence");
+    return state?.attack?.id === attackId && (state.entries ?? []).some(entry => entry.uuid === targetUuid && entry.identify === "yes");
+  });
+}
+
+/**
+ * Whether a user may know which sleight is at work: a GM, a player of the async, anybody on the
+ * async itself, a willing target, and a target that identified it.
+ * @param {Object} sleight - asyncUuid, targetUuid, attackId and willing
+ * @param {User} [user] - The user
+ * @returns {Boolean} True when the user may know it
+ */
+export function knowsSleight({ asyncUuid = null, targetUuid = null, attackId = null, willing = false } = {}, user = game.user) {
+  if (!asyncUuid || user?.isGM || willing === true || asyncUuid === targetUuid) return true;
+  const async = globalThis.fromUuidSync?.(asyncUuid);
+  if (async?.testUserPermission?.(user, "OWNER")) return true;
+  return identifiedSleight(attackId, targetUuid);
+}
+
+/**
+ * A sleight's name as a user may know it.
+ * @param {Object} sleight - sleightName, asyncUuid, targetUuid, attackId and willing
+ * @param {User} [user] - The user
+ * @returns {String} The name, or the outside influence it reads as
+ */
+export function shownSleightName(sleight, user = game.user) {
+  return knowsSleight(sleight, user) ? String(sleight?.sleightName ?? "") : game.i18n.localize(FOREIGN_NAME);
+}
+
+/**
+ * A sleight's name for a card: the outside influence, which each client turns into the name where
+ * its user may know it.
+ * @param {Object} sleight - sleightName, asyncUuid, targetUuid, attackId and willing
+ * @returns {String} The markup
+ */
+export function sleightMention({ sleightName = "", asyncUuid = null, targetUuid = null, attackId = null, willing = false } = {}) {
+  const data = { sleight: sleightName, async: asyncUuid ?? "", target: targetUuid ?? "", attack: attackId ?? "", willing: willing === true ? "1" : "" };
+  const attributes = Object.entries(data).map(([key, value]) => `data-${key}="${SHEET.escapeText(value)}"`).join(" ");
+  return `<span class="${MENTION_CLASS}" ${attributes}>${SHEET.escapeText(game.i18n.localize(FOREIGN_NAME))}</span>`;
+}
+
+/**
+ * Shows the sleights named on rendered cards as this user may know them.
+ * @param {HTMLElement} root - The rendered card or chat log
+ * @returns {void}
+ */
+export function revealSleightMentions(root) {
+  for (const mention of root?.querySelectorAll?.(`.${MENTION_CLASS}`) ?? []) {
+    const { sleight, async, target, attack, willing } = mention.dataset;
+    mention.textContent = shownSleightName({ sleightName: sleight, asyncUuid: async || null, targetUuid: target || null, attackId: attack || null, willing: willing === "1" });
+  }
+}
+
+/**
+ * What raised a fixed skill to its floor: the effect with the highest floor row for it.
+ * @param {Actor} actor - The actor
+ * @param {String} key - The skill's key
+ * @returns {String|null} The effect's source, or null when the skill stands at its own value
+ */
+export function skillFloorSource(actor, key) {
+  const group = SKILL_GROUPS.find(name => actor?.system?.[name]?.[key]);
+  if (!group || actor.system[group][key].lent !== true) return null;
+  const row = skillFloorKey(group, key);
+  let best = null;
+  for (const effect of workingEffects(actor)) {
+    for (const change of effect.changes ?? effect.system?.changes ?? []) {
+      if (change.key === row && (!best || Number(change.value) > best.value)) best = { value: Number(change.value), source: effectSourceName(effect) };
+    }
+  }
+  return best?.source ?? null;
+}
+
+/**
+ * The value an actor's Know or special skill is rolled at where an effect lends it higher than the
+ * actor's own.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The skill
+ * @param {Number} own - What the actor rolls it at by itself
+ * @returns {Object|null} value and source, or null when the actor's own value counts
+ */
+export function lentItemSkill(actor, item, own) {
+  let best = null;
+  for (const effect of workingEffects(actor)) {
+    const lent = effect.flags?.eclipsephase?.[LENT_SKILL_FLAG];
+    if (!lent || lent.type !== item.type || String(lent.name).toLowerCase() !== String(item.name).toLowerCase()) continue;
+    if (Number(lent.value) > (best?.value ?? own)) best = { value: Number(lent.value), source: effectSourceName(effect) };
+  }
+  return best;
+}
+
+/**
+ * What lent an item to an actor.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The item
+ * @returns {String|null} The lending effect's source, or null for an item of the actor's own
+ */
+export function lenderOf(actor, item) {
+  const id = item.getFlag?.("eclipsephase", GRANTED_BY_FLAG);
+  const effect = id ? Array.from(actor?.effects ?? []).find(candidate => candidate.id === id) : null;
+  return effect ? effectSourceName(effect) : null;
+}
+
+/**
+ * What an actor rolls a Know or special skill at by itself: its points and its aptitude, up to
+ * 100; a Threat rolls on the points alone.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The skill
+ * @returns {Number} The value
+ */
+export function ownItemSkill(actor, item) {
+  const points = Number(item.system?.value) || 0;
+  if (actor?.type === "goon") return points;
+  return Math.min(100, points + (Number(actor?.system?.aptitudes?.[item.system?.aptitude]?.value) || 0));
+}
+
+/**
+ * Puts items on an actor as lent by an effect.
+ * @param {Actor} actor - The actor
+ * @param {ActiveEffect} effect - The effect that lends them
+ * @param {Object[]} items - The items' data
+ * @returns {Promise<Item[]>} The items created
+ */
+export async function lendItems(actor, effect, items) {
+  if (!items.length) return [];
+  return actor.createEmbeddedDocuments("Item", items.map(data => foundry.utils.mergeObject(data, { flags: { eclipsephase: { [GRANTED_BY_FLAG]: effect.id } } }, { inplace: false })));
+}
+
+/**
+ * Takes the items an effect lent off the actor again.
+ * @param {Actor} actor - The actor
+ * @param {ActiveEffect} effect - The effect, as it was when removed
+ * @returns {Promise<Number>} How many items went
+ */
+export async function takeBackLent(actor, effect) {
+  const items = Array.from(actor?.items ?? []).filter(item => item.getFlag?.("eclipsephase", GRANTED_BY_FLAG) === effect.id);
+  if (items.length) await actor.deleteEmbeddedDocuments("Item", items.map(item => item.id));
+  return items.length;
+}
+
+// An item an effect switches off for as long as the effect works: the item stays on the sheet,
+// shown as relieved, and its own effects do not apply.
+
+// The flag on an effect that switches an item of its actor off, holding the item's id.
+export const SUPPRESSED_ITEM_FLAG = "suppressedItem";
+
+// An effect value that grows by a step per superior success, e.g. "-4 - 2 * @superior".
+const STEPPED_VALUE = /^([+-]?\d+(?:\.\d+)?)\s*([+-])\s*(\d+(?:\.\d+)?)\s*\*\s*@superior$/i;
+
+/**
+ * The base and the step of a value that grows per superior success.
+ * @param {String|Number} value - The value as authored, e.g. "-4 - 2 * @superior"
+ * @returns {{base: Number, step: Number}|null} Both signed, or null when the value is no such value
+ */
+export function steppedParts(value) {
+  const match = String(value ?? "").trim().match(STEPPED_VALUE);
+  return match ? { base: Number(match[1]), step: (match[2] === "-" ? -1 : 1) * Number(match[3]) } : null;
+}
+
+/**
+ * What switches an item off right now: an effect on its actor naming it.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The item
+ * @returns {String|null} The effect's source, or null for an item at work
+ */
+export function itemSuppressor(actor, item) {
+  const effect = Array.from(actor?.effects ?? []).find(candidate => !candidate.disabled && candidate.duration?.expired !== true && candidate.flags?.eclipsephase?.[SUPPRESSED_ITEM_FLAG] === item.id);
+  return effect ? effectSourceName(effect) : null;
 }

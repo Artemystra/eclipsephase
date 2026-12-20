@@ -4,6 +4,7 @@
       "name": "Reset Recharges Daily",
       "hint": "When the world clock passes midnight, every character gets their short and long recharges back. Switch this off to clear them by hand instead."
     },
+    "equipAnnouncements": { "name": "Announce equipping", "hint": "Which kinds of item taken out of the Stash onto a body are announced in the chat." },
     "ammoRules": {
       "name": "Ammunition Rules",
       "hint": "Decides how and if ammunnition items are automatically reduced/deleted on reload. Default: Ammunition items never deplete. Survival: Reloading reduces ammunition items. Grenades Only: Only special items (e.g. Grenades/Drugs) are deleted/reduced on reload.",
@@ -24,6 +25,12 @@
     "visionEffects": {
       "name": "Vision Modifiers",
       "hint": "Draws special sight, such as sight shared with others, with its own picture effects. Turn it off to see it without filters, for example if the effects are hard on your eyes. What you can see stays the same."
+    },
+    "sightDisplay": {
+      "name": "Sight Display",
+      "hint": "How special sights are drawn on the map. Immersive shows them in motion: radar sweeps, sonar pulses, blips flicker, and what lies far away is blurred. Calm shows the same sights as still pictures without blur, and shows tokens you only see from afar as a plain shape in the colour of their disposition. What you can see stays the same. Foundry's Photosensitive Mode always uses Calm.",
+      "immersive": "Immersive",
+      "calm": "Calm"
     },
     "editAll": {
       "name": "No edit restrictions",
@@ -135,7 +142,8 @@
         "skillsTab": "Skills",
         "morphTab": "Morph",
         "bodiesTab": "Bodies",
-        "inventoryTab": "Inventory",
+        "inventoryTab": "Stash",
+        "bodyTab": "Body",
         "peripheralsTab": "Peripherals",
         "psiTab": "Psi",
         "effectsTab": "Effects",
@@ -157,12 +165,14 @@
         "offerPackEmpty": "The pack this dose was offered from is empty or gone.",
         "ammoPackNotTaken": "{name} is an ammunition pack: load it into a weapon instead.",
         "noPlacedToken": "This actor isn't represented by a placed token right now.",
+        "npcOnly": "{name} is not available to player characters.",
         "attackDelivered": "This attack has already been applied to its targets.",
         "attackNoPayload": "The weapon does not know which drug it is loaded with. Reload it first.",
         "needsGM": "A GM needs to be connected to carry the effect over."
       },
       "button": {
         "edit": "Edit",
+        "editBody": "Edit Body",
         "delete": "Delete",
         "endChiPush": "End Push",
         "pushChiSleight": "Push",
@@ -178,11 +188,16 @@
         "unjamVehicle": "Unjam",
         "rebindArmor": "Rebind to another body",
         "stashArmor": "Stash Armor",
+        "stashItem": "Put into Stash",
+        "equipItem": "Equip",
+        "giveItem": "Hand over",
+        "rebindItem": "Move to another body",
+        "stashWareLater": "Ware leaves a body only by surgery - not possible yet",
         "moveArmor": "Move Armor",
         "deleteArmorWithBody": "Delete Armor",
+        "deleteItemsWithBody": "Delete with body",
         "equipArmor": "Equip",
-        "changeID": "Activate ID",
-        "thankYouLaph": "Thank You, Laph!"
+        "changeID": "Activate ID"
       },
       "dialogHeadline": {
         "warning": "Warning",
@@ -197,6 +212,9 @@
         "deleteStackLabel": "Number to delete",
         "deleteArmorWithBodyCopy": "<b>Warning:</b>You are about to delete {body}. It has Armor bound to it - deleting {body} will also delete its Armor.",
         "stashArmorCopy": "Do you want to stash {name}? You'll find it in your inventory anytime.",
+        "stashItemCopy": "Do you want to put {name} into your Stash? You'll find it in the Stash tab anytime.",
+        "moveStackCopy": "Choose how many packs to move. An opened pack goes first.",
+        "moveStackLabel": "Packs to move",
         "deleteAdditionalInfo": "<i><p style='font-size: 11px;'>To delete items without seeing this pop-up hold SHIFT while pressing the delete button.</p></i>",
         "autoBotCopyGeneral": "<p><b>Warning:</b>This will reset all the vehicle's/bot's skill to the standard bot AI skills values. It will overwrite any changes you might have made to it's skills.</p><p><b>Select your vehicle's type:</b></p>",
         "autoBotAdditionalInfo": "<i><p style='font-size: 11px;'>Hold SHIFT while pressing the 'Auto-Bot'-button.</p></i>",
@@ -211,10 +229,7 @@
         "jamAdditionalInfo": "<i><p style='font-size: 11px;'>You will receive a -10 modifier to all actions while jamming. An Integration Test will be rolled automatically.</p></i>",
         "needPuppetSockToJam": "Add Puppet Sock to Jam",
         "unjamCopyGeneral": "<b>Warning:</b>You are about to disengage from this remote body and return to your own morph.",
-        "sleeveReplaceInfo": "<i><p style='font-size: 11px;'><b>Warning:</b>The old sleeve and all it's ware and traits will be automatically deleted. All calculations will be automatically based on your new sleeve</p></i>",
-        "itemDeprecatedHeadline": "Sorry, Agent. I can't let you do this...",
-        "itemDeprecatedCopy": "<p><b>Morphflaws, Morphtraits, Flaws and Traits are no longer supported. Please create the new 'traits & flaws'-item instead!</b></p>",
-        "itemDeprecatedInfo": "<i><p style='font-size: 11px;'><b>Information:</b>You will be delighted to learn, that the 'traits & flaws'-item can be set to be any type of trait or flaw you might need. Keeping you from adding these legacy traits might not save the world, but it will save yours once these items get deleted for good in a later version of this system.</p></i>"
+        "sleeveReplaceInfo": "<i><p style='font-size: 11px;'><b>Warning:</b>The old sleeve and all it's ware and traits will be automatically deleted. All calculations will be automatically based on your new sleeve</p></i>"
       }
     },
     "actorDirectory": {
@@ -458,6 +473,7 @@
         "noItems": "You are traitless"
       },
       "flaws": {
+        "relievedBy": "Relieved by '{source}'",
         "headline": "Flaws",
         "noItems": "You are flawless"
       },
@@ -502,6 +518,7 @@
       "museOf": "Muse of:"
     },
     "skills": {
+      "modifiedBy": "Modified by '{source}'",
       "placeholders": {
         "specialization": "Specialization",
         "additionalSpec": "No Spec"
@@ -522,7 +539,7 @@
         "restInfo": {
           "headline": "Recharging",
           "subheadline1": "General",
-          "copy1": "You need to use a 'recharge' action in order to recover pools. Choose the type of recharge you want to use by clicking the checkbox next to it. You have 1 long and 2 short recharges during the cycle of 24 in-game hours.",
+          "copy1": "You need to use a 'recharge' action in order to recover pools. Use the recharge button to choose the type of recharge you want to use; the battery shows which are still left. You have 1 long and 2 short recharges during the cycle of 24 in-game hours.",
           "subheadline2": "Short Recharge",
           "copy2": "A short recharge takes the common transhuman being approximately 10 minutes and requires them to do nothing else than recharge, talk and just come down. This requires biomods. Flats use up to 1 hour.<p/><label class='resource-value'>A short recharge recovers 1d6 pool points</label>",
           "subheadline3": "Long Recharge",
@@ -530,7 +547,16 @@
         },
         "button": {
           "resetRest": "Reset Recharges",
-          "distribute": "Distribute"
+          "distribute": "Distribute",
+          "recharge": "Recharge"
+        },
+        "dialog": {
+          "title": "Recharge: {name}",
+          "headline": "Type of Recharge",
+          "detail": "{time}, {count} left"
+        },
+        "warnings": {
+          "noneLeft": "No recharges are left for this cycle."
         }
       },
       "insightSkills": {
@@ -638,6 +664,18 @@
       "skillMod": "Skill Mod"
     },
     "morph": {
+      "drone": {
+        "deploy": "Deploy",
+        "deployed": "Deployed",
+        "recall": "Recall",
+        "writeOff": "Write Off",
+        "openSheet": "Open Drone Sheet",
+        "outNote": "Deployed — Use the drone's own sheet",
+        "destroyed": "Broken. Repair it first.",
+        "disabled": "Out of action: its damage has reached its Durability.",
+        "folder": "Deployed Drones",
+        "announce": { "deployed": "I have deployed {drone}.", "recalled": "I have recalled {drone}.", "writtenOff": "{drone} is broken and written off." }
+      },
       "currentMorph": {
         "headline": "Current Morph",
         "sleevedLabel": "Sleeved",
@@ -654,6 +692,8 @@
           "label": "Frame"
         },
         "durabilityLabel": "Durability",
+        "damageLabel": "Damage / Durability (Wounds)",
+        "heal": { "bio": "Heal", "synth": "Repair", "info": "Defragment" },
         "morphPointsLabel": "Morph Points",
         "morphPointsShortLabel": "MP",
         "movement": {
@@ -696,9 +736,11 @@
         "title": {
           "resleevingIntegration": "Resleeving: Integration Test",
           "resleevingStress": "Resleeving: Stress Test",
-          "jammingIntegration": "Jamming: Integration Test"
+          "jammingIntegration": "Jamming: Integration Test",
+          "dialog": "{task}: {name}"
         },
         "announce": {
+          "rolled": "The tests are rolled.",
           "title": {
             "sleeved": "Resleeved",
             "jammed": "Jammed"
@@ -739,13 +781,24 @@
       "jamming": {
         "headline": "Remote Bodies",
         "jammed": "Jammed",
-        "noSkillsWhileJammed": "Jammed — Use your own skills instead"
+        "noSkillsWhileJammed": "Jammed — Use your own skills instead",
+        "blocked": "No jamming under {condition}.",
+        "busy": "Already jamming another body.",
+        "broken": "{body}: {condition}. The jam breaks off and the ego is back in {morph}."
       }
     },
     "inventory": {
       "armorLabel": "Armor",
       "armorPlaceholder": "No Armor Name",
       "stashedArmorLabel": "Stashed Armor",
+      "peripherals": "Peripherals",
+      "internals": "Internals",
+      "weaponsLabel": "Weapons",
+      "traitsLabel": "Traits",
+      "wareLabel": "Ware",
+      "nothingCarried": "Nothing carried on this body",
+      "nothingBuiltIn": "Nothing built into this body",
+      "stash": { "label": "Stash", "option": "Put into Stash", "emptyHeadline": "Your Stash is empty", "emptyCopy": "Whatever you set aside lands here. Put an item into the Stash with <i class='fa-solid fa-box-archive'></i> on one of your bodies, or drop it on your sheet from the <i class='fas fa-atlas'></i> COMPENDIUM." },
       "rangedLabel": "Ranged Weapons",
       "rangedPlaceholder": "No Weapon Name",
       "ccLabel": "Close Combat Weapons",
@@ -819,10 +872,12 @@
       "strainPlaceholder": "Sub-Strain Name",
       "descriptionPlaceholder": "Describe your inner monster",
       "gammaHeadline": "Gamma Sleights",
+      "epsilonHeadline": "Epsilon Sleights",
       "chiHeadline": "Chi Sleights",
       "popUp": {
         "chiPushEndCopy": "This will end the sleight's temporary boosted effect.",
         "chiPushStartCopy": "This will raise your Infection Rating by 5 and make an Infection Test.",
+        "chiPushStartImmuneCopy": "This will raise your Infection Rating by 5.",
         "prerequisiteHeadline": "Prerequisite Trait",
         "prerequisiteAddCopy": "You cannot use this sleight without having the correct trait in place. Do you want to add it now?",
         "prerequisiteUpgradeCopy": "You do not have the correct trait level to use this sleight. Do you want to replace your trait level with the correct one?",
@@ -843,6 +898,10 @@
       "effect": {
         "physicalDamage": "Physical Damage:",
         "takeDamage": "Take 1d6 damage",
+        "physicalDamageButton": "1d6 Physical Damage",
+        "stressDamage": "Stress:",
+        "takeStress": "Take 1d6 stress",
+        "stressDamageButton": "1d6 Stress",
         "frenzy": "Frenzy",
         "hallucination": "Hallucination",
         "other": "Other",
@@ -930,10 +989,13 @@
         "against": "{sleight} ({target})"
       },
       "option": {
-        "socialTests": "Social skill tests against them",
-        "basiliskHacks": "Resisting basilisk hacks",
+        "socialTests": "Empathic Scan",
+        "basiliskHacks": "Neural Hardening",
         "lostSense": "Relies on {sense}",
-        "visualCoordination": "Visual coordination while staring"
+        "visualCoordination": "Basilisk Stare",
+        "impersonate": "Impersonate",
+        "creativity": "Enhanced Creativity",
+        "patterns": "Pattern Recognition"
       },
       "sustain": {
         "name": "Sustaining: {sleight} ({targets})",
@@ -952,6 +1014,12 @@
         "damage": "damage",
         "rollTitle": "Healed"
       },
+      "control": {
+        "given": "{sleight} landed on {target}. For as long as it lasts, the players of {async} act for {target}: its token and its sheet are theirs."
+      },
+      "foreign": {
+        "name": "Outside influence"
+      },
       "choice": {
         "recharge": "{sleight}: {target} may spend their next complex action as a short recharge, without the usual time. It gives no extra recharge.",
         "errorGM": "{sleight} on {target}: a skill test of your choice fails. Use the button on the test's card before the effect runs out.",
@@ -960,6 +1028,18 @@
         "boostSkill": "{sleight} landed on {target}. Choose the physical skill to raise.",
         "boostSkillButton": "Choose Skill",
         "boostCopy": "Which physical skill does the sleight raise?",
+        "lendSkill": "{sleight} landed on {target}. Choose the skill {target} gets at half its value.",
+        "lendSkillButton": "Choose Skill",
+        "lendCopy": "Which of your skills does the sleight lend, at half its value?",
+        "noSkill": "{async} has no skill to lend.",
+        "lendDisorder": "{sleight} landed on {target}. Choose the disorder {target} shares with you.",
+        "lendDisorderButton": "Choose Disorder",
+        "calmDisorder": "{sleight} landed on {target}. Choose the disorder it relieves.",
+        "calmDisorderButton": "Choose Disorder",
+        "disorderHeader": "Choose a Disorder",
+        "lendDisorderCopy": "Which of your disorders does the target share?",
+        "calmDisorderCopy": "Which disorder does the sleight relieve?",
+        "noDisorder": "{name} has no mental disorder to choose.",
         "failSkill": "{sleight} landed on {target} with a superior success. Choose how the error strikes.",
         "failSkillButton": "Choose",
         "alterDuration": "{sleight} landed on {target}. Choose a running drug or toxin.",
@@ -987,6 +1067,7 @@
         "skillChosen": "{sleight} on {target}: {skill}.",
         "effectName": "{sleight}: {skill}",
         "blocked": "{sleight} blocks {skill}: it cannot be used, not even by defaulting.",
+        "blockedForeign": "An outside influence blocks {skill}: it cannot be used, not even by defaulting.",
         "loseSense": "{sleight} landed on {target}. Choose the sense it takes.",
         "loseSenseButton": "Choose Sense",
         "senseHeader": "Choose a Sense",
@@ -1093,7 +1174,59 @@
     },
     "item": {
 "morph": {
-"poolsHeadline": "Pools"},
+"poolsHeadline": "Pools", "morphImage": "Morph Image", "morphImageInfo": "The picture of this morph on the character sheet's morph tab and in lists such as the compendium. It does not change the token.", "tokenImage": "Token Image", "tokenImageInfo": "The image the character's token shows while sleeved in this morph: sleeving in changes the prototype token and the character's tokens on the active scene. Without one, the token shows the character's own image."},
+      "query": {
+        "headline": "Query",
+        "tip": "The sleight answers yes when the target is what any one of these rows looks for.",
+        "recipient": "Answer Goes To",
+        "recipientTip": "The async's players and the GMs read what was found. Choose the GM alone to keep it from the players.",
+        "recipients": {
+          "async": "The async",
+          "gm": "The GM alone"
+        },
+        "kind": "Looks For",
+        "name": "Name",
+        "tier": "At Least",
+        "remove": "Remove this row",
+        "kinds": {
+          "trait": "Trait",
+          "ware": "Ware",
+          "strainFamily": "Strain family",
+          "bodyKind": "Kind of body",
+          "condition": "Condition",
+          "dose": "Running dose"
+        },
+        "notes": {
+          "trait": "Yes when the target has a trait of this name.",
+          "ware": "Yes when the target has ware of this name.",
+          "strainFamily": "Yes when the target has this trait of the family or a higher one. A trait lent by a dose does not count.",
+          "bodyKind": "Yes when the target's body is of this kind.",
+          "condition": "Yes when the target is under this condition.",
+          "dose": "Yes when a dose of this name runs in the target."
+        }
+      },
+      "rollOptions": {
+        "headline": "Optional Bonuses",
+        "tip": "Offered as a tick box in the roll dialog of the chosen tests, for as long as the item works.",
+        "name": "Name",
+        "value": "Value",
+        "tests": "Configure",
+        "everyTest": "Every test",
+        "knowSkills": "Know Skills",
+        "specialSkills": "Special Skills",
+        "testsHeader": "{name}: Tests",
+        "testsHint": "Tick the tests this bonus is offered in. With none ticked it is offered in every test.",
+        "other": "Other skills",
+        "otherHint": "Names of further skills, separated by commas.",
+        "newName": "New bonus",
+        "remove": "Remove this bonus",
+        "offered": "Offered in: {tests}",
+        "group": {
+          "aptitudes": "Aptitude Checks",
+          "skills": "Skills",
+          "kinds": "Skills by Kind"
+        }
+      },
       "inducedChanges": {
         "headline": "Induced Changes",
         "allActions": "to all actions",
@@ -1108,6 +1241,8 @@
         "rest": "on rest recovery",
         "ignoreWounds": "Ignores {count} wound(s)",
         "ignoreTrauma": "Ignores {count} trauma(s)",
+        "atLeast": "{skill} at least {value}",
+        "perSuperior": "{text}, {step} per superior success",
         "psiArmor": "Grants Mental Armor"
       },
       "general": {
@@ -1143,6 +1278,8 @@
         }
       },
       "traits": {
+        "disorder": "Mental Disorder",
+        "disorderTip": "Marks this trait as a mental disorder. Sleights that share or relieve a disorder offer only traits marked this way.",
         "traitShort": "Pos",
         "flawShort": "Neg",
         "typeLabel": "Type",
@@ -1188,6 +1325,7 @@
             "action": "Action Turns",
             "minutes": "Minutes",
             "hours": "Hours",
+            "days": "Days",
             "sustained": "Sustained"
           },
           "modifierLabel": "Infection Modifier",
@@ -1214,6 +1352,31 @@
             "async": "Async",
             "both": "Both"
           },
+          "overTime": {
+            "headline": "Damage over Time",
+            "tip": "Dealt to the target when the sleight lands and then every interval for as long as it lasts. Armor does not protect.",
+            "damage": "Damage per Tick",
+            "interval": "Ticks Every",
+            "intervals": {
+              "turn": "Action Turn",
+              "minute": "Minute",
+              "hour": "Hour"
+            },
+            "halvedBy": "Halved By",
+            "halvedByTip": "Ware in the target's body that halves the damage of every tick",
+            "pain": "Causes Pain",
+            "painTip": "Every tick leaves the target with a pain effect"
+          },
+          "field": {
+            "headline": "Field",
+            "tip": "The sleight works on everybody within a radius around the async instead of on picked targets",
+            "active": "Works as a Field",
+            "activeTip": "An instant sleight reaches those inside once. A lasting one works on a body while it is inside; a body coming inside resists once per use.",
+            "radius": "Radius (m)",
+            "radiusTip": "Close range is 10 metres; the Increased Range push doubles it",
+            "unresisted": "No Test to Resist",
+            "unresistedTip": "Everybody inside is affected without resisting"
+          },
           "repeatPerSuperior": {
             "label": "Multiply Effects",
             "tip": "Each superior success applies the effect once more"
@@ -1223,6 +1386,10 @@
             "tip": "Add special effect on successful hit",
             "select": "- Select -",
             "boostSkill": "Raise a physical skill",
+            "lendSkill": "Lend one of the async's skills",
+            "lendDisorder": "Share one of the async's disorders",
+            "calmDisorder": "Relieve the target of a disorder",
+            "control": "Give control over the target",
             "blockSkill": "Block a skill",
             "failSkill": "Induce an error",
             "recharge": "Quick recharge",
@@ -1230,7 +1397,8 @@
             "shockEffect": "Shock effect",
             "painEffect": "Pain effect",
             "loseSense": "Take a sense",
-            "eyeContact": "Ends when the target is attacked or moved"
+            "eyeContact": "Ends when the target is attacked or moved",
+            "query": "Answer a question about the target"
           },
           "condition": {
             "label": "Condition",
@@ -1562,6 +1730,73 @@
           }
         }
       },
+      "visual": {
+        "sensors": {
+          "notice": "{actor} carries {count} Portable Sensor(s) without a type. Each Portable Sensor is now one specific type of sensor and grants the matching sight. Choose a type for each of them.",
+          "button": "Choose Sensor Types",
+          "title": "Portable Sensors",
+          "hint": "Choose a type for each sensor. A sensor left without a type stays as it is and grants no sight.",
+          "none": "No type yet",
+          "assign": "Assign",
+          "nothingLeft": "{actor} no longer carries a Portable Sensor without a type."
+        },
+        "headline": "Visual Modifier",
+        "effectName": "Visual Modifier",
+        "add": "Add Visual Modifier",
+        "type": "Type",
+        "typeSense": "Sense",
+        "typeHidden": "Hidden From",
+        "hiddenAdd": "Add sight or sense",
+        "customEffects": "Custom Effects",
+        "details": "Details",
+        "remove": "Remove",
+        "groupSenses": "Senses",
+        "groupStates": "Enhancements",
+        "custom": "Custom",
+        "diverges": "*This sense diverges from the system standard. It will not be saved if you change to another system-standard sense.",
+        "secretKey": "Secret Key",
+        "tacnetHint": "TacNet Users with the same Secret Key see each other.",
+        "dialog": {
+          "title": "Sense Details",
+          "name": "Name",
+          "effect": "Effect",
+          "range": "Range (m)",
+          "enhancedHint": "How far plain sight and Low-Light Vision see clearly.",
+          "field": "Field of view",
+          "fieldForward": "Forward",
+          "fieldAllRound": "All round",
+          "through": "Passes walls",
+          "weakens": "Weakens after",
+          "weakensUnit": "walls",
+          "weakensHint": "Left empty, it passes any number of walls without loss.",
+          "shadows": "Blocked by bodies",
+          "echoes": "Reflected by walls",
+          "findsInvisible": "Finds the invisible",
+          "targets": "Recognises",
+          "targetsAll": "Everybody",
+          "targetsLiving": "Living bodies",
+          "targetsElectric": "Machines",
+          "extra": "Extra range (m)",
+          "extraHint": "Past its range the map shows blurred and is not remembered; others are still recognised there. Left empty, there is none.",
+          "bodies": "Body types",
+          "bodiesAdd": "Add body type",
+          "bodiesAll": "Every body",
+          "body": {
+            "biomorph": "Biomorph",
+            "animal": "Smart Animal",
+            "synthmorph": "Synthmorph",
+            "bot": "Bot",
+            "vehicle": "Vehicle"
+          },
+          "highlightedBy": "Highlighted by",
+          "highlightedByHint": "Whoever uses one of these right now, or has one of these states, sees an aura of waves around whoever uses this sense.",
+          "highlightedByNone": "Nobody",
+          "needsNone": "Nothing",
+          "choiceAdd": "Add sight, sense or state",
+          "needs": "Needs",
+          "save": "Save"
+        }
+      },
       "ware": {
         "table": {
           "type": {
@@ -1624,8 +1859,7 @@
         },
         "skillSetup": {
           "headline": "Special Skills",
-          "none": "None picked",
-          "button": "Choose"
+          "none": "None picked"
         }
       }
     },
@@ -1650,11 +1884,42 @@
           "penetration": "Penetration",
           "duration": "Duration",
           "target": "Additional Target",
+          "exsurgentHeadline": "Exsurgent Psi",
+          "costMoxie": "Pushing costs 1 Moxie.",
+          "costThreat": "Pushing costs 1 point of Threat Pool.",
           "infectionDamage": "The Infection damages you",
           "infectionInfluence": "The Infection influences you",
           "infectionTries": "The Infection tries to take over",
           "infectionTakeover": "infection takeover",
-          "effectReceived": "Effect received"
+          "effectReceived": "Effect received",
+          "influenceChoice": "The GM chooses the influence",
+          "chosenByGm": "Chosen by the GM",
+          "controlledChoice": "Choose the influence for 1 Moxie, or have it rolled",
+          "controlledRoll": "Roll the influence",
+          "controlledRolled": "The influence is rolled.",
+          "chosenForMoxie": "Chosen for 1 Moxie",
+          "critExtra": "The Infection also chooses:",
+          "checkoutTime": "Checkout Time",
+          "checkoutTimeRule": "The infection bides its time. The next time the async takes a long recharge or falls unconscious, it may take control of the body. What it does meanwhile is up to the GM, and the character may not notice at once.",
+          "checkoutTimePending": "Checkout Time waits for the next long recharge or unconsciousness.",
+          "checkoutTimeSleep": "Checkout Time: the Infection was awake while {name} slept.",
+          "checkoutTimeUnconscious": "Checkout Time: the Infection was awake while {name} lay unconscious.",
+          "checkoutTimeTell": "What it did meanwhile is up to the GM.",
+          "interference": "Interference",
+          "interferenceRule": "Once, at a critical moment the GM picks, the infection gets in the way of a test: WIL Check against Infection Rating + 30. If the infection wins, the test is a critical failure and no pool can be spent on it.",
+          "interferencePending": "Interference waits for its moment.",
+          "interferenceButton": "Interference",
+          "interferenceNote": "The infection interfered.",
+          "interferenceCheck": "Roll WIL against the Infection",
+          "interferenceWins": "The Infection wins: the test becomes a critical failure.",
+          "interferenceLoses": "The Infection loses: the test stands.",
+          "gripLost": "The Infection loses its grip.",
+          "immuneUntilLongRecharge": "Immune to influences until the next long recharge",
+          "immuneUntilRecharge": "Immune to influences until the next recharge",
+          "immuneRiseLong": "The Infection rises, but you are immune to its influence until your next long recharge.",
+          "immuneRise": "The Infection rises, but you are immune to its influence until your next recharge.",
+          "unusualAura": "Unusual Aura: {name}'s psi shows for all to see.",
+          "interferenceInfection": "The Infection interferes"
         },
         "ignoreInfection": "Ignore Infection",
         "usePool": "Use",
@@ -1834,6 +2099,8 @@
           "exoticMorphology": "Exotic Morphology"
         },
         "augmentations": "Augmentations",
+        "traitOptions": "Traits",
+        "resistInfection": "against exsurgent infection",
         "dodgeCoverLabel": "Dodge behind cover",
         "fullDefenseLabel": "Full defense (+30)",
         "psi": {
@@ -1858,7 +2125,8 @@
           "payload": "Payload",
           "noPayload": "No payload loaded"
         },
-        "sleightOptions": "Sleights"
+        "sleightOptions": "Sleights",
+        "foreignOptions": "Outside influences"
       },
       "successType": {
         "success": "Success",
@@ -1921,6 +2189,7 @@
           "pushingSleight": "Pushing {name}",
           "pushedSleightFeedback": "Pushed Sleight",
           "pushedLabel": "Pushed",
+          "epsilonWitness": "Witnesses of a psi-epsilon sleight make a Stress Test (SV 1d10, half on a success).",
           "autoLabel": "Auto",
           "autoPushTooltip": "Auto-Push",
           "actorGone": "The character this Infection Test belongs to no longer exists.",
@@ -1928,9 +2197,20 @@
           "blockedByDrug": "A drug is blocking your psi.",
           "substrateBlockedTooltip": "Psi needs a biological brain",
           "substrateMismatch": "Biological brain in a synthetic body",
+          "psiDefense": "Psi Defense",
+          "psiVulnerability": "Psi Vulnerability",
+          "jammed": "Psi Jamming",
           "touch": "Touch",
           "cyberbrain": "Target with a cyberbrain",
+          "animal": "Target is an animal",
           "range": "Psi range: {band} ({distance} m)"
+        },
+        "weapon": { "equipped": "My {morph} now carries a weapon." },
+        "item": {
+          "gear": "I have equipped my {morph} with some gear.",
+          "drug": "I have equipped my {morph} with some drugs.",
+          "ammo": "I have equipped my {morph} with some ammunition.",
+          "grenade": "I have equipped my {morph} with some grenades."
         },
         "armor": {
           "equipped": "I have equipped my {morph} with some armor."
@@ -2106,9 +2386,12 @@
       "selectBody": {
         "header": "Select Body",
         "copy": "This item is bound to a body. Choose which one should receive it.",
+        "copyStash": "Put the item into your Stash or onto one of your bodies.",
         "placeholder": "- Select Body -",
         "placeholderEgo": "- Select Ego -"
       },
+      "bodyItems": { "header": "What becomes of what it carries?", "copy": "You are about to delete {body}, which still carries items. Put them into your Stash, or delete them along with {body}." },
+      "healBody": { "copy": "{body} has {value} damage and {wounds} wounds." },
       "reassignArmor": {
         "header": "Reassign Armor",
         "copy": "You are about to delete {body}, which has Armor bound to it. Stash it for later, or delete it along with {body}."
@@ -2165,6 +2448,23 @@
       }
     },
     "chat": {
+      "modify": {
+        "swap": "Swap Dice",
+        "upgrade": "Upgrade Roll",
+        "downgrade": "Downgrade Critical Failure",
+        "infoTitle": "Upgrade or Swap?",
+        "infoTitleSwap": "Why Swap Dice?",
+        "infoTitleUpgrade": "Why Upgrade Roll?",
+        "explain": {
+          "choice": "<p>Your roll of <strong>{die}</strong> is a borderline case: you can both <strong>upgrade</strong> it and <strong>swap</strong> its dice, yet we recommend <strong>{recommended}</strong>. The system always recommends the better result. This is how it decides:</p><p><strong>Swap Dice:</strong> your {die} would become <strong>{swap}</strong>, which does not reach <strong>{threshold}</strong>, where the next better result starts.</p><p><strong>Upgrade Roll:</strong> upgrading your {die} gives you a better result, <strong>{upgraded}</strong> instead of <strong>{rolled}</strong>. That is the better choice unless the test is opposed: then you may want to secure it with the higher roll instead.</p>",
+          "swapLevel": "<p>Swapped, your roll of <strong>{die}</strong> becomes <strong>{swap}</strong>: a higher roll <em>and</em> a better result, <strong>{swapped}</strong> instead of <strong>{rolled}</strong>.</p><p>An upgrade could at most reach the same result while keeping the lower roll, so the system offers only <strong>{recommended}</strong>.</p>",
+          "swapFailure": "<p>Your roll of <strong>{die}</strong> gives you <strong>{rolled}</strong>. Swapped, it becomes <strong>{swap}</strong>, which gives you <strong>{swapped}</strong>.</p><p>A pool point can only upgrade a success, so swapping is the only way to improve this roll.</p>",
+          "swapHigher": "<p>Your roll of <strong>{die}</strong> already gives you <strong>{rolled}</strong>, the best result an upgrade can reach, so the system offers no upgrade.</p><p>Swapped, it becomes <strong>{swap}</strong>: the same result with a higher roll. That secures it in an opposed test, where the higher roll wins.</p>",
+          "upgradeSwapLower": "<p>Swapped, your roll of <strong>{die}</strong> would become <strong>{swap}</strong>: a lower roll that gives you <strong>{swapped}</strong>. That improves nothing, so the system offers only <strong>{recommended}</strong>, which gives you <strong>{upgraded}</strong> instead of <strong>{rolled}</strong>.</p>",
+          "upgradeSwapFails": "<p>Swapped, your roll of <strong>{die}</strong> would become <strong>{swap}</strong>, which is above your target number: <strong>{swapped}</strong>. So the system offers only <strong>{recommended}</strong>, which gives you <strong>{upgraded}</strong> instead of <strong>{rolled}</strong>.</p>",
+          "upgradeBadLuck": "<p>Bad Luck rules out swapping your dice, so the system offers only <strong>{recommended}</strong>, which gives you <strong>{upgraded}</strong> instead of <strong>{rolled}</strong>.</p>"
+        }
+      },
       "dose": {
         "taken": "I took a dose of <strong>{name}</strong>",
         "renewed": "I took another dose of <strong>{name}</strong>, which starts its clock over",
@@ -2248,6 +2548,10 @@
         "applyDose": "Apply dose to selected targets",
         "applyTargets": "Apply to selected targets",
         "targets": "Targets: {names}",
+        "sweepPending": "All affected targets must resist the sleight. The results are still pending.",
+        "sweepFound": "{name} senses {count} living beings.",
+        "sweepFoundMachines": "{name} senses {count} machines.",
+        "sweepFoundBodies": "{name} senses {count} bodies.",
         "chooseTarget": "Choose target",
         "rollDamage": "Roll damage",
         "damageWithoutTarget": "Damage without target",
@@ -2359,6 +2663,7 @@
         "dodge": "Dodge",
         "parry": "Parry",
         "rollAll": "Dodge Rest",
+        "resistRest": "Resist Rest",
         "outcome": {
           "hit": "Hit",
           "half": "Partly dodged: half",
@@ -2376,8 +2681,19 @@
         "severalTargets": "Several targets",
         "resist": "Resist ({aptitude})",
         "yield": "Don't resist",
-        "lockedOut": "Critical: the async is locked out of this mind until they recharge.",
-        "touchLabel": "{name} by touch",
+        "lockedOut": "Critical: the influence cannot reach this mind again until its source recharges.",
+        "identify": "Identify the Influence",
+        "resisted": "Resisted the outside influence.",
+        "notResisted": "Did not resist the outside influence.",
+        "identified": "You also identified the sleight:",
+        "notIdentified": "You could not identify the sleight.",
+        "headlineWill": "Resist an outside influence",
+        "headlineTouch": "Defend against a touch",
+        "aware": {
+          "none": "The influence goes unnoticed.",
+          "something": "You sense the outside influence.",
+          "source": "The influence seems to be tied to {source}."
+        },
         "cover": "Moved into Cover",
         "remainCover": "Remains in Cover",
         "blastDistance": "{distance} m from the centre",
@@ -2397,6 +2713,7 @@
         "mitigated": "{name} used a {pool} point to soften the failure"
       },
       "damage": {
+        "pain": "{name} is in pain and must flee with the next full action",
         "appliedPhysical": "{name} takes {taken} damage and {wounds} wounds",
         "appliedMental": "{name} takes {taken} stress and {wounds} traumas",
         "attackHit": "{name}: {share} - {armor} {armorType} armor = {damage}, {woundsTaken}",
@@ -2410,6 +2727,11 @@
         "amountStress": "{value} stress",
         "amountTraumas": "{value} traumas",
         "blastFalloff": "{name} ({distance} m, -{falloff} DV)"
+      },
+      "query": {
+        "yes": "{sleight} finds {found} in {target}.",
+        "no": "{sleight} finds nothing in {target}.",
+        "gmOnly": "Only the GM sees this answer."
       },
       "psiTouch": {
         "headline": "Psi Touch-Attack ({sleight})",
@@ -2425,6 +2747,7 @@
       "psi": {
         "effect": {
           "takeDamage": "The infection turns on its host and inflicts 1d6 damage, or 2d6 if the sleight was pushed.",
+          "takeStress": "The infection turns on its host's mind and inflicts 1d6 stress, or 2d6 if the sleight was pushed.",
           "frenzy": "You lose control and lash out at whatever is closest until the fit passes.",
           "hallucination": "The infection feeds you sights, sounds or presences that are not there.",
           "enhancedBehaviour": {
@@ -2635,6 +2958,8 @@
         "reachOut": "Don't forget to reach out, agent!",
         "migrate": "Migrate Now!",
         "close": "Close Without Migration",
+        "vision": "Migrate and Update Vision",
+        "visionHint": "“Migrate and Update Vision” also switches on the sight of every existing character and of every drone that is out: on their tokens in all scenes and on those placed from now on. Every scene with token vision gets global illumination that goes out above a darkness of 0.4, as new scenes do. New characters and drones see for themselves anyway. Without it, you switch a token’s sight on in its settings.",
         "unreadableRanges": "These weapon ranges could not be read as metres and were left as they were. Please enter them as a number on the weapon sheet:<br>{list}"
       }
     },
@@ -2658,18 +2983,54 @@
       "itemAttachment": {
         "itemAddedEgo": "{name} added.",
         "itemAddedToBody": "{name} added to {body}.",
+        "itemReceived": "You received an item ({name}) from {actor}.",
         "noBodyTrait": "No body present. Trait cannot be added.",
         "noBodyWare": "No body present. Ware cannot be added.",
         "noBodyArmor": "No body present. Armor cannot be added.",
         "noOtherBodyArmor": "No other body to rebind this Armor to.",
+        "noOtherBody": "No other body to move this item to.",
+        "noBody": "No body present. The item cannot be equipped.",
         "itemRebound": "{name} rebound to {body}.",
         "unknownTraitType": "Unknown trait type. Please select at least one - ego or morph - to use this trait.",
         "enhancementsAdded": "{count} Enhancement(s) added to {body}."
       }
     },
+    "senses": {
+      "sensedKind": {
+        "biomorph": "Biomorph",
+        "animal": "Animal",
+        "cyberbrain": "Biomorph with cyberbrain",
+        "synthmorph": "Synthmorph",
+        "bot": "Bot",
+        "vehicle": "Vehicle"
+      },
+      "infrared": "Infrared",
+      "lidar": "Lidar",
+      "tRay": "T-Ray",
+      "xRay": "X-Ray",
+      "radar": "Radar",
+      "sonar": "Sonar",
+      "electricalSense": "Electrical Sense",
+      "egoSense": "Ego Sense",
+      "normal": "Normal Sight",
+      "lowLight": "Low-Light Vision",
+      "custom": "Custom",
+      "enhancedVision": "Enhanced Vision",
+      "vision360": "360° Vision",
+      "tacnet": "TacNet",
+      "emissions": "Emissions",
+      "shielded": {
+        "label": "Shielded",
+        "hint": "Stops the senses that otherwise pass through walls and only lose reach: T-Ray, X-Ray, Radar and Electrical Sense. Sonar finds nothing round a corner of this wall."
+      },
+      "hud": {
+        "lampOn": "Lamp: on",
+        "lampOff": "Lamp: off"
+      }
+    },
     "targeting": {
       "needsGM": "Some functions are locked while no GM is connected, because they could otherwise cause errors in the system and lose items such as ammunition or grenades. They unlock as soon as a GM is present.",
-      "tacnetVision": "Tacnet",
+      "awareness": "Awareness",
       "cancelHint": "Press ESC or right-click with no targets to cancel.",
       "confirmHint": "Right click to confirm",
       "remaining": "{count} targets left",
@@ -2767,11 +3128,23 @@
       },
       "noteText": "{name}: {note}",
       "notApplied": "{name} (Not applied)",
+      "slotNames": { "unconsciousDead": "Unconscious/Dead", "impaired": "Impaired" },
       "notes": {
         "blinded": "a Perceive Test before every attack; when it fails, the attack misses on a straight 50%",
         "deafened": "−3 Initiative and −30 Perceive",
         "grappled": "Fray −30 against attacks from outside the grapple",
-        "prone": "opponents in melee +20, shooters at Range or farther −10"
+        "prone": "opponents in melee +20, shooters at Range or farther −10",
+        "unconscious": "out of the fight and helpless until woken, skipped in the turn order",
+        "dead": "dead or destroyed once damage reaches the Death Rating, out of the fight",
+        "unconsciousDead": "out of the fight: unconscious until woken, dead once damage reaches the Death Rating",
+        "incapacitated": "no actions at all, Fray included; comes by itself once damage reaches Durability",
+        "immobilized": "no physical actions, Fray included",
+        "impaired": "three levels, Impaired 1 to 3: −10, −20 or −30 to all actions",
+        "impaired10": "−10 to all actions",
+        "impaired20": "−20 to all actions",
+        "impaired30": "−30 to all actions",
+        "dazed": "no actions but a base move and defending",
+        "stunned": "−30 to physical and −10 to mental actions"
       },
       "blocked": "{condition}: no tests can be made.",
       "blockedPhysical": "{condition}: no physical actions are possible.",

@@ -9,7 +9,7 @@ import { requestDoseClaim, requestWearOffRoll, chooseDoseTarget, requestUseCheck
 import { setupFromCard } from "./modifiers.js";
 import { failCard, drawFailButtons } from "./cards.js";
 export { drawFailButtons };
-import { rollDefence, rollRemainingDefences, yieldDefence, takeCover, spareRemaining, soakRemaining, scatterBlast, detonateArmed, defuseArmed, acceptBlindPerceive } from "./attacks.js";
+import { rollDefence, rollIdentify, rollRemainingDefences, yieldDefence, takeCover, spareRemaining, soakRemaining, scatterBlast, detonateArmed, defuseArmed, acceptBlindPerceive, acceptSweep } from "./attacks.js";
 
 /**
  * Hides GM info from players
@@ -93,6 +93,13 @@ export async function addChatListeners(html) {
       return;
     }
 
+    const assignSensors = event.target.closest("button.assignSensors");
+    if (assignSensors) {
+      // Loaded when asked for: the migrations are no part of what a chat card needs otherwise.
+      import("../common/migration.js").then(migration => migration.assignPortableSensors(assignSensors.dataset.actorUuid));
+      return;
+    }
+
     const usePool = event.target.closest("button.usePool");
     if (usePool) {
       poolFunctions.usePoolFromChat({ currentTarget: usePool });
@@ -136,7 +143,10 @@ export async function addChatListeners(html) {
     const acceptResult = event.target.closest("button.acceptResult");
     if (acceptResult) {
       const message = game.messages.get(acceptResult.closest("[data-message-id]")?.dataset.messageId);
-      if (message?.getFlag("eclipsephase", "roll")?.blindPerceive) acceptBlindPerceive(message);
+      const roll = message?.getFlag("eclipsephase", "roll");
+      if (roll?.blindPerceive) acceptBlindPerceive(message);
+      else if (roll?.interference) psiFunctions.acceptInterference(message);
+      else if (roll?.targetedAttack?.sweep) acceptSweep(message);
       else if (message) acceptStrikeCheck(message);
       return;
     }
@@ -145,6 +155,13 @@ export async function addChatListeners(html) {
     if (defenceYield) {
       const message = game.messages.get(defenceYield.closest("[data-message-id]")?.dataset.messageId);
       if (message) yieldDefence(message, defenceYield.dataset.targetUuid);
+      return;
+    }
+
+    const defenceIdentify = event.target.closest("button.defenceIdentify");
+    if (defenceIdentify) {
+      const message = game.messages.get(defenceIdentify.closest("[data-message-id]")?.dataset.messageId);
+      if (message) rollIdentify(message, defenceIdentify.dataset.targetUuid);
       return;
     }
 
@@ -166,6 +183,34 @@ export async function addChatListeners(html) {
     if (failButton) {
       const message = game.messages.get(failButton.closest("[data-message-id]")?.dataset.messageId);
       if (message && game.user.isGM) failCard(message, failButton.dataset.failId);
+      return;
+    }
+
+    const interferenceCheck = event.target.closest("button.interferenceCheck");
+    if (interferenceCheck) {
+      const messageId = interferenceCheck.closest("[data-message-id]")?.dataset.messageId;
+      if (messageId) psiFunctions.requestInterferenceCheck(messageId);
+      return;
+    }
+
+    const influenceExtra = event.target.closest("button.influenceExtra");
+    if (influenceExtra) {
+      const message = game.messages.get(influenceExtra.closest("[data-message-id]")?.dataset.messageId);
+      if (message) psiFunctions.chooseCriticalExtra(message, influenceExtra.dataset.extra);
+      return;
+    }
+
+    const influenceControl = event.target.closest("button.influenceControl");
+    if (influenceControl) {
+      const message = game.messages.get(influenceControl.closest("[data-message-id]")?.dataset.messageId);
+      if (message) psiFunctions.controlInfluence(message, influenceControl.dataset.slot ? Number(influenceControl.dataset.slot) : null);
+      return;
+    }
+
+    const influenceChoice = event.target.closest("button.influenceChoice");
+    if (influenceChoice) {
+      const message = game.messages.get(influenceChoice.closest("[data-message-id]")?.dataset.messageId);
+      if (message) psiFunctions.chooseInfluence(message, Number(influenceChoice.dataset.slot));
       return;
     }
 
@@ -227,6 +272,12 @@ export async function addChatListeners(html) {
     const psiDamage = event.target.closest("button.psiDamage");
     if (psiDamage) {
       damageFunctions.preparePsiDamage({ currentTarget: psiDamage });
+      return;
+    }
+
+    const modifySwitch = event.target.closest(".ep-modify-option");
+    if (modifySwitch) {
+      poolFunctions.switchModifyChoice(modifySwitch);
       return;
     }
 

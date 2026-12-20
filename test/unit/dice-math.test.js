@@ -91,6 +91,12 @@ describe("TaskRollModifier", () => {
     expect(modifier.value).toEqual(-10);
     expect(modifier.comment).toEqual("note");
   });
+
+  test("keeps a sleight's mention for the card", () => {
+    const mention = '<span class="ep-sleight-mention" data-sleight="Spam">ep2e.psi.foreign.name</span>';
+    expect(new TaskRollModifier("ep2e.psi.foreign.name", -10, undefined, mention).mention).toEqual(mention);
+    expect(new TaskRollModifier("ep2e.some.key", -10).mention).toBeUndefined();
+  });
 });
 
 describe("an initiative roll", () => {

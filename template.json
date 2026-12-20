@@ -82,7 +82,6 @@
           "traumaMod": null,
           "woundMod": null,
           "woundMultiplier": 1,
-          "chiMultiplier": 1,
           "iniMod": null,
           "durmod": null,
           "lucmod": null,
@@ -91,6 +90,10 @@
           "kineticMod": null,
           "mentalArmorMod": null,
           "psiArmor": false,
+          "psiDefenseMod": null,
+          "psiCamouflageMod": null,
+          "psiDefaultMod": null,
+          "psiRangedMod": null,
           "meleeDamageMod": null
         },
         "additionalSystems": {
@@ -109,7 +112,8 @@
       "airSealed": false,
       "skinSealed": false,
       "painTolerance": 0,
-      "antiGlare": false
+      "antiGlare": false,
+      "noFlipFlop": false
         },
         "initiative": {
           "value": null,
@@ -190,7 +194,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "interface": {
             "name": "ep2e.skills.insightSkills.interface",
@@ -198,7 +203,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "perceive": {
             "name": "ep2e.skills.insightSkills.perceive",
@@ -206,7 +212,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "program": {
             "name": "ep2e.skills.insightSkills.program",
@@ -214,7 +221,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "research": {
             "name": "ep2e.skills.insightSkills.research",
@@ -222,7 +230,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "survival": {
             "name": "ep2e.skills.insightSkills.survival",
@@ -230,7 +239,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           }
         },
         "skillsMox": {
@@ -240,7 +250,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "kinesics": {
             "name": "ep2e.skills.moxieSkills.kinesics",
@@ -248,7 +259,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "persuade": {
             "name": "ep2e.skills.moxieSkills.persuade",
@@ -256,7 +268,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "provoke": {
             "name": "ep2e.skills.moxieSkills.provoke",
@@ -264,7 +277,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "psi": {
             "name": "ep2e.skills.moxieSkills.psi",
@@ -272,7 +286,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           }
         },
         "skillsVig": {
@@ -282,7 +297,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "fray": {
             "name": "ep2e.skills.vigorSkills.fray",
@@ -290,7 +306,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "free fall": {
             "name": "ep2e.skills.vigorSkills.free fall",
@@ -298,7 +315,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "guns": {
             "name": "ep2e.skills.vigorSkills.guns",
@@ -306,7 +324,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "infiltrate": {
             "name": "ep2e.skills.vigorSkills.infiltrate",
@@ -314,7 +333,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           },
           "melee": {
             "name": "ep2e.skills.vigorSkills.melee",
@@ -322,7 +342,8 @@
             "specname": "",
             "spec": false,
             "roll": null,
-            "mod": null
+            "mod": null,
+            "floor": 0
           }
         },
         "ego": {
@@ -626,6 +647,7 @@
         "base",
         "buyable"
       ],
+      "boundTo": null,
       "quantity": 1,
       "displayCategory": "gear"
     },
@@ -634,6 +656,7 @@
         "base",
         "buyable"
       ],
+      "boundTo": null,
       "displayCategory": "ranged",
       "ammoSelected": {
         "_id": "-",
@@ -949,6 +972,7 @@
         "base",
         "buyable"
       ],
+      "boundTo": null,
       "areaeffect": null,
       "area": { "kind": "none", "radius": null, "reduction": null },
       "trigger": "impact",
@@ -1001,6 +1025,7 @@
         "base",
         "buyable"
       ],
+      "boundTo": null,
       "type": null,
       "areaeffect": null,
       "area": { "kind": "none", "radius": null, "reduction": null },
@@ -1088,6 +1113,7 @@
         "base",
         "buyable"
       ],
+      "boundTo": null,
       "displayCategory": "ccweapon",
       "additionalMode": false,
       "accessories": {
@@ -1214,6 +1240,7 @@
         "base",
         "buyable"
       ],
+      "boundTo": null,
       "category": "drug",
       "isAmmo": false,
       "dermal": false,
@@ -1276,6 +1303,7 @@
       "traitType": "trait",
       "ego": false,
       "morph": false,
+      "disorder": false,
       "boundTo": null
     },
     "ware": {
@@ -1303,8 +1331,27 @@
       "affects": "target",
       "repeatPerSuperior": false,
       "landingRule": "none",
+      "query": {
+        "recipient": "async",
+        "rows": []
+      },
       "condition": "none",
       "rollOptions": [],
+      "field": {
+        "active": false,
+        "radius": 10,
+        "unresisted": false
+      },
+      "overTime": {
+        "damage": {
+          "d10": null,
+          "d6": null,
+          "bonus": null
+        },
+        "interval": "turn",
+        "pain": false,
+        "halvedBy": ""
+      },
       "damage": {
         "mode": "",
         "armorUsed": "mental",

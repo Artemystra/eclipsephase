@@ -74,6 +74,7 @@ export function listPayloadSources() {
 /**
  * Registers an extra entry for the pool selects of the roll dialog.
  * @param {Object} definition - Needs value and label, may hold when(context) deciding visibility
+ *   and disabled(context) returning true to grey it out
  * @returns {Boolean} Whether the option was registered
  */
 export function registerPoolOption(definition = {}) {
@@ -84,12 +85,15 @@ export function registerPoolOption(definition = {}) {
   if (definition.when !== undefined && typeof definition.when !== "function") {
     return reject(`Pool option "${definition.value}"`, "when must be a function");
   }
+  if (definition.disabled !== undefined && typeof definition.disabled !== "function") {
+    return reject(`Pool option "${definition.value}"`, "disabled must be a function");
+  }
   poolOptions.push(definition);
   return true;
 }
 
 /**
- * The pool options that apply to one roll.
+ * The pool options that apply to one roll, each with greyed set when it is greyed out.
  * @param {Object} context - Holds rollType, rolledFrom and actor
  * @returns {Object[]} The matching options in registration order
  */
@@ -102,7 +106,23 @@ export function applicablePoolOptions(context = {}) {
       console.error(`Eclipse Phase | Pool option "${option.value}" failed its visibility check`, error);
       return false;
     }
-  });
+  }).map(option => ({ ...option, greyed: greyedOut(option, context) }));
+}
+
+/**
+ * Whether a pool option is greyed out for a roll.
+ * @param {Object} option - The option
+ * @param {Object} context - The roll's context
+ * @returns {Boolean} True when it cannot be chosen
+ */
+function greyedOut(option, context) {
+  if (typeof option.disabled !== "function") return false;
+  try {
+    return option.disabled(context) === true;
+  } catch (error) {
+    console.error(`Eclipse Phase | Pool option "${option.value}" failed its disabled check`, error);
+    return false;
+  }
 }
 
 /**
@@ -173,7 +193,7 @@ export function renderPoolOptions(options, poolType) {
   for (const option of options ?? []) {
     const label = game.i18n.localize(option.label);
     const suffix = poolType ? ` (${game.i18n.localize(poolType)})` : "";
-    markup += `<option value="${option.value}">${label}${suffix}</option>`;
+    markup += `<option value="${option.value}"${option.greyed ? " disabled" : ""}>${label}${suffix}</option>`;
   }
   return markup;
 }
@@ -288,8 +308,9 @@ export function listFailOptions(actor, context = {}) {
  * Registers a special effect a sleight can have on landing, offered on the sleight's sheet.
  * @param {String} id - The value of the sleight's system.landingRule
  * @param {Object} definition - label (localization key), onLand(context), and optionally instant
- *   (leaves no timed effect), bindsSkill (the effect carries a chosen skill), onReland(context)
- *   after a pool point improved the result, choose(context) for the button on its card
+ *   (leaves no timed effect), bindsSkill (the effect carries a chosen skill), givesControl (the
+ *   async's players own the target while the effect works), onReland(context) after a pool point
+ *   improved the result, choose(context) for the button on its card
  * @returns {Boolean} True when registered
  */
 export function registerLandingRule(id, definition = {}) {

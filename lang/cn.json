@@ -4,6 +4,7 @@
       "name": "每天重置充能",
       "hint": "当世界时钟越过午夜时，每个角色都会恢复其短充能与长充能。关闭此项则改为手动重置。"
     },
+    "equipAnnouncements": { "name": "宣告装备", "hint": "从储藏取出放到身体上时，哪些物品类型会在聊天中宣告。" },
     "ammoRules": {
       "name": "Ammunition Rules",
       "hint": "Decides how and if ammunnition items are automatically reduced/deleted on reload. Default: Ammunition items never deplete. Survival: Reloading reduces ammunition items. Grenades Only: Only special items (e.g. Grenades/Drugs) are deleted/reduced on reload.",
@@ -24,6 +25,12 @@
     "visionEffects": {
       "name": "视野修正",
       "hint": "以专属的画面效果显示特殊视野，例如与他人共享的视野。关闭后将不带滤镜显示，例如当这些效果让你的眼睛不适时。你能看到的内容保持不变。"
+    },
+    "sightDisplay": {
+      "name": "视觉显示",
+      "hint": "特殊视觉在地图上的绘制方式。沉浸：以动态呈现，雷达扫描、声呐脉冲、光点闪烁，远处模糊。平静：以静止且不模糊的画面呈现相同的视觉，并把只能从远处看到的指示物显示为与其态度颜色相同的纯色剪影。你能看到的内容不变。Foundry 的光敏模式始终使用平静。",
+      "immersive": "沉浸",
+      "calm": "平静"
     },
     "editAll": {
       "name": "No edit restrictions",
@@ -131,7 +138,8 @@
         "skillsTab": "技能",
         "morphTab": "义体",
         "bodiesTab": "身体",
-        "inventoryTab": "物品栏",
+        "inventoryTab": "储藏",
+        "bodyTab": "身体",
         "peripheralsTab": "外设",
         "psiTab": "灵能",
         "effectsTab": "效果",
@@ -153,12 +161,14 @@
         "offerPackEmpty": "提供这一剂的药包已空或已不存在。",
         "ammoPackNotTaken": "{name} 是弹药包：请将其装入武器，而不是服用。",
         "noPlacedToken": "该角色当前没有已放置的指令牌。",
+        "npcOnly": "{name}不可用于玩家角色。",
         "attackDelivered": "此攻击已应用于其目标。",
         "attackNoPayload": "武器不知道装填的是哪种药物。请先重新装填。",
         "needsGM": "需要GM在线才能转移效果。"
       },
       "button": {
         "edit": "编辑",
+        "editBody": "编辑身体",
         "delete": "删除",
         "endChiPush": "结束推送",
         "pushChiSleight": "推送",
@@ -173,8 +183,14 @@
         "unjamVehicle": "Unjam",
         "rebindArmor": "重新分配给其他身体",
         "stashArmor": "收纳护甲",
+        "stashItem": "放入储藏",
+        "equipItem": "装备",
+        "giveItem": "交给",
+        "rebindItem": "移到另一个身体",
+        "stashWareLater": "植入物只能通过手术从身体中取出——目前尚不可用",
         "moveArmor": "转移护甲",
         "deleteArmorWithBody": "删除护甲",
+        "deleteItemsWithBody": "随身体一起删除",
         "equipArmor": "装备"
       },
       "dialogHeadline": {
@@ -191,6 +207,9 @@
         "deleteStackLabel": "删除数量",
         "deleteArmorWithBodyCopy": "<b>警告:</b>你即将删除{body}。这具身体上绑定了护甲——删除{body}也会一并删除其护甲。",
         "stashArmorCopy": "要收纳{name}吗？你可以随时在物品栏中找到它。",
+        "stashItemCopy": "要把{name}放入储藏吗？你随时可以在储藏标签页找到它。",
+        "moveStackCopy": "选择要移动多少包。已开封的包优先移动。",
+        "moveStackLabel": "要移动的包数",
         "deleteAdditionalInfo": "<i><p style='font-size: 11px;'>若需略过删除物品时的提示框，请按住SHIFT建的同时点击删除键。</p></i>",
         "autoBotCopyGeneral": "<p><b>Warning:</b>This will reset all the vehicle's/bot's skill to the standard bot AI skills values. It will overwrite any changes you might have made to it's skills.</p><p><b>Select your vehicle's type:</b></p>",
         "autoBotAdditionalInfo": "<i><p style='font-size: 11px;'>Hold SHIFT while pressing the 'Auto-Bot'-button.</p></i>",
@@ -439,6 +458,7 @@
         "noItems": "你没有正面特征"
       },
       "flaws": {
+        "relievedBy": "由 '{source}' 缓解",
         "headline": "负面特征",
         "noItems": "你没有负面特征"
       },
@@ -483,6 +503,7 @@
       "museOf": "Muse of:"
     },
     "skills": {
+      "modifiedBy": "由 '{source}' 修改",
       "placeholders": {
         "specialization": "专精",
         "additionalSpec": "无专精"
@@ -503,7 +524,7 @@
         "restInfo": {
           "headline": "充能",
           "subheadline1": "常规",
-          "copy1": "你需要使用一个“充能”动作来充能能力池。选择你要使用的充能类型并点击其后的勾选框。游戏内的每个24小时，你都拥有1次长充能和2次短充能。",
+          "copy1": "你需要使用一个“充能”动作来充能能力池。点击充能按钮选择要使用的充能类型；电池显示剩余的充能。游戏内的每个24小时，你都拥有1次长充能和2次短充能。",
           "subheadline2": "短充能",
           "copy2": "短充能会花费普通超人类大概10分钟时间，且在这段时间内他只能进行充能、说话、和其他轻度活动。这需要基础生物模块。自然人需要花费1个小时。.<p/><label class='resource-value'>一次短充能可以恢复1d6点能力点</label>",
           "subheadline3": "长充能",
@@ -511,7 +532,16 @@
         },
         "button": {
           "resetRest": "重置充能",
-          "distribute": "分配"
+          "distribute": "分配",
+          "recharge": "充能"
+        },
+        "dialog": {
+          "title": "充能：{name}",
+          "headline": "充能类型",
+          "detail": "{time}，剩余 {count} 次"
+        },
+        "warnings": {
+          "noneLeft": "本周期已没有剩余的充能。"
         }
       },
       "insightSkills": {
@@ -618,6 +648,23 @@
       "skillMod": "Skill Mod"
     },
     "morph": {
+      "drone": {
+        "deploy": "部署",
+        "deployed": "已部署",
+        "recall": "召回",
+        "writeOff": "报废",
+        "openSheet": "打开无人机角色表",
+        "outNote": "已部署 — 请使用无人机自己的角色表",
+        "destroyed": "已损坏，请先修复。",
+        "disabled": "无法行动：伤害已达到 Durability。",
+        "folder": "已部署的无人机",
+        "announce": { "deployed": "我部署了{drone}。", "recalled": "我召回了{drone}。", "writtenOff": "{drone}已损坏并报废。" }
+      },
+      "jamming": {
+        "blocked": "处于{condition}状态时无法遥控。",
+        "busy": "已在遥控另一个身体。",
+        "broken": "{body}：{condition}。遥控中断，自我回到{morph}。"
+      },
       "currentMorph": {
         "headline": "当前义体",
         "sleevedLabel": "已套入",
@@ -634,6 +681,8 @@
           "label": "机身框架"
         },
         "durabilityLabel": "耐久值",
+        "damageLabel": "伤害 / 耐久值（创伤）",
+        "heal": { "bio": "治疗", "synth": "修复", "info": "碎片整理" },
         "morphPointsLabel": "义体点数",
         "morphPointsShortLabel": "MP",
         "movement": {
@@ -676,7 +725,8 @@
         "title": {
           "resleevingIntegration": "Resleeving: Integration Test",
           "resleevingStress": "Resleeving: Stress Test",
-          "jammingIntegration": "Jamming: Integration Test"
+          "jammingIntegration": "Jamming: Integration Test",
+          "dialog": "{task}：{name}"
         },
         "result": {
           "taskResleeve": "Resleeve",
@@ -684,6 +734,7 @@
           "taskStress": "Stress Test"
         },
         "announce": {
+          "rolled": "检定已掷骰。",
           "title": {
             "sleeved": "Resleeved",
             "jammed": "Jammed"
@@ -721,6 +772,14 @@
       "armorLabel": "护甲",
       "armorPlaceholder": "无护甲名",
       "stashedArmorLabel": "已收纳的护甲",
+      "peripherals": "外设",
+      "internals": "内置",
+      "weaponsLabel": "武器",
+      "traitsLabel": "特质",
+      "wareLabel": "植入物",
+      "nothingCarried": "此身体没有携带任何东西",
+      "nothingBuiltIn": "此身体没有内置任何东西",
+      "stash": { "label": "储藏", "option": "放入储藏", "emptyHeadline": "你的储藏是空的", "emptyCopy": "你放到一边的东西都会在这里。在你的某个身体上用 <i class='fa-solid fa-box-archive'></i> 把物品放入储藏，或从 <i class='fas fa-atlas'></i> 合集把它拖到你的角色卡上。" },
       "rangedLabel": "远程武器",
       "rangedPlaceholder": "无武器名",
       "ccLabel": "近战武器",
@@ -794,10 +853,12 @@
       "strainPlaceholder": "亚株名",
       "descriptionPlaceholder": "描述你心中的怪物",
       "gammaHeadline": "伽马灵术",
+      "epsilonHeadline": "艾普西隆灵术",
       "chiHeadline": "希灵术",
       "popUp": {
         "chiPushEndCopy": "这将结束该灵术的临时强化效果。",
         "chiPushStartCopy": "这将使你的感染深度提高5点，并触发一次感染检定。",
+        "chiPushStartImmuneCopy": "这将使你的感染深度提高5点。",
         "prerequisiteHeadline": "前置优势",
         "prerequisiteAddCopy": "没有正确的优势，你无法使用这个灵术。要现在就添加吗？",
         "prerequisiteUpgradeCopy": "你的优势等级不足以使用这个灵术。要将你的优势等级替换为正确的等级吗？",
@@ -818,6 +879,10 @@
       "effect": {
         "physicalDamage": "实体伤害:",
         "takeDamage": "造成1d6伤害",
+        "physicalDamageButton": "1d6实体伤害",
+        "stressDamage": "压力:",
+        "takeStress": "承受1d6压力",
+        "stressDamageButton": "1d6压力",
         "frenzy": "狂怒",
         "hallucination": "幻觉",
         "other": "其他",
@@ -905,10 +970,13 @@
         "against": "{sleight}（{target}）"
       },
       "option": {
-        "socialTests": "对目标的社交技能检定",
-        "basiliskHacks": "抵抗蛇怪骇入",
+        "socialTests": "Empathic Scan",
+        "basiliskHacks": "Neural Hardening",
         "lostSense": "依赖{sense}",
-        "visualCoordination": "凝视时的视觉协调"
+        "visualCoordination": "Basilisk Stare",
+        "impersonate": "模仿",
+        "creativity": "Enhanced Creativity",
+        "patterns": "Pattern Recognition"
       },
       "sustain": {
         "name": "维持：{sleight}（{targets}）",
@@ -927,6 +995,12 @@
         "damage": "伤害",
         "rollTitle": "已恢复"
       },
+      "control": {
+        "given": "{sleight}命中了{target}。在其持续期间，{async}的玩家代{target}行动：其指示物与角色卡归他们所有。"
+      },
+      "foreign": {
+        "name": "外来影响"
+      },
       "choice": {
         "recharge": "{sleight}：{target} 可将下一个复杂动作用作短暂恢复，无需通常时间。不提供额外恢复。",
         "errorGM": "{sleight} 作用于 {target}：由你选择的一次技能检定失败。请在效果结束前使用检定卡片上的按钮。",
@@ -935,6 +1009,18 @@
         "boostSkill": "{sleight} 已作用于 {target}。选择要提升的身体技能。",
         "boostSkillButton": "选择技能",
         "boostCopy": "该异能提升哪项身体技能？",
+        "lendSkill": "{sleight} 已作用于 {target}。选择 {target} 以半值获得的技能。",
+        "lendSkillButton": "选择技能",
+        "lendCopy": "该异能以半值借出你的哪项技能？",
+        "noSkill": "{async} 没有可借出的技能。",
+        "lendDisorder": "{sleight}命中了{target}。选择{target}与你共有的障碍。",
+        "lendDisorderButton": "选择障碍",
+        "calmDisorder": "{sleight}命中了{target}。选择被缓解的障碍。",
+        "calmDisorderButton": "选择障碍",
+        "disorderHeader": "选择一项障碍",
+        "lendDisorderCopy": "目标分享你的哪项障碍？",
+        "calmDisorderCopy": "异能缓解哪项障碍？",
+        "noDisorder": "{name} 没有可选择的精神障碍。",
         "failSkill": "{sleight} 以卓越成功命中 {target}。请选择失误的方式。",
         "failSkillButton": "选择",
         "alterDuration": "{sleight} 命中 {target}。请选择一种生效中的药物或毒素。",
@@ -962,6 +1048,7 @@
         "skillChosen": "{sleight} 作用于 {target}：{skill}。",
         "effectName": "{sleight}：{skill}",
         "blocked": "{sleight} 封锁了 {skill}：无法使用，也不能以默认值进行。",
+        "blockedForeign": "外来影响封锁了 {skill}：无法使用，也不能以默认值进行。",
         "loseSense": "{sleight}命中了{target}。选择被剥夺的感官。",
         "loseSenseButton": "选择感官",
         "senseHeader": "选择一种感官",
@@ -1067,7 +1154,59 @@
     },
     "item": {
 "morph": {
-"poolsHeadline": "资源池"},
+"poolsHeadline": "资源池", "morphImage": "义体图像", "morphImageInfo": "此义体在角色卡义体标签页及合集等列表中显示的图片。它不会改变 Token。", "tokenImage": "Token 图像", "tokenImageInfo": "角色套入此义体期间其 Token 显示的图像：套入时会更改原型 Token 以及当前激活场景中该角色的 Token。若未设置，Token 显示角色自己的图像。"},
+      "query": {
+        "headline": "查询",
+        "tip": "只要目标符合其中任意一行所寻找的内容，该异能就回答“是”。",
+        "recipient": "答案发送给",
+        "recipientTip": "异能者的玩家和 GM 会看到找到了什么。选择“仅 GM”可对玩家隐藏。",
+        "recipients": {
+          "async": "异能者",
+          "gm": "仅 GM"
+        },
+        "kind": "寻找",
+        "name": "名称",
+        "tier": "至少",
+        "remove": "移除此行",
+        "kinds": {
+          "trait": "特质",
+          "ware": "植入物",
+          "strainFamily": "菌株家族",
+          "bodyKind": "身体类型",
+          "condition": "状态",
+          "dose": "生效中的剂量"
+        },
+        "notes": {
+          "trait": "目标拥有此名称的特质时为“是”。",
+          "ware": "目标拥有此名称的植入物时为“是”。",
+          "strainFamily": "目标拥有该家族的此特质或更高特质时为“是”。由剂量借予的特质不算。",
+          "bodyKind": "目标的身体属于此类型时为“是”。",
+          "condition": "目标处于此状态时为“是”。",
+          "dose": "目标体内有此名称的剂量生效时为“是”。"
+        }
+      },
+      "rollOptions": {
+        "headline": "可选加值",
+        "tip": "只要该物品生效，就会在所选检定的掷骰对话框中作为勾选框提供。",
+        "name": "名称",
+        "value": "数值",
+        "tests": "配置",
+        "everyTest": "所有检定",
+        "knowSkills": "知识技能",
+        "specialSkills": "特殊技能",
+        "testsHeader": "{name}：检定",
+        "testsHint": "勾选提供此加值的检定。若一个都不勾选，则在所有检定中提供。",
+        "other": "其他技能",
+        "otherHint": "其他技能的名称，用逗号分隔。",
+        "newName": "新加值",
+        "remove": "移除此加值",
+        "offered": "适用于：{tests}",
+        "group": {
+          "aptitudes": "Aptitude Checks",
+          "skills": "技能",
+          "kinds": "按类别的技能"
+        }
+      },
       "inducedChanges": {
         "headline": "诱发变化",
         "allActions": "所有行动",
@@ -1082,6 +1221,8 @@
         "rest": "休息恢复",
         "ignoreWounds": "忽略 {count} 处创伤",
         "ignoreTrauma": "忽略 {count} 次精神创伤",
+        "atLeast": "{skill} 至少 {value}",
+        "perSuperior": "{text}，每个优秀成功 {step}",
         "psiArmor": "获得精神护甲"
       },
       "general": {
@@ -1114,6 +1255,8 @@
         }
       },
       "traits": {
+        "disorder": "精神障碍",
+        "disorderTip": "将此特质标记为精神障碍。分享或缓解障碍的异能只提供带有此标记的特质。",
         "traitShort": "正",
         "flawShort": "负",
         "typeLabel": "类型",
@@ -1159,6 +1302,7 @@
             "action": "动作回合",
             "minutes": "分钟",
             "hours": "小时",
+            "days": "天",
             "sustained": "维持"
           },
           "modifierLabel": "感染调整值",
@@ -1185,6 +1329,31 @@
             "async": "异能者",
             "both": "双方"
           },
+          "overTime": {
+            "headline": "持续伤害",
+            "tip": "Sleight 生效时作用于目标，之后在其持续期间每个间隔作用一次。护甲无法防护。",
+            "damage": "每跳伤害",
+            "interval": "每跳间隔",
+            "intervals": {
+              "turn": "行动回合",
+              "minute": "分钟",
+              "hour": "小时"
+            },
+            "halvedBy": "由此减半",
+            "halvedByTip": "目标身体中使每跳伤害减半的 Ware",
+            "pain": "造成痛苦",
+            "painTip": "每跳都会给目标留下痛苦效果"
+          },
+          "field": {
+            "headline": "力场",
+            "tip": "Sleight 作用于 async 周围半径内的所有人，而不是选定的目标",
+            "active": "作为力场生效",
+            "activeTip": "瞬时 Sleight 对范围内的人生效一次。持续的 Sleight 在身体处于范围内时生效；进入范围者每次使用抵抗一次。",
+            "radius": "半径（米）",
+            "radiusTip": "Close 距离为 10 米；Increased Range 推动使其翻倍",
+            "unresisted": "无需抵抗检定",
+            "unresistedTip": "范围内的所有人都会受到影响，无法抵抗"
+          },
           "repeatPerSuperior": {
             "label": "效果倍增",
             "tip": "每个优秀成功再施加一次效果"
@@ -1194,6 +1363,10 @@
             "tip": "命中成功时添加特殊效果",
             "select": "- 选择 -",
             "boostSkill": "提升一项身体技能",
+            "lendSkill": "借出异能者的一项技能",
+            "lendDisorder": "分享异能者的一项障碍",
+            "calmDisorder": "缓解目标的一项障碍",
+            "control": "交出对目标的控制",
             "blockSkill": "封锁技能",
             "failSkill": "诱发失误",
             "recharge": "快速恢复",
@@ -1201,7 +1374,8 @@
             "shockEffect": "电击效果",
             "painEffect": "痛苦效果",
             "loseSense": "剥夺一种感官",
-            "eyeContact": "目标被攻击或移动时结束"
+            "eyeContact": "目标被攻击或移动时结束",
+            "query": "回答关于目标的问题"
           },
           "condition": {
             "label": "状态",
@@ -1519,6 +1693,73 @@
           }
         }
       },
+      "visual": {
+        "sensors": {
+          "notice": "{actor} 携带 {count} 个未指定类型的 Portable Sensor。现在每个 Portable Sensor 都是单一类型的传感器，并提供该类型的视觉。请为每个传感器选择类型。",
+          "button": "指定传感器类型",
+          "title": "Portable Sensors",
+          "hint": "请为每个传感器选择类型。未指定类型的传感器保持原样，不提供任何视觉。",
+          "none": "尚未指定类型",
+          "assign": "指定",
+          "nothingLeft": "{actor} 已没有未指定类型的 Portable Sensor。"
+        },
+        "headline": "视觉修正",
+        "effectName": "视觉修正",
+        "add": "添加视觉修正",
+        "type": "类型",
+        "typeSense": "感官",
+        "typeHidden": "隐匿于",
+        "hiddenAdd": "添加视觉或感官",
+        "customEffects": "自定义效果",
+        "details": "详情",
+        "remove": "移除",
+        "groupSenses": "感官",
+        "groupStates": "增强",
+        "custom": "自定义",
+        "diverges": "*此感官与系统标准不同。若切换到其他系统标准感官，它将不会被保存。",
+        "secretKey": "密钥",
+        "tacnetHint": "拥有相同密钥的 TacNet 用户可以看见彼此。",
+        "dialog": {
+          "title": "感官详情",
+          "name": "名称",
+          "effect": "效果",
+          "range": "范围（米）",
+          "enhancedHint": "普通视觉和微光视觉能看清的距离。",
+          "field": "视野",
+          "fieldForward": "向前",
+          "fieldAllRound": "全方位",
+          "through": "穿透墙壁",
+          "weakens": "减弱于",
+          "weakensUnit": "面墙之后",
+          "weakensHint": "留空则可无损穿透任意数量的墙壁。",
+          "shadows": "被身体阻挡",
+          "echoes": "被墙壁反射",
+          "findsInvisible": "发现隐形者",
+          "targets": "识别",
+          "targetsAll": "所有人",
+          "targetsLiving": "活体",
+          "targetsElectric": "机器",
+          "extra": "额外范围（米）",
+          "extraHint": "超出范围的地图显示模糊且不会被记住；那里仍能识别他人。留空则没有。",
+          "bodies": "身体类型",
+          "bodiesAdd": "添加身体类型",
+          "bodiesAll": "任何身体",
+          "body": {
+            "biomorph": "生物义体",
+            "animal": "智能动物",
+            "synthmorph": "合成义体",
+            "bot": "机器人",
+            "vehicle": "载具"
+          },
+          "highlightedBy": "被以下高亮",
+          "highlightedByHint": "正在使用其中之一或拥有其中一种状态的人，会看到使用此感官者周围的波纹光环。",
+          "highlightedByNone": "无人",
+          "needsNone": "无",
+          "choiceAdd": "添加视觉、感官或状态",
+          "needs": "需要",
+          "save": "保存"
+        }
+      },
       "ware": {
         "table": {
           "type": {
@@ -1581,8 +1822,7 @@
         },
         "skillSetup": {
           "headline": "特殊技能",
-          "none": "未选择",
-          "button": "选择"
+          "none": "未选择"
         }
       }
     },
@@ -1606,11 +1846,42 @@
           "penetration": "穿透力",
           "duration": "持续时间",
           "target": "额外目标",
+          "exsurgentHeadline": "Exsurgent Psi",
+          "costMoxie": "增幅消耗1点Moxie。",
+          "costThreat": "增幅消耗1点Threat Pool。",
           "infectionDamage": "感染伤害了你",
           "infectionInfluence": "感染影响了你",
           "infectionTries": "感染收紧了它的掌控",
           "infectionTakeover": "infection takeover",
-          "effectReceived": "获得效果"
+          "effectReceived": "获得效果",
+          "influenceChoice": "由GM选择影响",
+          "chosenByGm": "由GM选择",
+          "controlledChoice": "花费1点Moxie选择影响，或掷骰决定",
+          "controlledRoll": "掷骰决定影响",
+          "controlledRolled": "影响由掷骰决定。",
+          "chosenForMoxie": "花费1点Moxie选择",
+          "critExtra": "感染另外选择:",
+          "checkoutTime": "Checkout Time",
+          "checkoutTimeRule": "感染暂时蛰伏。异能者下一次长充能或失去意识时，它可能控制身体。它在此期间做什么由GM决定，角色可能不会立即察觉。",
+          "checkoutTimePending": "Checkout Time 等待下一次长充能或失去意识。",
+          "checkoutTimeSleep": "Checkout Time：{name}睡着时，感染是清醒的。",
+          "checkoutTimeUnconscious": "Checkout Time：{name}失去意识时，感染是清醒的。",
+          "checkoutTimeTell": "它在此期间做了什么由GM决定。",
+          "interference": "Interference",
+          "interferenceRule": "在GM选择的关键时刻，感染会干扰一次检定：意志检定对抗感染等级+30。若感染获胜，该检定成为大失败，且不能为其使用资源池。",
+          "interferencePending": "Interference 等待时机。",
+          "interferenceButton": "Interference",
+          "interferenceNote": "感染进行了干扰。",
+          "interferenceCheck": "以意志对抗感染",
+          "interferenceWins": "感染获胜：该检定成为大失败。",
+          "interferenceLoses": "感染失败：该检定保持不变。",
+          "gripLost": "感染失去了控制。",
+          "immuneUntilLongRecharge": "在下一次长充能前免疫影响",
+          "immuneUntilRecharge": "在下一次充能前免疫影响",
+          "immuneRiseLong": "感染值上升，但在你下一次长充能前，你免疫它的影响。",
+          "immuneRise": "感染值上升，但在你下一次充能前，你免疫它的影响。",
+          "unusualAura": "Unusual Aura：{name}的灵能显露无遗，众人可见。",
+          "interferenceInfection": "感染进行干扰"
         },
         "ignoreInfection": "忽视感染",
         "usePool": "使用",
@@ -1782,6 +2053,8 @@
           "exoticMorphology": "Exotic Morphology"
         },
         "augmentations": "增强",
+        "traitOptions": "特质",
+        "resistInfection": "抵抗Exsurgent感染",
         "dodgeCoverLabel": "在掩体后闪避",
         "fullDefenseLabel": "全力防御（+30）",
         "psi": {
@@ -1806,7 +2079,8 @@
           "payload": "载荷",
           "noPayload": "未装载载荷"
         },
-        "sleightOptions": "异能"
+        "sleightOptions": "异能",
+        "foreignOptions": "外来影响"
       },
       "successType": {
         "success": "Success",
@@ -1867,6 +2141,7 @@
           "pushingSleight": "正在推送{name}",
           "pushedSleightFeedback": "被推送的灵术",
           "pushedLabel": "已推送",
+          "epsilonWitness": "目睹Psi-Epsilon灵术者需进行Stress Test（SV 1d10，成功则减半）。",
           "autoLabel": "自动",
           "autoPushTooltip": "自动推送",
           "actorGone": "此感染检定所属的角色已不存在。",
@@ -1874,9 +2149,20 @@
           "blockedByDrug": "一种药物正在封锁你的灵能。",
           "substrateBlockedTooltip": "灵能需要生物大脑",
           "substrateMismatch": "生物大脑处于合成体内",
+          "psiDefense": "Psi Defense",
+          "psiVulnerability": "Psi Vulnerability",
+          "jammed": "灵能干扰",
           "touch": "接触",
           "cyberbrain": "目标装有电子脑",
+          "animal": "目标是动物",
           "range": "灵能距离：{band}（{distance} 米）"
+        },
+        "weapon": { "equipped": "我的{morph}现在携带着一把武器。" },
+        "item": {
+          "gear": "我已为{morph}配备了装备。",
+          "drug": "我已为{morph}配备了药物。",
+          "ammo": "我已为{morph}配备了弹药。",
+          "grenade": "我已为{morph}配备了手雷。"
         },
         "armor": {
           "equipped": "我已为{morph}装备了护甲。"
@@ -2044,9 +2330,12 @@
       "selectBody": {
         "header": "选择身体",
         "copy": "该物品需绑定到一具身体，请选择接收它的身体。",
+        "copyStash": "把物品放入储藏，或放到你的某个身体上。",
         "placeholder": "- 选择身体 -",
         "placeholderEgo": "- 选择意识 -"
       },
+      "bodyItems": { "header": "它携带的东西怎么办？", "copy": "你即将删除{body}，它仍携带着物品。把它们放入储藏，或与{body}一起删除。" },
+      "healBody": { "copy": "{body}有{value}点伤害和{wounds}处创伤。" },
       "reassignArmor": {
         "header": "重新分配护甲",
         "copy": "你即将删除{body}，这具身体上绑定了护甲。可以将其收纳以备日后使用，或将其与{body}一并删除。"
@@ -2103,6 +2392,23 @@
       }
     },
     "chat": {
+      "modify": {
+        "swap": "交换骰位",
+        "upgrade": "提升结果",
+        "downgrade": "减轻关键失败",
+        "infoTitle": "提升还是交换？",
+        "infoTitleSwap": "为什么交换骰位？",
+        "infoTitleUpgrade": "为什么提升结果？",
+        "explain": {
+          "choice": "<p>你的掷骰 <strong>{die}</strong> 是一个临界情况：你既可以<strong>提升</strong>它，也可以<strong>交换</strong>骰位，但我们推荐<strong>{recommended}</strong>。系统总是推荐更好的结果。判断方式如下：</p><p><strong>交换骰位：</strong>你的 {die} 会变成 <strong>{swap}</strong>，达不到下一个更好结果起始的 <strong>{threshold}</strong>。</p><p><strong>提升结果：</strong>提升你的 {die} 会带来更好的结果：<strong>{upgraded}</strong> 而不是 <strong>{rolled}</strong>。除非这是对抗检定，这都是更好的选择；对抗检定时，你可能更想用更高的掷骰来确保胜出。</p>",
+          "swapLevel": "<p>交换后，你的掷骰 <strong>{die}</strong> 变成 <strong>{swap}</strong>：掷骰更高，<em>并且</em>结果更好——<strong>{swapped}</strong> 而不是 <strong>{rolled}</strong>。</p><p>提升最多只能达到相同的结果，却保留更低的掷骰，所以系统只提供<strong>{recommended}</strong>。</p>",
+          "swapFailure": "<p>你的掷骰 <strong>{die}</strong> 的结果是 <strong>{rolled}</strong>。交换后变成 <strong>{swap}</strong>，即 <strong>{swapped}</strong>。</p><p>池点数只能提升成功，所以交换是改善这次掷骰的唯一方法。</p>",
+          "swapHigher": "<p>你的掷骰 <strong>{die}</strong> 已经是 <strong>{rolled}</strong>，这是提升所能达到的最佳结果，所以系统不提供提升。</p><p>交换后变成 <strong>{swap}</strong>：结果相同，但掷骰更高。在对抗检定中这能保护你，因为掷骰更高者获胜。</p>",
+          "upgradeSwapLower": "<p>交换后，你的掷骰 <strong>{die}</strong> 会变成 <strong>{swap}</strong>：更低的掷骰，结果为 <strong>{swapped}</strong>。这没有任何改善，所以系统只提供<strong>{recommended}</strong>，让你得到 <strong>{upgraded}</strong> 而不是 <strong>{rolled}</strong>。</p>",
+          "upgradeSwapFails": "<p>交换后，你的掷骰 <strong>{die}</strong> 会变成 <strong>{swap}</strong>，超过了你的目标值：<strong>{swapped}</strong>。所以系统只提供<strong>{recommended}</strong>，让你得到 <strong>{upgraded}</strong> 而不是 <strong>{rolled}</strong>。</p>",
+          "upgradeBadLuck": "<p>Bad Luck 使你无法交换骰位，所以系统只提供<strong>{recommended}</strong>，让你得到 <strong>{upgraded}</strong> 而不是 <strong>{rolled}</strong>。</p>"
+        }
+      },
       "dose": {
         "taken": "我服用了一剂 <strong>{name}</strong>",
         "renewed": "我又服用了一剂 <strong>{name}</strong>，持续时间重新开始",
@@ -2185,6 +2491,10 @@
         "applyDose": "对所选目标施用剂量",
         "applyTargets": "应用到所选目标",
         "targets": "目标：{names}",
+        "sweepPending": "所有受影响的目标都必须抵抗该 sleight。结果尚未得出。",
+        "sweepFound": "{name}察觉到{count}个生命体。",
+        "sweepFoundMachines": "{name}察觉到{count}台机器。",
+        "sweepFoundBodies": "{name}察觉到{count}个躯体。",
         "chooseTarget": "选择目标",
         "rollDamage": "投掷伤害",
         "damageWithoutTarget": "无目标伤害",
@@ -2296,6 +2606,7 @@
         "dodge": "闪避",
         "parry": "格挡",
         "rollAll": "其余闪避",
+        "resistRest": "其余抵抗",
         "outcome": {
           "hit": "命中",
           "half": "部分闪避：半剂",
@@ -2313,8 +2624,19 @@
         "severalTargets": "多个目标",
         "resist": "抵抗({aptitude})",
         "yield": "不抵抗",
-        "lockedOut": "大成功：异能者在恢复前无法再进入此心智。",
-        "touchLabel": "{name}（接触）",
+        "lockedOut": "大成功：在其来源恢复之前，该影响无法再触及此心智。",
+        "identify": "辨识影响",
+        "resisted": "抵抗住了外来影响。",
+        "notResisted": "未能抵抗外来影响。",
+        "identified": "你还辨识出了该 sleight：",
+        "notIdentified": "你未能辨识出该 sleight。",
+        "headlineWill": "抵抗外来影响",
+        "headlineTouch": "防御一次触碰",
+        "aware": {
+          "none": "这股影响未被察觉。",
+          "something": "你察觉到了这股外来影响。",
+          "source": "这股影响似乎与{source}有关。"
+        },
         "cover": "已进入掩体",
         "remainCover": "留在掩体中",
         "blastDistance": "距中心 {distance} 米",
@@ -2334,6 +2656,7 @@
         "mitigated": "{name} 消耗了一点{pool}来减轻失败"
       },
       "damage": {
+        "pain": "{name} 陷入痛苦，必须在下一个完整行动中逃离",
         "appliedPhysical": "{name} 受到 {taken} 点伤害和 {wounds} 处创伤",
         "appliedMental": "{name} 受到 {taken} 点压力和 {wounds} 次心理创伤",
         "attackHit": "{name}：{share} - {armor} 护甲（{armorType}）= {damage}，{woundsTaken}",
@@ -2347,6 +2670,11 @@
         "amountStress": "{value} 压力",
         "amountTraumas": "{value} 心理创伤",
         "blastFalloff": "{name}（{distance} 米，-{falloff} DV）"
+      },
+      "query": {
+        "yes": "{sleight} 在 {target} 身上发现：{found}。",
+        "no": "{sleight} 在 {target} 身上一无所获。",
+        "gmOnly": "只有 GM 能看到这个答案。"
       },
       "psiTouch": {
         "headline": "灵能接触攻击（{sleight}）",
@@ -2362,6 +2690,7 @@
       "psi": {
         "effect": {
           "takeDamage": "病毒转而攻击宿主：感染造成1d6伤害；若该灵术被推进，则为2d6。",
+          "takeStress": "病毒转而攻击宿主的心智：感染造成1d6压力；若该灵术被推进，则为2d6。",
           "frenzy": "你失去控制，向最近的一切扑击，直到这阵狂乱过去。",
           "hallucination": "感染让你看见、听见或感到并不存在的事物。",
           "enhancedBehaviour": {
@@ -2554,6 +2883,8 @@
         "reachOut": "别忘了联系我们，特工！",
         "migrate": "立即迁移！",
         "close": "不迁移并关闭",
+        "vision": "迁移并更新视觉",
+        "visionHint": "“迁移并更新视觉”还会为所有现有角色和所有已部署的无人机开启视觉：包括所有场景中它们的指示物，以及今后放置的指示物。每个开启了指示物视觉的场景都会获得全局照明，并在黑暗度高于 0.4 时熄灭，与新场景相同。新的角色和无人机本来就能自己看见。不选此项时，可在指示物的设置中开启其视觉。",
         "unreadableRanges": "以下武器射程无法识别为米数，已保持原样。请在武器表中以数字填写：<br>{list}"
       }
     },
@@ -2577,18 +2908,54 @@
       "itemAttachment": {
         "itemAddedEgo": "已添加 {name}。",
         "itemAddedToBody": "已将 {name} 添加到 {body}。",
+        "itemReceived": "你从 {actor} 那里收到了一件物品（{name}）。",
         "noBodyTrait": "没有可用的身体，无法添加特征。",
         "noBodyWare": "没有可用的身体，无法添加插件。",
         "noBodyArmor": "没有可用的身体，无法添加护甲。",
         "noOtherBodyArmor": "没有其他身体可以重新分配这件护甲。",
+        "noOtherBody": "没有其他身体可以移动此物品。",
+        "noBody": "没有身体。此物品无法装备。",
         "itemRebound": "{name} 已重新分配给 {body}。",
         "unknownTraitType": "未知的特征类型。请至少选择一项——意识或义体——以使用该特征。",
         "enhancementsAdded": "已为 {body} 添加 {count} 项插件。"
       }
     },
+    "senses": {
+      "sensedKind": {
+        "biomorph": "Biomorph",
+        "animal": "动物",
+        "cyberbrain": "带 cyberbrain 的 Biomorph",
+        "synthmorph": "Synthmorph",
+        "bot": "Bot",
+        "vehicle": "载具"
+      },
+      "infrared": "红外线",
+      "lidar": "激光雷达",
+      "tRay": "太赫兹射线",
+      "xRay": "X 射线",
+      "radar": "雷达",
+      "sonar": "声呐",
+      "electricalSense": "电感",
+      "egoSense": "自我感知",
+      "normal": "普通视觉",
+      "lowLight": "微光视觉",
+      "custom": "自定义",
+      "enhancedVision": "增强视觉",
+      "vision360": "360°视觉",
+      "tacnet": "TacNet",
+      "emissions": "辐射",
+      "shielded": {
+        "label": "屏蔽",
+        "hint": "阻挡原本可以穿过墙壁、只会损失距离的感知：T-Ray、X-Ray、Radar 和 Electrical Sense。Sonar 无法探知此墙拐角后的区域。"
+      },
+      "hud": {
+        "lampOn": "照明灯：开",
+        "lampOff": "照明灯：关"
+      }
+    },
     "targeting": {
       "needsGM": "没有 GM 在线时部分功能会被锁定，否则可能导致系统错误并丢失弹药、手榴弹等物品。GM 上线后将自动恢复。",
-      "tacnetVision": "战术网络",
+      "awareness": "感知",
       "cancelHint": "按 ESC 或在未选目标时右键取消。",
       "confirmHint": "右键确认",
       "remaining": "还剩 {count} 个目标",
@@ -2686,11 +3053,23 @@
       },
       "noteText": "{name}：{note}",
       "notApplied": "{name}（未生效）",
+      "slotNames": { "unconsciousDead": "昏迷/死亡", "impaired": "Impaired" },
       "notes": {
         "blinded": "每次攻击前进行一次感知检定；失败时攻击有 50% 几率直接落空",
         "deafened": "先攻 −3，Perceive −30",
         "grappled": "对擒抱之外的攻击 Fray −30",
-        "prone": "近战对手 +20，从 Range 或更远处射击 −10"
+        "prone": "近战对手 +20，从 Range 或更远处射击 −10",
+        "unconscious": "退出战斗、无助，直到被唤醒；在回合顺序中被跳过",
+        "dead": "伤害达到 Death Rating 时死亡或被摧毁；退出战斗",
+        "unconsciousDead": "退出战斗：昏迷直到被唤醒，伤害达到 Death Rating 时死亡",
+        "incapacitated": "无法进行任何行动，包括 Fray；伤害达到 Durability 时自动出现",
+        "immobilized": "无法进行任何身体行动，包括 Fray",
+        "impaired": "三个等级，Impaired 1 至 3：所有行动 −10、−20 或 −30",
+        "impaired10": "所有行动 −10",
+        "impaired20": "所有行动 −20",
+        "impaired30": "所有行动 −30",
+        "dazed": "除基础移动和防御外不能行动",
+        "stunned": "身体行动 −30，精神行动 −10"
       },
       "blocked": "{condition}：无法进行任何检定。",
       "blockedPhysical": "{condition}：无法进行任何物理行动。",

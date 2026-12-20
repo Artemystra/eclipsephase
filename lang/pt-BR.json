@@ -4,6 +4,7 @@
       "name": "Redefinir recargas diariamente",
       "hint": "Quando o relógio do mundo passa da meia-noite, cada personagem recupera suas recargas curtas e longas. Desative para redefini-las manualmente."
     },
+    "equipAnnouncements": { "name": "Anunciar ao equipar", "hint": "Quais tipos de item são anunciados no chat ao tirá-los do esconderijo e colocá-los num corpo." },
     "ammoRules": {
       "name": "Ammunition Rules",
       "hint": "Decides how and if ammunnition items are automatically reduced/deleted on reload. Default: Ammunition items never deplete. Survival: Reloading reduces ammunition items. Grenades Only: Only special items (e.g. Grenades/Drugs) are deleted/reduced on reload.",
@@ -24,6 +25,12 @@
     "visionEffects": {
       "name": "Modificadores de visão",
       "hint": "Mostra a visão especial, como a visão compartilhada com outros, com seus próprios efeitos de imagem. Desative para vê-la sem filtros, por exemplo se os efeitos incomodam seus olhos. O que você consegue ver continua igual."
+    },
+    "sightDisplay": {
+      "name": "Exibição da visão",
+      "hint": "Como as visões especiais são desenhadas no mapa. Imersiva as mostra em movimento: o radar varre, o sonar pulsa, os sinais piscam e o que está longe fica desfocado. Calma mostra as mesmas visões como imagens paradas, sem desfoque, e mostra os tokens que você só vê de longe como uma silhueta lisa na cor da disposição deles. O que você consegue ver continua igual. O modo fotossensível do Foundry sempre usa Calma.",
+      "immersive": "Imersiva",
+      "calm": "Calma"
     },
     "editAll": {
       "name": "No edit restrictions",
@@ -131,7 +138,8 @@
         "skillsTab": "Perícias",
         "morphTab": "Morfo",
         "bodiesTab": "Corpos",
-        "inventoryTab": "Inventário",
+        "inventoryTab": "Esconderijo",
+        "bodyTab": "Corpo",
         "peripheralsTab": "Periféricos",
         "psiTab": "Psi",
         "effectsTab": "Efeitos",
@@ -153,12 +161,14 @@
         "offerPackEmpty": "O pacote do qual esta dose foi oferecida está vazio ou não existe mais.",
         "ammoPackNotTaken": "{name} é um pacote de munição: carregue-o numa arma em vez de tomá-lo.",
         "noPlacedToken": "Este ator não está representado por um token posicionado no momento.",
+        "npcOnly": "{name} não está disponível para personagens jogadores.",
         "attackDelivered": "Este ataque já foi aplicado aos seus alvos.",
         "attackNoPayload": "A arma não sabe com qual droga está carregada. Recarregue-a primeiro.",
         "needsGM": "Um GM precisa estar conectado para transferir o efeito."
       },
       "button": {
         "edit": "Editar",
+        "editBody": "Editar corpo",
         "delete": "Excluir",
         "endChiPush": "Encerrar Empurrão",
         "pushChiSleight": "Empurrar",
@@ -174,8 +184,14 @@
         "unjamVehicle": "Unjam",
         "rebindArmor": "Reatribuir a outro corpo",
         "stashArmor": "Guardar Armadura",
+        "stashItem": "Guardar no esconderijo",
+        "equipItem": "Equipar",
+        "giveItem": "Entregar",
+        "rebindItem": "Mover para outro corpo",
+        "stashWareLater": "O implante só sai de um corpo por cirurgia - ainda não é possível",
         "moveArmor": "Mover Armadura",
         "deleteArmorWithBody": "Excluir Armadura",
+        "deleteItemsWithBody": "Apagar com o corpo",
         "equipArmor": "Equipar"
       },
       "dialogHeadline": {
@@ -192,6 +208,9 @@
         "deleteStackLabel": "Quantidade a excluir",
         "deleteArmorWithBodyCopy": "<b>Aviso:</b>Você está prestes a excluir {body}. Este corpo tem Armadura atribuída a ele - excluir {body} também excluirá sua Armadura.",
         "stashArmorCopy": "Deseja guardar {name}? Você o encontrará no seu inventário quando quiser.",
+        "stashItemCopy": "Deseja guardar {name} no seu esconderijo? Você o encontra a qualquer momento na aba do esconderijo.",
+        "moveStackCopy": "Escolha quantos pacotes mover. Um pacote aberto vai primeiro.",
+        "moveStackLabel": "Pacotes a mover",
         "deleteAdditionalInfo": "<i><p style='font-size: 11px;'>Para excluir itens sem ver esse pop-up segure SHIFT enquanto pressiona o botão Excluir.</p></i>",
         "autoBotCopyGeneral": "<p><b>Aviso:</b> Isto irá redefinir todas as perícias do veículo/bot para os valores de perícia da IA padrão do bot. Isso sobrescreverá quaisquer mudanças que você tenha feito em suas perícias.</p><p><b>Selecione o tipo do seu veículo:</b></p>",
         "autoBotAdditionalInfo": "<i><p style='font-size: 11px;'>Segure SHIFT enquanto pressiona o botão 'Auto-Bot'.</p></i>",
@@ -440,6 +459,7 @@
         "noItems": "Você não possui traços"
       },
       "flaws": {
+        "relievedBy": "Aliviado por '{source}'",
         "headline": "Falhas",
         "noItems": "Você não possui falhas"
       },
@@ -484,6 +504,7 @@
       "museOf": "Muse of:"
     },
     "skills": {
+      "modifiedBy": "Modificado por '{source}'",
       "placeholders": {
         "specialization": "Especialização",
         "additionalSpec": "Sem Esp"
@@ -504,7 +525,7 @@
         "restInfo": {
           "headline": "Recarga",
           "subheadline1": "Geral",
-          "copy1": "Você precisa usar uma ação 'recarga' para recuperar as paradas. Escolha o tipo de recarga que você deseja usar clicando na caixa de seleção ao lado. Você tem 1 recarga longo e 2 recargas curtos por ciclo de 24 horas de tempo de jogo.",
+          "copy1": "Você precisa usar uma ação 'recarga' para recuperar as paradas. Use o botão de recarga para escolher o tipo de recarga que deseja usar; a bateria mostra quais ainda restam. Você tem 1 recarga longa e 2 curtas a cada ciclo de 24 horas de jogo.",
           "subheadline2": "Recarga Curta",
           "copy2": "Um recarga curto leva cerca de 10 minutos para o transumano comum e exige que ele não faça nada além de descansar, conversar e repousar. Isso exige biomods. Toscos levam até 1 hora.<p/><label class='resource-value'>Um recarga curto recupera 1d6 pontos de parada</label>",
           "subheadline3": "Recarga Longa",
@@ -512,7 +533,16 @@
         },
         "button": {
           "resetRest": "Redefinir Recargas",
-          "distribute": "Distribuir"
+          "distribute": "Distribuir",
+          "recharge": "Recarregar"
+        },
+        "dialog": {
+          "title": "Recarregar: {name}",
+          "headline": "Tipo de recarga",
+          "detail": "{time}, restam {count}"
+        },
+        "warnings": {
+          "noneLeft": "Não restam recargas neste ciclo."
         }
       },
       "insightSkills": {
@@ -619,6 +649,23 @@
       "skillMod": "Skill Mod"
     },
     "morph": {
+      "drone": {
+        "deploy": "Implantar",
+        "deployed": "Implantado",
+        "recall": "Recolher",
+        "writeOff": "Dar baixa",
+        "openSheet": "Abrir ficha do drone",
+        "outNote": "Implantado — Use a ficha do próprio drone",
+        "destroyed": "Quebrado. Conserte-o primeiro.",
+        "disabled": "Fora de ação: o dano alcançou a Durability.",
+        "folder": "Drones implantados",
+        "announce": { "deployed": "Implantei {drone}.", "recalled": "Recolhi {drone}.", "writtenOff": "{drone} quebrou e teve baixa." }
+      },
+      "jamming": {
+        "blocked": "Sem jamming no estado {condition}.",
+        "busy": "Já está fazendo jamming em outro corpo.",
+        "broken": "{body}: {condition}. O jamming é interrompido e o ego volta para {morph}."
+      },
       "currentMorph": {
         "headline": "Morfo Atual",
         "sleevedLabel": "Encapado",
@@ -635,6 +682,8 @@
           "label": "Chassi"
         },
         "durabilityLabel": "Durabilidade",
+        "damageLabel": "Dano / Durabilidade (Ferimentos)",
+        "heal": { "bio": "Curar", "synth": "Reparar", "info": "Desfragmentar" },
         "morphPointsLabel": "Pontos de Morfo",
         "morphPointsShortLabel": "MP",
         "movement": {
@@ -677,7 +726,8 @@
         "title": {
           "resleevingIntegration": "Resleeving: Integration Test",
           "resleevingStress": "Resleeving: Stress Test",
-          "jammingIntegration": "Jamming: Integration Test"
+          "jammingIntegration": "Jamming: Integration Test",
+          "dialog": "{task}: {name}"
         },
         "result": {
           "taskResleeve": "Resleeve",
@@ -685,6 +735,7 @@
           "taskStress": "Stress Test"
         },
         "announce": {
+          "rolled": "Os testes já foram rolados.",
           "title": {
             "sleeved": "Resleeved",
             "jammed": "Jammed"
@@ -722,6 +773,14 @@
       "armorLabel": "Armadura",
       "armorPlaceholder": "Sem Nome da Armadura",
       "stashedArmorLabel": "Armadura Guardada",
+      "peripherals": "Periféricos",
+      "internals": "Internos",
+      "weaponsLabel": "Armas",
+      "traitsLabel": "Traços",
+      "wareLabel": "Implantes",
+      "nothingCarried": "Este corpo não carrega nada",
+      "nothingBuiltIn": "Nada está embutido neste corpo",
+      "stash": { "label": "Esconderijo", "option": "Guardar no esconderijo", "emptyHeadline": "Seu esconderijo está vazio", "emptyCopy": "Tudo o que você deixa de lado vem parar aqui. Guarde um item no esconderijo com <i class='fa-solid fa-box-archive'></i> em um dos seus corpos, ou arraste-o para a sua ficha a partir do <i class='fas fa-atlas'></i> COMPÊNDIO." },
       "rangedLabel": "Armas de Distância",
       "rangedPlaceholder": "Sem Nome da Arma",
       "ccLabel": "Armas de Combate Próximo",
@@ -795,10 +854,12 @@
       "strainPlaceholder": "Nome da Subcepa",
       "descriptionPlaceholder": "Descreva seu monstro interior",
       "gammaHeadline": "Truques Gama",
+      "epsilonHeadline": "Truques Épsilon",
       "chiHeadline": "Truques Chi",
       "popUp": {
         "chiPushEndCopy": "Isso encerrará o efeito potencializado temporário do sleight.",
         "chiPushStartCopy": "Isso aumentará seu Grau de Infecção em 5 e fará um Teste de Infecção.",
+        "chiPushStartImmuneCopy": "Isso aumentará seu Grau de Infecção em 5.",
         "prerequisiteHeadline": "Vantagem Pré-requisito",
         "prerequisiteAddCopy": "Você não pode usar este sleight sem ter a vantagem correta. Deseja adicioná-la agora?",
         "prerequisiteUpgradeCopy": "Você não possui o nível de vantagem correto para usar este sleight. Deseja substituir seu nível de vantagem pelo correto?",
@@ -819,6 +880,10 @@
       "effect": {
         "physicalDamage": "Dano Físico:",
         "takeDamage": "Receba 1d6 de dano",
+        "physicalDamageButton": "1d6 de Dano Físico",
+        "stressDamage": "Estresse:",
+        "takeStress": "Receba 1d6 de estresse",
+        "stressDamageButton": "1d6 de Estresse",
         "frenzy": "Frenesi",
         "hallucination": "Alucinação",
         "other": "Outro",
@@ -906,10 +971,13 @@
         "against": "{sleight} ({target})"
       },
       "option": {
-        "socialTests": "Testes de perícias sociais contra o alvo",
-        "basiliskHacks": "Resistir a hacks basilisco",
+        "socialTests": "Empathic Scan",
+        "basiliskHacks": "Neural Hardening",
         "lostSense": "Depende de {sense}",
-        "visualCoordination": "Coordenação visual enquanto encara"
+        "visualCoordination": "Basilisk Stare",
+        "impersonate": "Personificar",
+        "creativity": "Enhanced Creativity",
+        "patterns": "Pattern Recognition"
       },
       "sustain": {
         "name": "Sustentando: {sleight} ({targets})",
@@ -928,6 +996,12 @@
         "damage": "dano",
         "rollTitle": "Curado"
       },
+      "control": {
+        "given": "{sleight} atingiu {target}. Enquanto durar, os jogadores de {async} agem por {target}: seu token e sua ficha são deles."
+      },
+      "foreign": {
+        "name": "Influência externa"
+      },
       "choice": {
         "recharge": "{sleight}: {target} pode usar a próxima ação complexa como recarga curta, sem o tempo habitual. Não concede recarga extra.",
         "errorGM": "{sleight} em {target}: um teste de perícia à sua escolha falha. Use o botão no cartão do teste antes do fim do efeito.",
@@ -936,6 +1010,18 @@
         "boostSkill": "{sleight} atingiu {target}. Escolha a perícia física a aumentar.",
         "boostSkillButton": "Escolher perícia",
         "boostCopy": "Qual perícia física o sleight aumenta?",
+        "lendSkill": "{sleight} atingiu {target}. Escolha a perícia que {target} recebe pela metade do valor.",
+        "lendSkillButton": "Escolher perícia",
+        "lendCopy": "Qual das suas perícias o sleight empresta, pela metade do valor?",
+        "noSkill": "{async} não tem nenhuma perícia para emprestar.",
+        "lendDisorder": "{sleight} atingiu {target}. Escolha o transtorno que {target} compartilha com você.",
+        "lendDisorderButton": "Escolher transtorno",
+        "calmDisorder": "{sleight} atingiu {target}. Escolha o transtorno aliviado.",
+        "calmDisorderButton": "Escolher transtorno",
+        "disorderHeader": "Escolha um transtorno",
+        "lendDisorderCopy": "Qual dos seus transtornos o alvo compartilha?",
+        "calmDisorderCopy": "Qual transtorno o sleight alivia?",
+        "noDisorder": "{name} não tem nenhum transtorno mental para escolher.",
         "failSkill": "{sleight} atingiu {target} com sucesso superior. Escolha como o erro age.",
         "failSkillButton": "Escolher",
         "alterDuration": "{sleight} atingiu {target}. Escolha uma droga ou toxina ativa.",
@@ -963,6 +1049,7 @@
         "skillChosen": "{sleight} em {target}: {skill}.",
         "effectName": "{sleight}: {skill}",
         "blocked": "{sleight} bloqueia {skill}: não pode ser usada, nem por padrão.",
+        "blockedForeign": "Uma influência externa bloqueia {skill}: não pode ser usada, nem por padrão.",
         "loseSense": "{sleight} atingiu {target}. Escolha o sentido perdido.",
         "loseSenseButton": "Escolher sentido",
         "senseHeader": "Escolher um sentido",
@@ -1068,7 +1155,59 @@
     },
     "item": {
 "morph": {
-"poolsHeadline": "Reservas"},
+"poolsHeadline": "Reservas", "morphImage": "Imagem do morfo", "morphImageInfo": "A imagem deste morfo na aba de morfo da ficha do personagem e em listas como o compêndio. Ela não muda o token.", "tokenImage": "Imagem do token", "tokenImageInfo": "A imagem que o token do personagem mostra enquanto ele ocupa este morfo: ao encapar, mudam o token protótipo e os tokens do personagem na cena ativa. Sem imagem, o token mostra a imagem própria do personagem."},
+      "query": {
+        "headline": "Consulta",
+        "tip": "A habilidade responde sim quando o alvo é o que alguma destas linhas procura.",
+        "recipient": "A resposta vai para",
+        "recipientTip": "Os jogadores do async e os GMs leem o que foi encontrado. Escolha só o GM para esconder dos jogadores.",
+        "recipients": {
+          "async": "O async",
+          "gm": "Só o GM"
+        },
+        "kind": "Procura",
+        "name": "Nome",
+        "tier": "No mínimo",
+        "remove": "Remover esta linha",
+        "kinds": {
+          "trait": "Trait",
+          "ware": "Ware",
+          "strainFamily": "Família de cepa",
+          "bodyKind": "Tipo de corpo",
+          "condition": "Condição",
+          "dose": "Dose em efeito"
+        },
+        "notes": {
+          "trait": "Sim quando o alvo tem um trait com este nome.",
+          "ware": "Sim quando o alvo tem ware com este nome.",
+          "strainFamily": "Sim quando o alvo tem este trait da família ou um superior. Um trait emprestado por uma dose não conta.",
+          "bodyKind": "Sim quando o corpo do alvo é deste tipo.",
+          "condition": "Sim quando o alvo está sob esta condição.",
+          "dose": "Sim quando uma dose com este nome age no alvo."
+        }
+      },
+      "rollOptions": {
+        "headline": "Bônus opcionais",
+        "tip": "Oferecido como caixa de seleção no diálogo de rolagem dos testes escolhidos, enquanto o item estiver em efeito.",
+        "name": "Nome",
+        "value": "Valor",
+        "tests": "Configurar",
+        "everyTest": "Todos os testes",
+        "knowSkills": "Perícias de Saber",
+        "specialSkills": "Perícias especiais",
+        "testsHeader": "{name}: testes",
+        "testsHint": "Marque os testes em que este bônus é oferecido. Sem nenhum marcado, ele é oferecido em todos.",
+        "other": "Outras perícias",
+        "otherHint": "Nomes de outras perícias, separados por vírgulas.",
+        "newName": "Novo bônus",
+        "remove": "Remover este bônus",
+        "offered": "Oferecido em: {tests}",
+        "group": {
+          "aptitudes": "Aptitude Checks",
+          "skills": "Perícias",
+          "kinds": "Perícias por tipo"
+        }
+      },
       "inducedChanges": {
         "headline": "Mudanças induzidas",
         "allActions": "em todas as ações",
@@ -1083,6 +1222,8 @@
         "rest": "na recuperação",
         "ignoreWounds": "Ignora {count} ferimento(s)",
         "ignoreTrauma": "Ignora {count} trauma(s)",
+        "atLeast": "{skill} pelo menos {value}",
+        "perSuperior": "{text}, {step} por sucesso superior",
         "psiArmor": "Concede armadura mental"
       },
       "general": {
@@ -1115,6 +1256,8 @@
         }
       },
       "traits": {
+        "disorder": "Transtorno mental",
+        "disorderTip": "Marca este traço como transtorno mental. Sleights que compartilham ou aliviam um transtorno oferecem apenas os traços marcados assim.",
         "traitShort": "Pos",
         "flawShort": "Neg",
         "typeLabel": "Tipo",
@@ -1160,6 +1303,7 @@
             "action": "Turnos de Ação",
             "minutes": "Minutos",
             "hours": "Horas",
+            "days": "Dias",
             "sustained": "Sustentada"
           },
           "modifierLabel": "Modificador de Infecção",
@@ -1186,6 +1330,31 @@
             "async": "Async",
             "both": "Ambos"
           },
+          "overTime": {
+            "headline": "Dano ao longo do tempo",
+            "tip": "Atinge o alvo quando o sleight faz efeito e depois a cada intervalo enquanto durar. A armadura não protege.",
+            "damage": "Dano por tique",
+            "interval": "Tique a cada",
+            "intervals": {
+              "turn": "Turno de ação",
+              "minute": "Minuto",
+              "hour": "Hora"
+            },
+            "halvedBy": "Reduzido à metade por",
+            "halvedByTip": "Ware no corpo do alvo que reduz à metade o dano de cada tique",
+            "pain": "Causa dor",
+            "painTip": "Cada tique deixa o alvo com um efeito de dor"
+          },
+          "field": {
+            "headline": "Campo",
+            "tip": "O sleight age sobre todos dentro de um raio ao redor do async em vez de alvos escolhidos",
+            "active": "Age como campo",
+            "activeTip": "Um sleight instantâneo alcança uma vez quem está dentro. Um duradouro age sobre um corpo enquanto ele estiver dentro; quem entra resiste uma vez por uso.",
+            "radius": "Raio (m)",
+            "radiusTip": "O alcance Close é de 10 metros; o push Increased Range o dobra",
+            "unresisted": "Sem teste para resistir",
+            "unresistedTip": "Todos dentro são afetados sem resistir"
+          },
           "repeatPerSuperior": {
             "label": "Multiplicar efeitos",
             "tip": "Cada sucesso superior aplica o efeito mais uma vez"
@@ -1195,6 +1364,10 @@
             "tip": "Adicionar efeito especial em acerto bem-sucedido",
             "select": "- Selecionar -",
             "boostSkill": "Aumentar uma perícia física",
+            "lendSkill": "Emprestar uma perícia do async",
+            "lendDisorder": "Compartilhar um transtorno do async",
+            "calmDisorder": "Aliviar um transtorno do alvo",
+            "control": "Dar o controle sobre o alvo",
             "blockSkill": "Bloquear perícia",
             "failSkill": "Induzir erro",
             "recharge": "Recarga rápida",
@@ -1202,7 +1375,8 @@
             "shockEffect": "Efeito de choque",
             "painEffect": "Efeito de dor",
             "loseSense": "Tirar um sentido",
-            "eyeContact": "Termina se o alvo for atacado ou movido"
+            "eyeContact": "Termina se o alvo for atacado ou movido",
+            "query": "Responder a uma pergunta sobre o alvo"
           },
           "condition": {
             "label": "Condição",
@@ -1526,6 +1700,73 @@
           }
         }
       },
+      "visual": {
+        "sensors": {
+          "notice": "{actor} carrega {count} Portable Sensor sem tipo. Um Portable Sensor agora é um sensor de um só tipo e dá a visão desse tipo. Escolha de que tipo é cada um.",
+          "button": "Atribuir tipos de sensor",
+          "title": "Portable Sensors",
+          "hint": "Escolha o tipo de cada sensor. Um sensor sem tipo fica como está e não dá nenhuma visão.",
+          "none": "Ainda sem tipo",
+          "assign": "Atribuir",
+          "nothingLeft": "{actor} não carrega mais nenhum Portable Sensor sem tipo."
+        },
+        "headline": "Modificador visual",
+        "effectName": "Modificador visual",
+        "add": "Adicionar modificador visual",
+        "type": "Tipo",
+        "typeSense": "Sentido",
+        "typeHidden": "Oculto de",
+        "hiddenAdd": "Adicionar visão ou sentido",
+        "customEffects": "Efeitos personalizados",
+        "details": "Detalhes",
+        "remove": "Remover",
+        "groupSenses": "Sentidos",
+        "groupStates": "Aprimoramentos",
+        "custom": "Personalizado",
+        "diverges": "*Este sentido difere do padrão do sistema. Ele não será salvo se você mudar para outro sentido padrão do sistema.",
+        "secretKey": "Chave secreta",
+        "tacnetHint": "Usuários de TacNet com a mesma chave secreta veem uns aos outros.",
+        "dialog": {
+          "title": "Detalhes do sentido",
+          "name": "Nome",
+          "effect": "Efeito",
+          "range": "Alcance (m)",
+          "enhancedHint": "Até onde a visão normal e a visão de baixa luminosidade enxergam com clareza.",
+          "field": "Campo de visão",
+          "fieldForward": "Para a frente",
+          "fieldAllRound": "Ao redor",
+          "through": "Atravessa paredes",
+          "weakens": "Enfraquece após",
+          "weakensUnit": "paredes",
+          "weakensHint": "Deixado vazio, atravessa qualquer número de paredes sem perda.",
+          "shadows": "Bloqueado por corpos",
+          "echoes": "Refletido por paredes",
+          "findsInvisible": "Encontra o invisível",
+          "targets": "Reconhece",
+          "targetsAll": "Todos",
+          "targetsLiving": "Corpos vivos",
+          "targetsElectric": "Máquinas",
+          "extra": "Alcance extra (m)",
+          "extraHint": "Além do alcance o mapa aparece desfocado e não é lembrado; outros ainda são reconhecidos ali. Vazio, não há nenhum.",
+          "bodies": "Tipos de corpo",
+          "bodiesAdd": "Adicionar tipo de corpo",
+          "bodiesAll": "Todo corpo",
+          "body": {
+            "biomorph": "Biomorfo",
+            "animal": "Animal inteligente",
+            "synthmorph": "Sintemorfo",
+            "bot": "Bot",
+            "vehicle": "Veículo"
+          },
+          "highlightedBy": "Destacado por",
+          "highlightedByHint": "Quem usa um destes agora, ou tem um destes estados, vê uma aura de ondas ao redor de quem usa este sentido.",
+          "highlightedByNone": "Ninguém",
+          "needsNone": "Nada",
+          "choiceAdd": "Adicionar visão, sentido ou estado",
+          "needs": "Precisa de",
+          "save": "Salvar"
+        }
+      },
       "ware": {
         "table": {
           "type": {
@@ -1588,8 +1829,7 @@
         },
         "skillSetup": {
           "headline": "Perícias especiais",
-          "none": "Nenhuma escolhida",
-          "button": "Escolher"
+          "none": "Nenhuma escolhida"
         }
       }
     },
@@ -1613,11 +1853,42 @@
           "penetration": "Penetração",
           "duration": "Duração",
           "target": "Alvo Adicional",
+          "exsurgentHeadline": "Psi Exsurgent",
+          "costMoxie": "Forçar custa 1 Moxie.",
+          "costThreat": "Forçar custa 1 ponto de Threat Pool.",
           "infectionDamage": "A Infecção te causa dano de",
           "infectionInfluence": "A Infecção te influencia",
           "infectionTries": "A Infecção amplia o controle",
           "infectionTakeover": "infection takeover",
-          "effectReceived": "Efeito recebido"
+          "effectReceived": "Efeito recebido",
+          "influenceChoice": "O Mestre escolhe a influência",
+          "chosenByGm": "Escolhida pelo Mestre",
+          "controlledChoice": "Escolha a influência por 1 Moxie ou deixe que seja rolada",
+          "controlledRoll": "Rolar a influência",
+          "controlledRolled": "A influência é rolada.",
+          "chosenForMoxie": "Escolhida por 1 Moxie",
+          "critExtra": "A Infecção também escolhe:",
+          "checkoutTime": "Checkout Time",
+          "checkoutTimeRule": "A infecção espera sua vez. Na próxima recarga longa ou perda de consciência do assíncrono, ela pode assumir o controle do corpo. O que ela faz nesse tempo cabe ao Mestre, e o personagem pode não perceber de imediato.",
+          "checkoutTimePending": "Checkout Time aguarda a próxima recarga longa ou perda de consciência.",
+          "checkoutTimeSleep": "Checkout Time: a Infecção estava desperta enquanto {name} dormia.",
+          "checkoutTimeUnconscious": "Checkout Time: a Infecção estava desperta enquanto {name} estava inconsciente.",
+          "checkoutTimeTell": "O que ela fez nesse tempo cabe ao Mestre.",
+          "interference": "Interference",
+          "interferenceRule": "Uma vez, num momento crítico escolhido pelo Mestre, a infecção atrapalha um teste: Teste de VON contra Índice de Infecção + 30. Se a infecção vencer, o teste é uma falha crítica e nenhuma reserva pode ser gasta nele.",
+          "interferencePending": "Interference aguarda o seu momento.",
+          "interferenceButton": "Interference",
+          "interferenceNote": "A infecção interferiu.",
+          "interferenceCheck": "Rolar VON contra a Infecção",
+          "interferenceWins": "A Infecção vence: o teste se torna uma falha crítica.",
+          "interferenceLoses": "A Infecção perde: o teste se mantém.",
+          "gripLost": "A Infecção perde o controle.",
+          "immuneUntilLongRecharge": "Imune a influências até a próxima recarga longa",
+          "immuneUntilRecharge": "Imune a influências até a próxima recarga",
+          "immuneRiseLong": "A Infecção aumenta, mas você está imune à influência dela até a sua próxima recarga longa.",
+          "immuneRise": "A Infecção aumenta, mas você está imune à influência dela até a sua próxima recarga.",
+          "unusualAura": "Unusual Aura: o psi de {name} se manifesta à vista de todos.",
+          "interferenceInfection": "A Infecção interfere"
         },
         "ignoreInfection": "Ignorar Infecção",
         "usePool": "Usar",
@@ -1789,6 +2060,8 @@
           "exoticMorphology": "Exotic Morphology"
         },
         "augmentations": "Aumentos",
+        "traitOptions": "Traços",
+        "resistInfection": "contra a infecção exsurgent",
         "dodgeCoverLabel": "Esquivar atrás de cobertura",
         "fullDefenseLabel": "Defesa total (+30)",
         "psi": {
@@ -1813,7 +2086,8 @@
           "payload": "Carga",
           "noPayload": "Sem carga"
         },
-        "sleightOptions": "Habilidades psi"
+        "sleightOptions": "Habilidades psi",
+        "foreignOptions": "Influências externas"
       },
       "successType": {
         "success": "Sucesso",
@@ -1874,6 +2148,7 @@
           "pushingSleight": "Empurrando {name}",
           "pushedSleightFeedback": "Truque Empurrado",
           "pushedLabel": "Empurrado",
+          "epsilonWitness": "Quem testemunha um truque psi-épsilon faz um Stress Test (SV 1d10, metade com um sucesso).",
           "autoLabel": "Auto",
           "autoPushTooltip": "Push Automático",
           "actorGone": "O personagem ao qual este teste de infecção pertence não existe mais.",
@@ -1881,9 +2156,20 @@
           "blockedByDrug": "Uma droga está bloqueando seu psi.",
           "substrateBlockedTooltip": "Psi precisa de um cérebro biológico",
           "substrateMismatch": "Cérebro biológico em um corpo sintético",
+          "psiDefense": "Psi Defense",
+          "psiVulnerability": "Psi Vulnerability",
+          "jammed": "Interferência psi",
           "touch": "Toque",
           "cyberbrain": "Alvo com cibercérebro",
+          "animal": "O alvo é um animal",
           "range": "Alcance psi: {band} ({distance} m)"
+        },
+        "weapon": { "equipped": "Meu {morph} agora carrega uma arma." },
+        "item": {
+          "gear": "Eu equipei {morph} com equipamento.",
+          "drug": "Eu equipei {morph} com drogas.",
+          "ammo": "Eu equipei {morph} com munição.",
+          "grenade": "Eu equipei {morph} com granadas."
         },
         "armor": {
           "equipped": "Eu equipei {morph} com uma armadura."
@@ -2051,9 +2337,12 @@
       "selectBody": {
         "header": "Selecionar Corpo",
         "copy": "Este item está vinculado a um corpo. Escolha qual deve recebê-lo.",
+        "copyStash": "Guarde o item no seu esconderijo ou coloque-o em um dos seus corpos.",
         "placeholder": "- Selecionar Corpo -",
         "placeholderEgo": "- Selecionar Ego -"
       },
+      "bodyItems": { "header": "O que acontece com o que ele carrega?", "copy": "Você vai apagar {body}, que ainda carrega itens. Guarde-os no seu esconderijo ou apague-os junto com {body}." },
+      "healBody": { "copy": "{body} tem {value} de dano e {wounds} ferimentos." },
       "reassignArmor": {
         "header": "Reatribuir Armadura",
         "copy": "Você está prestes a excluir {body}, que tem Armadura atribuída a ele. Guarde-a para mais tarde, ou exclua-a junto com {body}."
@@ -2110,6 +2399,23 @@
       }
     },
     "chat": {
+      "modify": {
+        "swap": "Trocar dados",
+        "upgrade": "Melhorar rolagem",
+        "downgrade": "Atenuar falha crítica",
+        "infoTitle": "Melhorar ou trocar?",
+        "infoTitleSwap": "Por que trocar dados?",
+        "infoTitleUpgrade": "Por que melhorar a rolagem?",
+        "explain": {
+          "choice": "<p>Sua rolagem de <strong>{die}</strong> é um caso limite: você pode tanto <strong>melhorá-la</strong> quanto <strong>trocar</strong> seus dados, mas recomendamos <strong>{recommended}</strong>. O sistema sempre recomenda o melhor resultado. É assim que ele decide:</p><p><strong>Trocar dados:</strong> seu {die} viraria <strong>{swap}</strong>, que não alcança <strong>{threshold}</strong>, onde começa o próximo resultado melhor.</p><p><strong>Melhorar rolagem:</strong> melhorar seu {die} dá um resultado melhor, <strong>{upgraded}</strong> em vez de <strong>{rolled}</strong>. É a melhor escolha, a menos que o teste seja oposto: aí talvez você prefira garanti-lo com a rolagem mais alta.</p>",
+          "swapLevel": "<p>Trocando, sua rolagem de <strong>{die}</strong> vira <strong>{swap}</strong>: uma rolagem mais alta <em>e</em> um resultado melhor, <strong>{swapped}</strong> em vez de <strong>{rolled}</strong>.</p><p>Uma melhoria chegaria no máximo ao mesmo resultado com a rolagem mais baixa, por isso o sistema oferece só <strong>{recommended}</strong>.</p>",
+          "swapFailure": "<p>Sua rolagem de <strong>{die}</strong> dá <strong>{rolled}</strong>. Trocando, ela vira <strong>{swap}</strong>, ou seja <strong>{swapped}</strong>.</p><p>Um ponto de reserva só pode melhorar um sucesso, então trocar é a única forma de melhorar esta rolagem.</p>",
+          "swapHigher": "<p>Sua rolagem de <strong>{die}</strong> já dá <strong>{rolled}</strong>, o melhor resultado que uma melhoria alcança, por isso o sistema não oferece melhoria.</p><p>Trocando, ela vira <strong>{swap}</strong>: o mesmo resultado com uma rolagem mais alta. Isso te protege num teste oposto, onde vence a rolagem mais alta.</p>",
+          "upgradeSwapLower": "<p>Trocando, sua rolagem de <strong>{die}</strong> viraria <strong>{swap}</strong>: uma rolagem mais baixa que dá <strong>{swapped}</strong>. Isso não melhora nada, por isso o sistema oferece só <strong>{recommended}</strong>, que te dá <strong>{upgraded}</strong> em vez de <strong>{rolled}</strong>.</p>",
+          "upgradeSwapFails": "<p>Trocando, sua rolagem de <strong>{die}</strong> viraria <strong>{swap}</strong>, acima do seu número-alvo: <strong>{swapped}</strong>. Por isso o sistema oferece só <strong>{recommended}</strong>, que te dá <strong>{upgraded}</strong> em vez de <strong>{rolled}</strong>.</p>",
+          "upgradeBadLuck": "<p>Bad Luck impede você de trocar os dados, por isso o sistema oferece só <strong>{recommended}</strong>, que te dá <strong>{upgraded}</strong> em vez de <strong>{rolled}</strong>.</p>"
+        }
+      },
       "dose": {
         "taken": "Tomei uma dose de <strong>{name}</strong>",
         "renewed": "Tomei outra dose de <strong>{name}</strong>, o que reinicia sua duracao",
@@ -2192,6 +2498,10 @@
         "applyDose": "Aplicar dose aos alvos selecionados",
         "applyTargets": "Aplicar aos alvos selecionados",
         "targets": "Alvos: {names}",
+        "sweepPending": "Todos os alvos afetados devem resistir ao sleight. Os resultados ainda estão pendentes.",
+        "sweepFound": "{name} percebe {count} seres vivos.",
+        "sweepFoundMachines": "{name} percebe {count} máquinas.",
+        "sweepFoundBodies": "{name} percebe {count} corpos.",
         "chooseTarget": "Escolher alvo",
         "rollDamage": "Rolar dano",
         "damageWithoutTarget": "Dano sem alvo",
@@ -2303,6 +2613,7 @@
         "dodge": "Esquivar",
         "parry": "Aparar",
         "rollAll": "Esquivar o resto",
+        "resistRest": "Resistir o resto",
         "outcome": {
           "hit": "Acerto",
           "half": "Esquiva parcial: meia dose",
@@ -2320,8 +2631,19 @@
         "severalTargets": "Vários alvos",
         "resist": "Resistir ({aptitude})",
         "yield": "Não resistir",
-        "lockedOut": "Crítico: o async fica bloqueado desta mente até se recuperar.",
-        "touchLabel": "{name} por toque",
+        "lockedOut": "Crítico: a influência não pode alcançar esta mente de novo até que sua origem se recupere.",
+        "identify": "Identificar a influência",
+        "resisted": "Resistiu à influência externa.",
+        "notResisted": "Não resistiu à influência externa.",
+        "identified": "Você também identificou o sleight:",
+        "notIdentified": "Você não conseguiu identificar o sleight.",
+        "headlineWill": "Resistir a uma influência externa",
+        "headlineTouch": "Defender-se de um toque",
+        "aware": {
+          "none": "A influência passa despercebida.",
+          "something": "Você percebe a influência externa.",
+          "source": "A influência parece estar ligada a {source}."
+        },
         "cover": "Foi para a cobertura",
         "remainCover": "Permanece na cobertura",
         "blastDistance": "a {distance} m do centro",
@@ -2341,6 +2663,7 @@
         "mitigated": "{name} usou um ponto de {pool} para suavizar a falha"
       },
       "damage": {
+        "pain": "{name} sente dor e deve fugir com a próxima ação completa",
         "appliedPhysical": "{name} sofre {taken} de dano e {wounds} ferimentos",
         "appliedMental": "{name} sofre {taken} de estresse e {wounds} traumas",
         "attackHit": "{name}: {share} - {armor} de armadura ({armorType}) = {damage}, {woundsTaken}",
@@ -2354,6 +2677,11 @@
         "amountStress": "{value} de estresse",
         "amountTraumas": "{value} traumas",
         "blastFalloff": "{name} ({distance} m, -{falloff} VD)"
+      },
+      "query": {
+        "yes": "{sleight} encontra em {target}: {found}.",
+        "no": "{sleight} não encontra nada em {target}.",
+        "gmOnly": "Só o GM vê esta resposta."
       },
       "psiTouch": {
         "headline": "Ataque psi de toque ({sleight})",
@@ -2369,6 +2697,7 @@
       "psi": {
         "effect": {
           "takeDamage": "O vírus se volta contra o hospedeiro: a infecção causa 1d6 de dano, ou 2d6 se o sleight foi forçado.",
+          "takeStress": "O vírus se volta contra a mente do hospedeiro: a infecção causa 1d6 de estresse, ou 2d6 se o sleight foi forçado.",
           "frenzy": "Você perde o controle e ataca o que estiver mais perto até o acesso passar.",
           "hallucination": "A infecção lhe apresenta imagens, sons ou presenças que não existem.",
           "enhancedBehaviour": {
@@ -2562,6 +2891,8 @@
         "reachOut": "Não deixe de entrar em contato, agente!",
         "migrate": "Migrar agora!",
         "close": "Fechar sem migrar",
+        "vision": "Migrar e atualizar a visão",
+        "visionHint": "“Migrar e atualizar a visão” também liga a visão de todos os personagens existentes e de todos os drones em campo: nos tokens deles em todas as cenas e nos que forem colocados daqui em diante. Cada cena com visão de tokens recebe iluminação global que se apaga acima de uma escuridão de 0,4, como as cenas novas. Personagens e drones novos já enxergam por conta própria. Sem isso, você liga a visão de um token nas configurações dele.",
         "unreadableRanges": "Estes alcances de armas não puderam ser lidos como metros e foram mantidos. Insira-os como número na ficha da arma:<br>{list}"
       }
     },
@@ -2585,18 +2916,54 @@
       "itemAttachment": {
         "itemAddedEgo": "Adicionado: {name}.",
         "itemAddedToBody": "Adicionado a {body}: {name}.",
+        "itemReceived": "Você recebeu um item ({name}) de {actor}.",
         "noBodyTrait": "Nenhum corpo presente. O Trait não pode ser adicionado.",
         "noBodyWare": "Nenhum corpo presente. A Ware não pode ser adicionada.",
         "noBodyArmor": "Nenhum corpo presente. A Armadura não pode ser adicionada.",
         "noOtherBodyArmor": "Não há outro corpo para reatribuir esta Armadura.",
+        "noOtherBody": "Não há outro corpo para onde mover este item.",
+        "noBody": "Nenhum corpo presente. O item não pode ser equipado.",
         "itemRebound": "{name} reatribuída a {body}.",
         "unknownTraitType": "Tipo de Trait desconhecido. Selecione pelo menos uma opção - ego ou morfo - para usar este trait.",
         "enhancementsAdded": "{count} aprimoramento(s) adicionado(s) a {body}."
       }
     },
+    "senses": {
+      "sensedKind": {
+        "biomorph": "Biomorph",
+        "animal": "Animal",
+        "cyberbrain": "Biomorph com cyberbrain",
+        "synthmorph": "Synthmorph",
+        "bot": "Bot",
+        "vehicle": "Veículo"
+      },
+      "infrared": "Infravermelho",
+      "lidar": "Lidar",
+      "tRay": "Raios T",
+      "xRay": "Raios X",
+      "radar": "Radar",
+      "sonar": "Sonar",
+      "electricalSense": "Sentido elétrico",
+      "egoSense": "Sentido do ego",
+      "normal": "Visão normal",
+      "lowLight": "Visão de baixa luminosidade",
+      "custom": "Personalizada",
+      "enhancedVision": "Visão aprimorada",
+      "vision360": "Visão de 360°",
+      "tacnet": "TacNet",
+      "emissions": "Emissões",
+      "shielded": {
+        "label": "Blindada",
+        "hint": "Barra os sentidos que normalmente atravessam paredes e só perdem alcance: T-Ray, X-Ray, Radar e Electrical Sense. O Sonar não encontra nada depois de um canto desta parede."
+      },
+      "hud": {
+        "lampOn": "Lanterna: ligada",
+        "lampOff": "Lanterna: desligada"
+      }
+    },
     "targeting": {
       "needsGM": "Algumas funções ficam bloqueadas enquanto não houver um mestre conectado, pois poderiam causar erros no sistema e a perda de itens como munição ou granadas. Elas voltam a funcionar assim que um mestre estiver presente.",
-      "tacnetVision": "Tacnet",
+      "awareness": "Percepção",
       "cancelHint": "Pressione ESC ou clique com o botão direito sem alvos para cancelar.",
       "confirmHint": "Clique direito para confirmar",
       "remaining": "Restam {count} alvos",
@@ -2694,11 +3061,23 @@
       },
       "noteText": "{name}: {note}",
       "notApplied": "{name} (Não aplicado)",
+      "slotNames": { "unconsciousDead": "Inconsciente/Morto", "impaired": "Impaired" },
       "notes": {
         "blinded": "um teste de Perceber antes de cada ataque; se falhar, o ataque erra direto com 50%",
         "deafened": "−3 na Iniciativa e −30 em Perceive",
         "grappled": "Fray −30 contra ataques de fora do agarrão",
-        "prone": "oponentes em corpo a corpo +20, disparos de Range ou mais longe −10"
+        "prone": "oponentes em corpo a corpo +20, disparos de Range ou mais longe −10",
+        "unconscious": "fora do combate e indefeso até ser acordado; pulado na ordem de turnos",
+        "dead": "morto ou destruído quando o dano alcança o Death Rating; fora do combate",
+        "unconsciousDead": "fora do combate: inconsciente até ser acordado, morto quando o dano alcança o Death Rating",
+        "incapacitated": "nenhuma ação, Fray incluído; vem sozinho quando o dano alcança a Durability",
+        "immobilized": "nenhuma ação física, Fray incluído",
+        "impaired": "três níveis, Impaired 1 a 3: −10, −20 ou −30 em todas as ações",
+        "impaired10": "−10 em todas as ações",
+        "impaired20": "−20 em todas as ações",
+        "impaired30": "−30 em todas as ações",
+        "dazed": "nenhuma ação além de um movimento básico e defender-se",
+        "stunned": "−30 em ações físicas e −10 em ações mentais"
       },
       "blocked": "{condition}: nenhum teste pode ser feito.",
       "blockedPhysical": "{condition}: nenhuma ação física é possível.",

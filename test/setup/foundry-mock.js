@@ -239,6 +239,33 @@ function buildModel() {
   return model;
 }
 
+const OWNER_LEVEL = 3;
+
+/**
+ * Whether the current user may change a document of an actor, or a world document: a GM always,
+ * anyone else with OWNER. A document that names no ownership at all counts as owned, so tests that
+ * never set ownership keep acting as the owner.
+ * @param {Object} doc - The actor, or a parentless document
+ * @returns {Boolean} True when the user owns it
+ */
+function userOwns(doc) {
+  const levels = doc?.ownership ?? {};
+  if (global.game.user.isGM || !Object.keys(levels).length) return true;
+  return (levels[global.game.user.id] ?? levels.default ?? 0) >= OWNER_LEVEL;
+}
+
+/**
+ * Refuses a change the way Foundry's server does when the user lacks the right to it.
+ * @param {Object} doc - The document to change
+ * @param {String} action - create, update or delete
+ * @param {String} [documentName] - The document type named in the error
+ * @returns {void}
+ */
+function refuseUnlessOwner(doc, action, documentName = doc.documentName) {
+  if (doc.isOwner) return;
+  throw new Error(`User ${global.game.user.name} lacks permission to ${action} ${documentName}`);
+}
+
 /**
  * An array-flavoured Map, standing in for Foundry's EmbeddedCollection.
  */
@@ -309,30 +336,54 @@ class MockDocument {
     return getProperty(this.flags, `${scope}.${key}`);
   }
 
+  // An embedded document belongs to its actor's owners.
+  get isOwner() {
+    return userOwns(this.actor ?? this);
+  }
+
+  // Foundry's check of what a given user may do with the document.
+  testUserPermission(user, permission) {
+    const levels = (this.actor ?? this).ownership ?? {};
+    if (user?.isGM || !Object.keys(levels).length) return true;
+    const needed = { NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: OWNER_LEVEL }[permission] ?? permission;
+    return (levels[user?.id] ?? levels.default ?? 0) >= needed;
+  }
+
   async setFlag(scope, key, value) {
+    refuseUnlessOwner(this, "update");
     setProperty(this.flags, `${scope}.${key}`, value);
     setProperty(this._source, `flags.${scope}.${key}`, value);
     return this;
   }
 
   async unsetFlag(scope, key) {
+    refuseUnlessOwner(this, "update");
     setProperty(this.flags, `${scope}.${key}`, undefined);
     return this;
   }
 
   async update(changes = {}, options = {}) {
+    refuseUnlessOwner(this, "update");
     global.Hooks.callAll(`preUpdate${this.documentName}`, this, changes, options, global.game.user.id);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value instanceof ForcedDeletion) {
+    for (const [key, given] of Object.entries(changes)) {
+      // Foundry validates ownership as a map of levels, so a single entry cannot be deleted.
+      if (given instanceof ForcedDeletion && key.startsWith("ownership")) throw new Error(`${key}: is not a mapping of user IDs and document permission levels`);
+      if (given instanceof ForcedDeletion) {
         deleteProperty(this._source, key);
         deleteProperty(this, key);
         continue;
+      }
+      const value = given instanceof ForcedReplacement ? deepClone(given.value) : given;
+      if (given instanceof ForcedReplacement) {
+        deleteProperty(this._source, key);
+        deleteProperty(this, key);
       }
       setProperty(this._source, key, value);
       setProperty(this, key, value);
     }
     (this.actor ?? this).prepareData?.();
-    global.Hooks.callAll(`update${this.documentName}`, this, changes, options, global.game.user.id);
+    // Foundry hands the update hook the change expanded, whichever way it was written.
+    global.Hooks.callAll(`update${this.documentName}`, this, expandObject(changes), options, global.game.user.id);
     await new Promise(resolve => setTimeout(resolve, 0));
     return this;
   }
@@ -341,13 +392,14 @@ class MockDocument {
   // collection is modelled here, which is all the system creates and deletes at runtime.
   // Foundry re-prepares the owning actor before the lifecycle hooks fire, which is what lets a
   // hook read pool totals that already reflect the new effect.
-  async createEmbeddedDocuments(documentName, dataArray = []) {
+  async createEmbeddedDocuments(documentName, dataArray = [], options = {}) {
     if (documentName !== "ActiveEffect") return [];
+    refuseUnlessOwner(this, "create", documentName);
     const created = dataArray.map(data => new MockActiveEffect(data, { parent: this }));
-    for (const effect of created) global.Hooks.callAll("preCreateActiveEffect", effect, {}, {}, global.game.user.id);
+    for (const effect of created) global.Hooks.callAll("preCreateActiveEffect", effect, {}, options, global.game.user.id);
     this.effects.push(...created);
     this.prepareData?.();
-    for (const effect of created) global.Hooks.callAll("createActiveEffect", effect, {}, global.game.user.id);
+    for (const effect of created) global.Hooks.callAll("createActiveEffect", effect, options, global.game.user.id);
     this.actor?.prepareData?.();
     await new Promise(resolve => setTimeout(resolve, 0));
     return created;
@@ -355,6 +407,7 @@ class MockDocument {
 
   async deleteEmbeddedDocuments(documentName, ids = [], options = {}) {
     if (documentName !== "ActiveEffect") return [];
+    refuseUnlessOwner(this, "delete", documentName);
     const removed = this.effects.filter(effect => ids.includes(effect.id));
     for (const effect of removed) global.Hooks.callAll("preDeleteActiveEffect", effect, options, global.game.user.id);
     this.effects = this.effects.filter(effect => !ids.includes(effect.id));
@@ -414,6 +467,24 @@ class MockActiveEffect {
     return this.system.changes;
   }
 
+  // Foundry's plain data copy of the effect, its statuses as an array.
+  toObject() {
+    return deepClone({
+      _id: this.id, name: this.name, disabled: this.disabled, transfer: this.transfer, statuses: Array.from(this.statuses ?? []),
+      duration: this.duration, start: this.start, showIcon: this.showIcon, description: this.description, origin: this.origin,
+      img: this.img, flags: this.flags, system: { changes: this.changes }
+    });
+  }
+
+  get documentName() {
+    return "ActiveEffect";
+  }
+
+  get isOwner() {
+    const parent = this.parent;
+    return userOwns(parent?.actor ?? parent);
+  }
+
   // Foundry's own helper, which fills every field of the start stamp rather than just the time.
   static getEffectStart() {
     return { time: global.game.time.worldTime, combat: null, combatant: null, initiative: null, round: null, turn: null };
@@ -435,6 +506,7 @@ class MockActiveEffect {
   // Foundry lets an effect be updated in place; dotted keys reach into nested fields the way
   // "duration.expired" does when a dose's clock is restarted.
   async update(changes = {}) {
+    refuseUnlessOwner(this, "update");
     global.Hooks.callAll("preUpdateActiveEffect", this, changes, {}, global.game.user.id);
     for (const [key, value] of Object.entries(changes)) setProperty(this, key, deepClone(value));
     const owner = this.parent?.actor ?? this.parent;
@@ -470,6 +542,11 @@ function applyChange(target, change, model) {
 
   if (change.type === "override") {
     if (delta !== current) setProperty(target, change.key, delta);
+    return;
+  }
+  if (change.type === "upgrade" || change.type === "downgrade") {
+    if (!["number", "boolean"].includes(getType(current))) return;
+    if (change.type === "upgrade" ? delta > current : delta < current) setProperty(target, change.key, delta);
     return;
   }
   if (change.type !== "add") return;
@@ -534,15 +611,12 @@ class MockActor extends MockDocument {
     return this.isToken ? this.parent : null;
   }
 
-  get isOwner() {
-    return true;
-  }
-
   // Items are embedded documents too, and the system creates, updates and deletes them at runtime
   // for stacking, reloading and using up a consumable. Anything else still goes to MockDocument,
   // which models the ActiveEffect collection.
-  async createEmbeddedDocuments(documentName, dataArray = []) {
-    if (documentName !== "Item") return super.createEmbeddedDocuments(documentName, dataArray);
+  async createEmbeddedDocuments(documentName, dataArray = [], options = {}) {
+    if (documentName !== "Item") return super.createEmbeddedDocuments(documentName, dataArray, options);
+    refuseUnlessOwner(this, "create", "Item");
 
     const created = [];
     for (const data of dataArray) {
@@ -567,6 +641,7 @@ class MockActor extends MockDocument {
 
   async updateEmbeddedDocuments(documentName, updates = []) {
     if (documentName !== "Item") return super.updateEmbeddedDocuments?.(documentName, updates) ?? [];
+    refuseUnlessOwner(this, "update", "Item");
 
     const updated = [];
     for (const { _id, ...changes } of updates) {
@@ -581,6 +656,7 @@ class MockActor extends MockDocument {
 
   async deleteEmbeddedDocuments(documentName, ids = [], options = {}) {
     if (documentName !== "Item") return super.deleteEmbeddedDocuments(documentName, ids, options);
+    refuseUnlessOwner(this, "delete", "Item");
 
     const removed = ids.map(id => this.items.get(id)).filter(Boolean);
     for (const item of removed) global.Hooks.callAll("preDeleteItem", item, {}, global.game.user.id);
@@ -727,6 +803,7 @@ class MockChatMessage {
   }
 
   async delete() {
+    refuseUnlessOwner(this, "delete", "ChatMessage");
     global.game.messages.delete(this.id);
     const index = createdMessages.indexOf(this);
     if (index >= 0) createdMessages.splice(index, 1);
@@ -735,6 +812,7 @@ class MockChatMessage {
 
   // Foundry lets the author or a GM change a message; dotted keys reach into flags.
   async update(changes = {}) {
+    refuseUnlessOwner(this, "update", "ChatMessage");
     for (const [key, value] of Object.entries(changes)) setProperty(this, key, deepClone(value));
     global.Hooks.callAll("updateChatMessage", this, changes, {}, global.game.user.id);
     return this;
@@ -806,7 +884,12 @@ function getHandlebars() {
   const handlebars = require("handlebars");
   if (handlebarsReady) return handlebars;
   handlebars.registerHelper({
-    localize: value => (typeof value === "string" ? global.game.i18n.localize(value) : value),
+    // Like Foundry's: hash arguments make it a format call.
+    localize: (value, options) => {
+      if (typeof value !== "string") return value;
+      const hash = options?.hash ?? {};
+      return Object.keys(hash).length ? global.game.i18n.format(value, hash) : global.game.i18n.localize(value);
+    },
     eq: (a, b) => a === b,
     ne: (a, b) => a !== b,
     lt: (a, b) => a < b,
@@ -940,6 +1023,7 @@ global.foundry = {
     isNewerVersion,
     randomID,
     isEmpty: value => !value || Object.keys(value).length === 0,
+    debounce: fn => fn,
     logCompatibilityWarning: () => {}
   },
   abstract: {
@@ -983,6 +1067,10 @@ global.foundry = {
       ObjectField: class ObjectField {
         constructor(options = {}) { this.options = options; }
         getInitialValue() { return this.options.initial ?? {}; }
+      },
+      SetField: class SetField {
+        constructor(element, options = {}) { this.element = element; this.options = options; }
+        getInitialValue() { return this.options.initial ?? []; }
       },
       ArrayField: class ArrayField {
         constructor(element, options = {}) { this.element = element; this.options = options; }
@@ -1045,7 +1133,8 @@ global.CONST = {
   TOKEN_DISPOSITIONS: { NEUTRAL: 0, FRIENDLY: 1, HOSTILE: -1 },
   ACTIVE_EFFECT_MODES: { ADD: 2, OVERRIDE: 5 },
   ACTIVE_EFFECT_SHOW_ICON: { NEVER: 0, CONDITIONAL: 1, ALWAYS: 2 },
-  DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 }
+  DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 },
+  EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20 }
 };
 
 global.CONFIG = {
@@ -1121,6 +1210,9 @@ Object.defineProperty(global.game.eclipsephase, "api", {
     apiOverride = value;
   }
 });
+
+// Foundry's ActiveEffect system model, which the system's own effect model extends.
+global.foundry.data.ActiveEffectTypeDataModel = class ActiveEffectTypeDataModel extends global.foundry.abstract.TypeDataModel {};
 
 global.fromUuid = async uuid => uuidRegistry.get(uuid) ?? null;
 global.fromUuidSync = uuid => uuidRegistry.get(uuid) ?? null;

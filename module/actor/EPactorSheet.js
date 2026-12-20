@@ -2,7 +2,7 @@ import { armedExplosives, detonateArmed, defuseArmed, openArmedItem, panToArmed 
 import { eclipsephase } from "../config.js";
 import { registerCommonHandlers,tempEffectCreation,confirmation,embeddedItemToggle,moreInfo,listSelection, gmList,multiSelectPills,selectBody,systemMessage} from "../common/general-sheet-functions.js";
 import * as damage from "../rolls/damage.js";
-import { healthBarChange } from "../rolls/health.js";
+import { healthBarChange, healBody } from "../rolls/health.js";
 import { weaponPreparation,reloadWeapon, chooseMunition } from "../common/weapon-functions.js";
 import { traitAndAccessoryFinder } from "../common/sheet-preparation.js";
 import * as SHEET from "../common/general-sheet-functions.js"
@@ -11,12 +11,14 @@ import { takeDose, offerDose, forceDose } from "../common/doses.js";
 import * as HELPER from "../common/general-helper-functions.js"
 import * as DICE from "../rolls/dice.js";
 import * as MORPHFUNCTION from "../common/morp-functions.js"
+import { slideToggleVisibility } from "../common/general-helper-functions.js";
 import itemRoll from "../item/EPitem.js";
-import { restingListeners } from "../rolls/resting.js";
-import { endChiPush, confirmChiPush, actorStrainFamily, sustainedSleights, endSustaining, sustainedTargets, pickSustainedTargets, endSustainingOn } from "../rolls/psi.js";
+import { restingListeners, rechargeSegments } from "../rolls/resting.js";
+import { endChiPush, confirmChiPush, chiPushPrompt, actorStrainFamily, isAsync, sustainedSleights, endSustaining, sustainedTargets, pickSustainedTargets, endSustainingOn, catchesInfection, exsurgentPush, npcOnly } from "../rolls/psi.js";
 import { getStrainFamily } from "../rolls/strain-families.js";
 import { needsSkillSetup, pickSpecialSkills } from "../rolls/modifiers.js";
 import { checkSleightPrerequisite } from "../common/sleight-prerequisite.js";
+import { deployedDrone, deployDrone, recallDrone, isDrone, jammedDrone, jammingEgo, jamDrone, unjamDrone, droneJamBlock, egoSkillRows, stripEgoOverlay } from "../common/drones.js";
 import { getRezSpendOptions } from "../api/registry.js";
 
 const MODIFIER_BREAKDOWN = "systems/eclipsephase/templates/actor/partials/currentStatus/modifier-breakdown.hbs";
@@ -42,6 +44,113 @@ export function strainTabLabel(strainFamily) {
   if (strainFamily.tabLabel) return strainFamily.tabLabel;
   if (!strainFamily.missing || !strainFamily.id) return "ep2e.actorSheet.rightTabs.psiTab";
   return strainFamily.id.charAt(0).toUpperCase() + strainFamily.id.slice(1);
+}
+
+/**
+ * An empty bucket for one of an actor's bodies: its details, what it carries and what is built in.
+ * @param {String} bodyType - "morph" or "vehicle"
+ * @returns {Object} The bucket
+ */
+function newBodyBucket(bodyType) {
+  return {
+    bodyType, morphdetails: [], morphtraits: [], morphflaws: [], morphgear: [], morpharmor: [],
+    traitsCount: 0, flawsCount: 0, gearCount: 0, armorCount: 0,
+    peripherals: { armor: [], weapons: [], consumables: [], gear: [] }, peripheralCount: 0, internalCount: 0
+  };
+}
+
+/**
+ * What a character's body panel shows of its health: damage, wounds, durability, and whether it heals or is repaired.
+ * @param {Actor} actor - The character
+ * @param {Item} body - A morph or vehicle
+ * @returns {Object} value, wounds, dur and kind ("bio", "synth" or "info")
+ */
+function bodyDamageView(actor, body) {
+  // A body out as a drone shows the drone's own health, to be changed on the drone.
+  const drone = deployedDrone(body);
+  if (drone) {
+    return {
+      value: Number(drone.system.health.physical.value) || 0,
+      wounds: Number(drone.system.physical.wounds) || 0,
+      dur: drone.system.health.physical.max,
+      kind: MORPHFUNCTION.bodyKind(body) || "bio",
+      locked: true
+    };
+  }
+  const live = MORPHFUNCTION.bodyDamagePlace(actor, body.id) === "live";
+  return {
+    ...MORPHFUNCTION.bodyDamage(actor, body.id),
+    dur: live ? actor.system.health.physical.max : (Number(body.system.dur) || 0),
+    kind: MORPHFUNCTION.bodyKind(body) || "bio"
+  };
+}
+
+/**
+ * Locks what a jammed drone's sheet shows of the ego jamming it: aptitudes, skills, Ego Flex and
+ * the ego's Field and Know skills. They are the ego's to change, on its own sheet - here nobody can.
+ * @param {HTMLElement} html - The drone's sheet
+ * @param {Actor} actor - The drone
+ * @returns {void}
+ */
+export function lockEgoFields(html, actor) {
+  const egoFields = '[name^="system.aptitudes."], [name^="system.skillsIns."], [name^="system.skillsMox."], [name^="system.skillsVig."], [name="system.ego.egoFlex"]';
+  for (const field of html.querySelectorAll(egoFields)) field.disabled = true;
+  for (const row of html.querySelectorAll("#skillsPane .item[data-item-id]")) {
+    if (actor.items.get(row.dataset.itemId)) continue;
+    for (const input of row.querySelectorAll("input")) input.disabled = true;
+    for (const control of row.querySelectorAll(".item-delete")) control.style.display = "none";
+  }
+}
+
+// The Peripherals and Internals sections opened on this page. Kept here only, so a reload or a new
+// login starts with all of them closed again.
+const OPEN_SECTIONS = new Set();
+
+/**
+ * Whether a body's section is open on this page.
+ * @param {Actor} actor - The actor
+ * @param {String} bodyKey - The body's key in the sheet's buckets
+ * @param {String} section - "peripherals" or "internals"
+ * @returns {Boolean} True once opened, until closed or the page reloads
+ */
+export function isSectionOpen(actor, bodyKey, section) {
+  return OPEN_SECTIONS.has(`${actor.uuid}|${bodyKey}|${section}`);
+}
+
+/**
+ * Opens or closes a body's section on this page.
+ * @param {Actor} actor - The actor
+ * @param {String} bodyKey - The body's key in the sheet's buckets
+ * @param {String} section - "peripherals" or "internals"
+ * @param {Boolean} open - Whether it is open now
+ * @returns {void}
+ */
+export function setSectionOpen(actor, bodyKey, section, open) {
+  const key = `${actor.uuid}|${bodyKey}|${section}`;
+  if (open) OPEN_SECTIONS.add(key);
+  else OPEN_SECTIONS.delete(key);
+}
+
+/**
+ * Opens or closes the section under a body's section heading, and remembers it on this page.
+ * @param {Actor} actor - The actor
+ * @param {HTMLElement} toggle - The heading clicked, naming the body and the section
+ * @returns {void}
+ */
+export function toggleBodySection(actor, toggle) {
+  const { bodyKey, section } = toggle.dataset;
+  const open = !isSectionOpen(actor, bodyKey, section);
+  setSectionOpen(actor, bodyKey, section, open);
+  const content = toggle.nextElementSibling;
+  // The slide reads the hidden state first; the class then follows, since the slide drops its own
+  // display once it has opened the section.
+  if (content) {
+    slideToggleVisibility(content, 200);
+    content.classList.toggle("noShow", !open);
+  }
+  const icon = toggle.querySelector(".ep-section-chevron i");
+  icon?.classList.toggle("fa-plus", !open);
+  icon?.classList.toggle("fa-minus", open);
 }
 
 export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
@@ -266,7 +375,11 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     return fp.browse();
   }
 
-  //Preparation of the whole Sheet context
+  /**
+   * Prepares the whole sheet context: items, tabs, strain family and whether the Psi skill shows.
+   * @param {Object} options - The render options
+   * @returns {Promise<Object>} The context
+   */
   async _prepareContext(options) {
     const actor = this.document
     const context = await super._prepareContext(options);
@@ -276,6 +389,9 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const autoPushSelection = actor.system.additionalSystems?.autoPushSelection;
     context.autoPushLabel = autoPushSelection && autoPushSelection !== "none" ? game.i18n.localize("ep2e.roll.dialog.push." + autoPushSelection) : "";
     context.sustaining = sustainedSleights(actor);
+    context.showPsiSkill = isAsync(actor);
+    context.infectionShown = catchesInfection(actor);
+    context.exsurgentPushBlocked = exsurgentPush(actor)?.available === false;
 
     const strainFamily = getStrainFamily(actorStrainFamily(actor));
     const substrate = strainFamily.substrate(actor);
@@ -312,6 +428,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       context.tabGroups = { limited: this.tabGroups.limited };
     }
 
+    if (actor.type === "character") context.rechargeSegments = rechargeSegments(actor);
+
     Hooks.callAll("eclipsephase.prepareActorSheetContext", this, context);
 
     return context;
@@ -335,6 +453,20 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
   // (newElement.querySelector(state.focus)) always misses and submitOnChange silently
   // drops focus on every edit. Retry the same selector against the live DOM if core's
   // own restore found nothing.
+  /**
+   * What the sheet's form saves. A jammed drone shows the ego's aptitudes, skills and Ego Flex in
+   * its fields, which must never be saved over the drone's own.
+   * @param {Event} event - The submit event
+   * @param {HTMLFormElement} form - The form
+   * @param {FormDataExtended} formData - Its data
+   * @param {Object} [updateData] - Further data to save
+   * @returns {Object} The data to save
+   */
+  _prepareSubmitData(event, form, formData, updateData) {
+    const data = super._prepareSubmitData(event, form, formData, updateData);
+    return jammingEgo(this.document) ? stripEgoOverlay(data) : data;
+  }
+
   _syncPartState(partId, newElement, priorElement, state) {
     super._syncPartState(partId, newElement, priorElement, state);
     if (state.focus && !newElement.querySelector(state.focus)) {
@@ -450,9 +582,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       const rangedweapon = [];
       const ccweapon = [];
       const armor = [];
-      // PC-only "set this aside for now" bucket - Armor with boundTo === "stash" instead of a
-      // real body id. Starts as Armor-only; extend with more keys if other item types gain it later.
-      const stash = { armor: [] };
+      // A character's Stash, by the sections of the Stash tab.
+      const stash = { armor: [], weapons: [], consumables: [], gear: [], programs: [] };
       const aspect = {
           none: [],
           chi: [],
@@ -501,14 +632,16 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           morph6: []
       };
 
+      const jamBlock = MORPHFUNCTION.jamBlockReason(actor);
       let migrationBridge = 0;
       for (let item of actor.items){
-        if (item.type === "morph"){
+        // An NPC's or goon's one body takes the "activeMorph" key, a vehicle it is included.
+        if (item.type === "morph" || (item.type === "vehicle" && actor.type !== "character" && item.id === actor.system.activeMorph)){
           let morphID
           migrationBridge += 1;
           if (actor.type === "character") morphID = item.id
           if (actor.type !== "character") morphID = "activeMorph"
-          bodies[morphID] = { bodyType: "morph", morphdetails: [], morphtraits: [], morphflaws: [], morphgear: [], morpharmor: [], traitsCount: 0, flawsCount: 0, gearCount: 0, armorCount: 0}
+          bodies[morphID] = newBodyBucket(item.type)
         }
         // Vehicles are bodies too (same bucket shape/key scheme), but get their own tab/card via
         // actor.remoteVehicles below, not the Morphs loop - bodyType lets morph-tab.html tell them apart.
@@ -518,13 +651,13 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           let vehicleID
           if (actor.type === "character") vehicleID = item.id
           if (actor.type !== "character") vehicleID = "activeVehicle"
-          bodies[vehicleID] = { bodyType: "vehicle", morphdetails: [], morphtraits: [], morphflaws: [], morphgear: [], morpharmor: [], traitsCount: 0, flawsCount: 0, gearCount: 0, armorCount: 0}
+          bodies[vehicleID] = newBodyBucket("vehicle")
         }
 
 
       }
       if (migrationBridge === 0){
-        bodies["migrationBody"] = { bodyType: "morph", morphdetails: [], morphtraits: [], morphflaws: [], morphgear: [], morpharmor: [], traitsCount: 0, flawsCount: 0, gearCount: 0, armorCount: 0}
+        bodies["migrationBody"] = newBodyBucket("morph")
       }
       actor.bodies = bodies;
       // Iterate through items, allocating to containers
@@ -535,6 +668,23 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         item.img = item.img || DEFAULT_TOKEN;
         // Used by the Jam button (Morphs and Vehicles alike) to decide enabled-vs-disabled+tooltip.
         item.hasPuppetSock = (actorModel.additionalSystems.puppetSocked ?? []).includes(item.id);
+        if (item.type === "morph" || item.type === "vehicle") {
+          // A destroyed body can be neither jammed nor sent out; anyone down cannot start a jam.
+          item.destroyed = MORPHFUNCTION.bodyIsDestroyed(item);
+          item.jamBlock = item.destroyed ? game.i18n.localize("ep2e.morph.drone.destroyed") : jamBlock;
+          const drone = deployedDrone(item);
+          item.deployed = !!drone;
+          item.droneDown = drone?.statuses?.has("dead") === true;
+          // A body out only for a jam counts as jammed from the moment it is out, so its tab never
+          // offers Jam and Recall while the jam is still being set up.
+          item.droneJammed = !!drone && (jammedDrone(actor)?.id === drone.id || drone.flags.eclipsephase.drone.temporary === true);
+          item.droneJamBlock = drone ? droneJamBlock(actor, item, jamBlock) : null;
+          // A vehicle at home that is destroyed, or whose damage has reached its Durability, rolls nothing.
+          const durability = Number(item.system.dur) || 0;
+          const disabled = durability > 0 && MORPHFUNCTION.storedBodyDamage(item).value >= durability;
+          item.rollBlock = item.destroyed ? game.i18n.localize("ep2e.morph.drone.destroyed")
+            : disabled ? game.i18n.localize("ep2e.morph.drone.disabled") : null;
+        }
 
         //Adds morphs to their container AND creates a subcontainer to morphflaws/traits and ware
         if (item.type === "morph" && actor.type === "character"){
@@ -542,8 +692,14 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           const category = bodies[morphID];
           category.morphdetails.push(item);
           category.hasMovement = hasAnyMovement(item);
+          category.damage = bodyDamageView(actor, item);
         }
         else if (item.type === "morph" && actor.type !== "character"){
+          const category = bodies["activeMorph"];
+          category.morphdetails.push(item);
+          category.hasMovement = hasAnyMovement(item);
+        }
+        else if (item.type === "vehicle" && actor.type !== "character" && item.id === actorModel.activeMorph){
           const category = bodies["activeMorph"];
           category.morphdetails.push(item);
           category.hasMovement = hasAnyMovement(item);
@@ -552,6 +708,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           const category = bodies[item.id];
           category.morphdetails.push(item);
           category.hasMovement = hasAnyMovement(item);
+          category.damage = bodyDamageView(actor, item);
         }
         else if (item.type === "vehicle" && actor.type !== "character"){
           const category = bodies["activeVehicle"];
@@ -582,6 +739,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           }
           item.roll = (Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100;
           item.specroll = ((Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100) + 10;
+          SHEET.raiseLentSkill(actor, item);
           special.push(item);
           }
           else if (item.type === 'knowSkill') {
@@ -594,6 +752,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
             }
             item.roll = (Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100;
             item.specroll = ((Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100) + 10;
+            SHEET.raiseLentSkill(actor, item);
             know.push(item);
           }
           else if (item.type === "id"){
@@ -719,10 +878,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
                   break;
               }
             armor.push(item);
-            if (itemModel.boundTo === "stash") {
-              stash.armor.push(item);
-            }
-            else if (itemModel.boundTo && bodies[itemModel.boundTo]) {
+            // A character's armour is placed with the rest of what it carries, below.
+            if (actor.type !== "character" && itemModel.boundTo && bodies[itemModel.boundTo]) {
               bodies[itemModel.boundTo].morpharmor.push(item);
               bodies[itemModel.boundTo].armorCount += 1;
             }
@@ -742,6 +899,9 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
                 break;
               case 'hours':
                 itemModel.durationName = "ep2e.item.aspect.table.duration.hours"
+                break;
+              case 'days':
+                itemModel.durationName = "ep2e.item.aspect.table.duration.days"
                 break;
               case 'sustained':
                 itemModel.durationName = "ep2e.item.aspect.table.duration.sustained"
@@ -902,6 +1062,31 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       }
 
 
+      // A character's carried items go to the body they lie on, or into the Stash.
+      if (actor.type === "character") {
+        const place = (item, section) => {
+          const where = MORPHFUNCTION.locationOf(actor, item);
+          const bucket = where !== MORPHFUNCTION.STASH ? bodies[where] : null;
+          if (!bucket) {
+            stash[section].push(item);
+            return;
+          }
+          bucket.peripherals[section].push(item);
+          bucket.peripheralCount += 1;
+        };
+        for (const item of armor) place(item, "armor");
+        for (const item of [...rangedweapon, ...ccweapon]) place(item, "weapons");
+        for (const item of consumable) place(item, "consumables");
+        for (const item of gear) place(item, "gear");
+        stash.programs.push(...program);
+        stash.count = stash.armor.length + stash.weapons.length + stash.consumables.length + stash.gear.length + stash.programs.length;
+        for (const [key, bucket] of Object.entries(bodies)) {
+          bucket.internalCount = bucket.traitsCount + bucket.flawsCount + bucket.gearCount;
+          bucket.peripheralsOpen = isSectionOpen(actor, key, "peripherals");
+          bucket.internalsOpen = isSectionOpen(actor, key, "internals");
+        }
+      }
+
       // Assign and return
       actor.trait = trait;
       actor.flaw = flaw;
@@ -919,12 +1104,16 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       actor.armedExplosives = armedExplosives(actor);
       actor.gearActive = gear.filter(item => item.system.active);
       actor.consumableActive = actor.type === "character" ? consumable.filter(item => item.system.active) : consumable;
-      actor.knowSkill = know;
-      actor.specialSkill = special;
+      // A jammed drone lists the Field and Know skills of the ego jamming it, in place of its AI's.
+      const ego = jammingEgo(actor);
+      const egoRows = ego ? egoSkillRows(ego, actorModel.aptitudes) : null;
+      actor.knowSkill = egoRows?.know ?? know;
+      actor.specialSkill = egoRows?.special ?? special;
+      actor.jammedBy = ego?.name ?? null;
       actor.vehicle = vehicle;
-      actor.remoteVehicles = [...vehicle.robot, ...vehicle.vehicle, ...vehicle.animal].map(v => {
+      actor.remoteVehicles = [...vehicle.robot, ...vehicle.vehicle, ...vehicle.animal].filter(v => actor.type === "character" || v.id !== actorModel.activeMorph).map(v => {
         const bodyKey = actor.type === "character" ? v.id : "activeVehicle";
-        const bucket = bodies[bodyKey] ?? { traitsCount: 0, morphtraits: [], flawsCount: 0, morphflaws: [], gearCount: 0, morphgear: [], armorCount: 0, morpharmor: [] };
+        const bucket = bodies[bodyKey] ?? newBodyBucket("vehicle");
         v.traitsCount = bucket.traitsCount;
         v.morphtraits = bucket.morphtraits;
         v.flawsCount = bucket.flawsCount;
@@ -933,10 +1122,26 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         v.morphgear = bucket.morphgear;
         v.armorCount = bucket.armorCount;
         v.morpharmor = bucket.morpharmor;
+        v.peripherals = bucket.peripherals;
+        v.peripheralCount = bucket.peripheralCount;
+        v.internalCount = bucket.internalCount;
+        v.peripheralsOpen = bucket.peripheralsOpen;
+        v.internalsOpen = bucket.internalsOpen;
+        v.bodyKey = bodyKey;
+        v.damage = bucket.damage;
         v.hasMovement = hasAnyMovement(v);
         return v;
       });
       actor.actorType = "PC";
+      // A drone's own sheet offers to bring it home, or to write it off once destroyed.
+      actor.isDrone = isDrone(actor);
+      actor.droneDown = actor.isDrone && actor.statuses?.has("dead") === true;
+      // Its own sheet offers the jam only when its owner could start it from the vehicle's tab.
+      const droneOwner = actor.isDrone ? fromUuidSync(actor.flags.eclipsephase.drone.owner) : null;
+      const ownVehicle = droneOwner?.items.get(actor.flags.eclipsephase.drone.vehicle);
+      const puppetSocked = (droneOwner?.system?.additionalSystems?.puppetSocked ?? []).includes(ownVehicle?.id);
+      actor.droneCanBeJammed = !!ownVehicle && !actor.jammedBy && puppetSocked && !MORPHFUNCTION.jamBlockReason(droneOwner)
+        && !["dead", "unconscious"].some(id => actor.statuses?.has(id));
       actor.ammo = ammo;
       actor.morph = morph;
       actor.ids = id;
@@ -954,6 +1159,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
       await super._onRender(context, options);
 
+      SHEET.markLentSkills(this.element, actor);
+      SHEET.markRelievedItems(this.element, actor);
       SHEET.markBlockedRolls(this.element, actor);
 
       if (game.user.isGM || actor.isOwner){
@@ -1071,9 +1278,26 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       return null;
     }
 
+    if (targetActor.type === "character" && npcOnly(item)) {
+      ui.notifications.warn(game.i18n.format("ep2e.actorSheet.warnings.npcOnly", { name: item.name }));
+      return null;
+    }
+
     // Cross-actor transfer
     if (sourceActor && sourceActor.id !== targetActor.id) {
-      const quantity = 1;
+      // Of a stack, the giver says how many packs go - all of them unless told otherwise.
+      let quantity = 1;
+      const held = Math.floor(Number(item.system?.quantity) || 0);
+      if (held > 1) {
+        const answer = await SHEET.askStackCount(item.name, held, {
+          actionKey: "ep2e.actorSheet.button.giveItem",
+          copyKey: "ep2e.actorSheet.popUp.moveStackCopy",
+          labelKey: "ep2e.actorSheet.popUp.moveStackLabel",
+          start: held
+        });
+        if (!answer.confirm) return null;
+        quantity = answer.count;
+      }
 
       const canEditSource = sourceActor.isOwner;
       const canEditTarget = targetActor.isOwner;
@@ -1085,14 +1309,10 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         // prompting a body-picker - the receiving player never gets asked where to put someone
         // else's armor, they just get to see it arrived and equip it themselves when ready.
         let boundToOverride;
-        if (item.type === "armor") {
-          if (targetActor.type === "character") {
-            boundToOverride = "stash";
-          } else {
-            const resolved = await MORPHFUNCTION.resolveBodyForItem(targetActor, "ep2e.systemMessage.itemAttachment.noBodyArmor");
-            if (resolved.cancelled) return null;
-            boundToOverride = resolved.boundTo;
-          }
+        if (item.type === "armor" && targetActor.type !== "character") {
+          const resolved = await MORPHFUNCTION.resolveBodyForItem(targetActor, "ep2e.systemMessage.itemAttachment.noBodyArmor");
+          if (resolved.cancelled) return null;
+          boundToOverride = resolved.boundTo;
         }
         return SHEET.transferItemBetweenActors({
           sourceActor,
@@ -1134,8 +1354,9 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
     const currentMorph = actorModel.activeMorph;
 
-    if (itemData.type === "morph" && actor.type !== "character") {
-      await MORPHFUNCTION.replaceMorph(actor, currentMorph, itemData);
+    // An NPC or goon has one body: a dropped morph or vehicle takes the place of the one it has.
+    if ((itemData.type === "morph" || itemData.type === "vehicle") && actor.type !== "character") {
+      if (!await MORPHFUNCTION.replaceMorph(actor, currentMorph, itemData)) return null;
       const created = await actor.createEmbeddedDocuments("Item", [itemData]);
       // Real resleeving refills Flex to full too (Ego Flex + the new morph's own Flex) - see morp-functions.js resleeveMorph
       const egoFlex = Number(actorModel.ego?.egoFlex) || 0;
@@ -1156,7 +1377,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     // (see the per-item rebind action), but it still needs a body to land on in the first place.
     const isArmor = itemData.type === "armor";
     const canBeEgo = isTrait && itemModel.ego === true;
-    const canBeMorph = isWare || isArmor || (isTrait && itemModel.morph === true);
+    // A character's armour goes the way of everything else it carries, below.
+    const canBeMorph = isWare || (isArmor && actor.type !== "character") || (isTrait && itemModel.morph === true);
 
     // Vehicles are valid boundTo targets too, grouped as "Remote Bodies" alongside "Morphs".
     const { bodies, boundToFor, buildBodyGroups } = MORPHFUNCTION.getBodyBindingInfo(actor);
@@ -1245,6 +1467,14 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       pendingMessage = { type: "success", key: "ep2e.systemMessage.itemAttachment.itemAddedToBody", data: { name: itemData.name, body: resolved.chosenBody.name } };
     } else if (canBeEgo) {
       pendingMessage = { type: "success", key: "ep2e.systemMessage.itemAttachment.itemAddedEgo", data: { name: itemData.name } };
+    }
+
+    // A character's carried item goes into the Stash or onto a body - the Stash is offered first.
+    if (actor.type === "character" && MORPHFUNCTION.isCarried(itemData) && !MORPHFUNCTION.stashOnly(itemData)) {
+      const resolved = await MORPHFUNCTION.resolveBodyForItem(actor, "ep2e.systemMessage.itemAttachment.noBody", { allowStash: true });
+      if (resolved.cancelled) return null;
+      itemModel.boundTo = resolved.boundTo;
+      if (resolved.chosenBody) pendingMessage = { type: "success", key: "ep2e.systemMessage.itemAttachment.itemAddedToBody", data: { name: itemData.name, body: resolved.chosenBody.name } };
     }
 
     if (itemData.type === "rangedWeapon") {
@@ -1422,14 +1652,16 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           if (item?.type === "morph" || item?.type === "vehicle") {
             let bucketKey = itemId;
             if (actor.type !== "character") {
-              bucketKey = item.type === "vehicle" ? "activeVehicle" : "activeMorph";
+              bucketKey = MORPHFUNCTION.npcBodyKey(actor, item);
             }
-            const hasArmor = actor.items.some(i => i.type === "armor" && i.system.boundTo === bucketKey);
+            const carries = actor.type === "character"
+              ? actor.items.some(i => MORPHFUNCTION.isCarried(i) && MORPHFUNCTION.locationOf(actor, i) === bucketKey)
+              : actor.items.some(i => i.type === "armor" && i.system.boundTo === bucketKey);
 
-            if (hasArmor) {
-              // Bound Armor gets one merged dialog (delete-confirmation + reassignment choice)
-              // instead of the generic confirm followed by a second, separate Armor dialog.
-              const resolution = await MORPHFUNCTION.resolveArmorOnBodyDelete(actor, bucketKey, itemName);
+            if (carries) {
+              // What the body carries gets one merged dialog (delete-confirmation + what becomes of
+              // it) instead of the generic confirm followed by a second one.
+              const resolution = await MORPHFUNCTION.resolveItemsOnBodyDelete(actor, bucketKey, itemName);
               if (!resolution.proceed) return;
               await MORPHFUNCTION.deleteBody(actor, itemId);
               return;
@@ -1678,33 +1910,73 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       });
     });
 
-    html.querySelectorAll(".jammButton").forEach(element => {
-      element.addEventListener("click", ev => {
-        MORPHFUNCTION.jamBody(actor, ev.currentTarget, this);
-      });
+    // Jamming a body at home sends it out for the length of the jam.
+    html.querySelectorAll("button.jammButton").forEach(element => {
+      element.addEventListener("click", ev => jamDrone(actor, ev.currentTarget.dataset.itemId));
     });
 
-    html.querySelectorAll(".unjammButton").forEach(element => {
+    // A vehicle goes out as a drone and comes home again, from its panel or from the drone's own sheet.
+    html.querySelectorAll(".deployDroneButton").forEach(element => {
+      element.addEventListener("click", ev => deployDrone(actor, ev.currentTarget.dataset.itemId));
+    });
+    html.querySelectorAll(".recallDroneButton").forEach(element => {
       element.addEventListener("click", ev => {
-        MORPHFUNCTION.unjamBody(actor, ev.currentTarget, this);
+        const itemId = ev.currentTarget.dataset.itemId;
+        recallDrone(itemId ? deployedDrone(actor.items.get(itemId)) : actor);
       });
+    });
+    if (jammingEgo(actor)) lockEgoFields(html, actor);
+
+    // A deployed drone is jammed from its tab on the character or from its own sheet.
+    html.querySelectorAll(".jamDroneButton").forEach(element => {
+      element.addEventListener("click", ev => {
+        const itemId = ev.currentTarget.dataset.itemId;
+        if (itemId) return jamDrone(actor, itemId);
+        const link = actor.flags.eclipsephase?.drone;
+        const owner = link ? fromUuidSync(link.owner) : null;
+        if (owner) jamDrone(owner, link.vehicle);
+      });
+    });
+    html.querySelectorAll(".unjamDroneButton").forEach(element => {
+      element.addEventListener("click", () => unjamDrone(jammingEgo(actor) ?? actor));
+    });
+    html.querySelectorAll(".openDroneSheet").forEach(element => {
+      element.addEventListener("click", ev => deployedDrone(actor.items.get(ev.currentTarget.dataset.itemId))?.sheet?.render(true));
+    });
+
+    // A body's damage, set by the GM on its panel, and its heal or repair button.
+    html.querySelectorAll(".ep-body-damage-input").forEach(element => {
+      element.addEventListener("change", ev => {
+        ev.stopPropagation();
+        const input = ev.currentTarget;
+        const bodyId = input.closest(".ep-body-damage").dataset.bodyId;
+        MORPHFUNCTION.setBodyDamage(actor, bodyId, { [input.dataset.part]: Math.max(0, Number(input.value) || 0) });
+      });
+    });
+    html.querySelectorAll(".ep-body-heal").forEach(element => {
+      element.addEventListener("click", ev => healBody(actor, ev.currentTarget.closest(".ep-body-damage").dataset.bodyId));
+    });
+
+    // A body's Peripherals and Internals open and close; the page remembers it until it reloads.
+    html.querySelectorAll(".ep-section-toggle").forEach(element => {
+      element.addEventListener("click", ev => toggleBodySection(actor, ev.currentTarget));
     });
 
     html.querySelectorAll(".item-rebind").forEach(element => {
       element.addEventListener("click", ev => {
-        MORPHFUNCTION.rebindArmor(actor, ev.currentTarget.dataset.itemId);
+        MORPHFUNCTION.rebindItem(actor, ev.currentTarget.dataset.itemId);
       });
     });
 
     html.querySelectorAll(".item-stash").forEach(element => {
       element.addEventListener("click", ev => {
-        MORPHFUNCTION.stashArmor(actor, ev.currentTarget.dataset.itemId, ev.shiftKey);
+        MORPHFUNCTION.stashItem(actor, ev.currentTarget.dataset.itemId, ev.shiftKey);
       });
     });
 
     html.querySelectorAll(".item-equip").forEach(element => {
       element.addEventListener("click", ev => {
-        MORPHFUNCTION.equipArmorFromStash(actor, ev.currentTarget.dataset.itemId);
+        MORPHFUNCTION.equipItemFromStash(actor, ev.currentTarget.dataset.itemId);
       });
     });
 
@@ -1797,10 +2069,10 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         const itemId = ev.currentTarget.dataset.itemId;
         const popUpTitle = game.i18n.localize("ep2e.actorSheet.dialogHeadline.confirmationNeeded");
         const popUpHeadline = game.i18n.localize("ep2e.actorSheet.button.pushChiSleight");
-        const popUpCopy = "ep2e.psi.popUp.chiPushStartCopy";
+        const { copy, footnote } = chiPushPrompt(actor);
         const popUpPrimary = "ep2e.actorSheet.button.pushChiSleight";
 
-        const { confirm, rollMode } = await confirmation(popUpTitle, popUpHeadline, popUpCopy, undefined, "", popUpPrimary, false, true);
+        const { confirm, rollMode } = await confirmation(popUpTitle, popUpHeadline, copy, undefined, "", popUpPrimary, false, true, undefined, undefined, footnote);
         if (!confirm) return;
 
         await confirmChiPush(actor, itemId, rollMode);

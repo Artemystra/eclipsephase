@@ -629,6 +629,11 @@
   color: var(--inactive);
 }
 
+/* On a chat card a footnote is as large as the card's other notes. */
+.chat-message .footnote {
+  font-size: 12px;
+}
+
 .eclipsephase .footnote {
   margin-left: -7px;
 }
@@ -1244,7 +1249,7 @@ body.game button:focus-visible {
 .eclipsephase .changeIdentityButton,
 .eclipsephase .thinButton,
 .eclipsephase .jammButton,
-.eclipsephase .unjammButton {
+.eclipsephase .droneButton {
   opacity: 0;
   display: none;
   min-height: 20px! important;
@@ -1267,7 +1272,7 @@ body.game button:focus-visible {
 .eclipsephase .item.active .changeIdentityButton,
 .eclipsephase .item.active .thinButton,
 .eclipsephase .item.active .jammButton,
-.eclipsephase .item.active .unjammButton {
+.eclipsephase .item.active .droneButton {
   display: flex;
   opacity: 100;
   transition: 300ms;
@@ -1277,7 +1282,10 @@ body.game button:focus-visible {
    visibility/sizing rule above (same class), just styled to look inert with no hover glow. */
 .eclipsephase button.sheetButton.jammButtonDisabled,
 .eclipsephase button.sheetButton.jammButtonDisabled:hover,
-.eclipsephase button.sheetButton.jammButtonDisabled:focus {
+.eclipsephase button.sheetButton.jammButtonDisabled:focus,
+.eclipsephase button.sheetButton.droneButtonDisabled,
+.eclipsephase button.sheetButton.droneButtonDisabled:hover,
+.eclipsephase button.sheetButton.droneButtonDisabled:focus {
   color: var(--focusBackground);
   background: var(--highlightBackground);
   border-color: var(--highlightBackground);
@@ -1291,13 +1299,29 @@ body.game button:focus-visible {
 }
 
 .eclipsephase .jam-slot .jammed-state,
-.eclipsephase .jam-slot .unjammButton {
+.eclipsephase .jam-slot .droneButton {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   min-height: 20px;
   max-height: 20px;
+}
+
+/* A deployed drone's slot holds two buttons side by side. */
+.eclipsephase .jam-slot .droneButtons {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  display: flex;
+  gap: 4px;
+}
+
+.eclipsephase .jam-slot .droneButtons .droneButton {
+  position: static;
+  flex: 1;
+  width: auto;
 }
 
 /* Higher specificity than .eclipsephase .subtabs .item .state so this actually wins */
@@ -2578,6 +2602,33 @@ h3.subheaderBlank {
   cursor: help;
 }
 
+/* An item an effect relieves its bearer of for a time. */
+.eclipsephase .item-row-list-entry.ep-item-relieved > :not(.showMore) {
+  opacity: 0.4;
+}
+
+/* A skill an effect lends: its name gives way to the triangle after it. */
+.eclipsephase .ep-skill-lent-label {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.eclipsephase .ep-skill-lent-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eclipsephase .ep-skill-lent {
+  flex: none;
+  color: var(--warning);
+  margin-left: 4px;
+  cursor: help;
+}
+
 .noShow {
   display: none;
 }
@@ -3528,6 +3579,11 @@ button.epTextlink:hover{
   top: 1.5em;
 }
 
+/* A pool's flyout stays hidden while its droplist is open. */
+.ep-droplist-open .tooltip:hover div[role=tooltip] {
+  display: none;
+}
+
 /* Morph tab: constrain nav and content panels so they scroll within the available window height
    (795px wrappercenter − 50px tab-nav − ~116px health-bar ≈ 629px contentcenter) */
 .contentcenter .tab[data-tab="morph"] .scrolly {
@@ -3551,6 +3607,197 @@ button.epTextlink:hover{
 
 .rest-reset-btn:hover {
   box-shadow: 0 0 5px 2px var(--highlight);
+}
+
+/* A dialog holding several checks: each column framed like a dialog of its own, side by side. */
+.ep-dialog-columns {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ep-dialog-column {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--highlightBackground);
+  background-color: var(--pitchBorder);
+}
+
+.ep-dialog-column-heading {
+  margin: 0 0 8px 0;
+  font-size: 15px;
+  text-align: center;
+}
+
+/* A roll card's Modify Result: a column with the option toggle, or the single option, above the pool
+   buttons. While the slide runs its height is smaller than the content: no wrap and no shrink, so
+   the content keeps its layout and is only uncovered, like a drawer. */
+.ep-modify-result {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+.ep-modify-result > * {
+  flex-shrink: 0;
+}
+
+/* Inset like the pool buttons below, which leaves room for the hover glow. */
+.ep-modify-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+}
+
+/* An invisible twin of the info icon on the left, so the toggle sits centred. */
+.ep-modify-spacer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ep-modify-segments {
+  display: flex;
+  flex: 1 1 auto;
+  border: 1px solid var(--highlightBackground);
+}
+
+/* Same size in every state, so hovering or picking an option moves nothing. More specific than the
+   later chat button rule (.chat-message .message-content button), which would win a tie. */
+.ep-modify-result .ep-modify-segments button.ep-modify-option,
+.ep-modify-result .ep-modify-segments button.ep-modify-option:hover,
+.ep-modify-result .ep-modify-segments button.ep-modify-option:focus,
+.ep-modify-result .ep-modify-segments button.ep-modify-option:focus-visible,
+.ep-modify-result .ep-modify-segments button.ep-modify-option:active {
+  position: relative;
+  flex: 1 1 0;
+  box-sizing: border-box;
+  height: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  margin: 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  font-size: 13px;
+  line-height: 26px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ep-modify-result .ep-modify-segments button.ep-modify-option {
+  background: var(--pitchBorder);
+  color: var(--inactive);
+  box-shadow: none;
+}
+
+/* The usual button hover glow, drawn above the other option; ahead of Foundry's .app button rules. */
+.ep-modify-result .ep-modify-segments button.ep-modify-option:focus:not(:hover) {
+  box-shadow: none;
+}
+
+.ep-modify-result .ep-modify-segments button.ep-modify-option:hover {
+  z-index: 1;
+  box-shadow: 0 0 5px 2px var(--highlight);
+}
+
+.ep-modify-result[data-choice="suggested"] .ep-modify-option[data-for-choice="suggested"],
+.ep-modify-result[data-choice="alternative"] .ep-modify-option[data-for-choice="alternative"] {
+  background: var(--iconBlue);
+  color: var(--mainText);
+}
+
+.ep-modify-only {
+  flex: 1 1 auto;
+  margin: 0;
+  text-align: center;
+}
+
+/* A character's pools row: four pools and the recharges in five equal columns. */
+.flexrow.ep-pool-row-five {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.ep-pool-row-five > .pool-entry-wrapper {
+  min-width: 0;
+}
+
+/* The recharges column: info icon, battery and buttons in one row, 5px apart. */
+.ep-recharge-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 24px;
+  min-width: 100%;
+}
+
+.ep-recharge-row > .wantToKnowMore {
+  flex: 0 0 auto;
+}
+
+/* Square, whatever size Foundry gives buttons by default. */
+.ep-recharge-row .rest-reset-btn {
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  max-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+}
+
+/* The recharges left, as a battery: a segment lit while its recharge is still to be had, grey once used. */
+/* The battery is what opens the recharge flyout when hovered. */
+.ep-recharge-row .ep-recharge-info {
+  display: flex;
+  align-items: center;
+  position: relative;
+  flex: 1 1 65px;
+  min-width: 24px;
+  margin-right: 5px;
+  padding-left: 0;
+}
+
+/* Fixed, so the sheet's edge does not cut it off; placeRechargeFlyout puts it right below the battery. */
+.pool-entry-wrapper .ep-recharge-info.tooltip:hover div[role=tooltip] {
+  position: fixed;
+  right: auto;
+  z-index: 200;
+}
+
+.ep-recharge-battery {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 14px;
+  padding: 2px;
+  border: 1px solid var(--highlightBackground);
+  position: relative;
+}
+
+.ep-recharge-battery::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 3px;
+  width: 3px;
+  height: 6px;
+  background: var(--highlightBackground);
+}
+
+.ep-recharge-segment {
+  background: var(--highlight);
+}
+
+.ep-recharge-segment.ep-recharge-used {
+  background: var(--inactive);
+  opacity: 0.4;
 }
 
 .poolDroplistBelow {
@@ -4258,6 +4505,60 @@ li:has(.ep-system-notice) .message-header {
   color: var(--highlight);
 }
 
+/* The Optional Bonuses of a ware, drug or sleight sheet: each bonus a row in the columns of the sheet. */
+.eclipsephase .roll-option-name-field,
+.eclipsephase .roll-option-footnote {
+  grid-column: 1 / -2;
+}
+
+.eclipsephase .roll-option-footnote {
+  margin: 0;
+  text-align: left;
+}
+
+.eclipsephase .roll-option-footnote-off {
+  visibility: hidden;
+}
+
+.eclipsephase .roll-option-controls-row {
+  grid-column: -2 / -1;
+}
+
+.eclipsephase .roll-option-controls-row .roll-option-tests {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  margin: 0;
+}
+
+/* The rows of a sleight's query: what is looked for in the columns of the sheet, below it the row's
+   note and, in the last column, its cross. */
+.eclipsephase .sleight-query > .ep-sheet-grid:not(.query-row) {
+  margin-bottom: 4px;
+}
+
+.eclipsephase .query-footnote {
+  grid-column: 1 / -2;
+  margin: 0;
+  text-align: left;
+}
+
+.eclipsephase .query-footnote-off {
+  visibility: hidden;
+}
+
+.eclipsephase .query-controls-row {
+  grid-column: -2 / -1;
+}
+
+/* The tick boxes of the dialog that picks an optional bonus's tests. */
+body.system-eclipsephase .application.dialog .ep-option-tests {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px 10px;
+  margin-bottom: 8px;
+}
+
 /* What an immunizer has learned, listed on its ware sheet. */
 .eclipsephase .ware-immunities {
   margin-top: 10px;
@@ -4274,16 +4575,134 @@ li:has(.ep-system-notice) .message-header {
   text-align: right;
 }
 
-/* The special skills a ware's bonus is set to, and the button to change them. */
-.eclipsephase .ware-skill-picks {
-  margin-top: 10px;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px;
+/* An item's Effects tab: sections of rows, each row laid out in the columns of the item's sheet. */
+.eclipsephase .effect-section {
+  margin-bottom: 10px;
 }
 
-.eclipsephase .ware-skill-picks button {
+.eclipsephase .effect-add {
+  width: fit-content;
+  margin-bottom: 4px;
+  padding: 10px;
+  background-color: var(--pitchBorder);
+}
+
+.eclipsephase .effect-row,
+.eclipsephase .visual-row,
+.eclipsephase .roll-option-row,
+.eclipsephase .query-row {
+  align-items: center;
+  margin-bottom: 4px;
+  padding: 8px 10px;
+}
+
+.eclipsephase .effect-row-name {
+  grid-column: 1 / -2;
+  text-align: left;
+}
+
+.eclipsephase .effect-row-controls,
+.eclipsephase .visual-controls-row,
+.eclipsephase .roll-option-controls-row,
+.eclipsephase .query-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.eclipsephase .visual-controls {
+  grid-column: -2 / -1;
+}
+
+.eclipsephase .visual-controls-row .visual-details,
+.eclipsephase .visual-controls-row .visual-key {
+  flex: 1;
+  min-width: 0;
+}
+
+/* What the bearer is hidden from takes the rest of the row: its pills, then the row's delete.
+   The pills may wrap, so the row's fields start at its top. */
+.eclipsephase .visual-row-hidden {
+  align-items: start;
+}
+
+.eclipsephase .visual-hidden {
+  grid-column: 2 / -1;
+}
+
+.eclipsephase .visual-hidden-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.eclipsephase .visual-hidden-pills {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+
+/* The footnote of a row spans the row and keeps its place while it is not shown. */
+.eclipsephase .visual-footnote {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: left;
+}
+
+.eclipsephase .visual-footnote-off {
+  visibility: hidden;
+}
+
+/* The details of a sight or sense: one column of titles of the same width, the fields beside it. */
+.visual-details-form .form-group > label,
+.visual-details-form .form-group > .visual-title {
+  flex: 0 0 230px;
+}
+
+/* A row's title with a hint below it. */
+.visual-details-form .visual-title label {
+  display: block;
+  color: var(--color-form-label);
+  font-weight: bold;
+}
+
+.visual-details-form .visual-title .footnote {
+  margin: 0;
+  padding-left: 7px;
+}
+
+.visual-details-form .form-group > input[type="checkbox"] {
   flex: 0 0 auto;
+}
+
+/* A short field with what belongs to it beside it. */
+.visual-details-form .visual-number {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.visual-details-form .visual-number input[type="number"] {
+  flex: 0 0 60px;
+  width: 60px;
+  border: none;
+  background: var(--highlightBackground);
+}
+
+.visual-details-form .visual-number input:disabled,
+.visual-details-form .visual-number input:disabled + span,
+.visual-details-form .visual-locked {
+  opacity: 0.35;
+}
+
+.visual-details-form .visual-pills {
+  flex: 1;
+  min-width: 0;
 }
 
 /* A ware setup button keeps Foundry's button height as its least, so a long name can wrap. */
@@ -4293,6 +4712,17 @@ li:has(.ep-system-notice) .message-header {
   line-height: normal;
   white-space: normal;
   padding: 4px 8px;
+}
+
+/* A critical Infection Test's influences for the GM to pick: each button with its rule icon beside it. */
+.ep-influence-choice {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ep-influence-choice .chatButton {
+  flex: 1;
 }
 
 /* Chat card buttons keep Foundry's height as their least and grow when the label wraps; buttons
@@ -4486,6 +4916,11 @@ img.icon-xsmall ~ i.fa-plus.awesomeIcon {
   font-weight: bold;
 }
 
+/* On a settled defence against a sleight: what the target noticed and identified, set apart from the result. */
+.ep-defence-card .ep-defence-entry .ep-defence-gap {
+  margin-top: 5px;
+}
+
 .ep-defence-card .ep-defence-entry .chatControls {
   padding: 0 10px;
 }
@@ -4601,6 +5036,249 @@ img.icon-xsmall ~ i.fa-plus.awesomeIcon {
 
 .ep-span-2 {
   grid-column: span 2;
+}
+
+/* An image path field with a small preview of the image in front, an empty square when none. */
+.ep-image-field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ep-image-field .ep-image-thumb {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  box-sizing: border-box;
+  margin: 0;
+  object-fit: cover;
+  border: 1px solid var(--highlightBackground);
+  cursor: pointer;
+}
+
+.ep-image-field file-picker {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* An info icon behind a field's label. */
+.eclipsephase .ep-info-icon {
+  margin-left: 6px;
+  font-weight: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+
+/* A body's Peripherals and Internals: a heading that opens and closes the section. */
+.ep-section-toggle {
+  cursor: pointer;
+}
+
+.ep-section-toggle .ep-section-chevron {
+  justify-content: flex-end;
+  align-items: center;
+  padding-right: 10px;
+}
+
+/* The smaller headings inside a section, in the style of the dialogs' headings. */
+.flexrow.subheader.ep-subsection {
+  min-height: 24px;
+  margin-top: 6px;
+  border-bottom-width: 2px;
+}
+
+.ep-subsection h3.subheader.dialog {
+  min-height: 24px;
+  padding: 0.2em 0.5em;
+  font-size: 12px;
+}
+
+/* The ammunition of a weapon on an NPC's or goon's sheet: as wide as what it holds and in one
+   line, so the name takes what the row has left. */
+.eclipsephase .ep-ammo-count {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.eclipsephase .ep-ammo-count > * {
+  flex: 0 0 auto;
+}
+
+/* The icons at either end of an item row sit in grids of equal cells - the image and Move before the
+   name, Put into Stash or Equip, delete, edit and open at the end - so every icon has the same size
+   and spacing and lines up from row to row. A row without one of them leaves its cell empty. */
+.ep-carried-lead,
+.ep-row-icons {
+  display: grid;
+  flex: 0 0 auto;
+  column-gap: 6px;
+  align-items: center;
+  justify-items: center;
+}
+
+.ep-carried-lead {
+  grid-template-columns: repeat(2, 26px);
+  margin-right: 10px;
+}
+
+/* The end grid also keeps the row's header line at the row's height, so it does not shrink once the
+   row opens and wraps its details below. */
+.ep-row-icons {
+  grid-template-columns: repeat(4, 26px);
+  min-height: 36px;
+  margin-left: 10px;
+}
+
+.ep-carried-lead > *,
+.ep-row-icons > * {
+  margin: 0;
+  padding: 0;
+}
+
+.ep-carried-lead .input-small,
+.ep-row-icons .input-small {
+  min-width: 0 !important;
+  max-width: 26px !important;
+}
+
+.ep-carried-lead > :first-child {
+  grid-column: 1;
+}
+
+.ep-carried-lead > .item-rebind {
+  grid-column: 2;
+}
+
+.ep-row-icons > .item-stash,
+.ep-row-icons > .item-equip,
+.ep-row-icons > .item-stash-later {
+  grid-column: 1;
+}
+
+.ep-row-icons > .item-delete {
+  grid-column: 2;
+}
+
+.ep-row-icons > .item-edit {
+  grid-column: 3;
+}
+
+.ep-row-icons > .slideShow {
+  grid-column: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.ep-row-icons > .slideShow i {
+  line-height: 1;
+}
+
+/* What an item row shows when opened: always a column that neither wraps nor shrinks, so it keeps
+   its layout while the slide opens or closes it and is only uncovered - the slide drops showFlex as
+   soon as it starts closing. */
+.ep-item-details {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.ep-item-details > * {
+  flex-shrink: 0;
+}
+
+/* A weapon mode when opened: the titles in one row and the values below, each pair centred in its
+   column - five columns for a ranged weapon, two for a melee one, the mode named only where there
+   are two. */
+.ep-weapon-stats {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  column-gap: 10px;
+  row-gap: 2px;
+  padding: 4px 0;
+  justify-items: center;
+  align-items: center;
+  text-align: center;
+  background-color: var(--focusBackground);
+}
+
+.ep-weapon-stats-ranged {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.ep-weapon-stats-melee {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* A weapon with a single mode has no mode to name: one column less. */
+.ep-weapon-stats-ranged.ep-weapon-stats-single {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.ep-weapon-stats-melee.ep-weapon-stats-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* An armour's protection: energy and kinetic side by side. */
+.ep-weapon-stats.ep-armor-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ep-weapon-stats-second {
+  margin-top: 10px;
+}
+
+/* Below a weapon mode: its traits and the weapon's accessories one below the other, left aligned and
+   without the values' background. The titles share a column, so pills that wrap start again after
+   the title, never under it. */
+.ep-weapon-extras {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  width: 100%;
+  box-sizing: border-box;
+  column-gap: 6px;
+  row-gap: 4px;
+  padding: 4px 0;
+  justify-items: start;
+  align-items: center;
+  text-align: left;
+}
+
+.ep-weapon-extras .ep-weapon-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 4px;
+}
+
+.ep-weapon-stats .ep-weapon-ammo {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* An item's name in its row: it takes the room the row has, ends in an ellipsis where it must, and
+   only then shows whole when the name itself is hovered. */
+.ep-name-tip {
+  min-width: 0;
+}
+
+.ep-name-tip > .truncate {
+  display: block;
+  width: auto;
+}
+
+.ep-name-tip.ep-name-fits .tooltipText {
+  display: none;
+}
+
+/* A control that is there but does nothing yet. */
+.ep-control-disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .ep-field {
@@ -5058,4 +5736,61 @@ body .combat-dock-tooltip .combat-dock-tooltip-wrapper h2 {
 }
 .ep-sidecar-title .resource-value {
   font-size: 16px;
+}
+
+/* A body's damage line on its panel: one line, never wrapped, with a square heal or repair button. */
+.ep-body-damage {
+  white-space: nowrap;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.ep-body-heal-wrap {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.ep-body-heal-wrap .tooltipTextB {
+  font-size: 11px;
+}
+
+.ep-body-heal-wrap .ep-body-heal {
+  flex: 0 0 26px;
+  max-width: 26px;
+  line-height: 1;
+  background: var(--pitchBorder);
+  border: 1px solid var(--highlightBackground);
+  color: var(--mainText);
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.ep-body-heal-wrap .ep-body-heal:hover {
+  box-shadow: 0 0 5px 2px var(--highlight);
+}
+
+/* A vehicle out as a drone: its panel says so and opens the drone's sheet. */
+.ep-drone-out {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  text-align: center;
+  color: var(--inactive);
+}
+
+.eclipsephase .ep-drone-out button.openDroneSheet {
+  width: auto;
+  padding: 0 5px;
 }

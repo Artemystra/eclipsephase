@@ -4,7 +4,7 @@
 
     <section class="item-sheet-body">
         <div class="tab {{#if (eq tabGroups.primary 'details')}}active{{/if}}" data-group="primary" data-tab="details">
-{{#if (or skillSetup immunities.length)}}
+{{#if (or immunities.length showRollOptions)}}
 <div class="flexrow subheader">
     <h3 class="subheader dialog">{{localize "ep2e.item.weapon.table.section.general"}}</h3>
 </div>
@@ -18,15 +18,7 @@
 </label>
 {{> systems/eclipsephase/templates/item/partials/field-cost.hbs}}
 </div>
-{{#if skillSetup}}
-            <div class="flexrow subheader">
-                <h3 class="subheader dialog">{{localize "ep2e.item.ware.skillSetup.headline"}}</h3>
-            </div>
-            <div class="flexrow ware-skill-picks">
-                <span>{{#if skillPicks.length}}{{#each skillPicks as |name|}}{{name}}{{#unless @last}}, {{/unless}}{{/each}}{{else}}<i>{{localize "ep2e.item.ware.skillSetup.none"}}</i>{{/if}}</span>
-                {{#if editable}}<button type="button" class="ware-skill-setup">{{localize "ep2e.item.ware.skillSetup.button"}}</button>{{/if}}
-            </div>
-            {{/if}}
+{{> systems/eclipsephase/templates/item/partials/roll-options.hbs}}
             {{#if immunities.length}}
             <div class="flexrow subheader">
                 <h3 class="subheader dialog">{{localize "ep2e.item.ware.immunities.headline"}}</h3>

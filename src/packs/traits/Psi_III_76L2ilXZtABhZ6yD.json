@@ -1,0 +1,128 @@
+{
+  "folder": "bdXKYb3ps3j6A4zY",
+  "name": "Psi III",
+  "type": "traits",
+  "img": "systems/eclipsephase/resources/icons/add.png",
+  "system": {
+    "tags": [],
+    "additionalSystems": {},
+    "description": "<p>The third level of the Psi trait, which many exsurgents gain during their transformation. It gives access to psi-epsilon sleights as well as psi-chi and psi-gamma, and has no CP cost. Whoever has it is an exsurgent: the infection is in full control, so it makes no Infection Tests and pushes a sleight for 1 Moxie (NPC) or 1 point of Threat Pool (Threat).</p><p>For NPCs and Threats only (Core p.386).</p>",
+    "active": true,
+    "displayCategory": "",
+    "updated": "",
+    "statChange": null,
+    "traitType": "trait",
+    "ego": false,
+    "morph": true
+  },
+  "effects": [
+    {
+      "name": "Psi III",
+      "img": "/icons/svg/mystery-man.svg",
+      "_id": "HgnUMgq4eKbV4qH7",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "system.additionalSystems.hasPsi",
+            "value": 3,
+            "priority": null,
+            "type": "add"
+          }
+        ]
+      },
+      "disabled": false,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!76L2ilXZtABhZ6yD.HgnUMgq4eKbV4qH7"
+    },
+    {
+      "name": "NPC only",
+      "img": "/icons/svg/mystery-man.svg",
+      "_id": "Q94hv1MhraGWYCq9",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "flags.eclipsephase.npcOnly",
+            "value": "true",
+            "priority": null,
+            "type": "override"
+          }
+        ]
+      },
+      "disabled": true,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "Data-only marker, never applied: player characters cannot take this item.",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!76L2ilXZtABhZ6yD.Q94hv1MhraGWYCq9"
+    }
+  ],
+  "flags": {},
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "coreVersion": "14.360",
+    "systemId": "eclipsephase",
+    "systemVersion": "3.0",
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null,
+    "exportSource": null
+  },
+  "_id": "76L2ilXZtABhZ6yD",
+  "sort": 100000,
+  "ownership": {
+    "default": 0
+  },
+  "_key": "!items!76L2ilXZtABhZ6yD"
+}

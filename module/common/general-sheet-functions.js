@@ -1,5 +1,6 @@
 import { durationRunOut, isTimedSpan } from "./time.js";
-import { sameDrugForm } from "./drugs.js";
+import { sameDrugForm, combinedPacks } from "./drugs.js";
+import * as MORPH from "./morp-functions.js";
 import * as HELPER from "./general-helper-functions.js";
 import * as DICE from "../rolls/dice.js";
 import * as WEAPON from "./weapon-functions.js";
@@ -207,6 +208,54 @@ export function followingTooltips(root, area) {
   }
 }
 
+let droplistListener = false;
+
+// Set on a droplist's parent while it is open, which hides the pool's flyout.
+const DROPLIST_OPEN = "ep-droplist-open";
+
+/**
+ * Closes every open pool droplist.
+ * @returns {void}
+ */
+function closeAllDroplists() {
+  document.querySelectorAll(".poolDroplist").forEach(container => {
+    container.style.display = "none";
+  });
+  document.querySelectorAll(`.${DROPLIST_OPEN}`).forEach(parent => parent.classList.remove(DROPLIST_OPEN));
+}
+
+/**
+ * Closes the pool droplists on a click on one of their entries or anywhere outside them and their
+ * buttons. Listens once for the whole page, however often sheets and cards render.
+ * @returns {void}
+ */
+export function listenForDroplistClicks() {
+  if (droplistListener) return;
+  droplistListener = true;
+  document.addEventListener("click", event => {
+    const target = event.target;
+    const onEntry = target?.closest?.(".droplistElement") || target?.matches?.(".droplistBackground");
+    if (onEntry || !target?.closest?.(".dropdown, .poolDroplist")) closeAllDroplists();
+  });
+}
+
+let nameTipListener = false;
+
+/**
+ * Lets an item name's tooltip show only where the name is cut off: as the pointer comes onto the
+ * name, it is marked as fitting when it shows whole. Listens once for the whole page.
+ * @returns {void}
+ */
+export function listenForNameTips() {
+  if (nameTipListener) return;
+  nameTipListener = true;
+  document.addEventListener("mouseover", event => {
+    const tip = event.target?.closest?.(".ep-name-tip");
+    const name = tip?.querySelector(".truncate");
+    if (name) tip.classList.toggle("ep-name-fits", name.scrollWidth <= name.clientWidth);
+  });
+}
+
 /**
  * Animation handlers for character sheets
  * @param {Object} html 
@@ -255,52 +304,26 @@ export function registerCommonHandlers(html, callerobj) {
   });
 
   // Custom Droplists (for pools)
-  const dropdownBtns = html.querySelectorAll(".dropdown");
-  const closeBtns = html.querySelectorAll(".closeButton");
+  listenForDroplistClicks();
+  listenForNameTips();
 
-  // Close the dropdown menu if the user clicks outside of it
-    
-  //This part needs further investigation as it triggers AFTER the button is clicked, leading to directly closing the just opened dropdown.
-  /*document.addEventListener("click", function(event) {
-    console.log("My event target matches .dropdown: ",event.target.matches(".dropdown"))
-    console.log("this is because my event target is: ",event.target)
-    if (!event.target.matches(".dropdown")) {
-      console.log("Now I trigger closeAll")
-      closeAllDropdowns();
-    }
-  });*/
-
-  document.addEventListener("click", function(event) {
-    if (event.target.matches(".droplistBackground") || event.target.matches(".droplistElement")) {
-      closeAllDropdowns();
-    }
+  html.querySelectorAll(".closeButton").forEach(element => {
+    element.addEventListener("click", () => closeAllDroplists());
   });
 
-  closeBtns.forEach(element => {
-    element.addEventListener("click", ev => {
-      closeAllDropdowns();
-    });
-  });
-
-  dropdownBtns.forEach(btn => {
+  html.querySelectorAll(".dropdown").forEach(btn => {
     btn.addEventListener("click", function() {
       const dropdownContainer = this.nextElementSibling;
       if (!dropdownContainer) return;
 
       const open = dropdownContainer.style.display === "grid";
-      closeAllDropdowns();
+      closeAllDroplists();
       if (!open) {
         dropdownContainer.style.display = "grid";
+        dropdownContainer.parentElement?.classList.add(DROPLIST_OPEN);
       }
     });
   });
-
-  function closeAllDropdowns() {
-    const dropdownContainers = document.querySelectorAll(".poolDroplist");
-    dropdownContainers.forEach(container => {
-      container.style.display = "none";
-    });
-  }
 
   // .item-image is reused both as a real thumbnail wrapper and, elsewhere, as a bare styling
   // class on non-image elements (ammo/damage boxes) or the <img> itself (toggle icons) - only
@@ -346,13 +369,32 @@ export function emptiesStack(item, field, value){
  */
 export async function stackDeletion(itemName, stackSize){
   if (game.eclipsephase?.testing?.autoConfirm) return { confirm: true, count: 1 };
+  return askStackCount(itemName, stackSize, {
+    actionKey: "ep2e.actorSheet.button.delete",
+    copyKey: "ep2e.actorSheet.popUp.deleteStackCopy",
+    infoKey: "ep2e.actorSheet.popUp.deleteAdditionalInfo",
+    labelKey: "ep2e.actorSheet.popUp.deleteStackLabel",
+    start: 1
+  });
+}
 
+/**
+ * Asks how many of a stack something happens to.
+ * @param {String} itemName - The item's name, shown in the headline
+ * @param {Number} stackSize - How many the stack holds, which caps the answer
+ * @param {Object} options - actionKey for the headline and button, copyKey, infoKey, labelKey for
+ *   the field, and start: the number the field starts with
+ * @returns {Promise<Object>} confirm, plus the count clamped to the stack
+ */
+export async function askStackCount(itemName, stackSize, { actionKey, copyKey, infoKey = "", labelKey, start = 1 } = {}){
   const template = "systems/eclipsephase/templates/chat/pop-up.html";
   const content = await foundry.applications.handlebars.renderTemplate(template, {
     dialogType: "deleteStack",
-    popUpHeadline: `${game.i18n.localize("ep2e.actorSheet.button.delete")} ${itemName ?? ""}`,
-    popUpCopy: "ep2e.actorSheet.popUp.deleteStackCopy",
-    popUpInfo: "ep2e.actorSheet.popUp.deleteAdditionalInfo",
+    popUpHeadline: `${game.i18n.localize(actionKey)} ${itemName ?? ""}`,
+    popUpCopy: copyKey,
+    popUpInfo: infoKey,
+    countLabel: labelKey,
+    countStart: start,
     stackSize
   });
 
@@ -363,7 +405,7 @@ export async function stackDeletion(itemName, stackSize){
     buttons: [
       {
         action: "confirm",
-        label: game.i18n.localize("ep2e.actorSheet.button.delete"),
+        label: game.i18n.localize(actionKey),
         default: true,
         callback: (event, button) => Number(button.form.count.value)
       },
@@ -407,6 +449,7 @@ export async function itemReduction(actor, itemID, itemQuantity){
  * @param {String} popUpCopy - The copy of the pop-up, explaining what happened
  * @param {String} popUpInfo - Additional information to be displayed (showed smaller and in italics)
  * @param {String} popUpTarget - The target of the pop-up (e.g. the item that is deleted)
+ * @param {String} [popUpFootnote] - Localization key of a footnote under the copy
  * @returns - Returns a promise that resolves to true if the user confirms the dialog, false if the user cancels it.
  */
   export async function confirmation(
@@ -419,7 +462,8 @@ export async function itemReduction(actor, itemID, itemQuantity){
     singleButton,
     showRollMode,
     popUpBoxLabel,
-    popUpBoxValue
+    popUpBoxValue,
+    popUpFootnote
   ) {
     if (game.eclipsephase?.testing?.autoConfirm) {
       return showRollMode ? { confirm: true, rollMode: popUpBoxValue || "public" } : { confirm: true };
@@ -442,7 +486,8 @@ export async function itemReduction(actor, itemID, itemQuantity){
       popUpTarget,
       showRollMode,
       popUpBoxLabel,
-      popUpBoxValue
+      popUpBoxValue,
+      popUpFootnote
     });
 
     const buttons = [];
@@ -513,6 +558,13 @@ export const INFO_DIALOG_WIDTH = 325;
       for (const key in dataset) {
         dialogData[key] = dataset[key];
       }
+    }
+
+    // The Modify Result explanation goes into its copy unescaped: only dice and lang keys pass.
+    if (dialogData.rolledfrom === "modifyInfo") {
+      const key = value => /^[\w.]+$/.test(value ?? "") ? value : "";
+      for (const name of ["title", "copy", "rolled", "upgraded", "swapped", "recommended"]) dialogData[name] = key(dialogData[name]);
+      for (const name of ["die", "swap", "threshold"]) dialogData[name] = parseInt(dialogData[name]) || "";
     }
 
     await moreInformation(template, dialogData);
@@ -617,11 +669,17 @@ const INDUCED_FLAGS = { "system.mods.psiArmor": "psiArmor" };
 const SKILL_GROUPS = { skillsIns: "insightSkills", skillsMox: "moxieSkills", skillsVig: "vigorSkills" };
 
 /**
- * One change of an effect as readable text.
+ * One change of an effect as readable text. A value that grows per superior success reads as its
+ * base, followed by the step.
  * @param {Object} change - The change: key and value
  * @returns {String|null} The text, or null when the key has no wording
  */
 function inducedChangeText({ key, value }) {
+  const stepped = HELPER.steppedParts(value);
+  if (stepped) {
+    const text = inducedChangeText({ key, value: String(stepped.base) });
+    return text && game.i18n.format("ep2e.item.inducedChanges.perSuperior", { text, step: stepped.step > 0 ? `+${stepped.step}` : String(stepped.step) });
+  }
   const label = id => game.i18n.localize(`ep2e.item.inducedChanges.${id}`);
   const amount = /^\d/.test(String(value)) ? `+${value}` : String(value);
   if (INDUCED_LABELS[key]) return `${amount} ${label(INDUCED_LABELS[key])}`;
@@ -629,6 +687,8 @@ function inducedChangeText({ key, value }) {
   if (INDUCED_FLAGS[key]) return label(INDUCED_FLAGS[key]);
   const skill = key.match(/^system\.(skillsIns|skillsMox|skillsVig)\.(.+)\.(?:mod|chiMod)$/);
   if (skill) return `${amount} ${game.i18n.localize(`ep2e.skills.${SKILL_GROUPS[skill[1]]}.${skill[2]}`)}`;
+  const floor = key.match(/^system\.(skillsIns|skillsMox|skillsVig)\.(.+)\.floor$/);
+  if (floor) return game.i18n.format("ep2e.item.inducedChanges.atLeast", { skill: game.i18n.localize(`ep2e.skills.${SKILL_GROUPS[floor[1]]}.${floor[2]}`), value });
   const pool = key.match(/^system\.pools\.(insight|moxie|vigor|flex)\.(?:mod|chiMod)$/);
   if (pool) return `${amount} ${game.i18n.localize(`ep2e.morph.currentMorph.${pool[1]}Label`)}`;
   const aptitude = key.match(/^system\.aptitudes\.(\w+)\.(?:mod|chiMod)$/);
@@ -1030,6 +1090,71 @@ export function itemToggle(html, item) {
 
 
 /**
+ * Raises a Know or special skill's row to what an effect lends, where that is more than the
+ * actor's own value, and notes what lends it. A lent copy names its lender even where the actor's
+ * aptitude alone reaches further than the lent value.
+ * @param {Actor} actor - The actor
+ * @param {Item} item - The skill, with the roll its row shows
+ * @returns {void}
+ */
+export function raiseLentSkill(actor, item) {
+  const lent = HELPER.lentItemSkill(actor, item, HELPER.ownItemSkill(actor, item));
+  item.lentBy = lent?.source ?? HELPER.lenderOf(actor, item);
+  if (!lent) return;
+  item.roll = lent.value;
+  item.specroll = lent.value + 10;
+}
+
+/**
+ * Puts a warning triangle after the name of every skill an effect raised to a value it lends, with
+ * what lends it. A name too long for its place beside the triangle ends in an ellipsis and shows
+ * whole in a tooltip, where the row has none for it already. A row that carries a triangle is left
+ * alone.
+ * @param {HTMLElement} root - The rendered sheet
+ * @param {Actor} actor - The actor
+ * @returns {void}
+ */
+export function markLentSkills(root, actor) {
+  for (const row of root.querySelectorAll(".skill")) {
+    const item = row.dataset.itemId ? actor.items.get(row.dataset.itemId) : null;
+    const key = row.querySelector("[data-type='skill'][data-key]")?.dataset.key;
+    const source = item ? item.lentBy ?? null : key ? HELPER.skillFloorSource(actor, key) : null;
+    const label = row.querySelector(".resource-label");
+    if (!source || !label || label.querySelector(".ep-skill-lent")) continue;
+    const name = document.createElement("span");
+    name.className = "ep-skill-lent-name";
+    name.append(...label.childNodes);
+    const triangle = document.createElement("i");
+    triangle.className = "fa-solid fa-triangle-exclamation ep-skill-lent";
+    triangle.dataset.tooltip = game.i18n.format("ep2e.skills.modifiedBy", { source });
+    label.classList.add("ep-skill-lent-label");
+    label.append(name, triangle);
+    if (row.querySelector(".tooltipText")) continue;
+    const whole = name.textContent.trim();
+    row.addEventListener("pointerenter", () => {
+      if (name.scrollWidth > name.clientWidth) name.dataset.tooltip = whole;
+      else delete name.dataset.tooltip;
+    });
+  }
+}
+
+/**
+ * Greys out the row of every item an effect relieves its bearer of, and says what does.
+ * @param {HTMLElement} root - The rendered sheet
+ * @param {Actor} actor - The actor
+ * @returns {void}
+ */
+export function markRelievedItems(root, actor) {
+  for (const row of root.querySelectorAll(".item-row-list-entry[data-item-id]")) {
+    const item = actor.items.get(row.dataset.itemId);
+    const source = item ? HELPER.itemSuppressor(actor, item) : null;
+    if (!source) continue;
+    row.classList.add("ep-item-relieved");
+    row.dataset.tooltip = game.i18n.format("ep2e.ego.flaws.relievedBy", { source });
+  }
+}
+
+/**
  * Turns the die of every test the actor cannot make into a warning triangle that says why. It stays
  * visible and keeps the die's size and place, so nothing moves.
  * @param {HTMLElement} root - The rendered sheet
@@ -1308,6 +1433,15 @@ export function ownersAndGMs(actor) {
   return game.users.filter(user => user.isGM || actor.testUserPermission?.(user, "OWNER")).map(user => user.id);
 }
 
+/**
+ * The players who play an actor: every user who is no GM and has it as their character.
+ * @param {Actor} actor - The actor
+ * @returns {String[]} User ids
+ */
+export function controllingPlayers(actor) {
+  return game.users.filter(user => !user.isGM && actor?.id && user.character?.id === actor.id).map(user => user.id);
+}
+
 // The system's notice card: an icon, a headline, an optional box of rows, an optional button.
 export const CARD_TEMPLATE = "systems/eclipsephase/templates/chat/dose.html";
 
@@ -1389,11 +1523,13 @@ export function escapeText(value) {
 /**
  * Creator for recipient lists. This function is the basis for
  * GMs whispering rolls to players instead of the other way around.
- * It is also usable for simple blind and gmrolls.
+ * It is also usable for simple blind and gmrolls. A private roll also reaches the players who own
+ * the actor it is about, so a GM's private roll for a character still shows to its player.
  * @param {*} rollMode - The roll mode of the roll (e.g. blind, gmroll, private)
+ * @param {Actor} [actor] - The actor the roll is about
  * @returns - A list of recipients
  */
-export function prepareRecipients(rollMode){
+export function prepareRecipients(rollMode, actor = null){
   let recipientList = []
   
   if(rollMode === "blind" || rollMode === "blindroll")
@@ -1404,6 +1540,10 @@ export function prepareRecipients(rollMode){
     let owner = game.user._id
     if(!recipientList.includes(owner))
         recipientList.push(owner)
+    const owners = actor ? game.users?.filter?.(user => !user.isGM && actor.testUserPermission?.(user, "OWNER")) ?? [] : []
+    for (const user of owners) {
+      if (!recipientList.includes(user.id)) recipientList.push(user.id)
+    }
   }
 
   return recipientList
@@ -1459,7 +1599,14 @@ export function buildRollContext(outputData, actorWhole, options, itemData){
       value: Number.isFinite(alternatives.value) ? alternatives.value : null,
       originalResult: Number.isFinite(alternatives.originalResult) ? alternatives.originalResult : null,
       resultClass: alternatives.resultClass ?? "",
-      resultText: alternatives.resultText ?? ""
+      resultText: alternatives.resultText ?? "",
+      alternative: alternatives.alternative ? {
+        usageType: alternatives.alternative.usageType,
+        result: alternatives.alternative.result,
+        value: alternatives.alternative.value,
+        resultClass: alternatives.alternative.resultClass ?? "",
+        resultText: alternatives.alternative.resultText ?? ""
+      } : null
     },
     options: {
       push: options?.push || false,
@@ -1511,7 +1658,8 @@ export function legacyRollContext(dataset = {}){
       value: number(dataset.newvalue),
       originalResult: number(dataset.rollresult),
       resultClass: dataset.resultclass ?? "",
-      resultText: dataset.resulttext ?? ""
+      resultText: dataset.resulttext ?? "",
+      alternative: null
     },
     options: {
       push: !push || push === "false" ? false : push,
@@ -1736,23 +1884,39 @@ export function addMinimizeSupport(sheet, handle) {
 export const STACKABLE_TYPES = ["drug", "ammo", "grenade"];
 
 /**
+ * Whether an existing item and incoming item data are the same stack: one kind of item and, on a
+ * character, lying in the same place - a stack in the Stash and one on a body stay apart.
+ * @param {Actor} actor - The actor holding the existing item
+ * @param {Item} existing - The item already there
+ * @param {Object} itemData - The incoming item's data
+ * @returns {Boolean} True when the incoming item joins the existing stack
+ */
+export function sameStack(actor, existing, itemData) {
+  return existing.type === itemData.type &&
+    existing.name === itemData.name &&
+    (existing.type !== "drug" || sameDrugForm(existing.system, itemData.system)) &&
+    ((existing.type !== "ammo" && existing.type !== "grenade") || WEAPON.sameMunition(existing.system, itemData.system)) &&
+    MORPH.locationOf(actor, existing) === MORPH.locationOf(actor, itemData);
+}
+
+/**
  * Adds an incoming item to the actor's existing stack of the same type and name, or creates it
  * when there is none to join. Shared by the actor-to-actor transfer and the drop of a fresh item
- * from a compendium, so the two paths cannot disagree about what stacks. Drugs additionally have
- * to match on the form they were bought in - an injected and an oral pack are not one stack.
+ * from a compendium, so the two paths cannot disagree about what stacks. Stacks are told apart by sameStack;
+ * two drug stacks pool what their open packs still hold.
  * @param {Actor} actor - The actor receiving the item
  * @param {Object} itemData - The incoming item's source data
  * @returns {Promise<Item>} The stack that grew, or the item that was created
  */
 export async function mergeOrCreateItem(actor, itemData) {
-  const existing = actor.items.find(i =>
-    i.type === itemData.type &&
-    i.name === itemData.name &&
-    (i.type !== "drug" || sameDrugForm(i.system, itemData.system)) &&
-    ((i.type !== "ammo" && i.type !== "grenade") || WEAPON.sameMunition(i.system, itemData.system))
-  );
+  const existing = actor.items.find(i => sameStack(actor, i, itemData));
 
   if (existing && foundry.utils.hasProperty(existing.system, "quantity")) {
+    if (existing.type === "drug") {
+      const joined = combinedPacks(existing.system, itemData.system);
+      await existing.update({ "system.quantity": joined.quantity, "system.usagesUsed": joined.usagesUsed });
+      return existing;
+    }
     const currentQty = Number(existing.system.quantity ?? 0);
     const incomingQty = Number(itemData.system?.quantity ?? 1) || 1;
     await existing.update({ "system.quantity": currentQty + incomingQty });
@@ -1768,9 +1932,13 @@ export async function transferItemBetweenActors({
   targetActor,
   item,
   quantity = 1,
-  boundToOverride
+  boundToOverride,
+  giverId = game.user?.id
 } = {}) {
   if (!sourceActor || !targetActor || !item) return null;
+  // A character handed something by another character, an NPC or a goon gets it where it carries it.
+  const received = MORPH.receivedItemHome(sourceActor, targetActor, item);
+  if (boundToOverride === undefined) boundToOverride = received;
 
   const sourceQty = Number(item.system.quantity ?? 1);
   const transferQty = Math.max(1, Number(quantity) || 1);
@@ -1793,10 +1961,40 @@ export async function transferItemBetweenActors({
   if (sourceQty <= transferQty) {
     await sourceActor.deleteEmbeddedDocuments("Item", [item.id]);
   } else {
-    await item.update({
-      "system.quantity": sourceQty - transferQty
-    });
+    // Of a drug the open pack went with the rest of what was handed over; the packs left are whole.
+    const rest = { "system.quantity": sourceQty - transferQty };
+    if (item.type === "drug") rest["system.usagesUsed"] = 0;
+    await item.update(rest);
   }
 
+  if (received !== undefined) announceItemReceived(targetActor, sourceActor, itemData.name, giverId);
   return createdOrUpdated;
+}
+
+/**
+ * Tells the players of a character, on their own screens, that it was handed an item. The one who
+ * handed it over is not told.
+ * @param {Actor} targetActor - Who got it
+ * @param {Actor} sourceActor - Who handed it over
+ * @param {String} name - The item's name
+ * @param {String} [giverId] - The user who handed it over
+ * @returns {void}
+ */
+export function announceItemReceived(targetActor, sourceActor, name, giverId = game.user?.id) {
+  const userIds = game.users.filter(user => !user.isGM && user.id !== giverId && targetActor.testUserPermission(user, "OWNER")).map(user => user.id);
+  if (!userIds.length) return;
+  game.socket.emit(HELPER.SYSTEM_SOCKET, { action: "itemReceived", userIds, name, from: sourceActor.name });
+}
+
+/**
+ * Shows the notice of an item received on the screens of the players it is meant for.
+ * @returns {void}
+ */
+export function registerItemReceivedSocket() {
+  HELPER.registerSocketActions({
+    itemReceived: async ({ userIds, name, from }) => {
+      if (!userIds?.includes(game.user.id) || !HELPER.isActingTab()) return;
+      await systemMessage("success", "ep2e.systemMessage.itemAttachment.itemReceived", { name, actor: from });
+    }
+  }, { gmOnly: false });
 }

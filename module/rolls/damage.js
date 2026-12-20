@@ -1,16 +1,17 @@
 import { weaponPreparation, grenadePreparation, blastReach, formulaMax, isDelayedTrigger, timerSpan, munitionDose, cloudColor, PROXIMITY_REACH, coneDamage, beyondRangeDamage, ATTACK_MODES, ANY_TARGETS, chemicalDoses, attackArmorUsed, attackTargetCount, isConeWeapon, strikeTraits } from "../common/weapon-functions.js";
-import { damageValueCalc, inheritChatVisibility, readRollContext, escapeText, isChecked, postCard, CARD_TEMPLATE } from "../common/general-sheet-functions.js";
-import { WEAPON_DAMAGE_OUTPUT, DAMAGE_STATUS_OUTPUT, TASK_RESULT, rollToChat, isHit, superiorResults } from "./dice.js";
+import { damageValueCalc, inheritChatVisibility, readRollContext, escapeText, isChecked, postCard, CARD_TEMPLATE, diceFormula, actorAudience } from "../common/general-sheet-functions.js";
+import { WEAPON_DAMAGE_OUTPUT, DAMAGE_STATUS_OUTPUT, TASK_RESULT, rollToChat, isHit, superiorResults, signed } from "./dice.js";
 import { targetKinds } from "../common/morp-functions.js";
-import { inflictCondition, conditionEntry, activeConditions, isUnder } from "../common/conditions.js";
+import { inflictCondition, inflictConditions, conditionEntry, activeConditions, isUnder } from "../common/conditions.js";
 import { postCheckCard, requestCardCheck, settleOnRoll, modifiersOnRoll, registerCheckCard } from "./cards.js";
-import { gammaAutoPushDamageMultiplier, GAMMA_PUSH_EFFECTS, detectSleightAttack } from "./psi.js";
+import { gammaAutoPushDamageMultiplier, GAMMA_PUSH_EFFECTS, detectSleightAttack, sleightDamages, hasTraitNamed, PSI_TRAITS } from "./psi.js";
 import { damageFormula } from "./damage-formula.js";
 import { registerAttackEffect, attackEffect, followUpVisibility, outcomeLabel, gmWhisper, clearBlast, postDefenceCards, rollOnTable } from "./attacks.js";
 import { MELEE_CURSOR } from "../common/targeting.js";
+import { SECONDS_PER } from "../common/time.js";
 import { spentOrOriginalResult, damageReady } from "./cards.js";
 import { registerCard, renderCard, updateCard, storable, inOrder } from "../common/chat-cards.js";
-import { registerSocketActions, relayToActiveGM, runOrRelay } from "../common/socket.js";
+import { registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere } from "../common/socket.js";
 export { applySuccessTierBonus } from "./damage-formula.js";
 
 // Damage: what a weapon or sleight rolls, how it reaches an actor as damage or stress, and an
@@ -133,9 +134,12 @@ export async function dealPsiDamage(actorWhole, sleightItem, rollResult, blind, 
   await rollToChat(null, message, WEAPON_DAMAGE_OUTPUT, roll, actorWhole.name, recipientList, blind, "rollOutput");
 }
 
+const VICIOUS_MIND_DAMAGE = "+1d6";
+
 /**
- * A sleight's damage, rolled but not posted: its damage value, multiplied by an Effect push - a
- * gamma-boosted async's free one or the one chosen - and doubled on a critical.
+ * A sleight's damage, rolled but not posted: its damage value, 1d6 more from an async with Vicious
+ * Mind, multiplied by an Effect push - a gamma-boosted async's free one or the one chosen - and
+ * doubled on a critical.
  * @param {Actor} actorWhole - The async
  * @param {Item} sleightItem - The sleight
  * @param {Number} rollResult - The psi test's result tier
@@ -146,7 +150,8 @@ export async function sleightDamage(actorWhole, sleightItem, rollResult, manualP
   const baseDamage = (await damageValueCalc(sleightItem, sleightItem.system.damage, null, "ammo")).dv;
   const manualPushMultiplier = GAMMA_PUSH_EFFECTS[manualPush]?.damageMultiplier ?? 1;
   const pushMultiplier = sleightItem.system.psiType !== "chi" ? Math.max(gammaAutoPushDamageMultiplier(actorWhole), manualPushMultiplier) : 1;
-  const rollFormula = damageFormula({ base: baseDamage, multiplier: pushMultiplier }, rollResult);
+  const extras = sleightDamages(sleightItem) && hasTraitNamed(actorWhole, PSI_TRAITS.viciousMind) ? [VICIOUS_MIND_DAMAGE] : [];
+  const rollFormula = damageFormula({ base: baseDamage, extras, multiplier: pushMultiplier }, rollResult);
   const message = { type: "psiDamage", sleightName: sleightItem.name, rollTitle: "ep2e.roll.announce.damageDone" };
   return { message, roll: await new Roll(rollFormula).evaluate() };
 }
@@ -171,6 +176,18 @@ export const DAMAGE_CONFIG = {
   physical: { attribute: "health.physical", ceilingPath: "physical.dr", thresholdPath: "physical.wt", modifierPath: "physical.wounds", barPath: "physical.relativePhysicalDamage", overBarPath: "physical.relativeDeathDamage", oldBarPath: "physical.oldHealthBarValue", oldOverBarPath: "physical.oldDeathBarValue", barModifier: "physicalUp" },
   mental: { attribute: "health.mental", ceilingPath: "mental.ir", thresholdPath: "mental.tt", modifierPath: "mental.trauma", barPath: "mental.relativeStressDamage", overBarPath: "mental.relativeInsanityDamage", oldBarPath: "mental.oldStressBarValue", oldOverBarPath: "mental.oldInsanityBarValue", barModifier: "mentalUp" }
 };
+
+/**
+ * Whether an actor keeps a track for damage or stress at all: one without a ceiling, such as a
+ * goon's stress, can take nothing.
+ * @param {Actor} actor - The actor
+ * @param {String} [target] - "physical" (damage, the default) or "mental" (stress)
+ * @returns {Boolean} True when the track has room to fill
+ */
+export function keepsTrack(actor, target = "physical") {
+  const config = DAMAGE_CONFIG[target] ?? DAMAGE_CONFIG.physical;
+  return Number(foundry.utils.getProperty(actor?.system ?? {}, config.ceilingPath)) > 0;
+}
 
 /**
  * Takes damage or stress off an actor, as far as it has any: wounds and traumas stay, as healing
@@ -803,17 +820,258 @@ export async function strikeChecks(actor, { checks = [], wounds = 0, weaponName 
 }
 
 /**
- * The -20 a pain beam leaves until the end of the next turn, -10 with Pain Tolerance I (Core p.216),
- * as an Impaired condition - unless a stronger one is on already.
+ * The -20 a pain effect leaves until the end of the next turn, -10 with Pain Tolerance I (Core p.216),
+ * as an Impaired condition - unless one as strong or stronger is on already. Pain that keeps coming
+ * renews the condition an earlier pain left, so it runs on without a gap.
  * @param {Actor} actor - The target
  * @param {Number} tolerance - Its Pain Tolerance level
+ * @param {Object} [options] - renew: put the condition on anew when the one in place came from pain
  * @returns {Promise<void>} Resolves once put on
  */
-export async function sufferPain(actor, tolerance) {
+export async function sufferPain(actor, tolerance, { renew = false } = {}) {
   const id = tolerance >= 1 ? "impaired10" : "impaired20";
   const level = entry => Math.abs(Number(Object.values(conditionEntry(entry)?.changes ?? {})[0]) || 0);
-  const stronger = Array.from(activeConditions(actor)).some(entry => conditionEntry(entry)?.group === "impaired" && level(entry) >= level(id));
-  if (!stronger) await inflictCondition(actor, id, { span: { value: 1, units: "rounds" } });
+  const own = renew && Array.from(actor.effects ?? []).some(effect => Array.from(effect.statuses ?? []).includes(id) && effect.getFlag?.("eclipsephase", "pain") === true);
+  const stronger = !own && Array.from(activeConditions(actor)).some(entry => conditionEntry(entry)?.group === "impaired" && level(entry) >= level(id));
+  if (!stronger) await inflictCondition(actor, id, { span: { value: 1, units: "rounds" }, flags: { pain: true } });
+}
+
+// Damage over time: what a running effect deals tick by tick on the world clock. Each kind of
+// effect - a dose, a sustained sleight - registers as a source that knows its own effects and how
+// to settle one; the ticks themselves are counted, rolled and dealt here.
+
+const OVER_TIME_SOURCES = new Map();
+const settling = new Map();
+
+/**
+ * How many seconds one tick of an effect over time lasts.
+ * @param {String} interval - "turn", "minute" or "hour"
+ * @returns {Number} Seconds per tick
+ */
+export function intervalSeconds(interval) {
+  if (interval === "hour") return SECONDS_PER.hours;
+  if (interval === "minute") return SECONDS_PER.minutes;
+  return Number(CONFIG.time?.roundTime) || 3;
+}
+
+/**
+ * How long an effect runs, in seconds, or Infinity for one that runs until ended.
+ * @param {ActiveEffect} effect - The effect
+ * @returns {Number} The span
+ */
+export function effectSeconds(effect) {
+  const { value, units } = effect?.duration ?? {};
+  if (!Number.isFinite(value) || value <= 0) return Infinity;
+  const unit = units === "rounds" || units === "turns" ? intervalSeconds("turn") : SECONDS_PER[units];
+  return unit ? value * unit : Infinity;
+}
+
+/**
+ * Seconds since the effect took hold.
+ * @param {ActiveEffect} effect - The effect
+ * @param {Number} now - The world time
+ * @returns {Number} Elapsed seconds, never negative
+ */
+export function elapsedSeconds(effect, now) {
+  const start = Number(effect?.start?.time);
+  return Number.isFinite(start) ? Math.max(0, now - start) : 0;
+}
+
+/**
+ * How many damage ticks are due by now. The first lands when the effect takes hold, then one per
+ * interval, up to the count set or, without one, for as long as the effect runs.
+ * @param {Object} overTime - damage, interval and optionally ticks
+ * @param {ActiveEffect} effect - The effect
+ * @param {Number} now - The world time
+ * @returns {Number} Ticks due in total
+ */
+export function damageTicksDue(overTime, effect, now) {
+  if (!diceFormula(overTime?.damage)) return 0;
+  const step = intervalSeconds(overTime.interval);
+  const cap = Number(overTime.ticks) > 0 ? Number(overTime.ticks) : Math.floor(effectSeconds(effect) / step);
+  return Math.min(Math.floor(elapsedSeconds(effect, now) / step) + 1, cap);
+}
+
+/**
+ * The damage of several ticks as one formula, e.g. 20d6 for twenty turns of Necrosis.
+ * @param {Object} damage - {d10, d6, bonus} of one tick
+ * @param {Number} ticks - How many ticks
+ * @returns {String} The combined formula
+ */
+export function combinedDamage(damage, ticks) {
+  return diceFormula({ d10: (Number(damage?.d10) || 0) * ticks, d6: (Number(damage?.d6) || 0) * ticks, bonus: (Number(damage?.bonus) || 0) * ticks });
+}
+
+/**
+ * Splits one roll for several ticks back into the ticks it stands for: each takes its own dice, in
+ * the order they were rolled, plus the flat bonus of one tick.
+ * @param {Roll} roll - The evaluated combined roll
+ * @param {Object} damage - {d10, d6, bonus} of one tick
+ * @param {Number} ticks - How many ticks the roll covers
+ * @returns {Object[]} One dice breakdown per tick: tens, sixes, bonus as shown, total and its number
+ */
+export function tickBreakdowns(roll, damage, ticks) {
+  const per = { 10: Number(damage?.d10) || 0, 6: Number(damage?.d6) || 0 };
+  const bonus = Number(damage?.bonus) || 0;
+  const pools = { 10: [], 6: [] };
+  for (const die of roll?.dice ?? []) {
+    if (pools[die.faces]) pools[die.faces].push(...(die.results ?? []).filter(result => result.active !== false));
+  }
+  if (!pools[10].length && !pools[6].length) return [{ tens: [], sixes: [], hundreds: [], bonus: "", total: roll.total, rollNumber: 1, rollType: "rollOutput" }];
+
+  return Array.from({ length: ticks }, (_, tick) => {
+    const tens = pools[10].slice(tick * per[10], (tick + 1) * per[10]);
+    const sixes = pools[6].slice(tick * per[6], (tick + 1) * per[6]);
+    const total = [...tens, ...sixes].reduce((sum, result) => sum + result.result, 0) + bonus;
+    return { tens, sixes, hundreds: [], bonus: bonus ? signed(bonus) : "", total, rollNumber: tick + 1, rollType: "rollOutput" };
+  });
+}
+
+/**
+ * Rolls the damage of the ticks that came due in one roll, then deals it tick by tick, so each
+ * tick is measured against the Wound Threshold on its own. Armour does not stop it.
+ * @param {Actor} actor - The actor the effect is on
+ * @param {Object} source - name: what deals the damage, damage: {d10, d6, bonus} of one tick, adjust: optionally a function applied to each tick's total, notes: optionally lines the card shows under the damage taken
+ * @param {Number} ticks - How many ticks to roll
+ * @returns {Promise<Number[]>} The damage of each tick
+ */
+export async function dealTickDamage(actor, { name, mention = null, whisper = null, damage, adjust = null, notes = [] }, ticks) {
+  const roll = await new Roll(combinedDamage(damage, ticks)).evaluate();
+  const perTick = tickBreakdowns(roll, damage, ticks).map(tick => adjust ? { ...tick, total: adjust(tick.total) } : tick);
+  const output = {
+    type: "defaultDamage",
+    ...(mention ? { copyHtml: game.i18n.format("ep2e.chat.dose.overTimeFlavor", { name: mention, count: ticks }) } : { copy: game.i18n.format("ep2e.chat.dose.overTimeFlavor", { name, count: ticks }) }),
+    rollTitle: "ep2e.roll.announce.total",
+    diceArray: perTick.length > 1 ? perTick : null
+  };
+  const posted = await rollToChat(null, output, WEAPON_DAMAGE_OUTPUT, roll, actor.name, whisper ?? actorAudience(actor), false, "rollOutput");
+  const result = await applyDamage(actor, perTick.map(tick => tick.total));
+  await appendDamageLines(posted, [damageLine(actor, result), ...notes]);
+  return perTick.map(tick => tick.total);
+}
+
+/**
+ * Whether the effect on an unlinked token is only the world actor's own effect shown on it. The
+ * world actor's effect does the work; its copies on the tokens would deal every tick once more.
+ * @param {Actor} actor - The actor the effect is on
+ * @param {ActiveEffect} effect - The effect
+ * @returns {Boolean} True for an inherited copy
+ */
+export function inheritedCopy(actor, effect) {
+  return actor?.isToken === true && Array.from(actor.token?.baseActor?.effects ?? []).some(entry => entry.id === effect.id);
+}
+
+/**
+ * Registers a kind of effect that does something over time. A source registered again replaces
+ * the earlier one.
+ * @param {String} id - The source's key
+ * @param {Object} source - has(effect): whether an effect is this source's and does something over time; settle(actor, effect): brings it up to the world time
+ * @returns {void}
+ */
+export function registerOverTimeSource(id, source) {
+  OVER_TIME_SOURCES.set(id, source);
+}
+
+/**
+ * The source an effect over time belongs to.
+ * @param {ActiveEffect} effect - The effect
+ * @returns {Object|null} The source, or null when the effect does nothing over time
+ */
+function overTimeSource(effect) {
+  for (const source of OVER_TIME_SOURCES.values()) if (source.has(effect)) return source;
+  return null;
+}
+
+/**
+ * Settles an effect one call at a time: a call arriving while the effect is still being settled
+ * runs once more after it, never alongside it, and resolves only once that run is done.
+ * @param {Actor} actor - The actor the effect is on
+ * @param {ActiveEffect} effect - The effect
+ * @param {Object} source - The effect's source
+ * @returns {Promise<void>} Resolves once settled
+ */
+function settleInTurn(actor, effect, source) {
+  const key = effect.uuid ?? effect.id;
+  const running = settling.get(key);
+  if (running) {
+    running.again = true;
+    return running.done;
+  }
+  const entry = { again: false, done: null };
+  settling.set(key, entry);
+  entry.done = (async () => {
+    try {
+      do {
+        entry.again = false;
+        await source.settle(actor, effect);
+      } while (entry.again && Array.from(actor.effects ?? []).some(candidate => candidate.id === effect.id));
+    } finally {
+      settling.delete(key);
+    }
+  })();
+  return entry.done;
+}
+
+/**
+ * The unlinked tokens on any scene that hold effects of their own, read off their stored data so
+ * no token's actor is built just to be looked at.
+ * @returns {TokenDocument[]} The tokens
+ */
+function tokensWithOwnEffects() {
+  return Array.from(game.scenes ?? [])
+    .flatMap(scene => Array.from(scene.tokens ?? []))
+    .filter(token => !token.actorLink && (token._source?.delta?.effects?.length ?? 0) > 0);
+}
+
+/**
+ * Every effect over time that is running anywhere: on the world's actors and on the unlinked
+ * tokens. Foundry tracks only effects with an end, so a token's effect without one - a sustained
+ * sleight - is read off the token itself.
+ * @returns {Object[]} actor, effect and source per effect
+ */
+function effectsOverTime() {
+  const found = new Map();
+  const consider = effect => {
+    const actor = effect?.parent;
+    if (!actor || !(actor instanceof Actor)) return;
+    const source = overTimeSource(effect);
+    if (source) found.set(effect.uuid ?? `${actor.uuid}.${effect.id}`, { actor, effect, source });
+  };
+  for (const actor of game.actors ?? []) for (const effect of actor.effects ?? []) consider(effect);
+  for (const effect of foundry.documents.ActiveEffect?.registry ?? []) consider(effect);
+  for (const token of tokensWithOwnEffects()) for (const effect of token.actor?.effects ?? []) consider(effect);
+  return [...found.values()];
+}
+
+/**
+ * Brings one effect up to the world time, when it is one that does something over time.
+ * @param {Actor} actor - The actor the effect is on
+ * @param {ActiveEffect} effect - The effect
+ * @returns {Promise<void>|null} The settling, or null when there is nothing to settle
+ */
+export function settleEffectOverTime(actor, effect) {
+  const source = actor ? overTimeSource(effect) : null;
+  return source ? settleInTurn(actor, effect, source) : null;
+}
+
+/**
+ * Runs the effects over time on the active GM's client: when an effect takes hold or is renewed,
+ * so a first tick lands at once, and whenever the world time moves - the clock, or a new combat
+ * round. Foundry's own duration report is not enough: it only fires when the remaining time
+ * changes in the effect's own unit, so an hour-long BTX2 would report nothing until its hour ran out.
+ * @returns {void}
+ */
+export function registerOverTimeTicks() {
+  Hooks.on("createActiveEffect", effect => {
+    if (isActiveGM()) settleEffectOverTime(effect.parent, effect);
+  });
+  Hooks.on("updateActiveEffect", (effect, changes) => {
+    if (isActiveGM() && changes?.start !== undefined) settleEffectOverTime(effect.parent, effect);
+  });
+  Hooks.on("updateWorldTime", () => {
+    if (!isActiveGM()) return;
+    for (const { actor, effect, source } of effectsOverTime()) settleInTurn(actor, effect, source);
+  });
 }
 
 /**
@@ -990,7 +1248,7 @@ export async function settleStrikeCheck(check, result, value, roll = null, { byP
   const earlier = Array.from(actor.effects ?? []).filter(effect => effect.getFlag?.("eclipsephase", STRIKE_CHECK_KEY) === check.id);
   if (earlier.length) await actor.deleteEmbeddedDocuments("ActiveEffect", earlier.map(effect => effect.id));
   const outcome = strikeOutcome(check.check, result, value);
-  for (const { id, span } of outcome.conditions) await inflictCondition(actor, id, { span, flags: { [STRIKE_CHECK_KEY]: check.id } });
+  await inflictConditions(actor, outcome.conditions.map(({ id, span }) => ({ id, options: { span, flags: { [STRIKE_CHECK_KEY]: check.id } } })));
   const headline = outcome.flee
     ? game.i18n.format("ep2e.chat.strike.flee", { name: actor.name })
     : outcome.conditions.length
@@ -1052,7 +1310,7 @@ export async function rollConfusion(actor, { whisper = [], blind = false } = {})
  */
 export function confusionOnTurn(combat) {
   const actor = combat?.combatant?.actor;
-  if (!game.user.isActiveGM || !actor || !isUnder(actor, "confused")) return null;
+  if (!isActiveGM() || !actor || !isUnder(actor, "confused")) return null;
   return postStrikeCheck(actor, "confused");
 }
 
@@ -1108,6 +1366,6 @@ export async function woundCheck(actor, options, userId) {
   const before = WOUNDS_BEFORE.get(actor.uuid);
   WOUNDS_BEFORE.delete(actor.uuid);
   const gained = (Number(actor.system?.physical?.wounds) || 0) - before;
-  if (userId !== game.user.id || options?.eclipsephase?.woundCheck === false || gained < 1) return null;
+  if (!madeHere(userId, options) || options?.eclipsephase?.woundCheck === false || gained < 1) return null;
   return strikeChecks(actor, { wounds: gained });
 }

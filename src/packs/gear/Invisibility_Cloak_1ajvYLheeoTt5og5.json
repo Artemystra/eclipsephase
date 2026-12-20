@@ -3,7 +3,75 @@
   "type": "gear",
   "flags": {},
   "img": "systems/eclipsephase/resources/icons/binoculars.png",
-  "effects": [],
+  "effects": [
+    {
+      "name": "Visual Modifier",
+      "img": "systems/eclipsephase/resources/icons/binoculars.png",
+      "_id": "visualModifier00",
+      "type": "base",
+      "system": {
+        "changes": [
+          {
+            "key": "system.additionalSystems.hiddenFrom.sight",
+            "value": true,
+            "priority": null,
+            "type": "override"
+          },
+          {
+            "key": "system.additionalSystems.hiddenFrom.infrared",
+            "value": true,
+            "priority": null,
+            "type": "override"
+          },
+          {
+            "key": "system.additionalSystems.hiddenFrom.lidar",
+            "value": true,
+            "priority": null,
+            "type": "override"
+          },
+          {
+            "key": "system.additionalSystems.hiddenFrom.tRay",
+            "value": true,
+            "priority": null,
+            "type": "override"
+          }
+        ]
+      },
+      "disabled": false,
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "",
+      "origin": null,
+      "tint": "#ffffff",
+      "transfer": true,
+      "statuses": [],
+      "sort": 0,
+      "flags": {
+        "eclipsephase": {
+          "visualModifier": true
+        }
+      },
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "coreVersion": "14.360",
+        "systemId": "eclipsephase",
+        "systemVersion": "3.0",
+        "createdTime": null,
+        "modifiedTime": null,
+        "lastModifiedBy": null,
+        "exportSource": null
+      },
+      "start": null,
+      "showIcon": 1,
+      "folder": null,
+      "_key": "!items.effects!1ajvYLheeoTt5og5.visualModifier00"
+    }
+  ],
   "_id": "1ajvYLheeoTt5og5",
   "_stats": {
     "coreVersion": "13.346",

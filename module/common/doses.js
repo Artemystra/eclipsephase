@@ -1,7 +1,7 @@
 import { drugVector, doseOnset, dosesRemaining, isAmmoPack, consumeDose, parseAddictionMod } from "./drugs.js";
 import { durationRunOut, isTimedSpan, SECONDS_PER } from "./time.js";
 import { diceFormula, actorAudience, postCard, CARD_TEMPLATE, selectedTokenActor, pickActorFromList, timedEffectData, deleteRunOutEffects, cloneCompendiumItem, findCompendiumItem } from "./general-sheet-functions.js";
-import { SYSTEM_SOCKET, registerSocketActions, relayToActiveGM, runOrRelay } from "./general-helper-functions.js";
+import { SYSTEM_SOCKET, registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere, takeBackLent, GRANTED_BY_FLAG } from "./general-helper-functions.js";
 import { RollCheck, rollToChat, WEAPON_DAMAGE_OUTPUT, TaskRollModifier, signed, DEFAULT_ROLL } from "../rolls/dice.js";
 import { settleOnRoll, postCheckCard, requestCardCheck, modifiersOnRoll, registerCheckCard } from "../rolls/cards.js";
 import { GLOBAL_MOD_KEY } from "../rolls/modifiers.js";
@@ -13,7 +13,7 @@ import { registerAttackEffect } from "../rolls/attacks.js";
 import { conditionEntry } from "./conditions.js";
 import { pickTokensOnCanvas } from "./targeting.js";
 import { damageFormula } from "../rolls/damage-formula.js";
-import { applyDamage, damageLine, appendDamageLines } from "../rolls/damage.js";
+import { applyDamage, damageLine, appendDamageLines, intervalSeconds, effectSeconds, elapsedSeconds, damageTicksDue, dealTickDamage, inheritedCopy, registerOverTimeSource, registerOverTimeTicks, settleEffectOverTime } from "../rolls/damage.js";
 
 for (const key of ["doseCheck", "doseFilter", "addictionCheck"]) registerCheckCard(key);
 registerCard("doseOffer", { render: renderOfferCard, mutations: { claim: (state, { usedBy, addiction }) => ({ ...state, usedBy, addiction }) } });
@@ -259,7 +259,7 @@ export async function requestWearOffRoll(messageId) {
  */
 export function registerDoseHooks() {
   Hooks.on("deleteActiveEffect", (effect, options, userId) => {
-    if (userId !== game.user.id) return;
+    if (!madeHere(userId, options)) return;
     if (effect.getFlag?.("eclipsephase", "dose") === undefined) return;
     if (!(effect.parent instanceof Actor)) return;
     postWearOffCard(effect.parent, effect);
@@ -276,9 +276,8 @@ export function registerDoseHooks() {
  */
 async function endDoseRemnants(actor, effect) {
   const conditions = Array.from(actor.effects ?? []).filter(entry => entry.getFlag?.("eclipsephase", "incapacitatedBy") === effect.id);
-  const items = Array.from(actor.items ?? []).filter(item => item.getFlag?.("eclipsephase", "grantedBy") === effect.id);
   if (conditions.length) await actor.deleteEmbeddedDocuments("ActiveEffect", conditions.map(entry => entry.id));
-  if (items.length) await actor.deleteEmbeddedDocuments("Item", items.map(item => item.id));
+  await takeBackLent(actor, effect);
 }
 
 /**
@@ -654,6 +653,7 @@ async function undoAttackDose(actor, defenceId) {
  * @returns {Promise<Object|null>} What letting the dose in reported, or null when none went in
  */
 export async function doseFromAttack(attack, target, outcome, { byPool = false, defenceId = null, vector = null } = {}) {
+  if (!target.isOwner) return relayDose("doseFromAttack", { payload: attack.payload }, target, outcome, { byPool, defenceId, vector });
   if (byPool) await undoAttackDose(target, defenceId);
   const payload = attack.payload;
   if (outcome === "none" || !payload?.data) return null;
@@ -685,11 +685,27 @@ export async function doseFromAttack(attack, target, outcome, { byPool = false, 
  * @returns {Promise<*>} What letting the dose in reported, or null when none was given
  */
 export async function doseFromPayload(attack, target, outcome, { byPool = false, defenceId = null } = {}) {
+  if (!target.isOwner) return relayDose("doseFromPayload", { dose: attack?.dose }, target, outcome, { byPool, defenceId });
   if (byPool) await undoAttackDose(target, defenceId);
   if (outcome === "none" || !attack?.dose?.uuid) return null;
   const substance = await fromUuid(attack.dose.uuid);
   if (substance?.type !== "drug") return null;
   return doseFromAttack({ payload: chemicalPayload(substance) }, target, outcome, { defenceId, vector: attack.dose.vector ?? null });
+}
+
+/**
+ * Asks the active GM to give a dose to a target this client may not change, such as an NPC caught
+ * in a cloud a player released.
+ * @param {String} action - doseFromAttack or doseFromPayload
+ * @param {Object} attack - The part of the attack the dose needs
+ * @param {Actor} target - The target
+ * @param {String} outcome - "hit", "half" or "none"
+ * @param {Object} options - byPool, defenceId and vector, as for doseFromAttack
+ * @returns {null} Nothing is reported on this client
+ */
+function relayDose(action, attack, target, outcome, options) {
+  relayToActiveGM(action, { attack, targetUuid: target.uuid, outcome, options });
+  return null;
 }
 
 /**
@@ -743,7 +759,19 @@ export function registerDoseSocket() {
       if (result.reasonKey) game.socket.emit(SYSTEM_SOCKET, { action: "claimDoseRefused", userId: payload.userId, reasonKey: result.reasonKey });
     },
     rollWearOff: payload => rollWearOffStress(card(payload)),
-    rollDoseHarm: payload => rollDoseHarm(card(payload))
+    doseFromAttack: async payload => {
+      const target = await fromUuid(payload.targetUuid);
+      if (target) await doseFromAttack(payload.attack, target, payload.outcome, payload.options);
+    },
+    doseFromPayload: async payload => {
+      const target = await fromUuid(payload.targetUuid);
+      if (target) await doseFromPayload(payload.attack, target, payload.outcome, payload.options);
+    },
+    rollDoseHarm: payload => rollDoseHarm(card(payload)),
+    markDoseHarmRolled: async payload => {
+      const message = card(payload);
+      if (message) await markDoseHarmRolled(message);
+    }
   });
   registerSocketActions({
     claimDoseRefused: payload => {
@@ -764,7 +792,7 @@ export function registerDoseSocket() {
  */
 export async function endRunOutDoses(actor, effects) {
   for (const effect of effects) {
-    if (effect.getFlag?.("eclipsephase", "dose") && durationRunOut(effect)) await settleInTurn(actor, effect);
+    if (effect.getFlag?.("eclipsephase", "dose") && durationRunOut(effect)) await settleEffectOverTime(actor, effect);
   }
   return deleteRunOutEffects(actor, effects, "dose");
 }
@@ -1039,6 +1067,15 @@ export async function rollDoseHarm(message) {
 }
 
 /**
+ * Marks a check card's harm as dealt, so it is never rolled.
+ * @param {ChatMessage} message - The check's roll card
+ * @returns {Promise<ChatMessage>} The card
+ */
+function markDoseHarmRolled(message) {
+  return message.update({ "flags.eclipsephase.doseHarm.rolled": true });
+}
+
+/**
  * Answers a click on a check card's harm button: rolled at once where the card may be changed,
  * otherwise sent to the active GM.
  * @param {String} messageId - The check's roll card
@@ -1062,12 +1099,14 @@ export function registerUseCheckHooks() {
     check.filterBonus && { text: game.i18n.localize(WARE.toxinFilters), value: FILTER_CHECK_BONUS }
   ]);
   settleOnRoll("doseCheck", async (check, passed, { byPool, message, context }) => {
+    // A pool spend can come from the actor's owner on a card someone else rolled: the card is
+    // then changed by the active GM.
     if (byPool) {
       if (passed) {
         await settleUseCheck(check, true);
-        await message?.update?.({ "flags.eclipsephase.doseHarm.rolled": true });
+        if (message) await runOrRelay(message, "markDoseHarmRolled", () => markDoseHarmRolled(message));
       }
-      else if (check.harm) await rollDoseHarm(message);
+      else if (check.harm && message) await requestDoseHarm(message.id);
       return;
     }
     await settleUseCheck(check, passed);
@@ -1400,41 +1439,6 @@ export function registerDefenseHooks() {
 // grows every hour. Everything is counted from the world time elapsed since the dose took hold,
 // so a jump of the clock settles every tick it skipped at once.
 
-const settling = new Map();
-
-/**
- * How many seconds one tick of an effect over time lasts.
- * @param {String} interval - "turn" or "hour"
- * @returns {Number} Seconds per tick
- */
-function intervalSeconds(interval) {
-  if (interval === "hour") return SECONDS_PER.hours;
-  return Number(CONFIG.time?.roundTime) || 3;
-}
-
-/**
- * How long a dose runs, in seconds, or Infinity for one that runs until ended.
- * @param {ActiveEffect} effect - The dose
- * @returns {Number} The span
- */
-function doseSeconds(effect) {
-  const { value, units } = effect?.duration ?? {};
-  if (!Number.isFinite(value) || value <= 0) return Infinity;
-  const unit = units === "rounds" || units === "turns" ? intervalSeconds("turn") : SECONDS_PER[units];
-  return unit ? value * unit : Infinity;
-}
-
-/**
- * Seconds since the dose took hold.
- * @param {ActiveEffect} effect - The dose
- * @param {Number} now - The world time
- * @returns {Number} Elapsed seconds, never negative
- */
-function elapsedSeconds(effect, now) {
-  const start = Number(effect?.start?.time);
-  return Number.isFinite(start) ? Math.max(0, now - start) : 0;
-}
-
 /**
  * Whether a drug does anything over time.
  * @param {Object} overTime - The drug's or the dose's overTime
@@ -1442,21 +1446,6 @@ function elapsedSeconds(effect, now) {
  */
 export function hasOverTime(overTime) {
   return !!diceFormula(overTime?.damage) || !!Number(overTime?.modifier);
-}
-
-/**
- * How many damage ticks are due by now. The first lands when the dose takes hold, then one per
- * interval, up to the drug's count or, without one, for as long as the dose runs.
- * @param {Object} overTime - The dose's overTime
- * @param {ActiveEffect} effect - The dose
- * @param {Number} now - The world time
- * @returns {Number} Ticks due in total
- */
-export function damageTicksDue(overTime, effect, now) {
-  if (!diceFormula(overTime?.damage)) return 0;
-  const step = intervalSeconds(overTime.interval);
-  const cap = Number(overTime.ticks) > 0 ? Number(overTime.ticks) : Math.floor(doseSeconds(effect) / step);
-  return Math.min(Math.floor(elapsedSeconds(effect, now) / step) + 1, cap);
 }
 
 /**
@@ -1470,68 +1459,10 @@ export function damageTicksDue(overTime, effect, now) {
 export function modifierStepsDue(overTime, effect, now) {
   if (!Number(overTime?.modifier)) return 0;
   const step = intervalSeconds(overTime.interval);
-  const cap = Math.max(1, Math.floor(doseSeconds(effect) / step));
+  const cap = Math.max(1, Math.floor(effectSeconds(effect) / step));
   return Math.min(Math.floor(elapsedSeconds(effect, now) / step), cap);
 }
 
-/**
- * The damage of several ticks as one formula, e.g. 20d6 for twenty turns of Necrosis.
- * @param {Object} damage - {d10, d6, bonus} of one tick
- * @param {Number} ticks - How many ticks
- * @returns {String} The combined formula
- */
-export function combinedDamage(damage, ticks) {
-  return diceFormula({ d10: (Number(damage?.d10) || 0) * ticks, d6: (Number(damage?.d6) || 0) * ticks, bonus: (Number(damage?.bonus) || 0) * ticks });
-}
-
-/**
- * Splits one roll for several ticks back into the ticks it stands for: each takes its own dice, in
- * the order they were rolled, plus the flat bonus of one tick.
- * @param {Roll} roll - The evaluated combined roll
- * @param {Object} damage - {d10, d6, bonus} of one tick
- * @param {Number} ticks - How many ticks the roll covers
- * @returns {Object[]} One dice breakdown per tick: tens, sixes, bonus as shown, total and its number
- */
-export function tickBreakdowns(roll, damage, ticks) {
-  const per = { 10: Number(damage?.d10) || 0, 6: Number(damage?.d6) || 0 };
-  const bonus = Number(damage?.bonus) || 0;
-  const pools = { 10: [], 6: [] };
-  for (const die of roll?.dice ?? []) {
-    if (pools[die.faces]) pools[die.faces].push(...(die.results ?? []).filter(result => result.active !== false));
-  }
-  if (!pools[10].length && !pools[6].length) return [{ tens: [], sixes: [], hundreds: [], bonus: "", total: roll.total, rollNumber: 1, rollType: "rollOutput" }];
-
-  return Array.from({ length: ticks }, (_, tick) => {
-    const tens = pools[10].slice(tick * per[10], (tick + 1) * per[10]);
-    const sixes = pools[6].slice(tick * per[6], (tick + 1) * per[6]);
-    const total = [...tens, ...sixes].reduce((sum, result) => sum + result.result, 0) + bonus;
-    return { tens, sixes, hundreds: [], bonus: bonus ? signed(bonus) : "", total, rollNumber: tick + 1, rollType: "rollOutput" };
-  });
-}
-
-/**
- * Rolls the damage of the ticks that came due in one roll, then deals it tick by tick, so each
- * tick is measured against the Wound Threshold on its own. Armour does not stop a toxin; defensive
- * ware that halves the dose halves each tick, rounded up.
- * @param {Actor} actor - The actor the dose is on
- * @param {Object} dose - The dose flag
- * @param {Number} ticks - How many ticks to roll
- * @returns {Promise<Number[]>} The damage of each tick
- */
-async function dealTickDamage(actor, dose, ticks) {
-  const roll = await new Roll(combinedDamage(dose.overTime.damage, ticks)).evaluate();
-  const perTick = tickBreakdowns(roll, dose.overTime.damage, ticks).map(tick => dose.defense?.halved ? { ...tick, total: halveUp(tick.total) } : tick);
-  const output = {
-    type: "defaultDamage",
-    copy: game.i18n.format("ep2e.chat.dose.overTimeFlavor", { name: dose.name, count: ticks }),
-    rollTitle: "ep2e.roll.announce.total",
-    diceArray: perTick.length > 1 ? perTick : null
-  };
-  const posted = await rollToChat(null, output, WEAPON_DAMAGE_OUTPUT, roll, actor.name, actorAudience(actor), false, "rollOutput");
-  const result = await applyDamage(actor, perTick.map(tick => tick.total));
-  await appendDamageLines(posted, [damageLine(actor, result)]);
-  return perTick.map(tick => tick.total);
-}
 
 /**
  * Sets a growing modifier on the dose: one change on the modifier to all actions, kept apart from
@@ -1570,16 +1501,6 @@ async function incapacitateAtDurability(actor, effect, dose, value) {
   return true;
 }
 
-/**
- * Whether the dose on an unlinked token is only the world actor's own dose shown on it. The world
- * actor's dose does the work; its copies on the tokens would deal every tick once more.
- * @param {Actor} actor - The actor the dose is on
- * @param {ActiveEffect} effect - The dose
- * @returns {Boolean} True for an inherited copy
- */
-function inheritedCopy(actor, effect) {
-  return actor?.isToken === true && Array.from(actor.token?.baseActor?.effects ?? []).some(entry => entry.id === effect.id);
-}
 
 /**
  * Brings one dose's effects over time up to the world time: deals the damage of every tick due
@@ -1610,79 +1531,21 @@ export async function settleOverTime(actor, effect, now = game.time.worldTime) {
     await setGrowingModifier(effect, state, value);
     await incapacitateAtDurability(actor, effect, dose, value);
   }
-  if (ticks > 0) await dealTickDamage(actor, dose, ticks);
+  if (ticks > 0) await dealTickDamage(actor, { name: dose.name, damage: dose.overTime.damage, adjust: dose.defense?.halved ? halveUp : null }, ticks);
   return { ticks: Math.max(0, ticks), steps };
 }
 
 /**
- * Settles a dose one call at a time: a call arriving while the dose is still being settled runs
- * once more after it, never alongside it, and resolves only once that run is done.
- * @param {Actor} actor - The actor the dose is on
- * @param {ActiveEffect} effect - The dose
- * @returns {Promise<void>} Resolves once settled
- */
-function settleInTurn(actor, effect) {
-  const key = effect.uuid ?? effect.id;
-  const running = settling.get(key);
-  if (running) {
-    running.again = true;
-    return running.done;
-  }
-  const entry = { again: false, done: null };
-  settling.set(key, entry);
-  entry.done = (async () => {
-    try {
-      do {
-        entry.again = false;
-        await settleOverTime(actor, effect);
-      } while (entry.again && Array.from(actor.effects ?? []).some(candidate => candidate.id === effect.id));
-    } finally {
-      settling.delete(key);
-    }
-  })();
-  return entry.done;
-}
-
-/**
- * Every dose with effects over time that is running anywhere: on the world's actors, and on the
- * unlinked tokens whose effects Foundry tracks.
- * @returns {Object[]} actor and effect per dose
- */
-function dosesOverTime() {
-  const found = new Map();
-  const consider = effect => {
-    const actor = effect?.parent;
-    if (!actor || !(actor instanceof Actor) || effect.getFlag?.("eclipsephase", "dose") === undefined) return;
-    if (!hasOverTime(effect.getFlag("eclipsephase", "dose").overTime)) return;
-    found.set(effect.uuid ?? `${actor.uuid}.${effect.id}`, { actor, effect });
-  };
-  for (const actor of game.actors ?? []) for (const effect of actor.effects ?? []) consider(effect);
-  for (const effect of foundry.documents.ActiveEffect?.registry ?? []) consider(effect);
-  return [...found.values()];
-}
-
-/**
- * Runs the effects over time on the active GM's client: when a dose takes hold or is renewed, so a
- * first tick lands at once, and whenever the world time moves - the clock, or a new combat round.
- * Foundry's own duration report is not enough: it only fires when the remaining time changes in
- * the dose's own unit, so an hour-long BTX2 would report nothing until its hour ran out.
+ * Lets the doses' effects over time run on the world clock: they are one source of the ticks the
+ * active GM's client settles when an effect takes hold and whenever the world time moves.
  * @returns {void}
  */
 export function registerOverTimeHooks() {
-  Hooks.on("createActiveEffect", effect => {
-    if (!game.users.activeGM?.isSelf || effect.getFlag?.("eclipsephase", "dose") === undefined) return;
-    const actor = effect.parent;
-    if (actor) settleInTurn(actor, effect);
+  registerOverTimeSource("dose", {
+    has: effect => hasOverTime(effect.getFlag?.("eclipsephase", "dose")?.overTime),
+    settle: settleOverTime
   });
-  Hooks.on("updateActiveEffect", (effect, changes) => {
-    if (!game.users.activeGM?.isSelf || changes?.start === undefined || effect.getFlag?.("eclipsephase", "dose") === undefined) return;
-    const actor = effect.parent;
-    if (actor) settleInTurn(actor, effect);
-  });
-  Hooks.on("updateWorldTime", () => {
-    if (!game.users.activeGM?.isSelf) return;
-    for (const { actor, effect } of dosesOverTime()) settleInTurn(actor, effect);
-  });
+  registerOverTimeTicks();
 }
 
 // Traits, sleights and the like a dose lends for as long as it runs - Fokus's Enhanced Behavior:
@@ -1887,7 +1750,7 @@ export async function grantTemporaryItems(actor, effect, random = Math.random) {
   const rows = pick(packages, random);
   const incoming = [];
   const lend = data => {
-    foundry.utils.setProperty(data, "flags.eclipsephase.grantedBy", effect.id);
+    foundry.utils.setProperty(data, `flags.eclipsephase.${GRANTED_BY_FLAG}`, effect.id);
     incoming.push(placeGrant(actor, data));
   };
   for (const row of rows) {
@@ -1910,14 +1773,19 @@ export async function grantTemporaryItems(actor, effect, random = Math.random) {
 /**
  * Hangs the grants on the dose: granted on the active GM's client when a dose takes hold - a
  * renewal keeps what was granted - and taken off again, by whoever removed it, when the dose ends.
+ * What any other effect lent goes with that effect in the same way.
  * @returns {void}
  */
 export function registerGrantHooks() {
   Hooks.on("createActiveEffect", effect => {
-    if (!game.users.activeGM?.isSelf) return;
+    if (!isActiveGM()) return;
     const dose = effect.getFlag?.("eclipsephase", "dose");
     const actor = effect.parent;
     if (dose?.grants?.length && actor instanceof Actor) grantTemporaryItems(actor, effect);
+  });
+  Hooks.on("deleteActiveEffect", (effect, options, userId) => {
+    if (!madeHere(userId, options) || !(effect.parent instanceof Actor)) return;
+    if (effect.getFlag?.("eclipsephase", "dose") === undefined) takeBackLent(effect.parent, effect);
   });
 }
 

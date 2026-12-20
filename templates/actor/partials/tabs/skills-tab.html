@@ -76,6 +76,7 @@
                     <div class="listBackground edgeAbler">
                         {{#if (ne actor.type "goon")}}
                             {{#each actor.system.skillsMox as |skill key|}}
+                            {{#if (or (ne key "psi") @root.showPsiSkill)}}
                             <div class="flexrow flex-group-center reveal skill">
                                 <span class="resource-label input-large">{{localize skill.name}}</span>
                                 <input class=" input-xs" onFocus="this.select()" type="number" name="system.skillsMox.{{key}}.value" value="{{skill.value}}" data-dtype="Number" placeholder="0"/>
@@ -86,9 +87,11 @@
                                 <input type="text" class="input-largeSpec" name="system.skillsMox.{{key}}.specname" value="{{specname}}" placeholder="{{localize 'ep2e.skills.placeholders.specialization'}}"/>
                                 <img data-type="skill" data-key="{{key}}" data-name="{{localize skill.name}}" data-rollvalue="{{skill.roll}}" data-specname="{{specname}}" data-pooltype="Moxie" src="icons/svg/d10-grey.svg" class="info icon-dice roll-label task-check icon-hidden"/>
                             </div>
+                            {{/if}}
                             {{/each}}
                         {{else}}
                             {{#each actor.system.skillsMox as |skill key|}}
+                            {{#if (or (ne key "psi") @root.showPsiSkill)}}
                             <div class="flexrow flex-group-center reveal skill">
                                 <span class="resource-label input-large">{{localize skill.name}}</span>
                                 <input class=" input-xs" onFocus="this.select()" type="number" name="system.skillsMox.{{key}}.value" value="{{skill.value}}" data-dtype="Number" placeholder="0"/>
@@ -98,6 +101,7 @@
                                 </div>
                                 <input type="text" class="input-largeSpec" name="system.skillsMox.{{key}}.specname" value="{{specname}}" placeholder="{{localize 'ep2e.skills.placeholders.specialization'}}"/>
                             </div>
+                            {{/if}}
                             {{/each}}
                         {{/if}}
                     </div>
@@ -150,7 +154,7 @@
                                 {{else}}
                                     <label class="resource-label item-control item-edit hoverable truncate input-largeSpec item-standard-margin-both-large" style="color: var(--inactive); text-transform: capitalize;">{{localize 'ep2e.skills.placeholders.additionalSpec'}}</label>
                                 {{/if}}
-                                    <img src="icons/svg/d10-grey.svg" class="info input-small roll-label icon-dice task-check icon-hidden" data-type="skill" data-specname="{{item.system.specname}}" data-key="{{item.name}}" data-name="{{item.name}}" data-rollvalue="{{item.system.value}}"/>
+                                    <img src="icons/svg/d10-grey.svg" class="info input-small roll-label icon-dice task-check icon-hidden" data-type="skill" data-specname="{{item.system.specname}}" data-key="{{item.name}}" data-name="{{item.name}}" data-rollvalue="{{#if item.lentBy}}{{item.roll}}{{else}}{{item.system.value}}{{/if}}"/>
                                 </div>
                             {{/each}}
                         </div>

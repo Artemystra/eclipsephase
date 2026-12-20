@@ -16,7 +16,19 @@
     "psiType": "chi",
     "strainFamily": "psi",
     "actionType": "",
-    "duration": ""
+    "duration": "",
+    "rollOptions": [
+      {
+        "id": "patterns",
+        "label": "ep2e.psi.option.patterns",
+        "value": 10,
+        "appliesTo": [
+          "infosec",
+          "perceive",
+          "research"
+        ]
+      }
+    ]
   },
   "folder": "7VpBcB8nysG3tqmh",
   "_stats": {

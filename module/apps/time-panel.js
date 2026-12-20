@@ -1,5 +1,6 @@
 import { cloudsOnScene, endCloud, panToCloud } from "../rolls/attacks.js";
 import { addWindowControls, addDragSupport, addMinimizeSupport, INFO_DIALOG_WIDTH } from "../common/general-sheet-functions.js";
+import { knowsSleight, FOREIGN_NAME } from "../common/general-helper-functions.js";
 import { elapsedTime, formatTimeOfDay, worldTimeForDate, worldTimeAtTimeOfDay, secondsForClock, secondsForBeat, advanceLabel, advanceSeconds, spanTooltip, isRunningEffect, ADVANCE_PRESETS, HOURS, BEATS } from "../common/time.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -83,7 +84,8 @@ export function remainingLabel(duration) {
  * effects are included, since that is where a sleight's or a drug's own effect lives. The GM may end
  * any of them; a player may end the sleights their character sustains. A sleight an async sustains
  * on themselves shows once, as what they sustain.
- * @returns {Object[]} One group per actor, each with its name, count and effect rows
+ * @returns {Object[]} One group per actor, each with its name, count and effect rows; a sleight the
+ *   user may not know shows as an outside influence, without its description
  */
 export function runningEffectGroups() {
   const groups = [];
@@ -97,13 +99,14 @@ export function runningEffectGroups() {
       if (effect.disabled || !isRunningEffect(effect)) continue;
       const sleight = effect.getFlag?.("eclipsephase", "sleight");
       if (sleight?.sustained && sleight.targetUuid === sleight.asyncUuid) continue;
-      const description = effect.description || effect.parent?.system?.description || "";
+      const foreign = !!sleight && !knowsSleight(sleight);
+      const description = foreign ? "" : effect.description || effect.parent?.system?.description || "";
       rows.push({
         actorUuid: actor.uuid,
         effectId: effect.id,
         parentId: effect.parent?.id ?? null,
         onItem: effect.parent !== actor,
-        name: effect.name,
+        name: foreign ? game.i18n.localize(FOREIGN_NAME) : effect.name,
         expired: effect.duration?.expired === true,
         remaining: remainingLabel(effect.duration),
         hasInfo: !!description,

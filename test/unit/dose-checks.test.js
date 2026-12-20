@@ -21,7 +21,7 @@ function carrying(name, useCheck) {
     system: { activeMorph: "morph1", aptitudes: { som: { value: 15 }, wil: { value: 15 } } },
     items: [
       { _id: "morph1", name: "Morph", type: "morph", system: { type: "bio", dur: 30 } },
-      { _id: "drug1", name, type: "drug", system: { active: true, drugType: "biochem", inhalation: true, quantity: 1, usagesUsed: 0, usagesMax: 5, duration: { value: 1, units: "hours" }, useCheck: { ...BASE_CHECK, ...useCheck } } }
+      { _id: "drug1", name, type: "drug", system: { active: true, boundTo: "morph1", drugType: "biochem", inhalation: true, quantity: 1, usagesUsed: 0, usagesMax: 5, duration: { value: 1, units: "hours" }, useCheck: { ...BASE_CHECK, ...useCheck } } }
     ]
   });
 }
@@ -255,6 +255,14 @@ describe("a check whose failure harms the body", () => {
     expect(await render({ resultClass: "fail", rollContext: { doseCheck: { harm: null } }, actor: { id: "a1" } })).not.toContain("doseHarm");
   });
 
+  test("a modifier with a sleight's mention shows the mention in place of its text", async () => {
+    const render = modifiers => foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/task-result.html", { modifiers });
+    const mention = '<span class="ep-sleight-mention" data-sleight="Spam">ep2e.psi.foreign.name</span>';
+
+    expect(await render([{ text: "ep2e.psi.foreign.name", value: "-10", mention }])).toContain(mention);
+    expect(await render([{ text: "ep2e.some.key", value: "-10" }])).toContain("ep2e.some.key");
+  });
+
   test("the harm is rolled once, however often the button is pressed", async () => {
     const actor = carrying("Caustic", CAUSTIC);
     await takeDose(actor, actor.items.get("drug1"));
@@ -277,6 +285,22 @@ describe("a check whose failure harms the body", () => {
 
     expect(card.getFlag("eclipsephase", "doseHarm")).toEqual({ rolled: true });
     expect(actor.system.health.physical.value).toEqual(0);
+  });
+
+  test("a pool spend on a card someone else rolled leaves closing it to the active GM", async () => {
+    const actor = carrying("Caustic", CAUSTIC);
+    await takeDose(actor, actor.items.get("drug1"));
+    const card = await rollCard(actor);
+    card.author = "gm-user";
+    const emit = jest.spyOn(game.socket, "emit").mockImplementation(() => {});
+    game.user.isGM = false;
+
+    Hooks.callAll("eclipsephase.poolResult", { context: { ...card.getFlag("eclipsephase", "roll"), messageId: card.id }, newResult: TASK_RESULT.SUCCESS });
+    await until(() => emit.mock.calls.some(([, payload]) => payload?.action === "markDoseHarmRolled"));
+    game.user.isGM = true;
+    emit.mockRestore();
+
+    expect(card.getFlag("eclipsephase", "doseHarm")).toBeUndefined();
   });
 });
 

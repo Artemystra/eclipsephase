@@ -46,6 +46,21 @@ describe("item sheets on the raster", () => {
     }
   });
 
+  test("a morph shows its two images as fields with previews, and not in the title bar", async () => {
+    const morph = await renderSheet(makeItem({ type: "morph", img: "morphs/fury.webp", system: { customToken: null } }));
+    const gear = await renderSheet(makeItem({ type: "gear", img: "gear/kit.webp" }));
+    const field = name => morph.querySelector(`file-picker[name="${name}"]`)?.closest(".ep-field");
+
+    expect(morph.querySelector(".ep-titlebar-item-logo")).toBeNull();
+    expect(gear.querySelector(".ep-titlebar-item-logo .item-img")).not.toBeNull();
+    expect(field("img").querySelector("img.ep-image-thumb").getAttribute("src")).toBe("morphs/fury.webp");
+    expect(field("system.customToken").querySelector("img")).toBeNull();
+    expect(field("system.customToken").querySelector("span.ep-image-thumb")).not.toBeNull();
+    for (const name of ["img", "system.customToken"]) {
+      expect(field(name).querySelector("a.moreInfoDialog").dataset.description).toMatch(/^ep2e\.item\.morph\.(morph|token)ImageInfo$/);
+    }
+  });
+
   test("a seeker and a grenade share area and payload, a plain round has no area", async () => {
     const grenade = await renderSheet(makeItem({ type: "grenade" }));
     const seeker = await renderSheet(makeItem({ type: "ammo", system: { type: "seeker" } }));
@@ -117,6 +132,14 @@ describe("induced changes", () => {
     expect(lines([{ key: "system.mods.woundMod", value: -1 }])).toEqual(["ep2e.item.inducedChanges.ignoreWounds:1"]);
     expect(lines([{ key: "system.mods.traumaChiMod", value: -2 }])).toEqual(["ep2e.item.inducedChanges.ignoreTrauma:2"]);
     expect(lines([{ key: "system.mods.psiArmor", value: "true" }])).toEqual(["ep2e.item.inducedChanges.psiArmor"]);
+    format.mockRestore();
+  });
+
+  test("a value that grows per superior success reads as its base, followed by the step", () => {
+    const format = jest.spyOn(game.i18n, "format").mockImplementation((key, data) => `${data.text} | ${data.step}`);
+
+    expect(lines([{ key: "system.mods.energyMod", value: "-4 - 2 * @superior" }])).toEqual(["-4 ep2e.item.inducedChanges.energyArmor | -2"]);
+    expect(lines([{ key: "system.skillsIns.perceive.mod", value: "10 + 5 * @superior" }])).toEqual(["+10 ep2e.skills.insightSkills.perceive | +5"]);
     format.mockRestore();
   });
 

@@ -16,7 +16,19 @@
     "psiType": "gamma",
     "strainFamily": "psi",
     "actionType": "quick",
-    "duration": "instant"
+    "duration": "instant",
+    "rollOptions": [
+      {
+        "id": "impersonate",
+        "label": "ep2e.psi.option.impersonate",
+        "value": 10,
+        "appliesTo": [
+          "deceive"
+        ]
+      }
+    ],
+    "repeatPerSuperior": true,
+    "affects": "async"
   },
   "folder": "kp6gA22jUj1D588w",
   "_stats": {

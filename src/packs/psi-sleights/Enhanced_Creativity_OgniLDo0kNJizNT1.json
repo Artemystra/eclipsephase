@@ -16,7 +16,22 @@
     "psiType": "chi",
     "strainFamily": "psi",
     "actionType": "",
-    "duration": ""
+    "duration": "",
+    "rollOptions": [
+      {
+        "id": "creativity",
+        "label": "ep2e.psi.option.creativity",
+        "value": 10,
+        "appliesTo": [
+          "know",
+          "special",
+          "infosec",
+          "interface",
+          "program",
+          "research"
+        ]
+      }
+    ]
   },
   "folder": "7VpBcB8nysG3tqmh",
   "_stats": {

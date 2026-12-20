@@ -27,7 +27,6 @@
             </div>
         {{/if}}
     {{/if}}
-    {{#unless (and actorWhole.system.additionalSystems.isJamming (ne rolledFrom "integration"))}}
     {{#if (ne actorType "goon")}}
         {{#if pool.skillPoolValue}}
             {{#if pool.flexPoolValue}}
@@ -92,7 +91,6 @@
         </div>
         {{/if}}
     {{/if}}
-    {{/unless}}
 </div>
 {{#if (eq rollType "rep")}}
 <div class="contentBoxMargin">
@@ -141,12 +139,13 @@
     </div>
 </div>
 {{/if}}
-{{#if (eq rollType "psi")}}
-    {{#if (ne actorType "goon")}}
+{{#if psiInfection}}
+    {{#if (or exsurgentPush (ne actorType "goon"))}}
     <div class="contentBoxMargin">
         <div class="flexrow subheader">
-            <h3 class="subheader dialog">{{localize "ep2e.roll.dialog.infectionHeadline"}}</h3>
+            <h3 class="subheader dialog">{{#if exsurgentPush}}{{localize "ep2e.roll.dialog.push.exsurgentHeadline"}}{{else}}{{localize "ep2e.roll.dialog.infectionHeadline"}}{{/if}}</h3>
         </div>
+        {{#unless exsurgentPush}}
         {{#if (eq rolledFrom "psiSleight")}}
         <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.baseCostLabel"}}</label>
@@ -158,9 +157,10 @@
             <input type="number" name="raiseInfection" placeholder="0"/>
         </div>
         {{/if}}
+        {{/unless}}
         <div class="form-group listBackgroundMain">
             <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.push.label"}}</label>
-            <select name="push">
+            <select name="push"{{#if exsurgentPush}} class="ep-exsurgent-push"{{#unless exsurgentPush.available}} disabled{{/unless}}{{/if}}>
                 <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
                 {{#unless (eq actorWhole.system.additionalSystems.autoPushSelection "range")}}
                 <option value="range">{{localize "ep2e.roll.dialog.push.range"}}</option>
@@ -180,6 +180,8 @@
                 <option value="target">{{localize "ep2e.roll.dialog.push.target"}}</option>
             </select>
         </div>
+        {{#if exsurgentPush}}<p class="footnote">{{localize exsurgentPush.note}}</p>{{/if}}
+        {{#if infectionImmuneNote}}<p class="footnote">{{localize infectionImmuneNote}}</p>{{/if}}
     </div>
     {{/if}}
     {{#if rollData.sleight.gamma}}
@@ -231,137 +233,38 @@
     {{#each sleightOptions as |entry|}}
     <div class="form-group listBackgroundMain">
         <input type="checkbox" class="sheet" name="{{entry.field}}" id="{{entry.field}}">
+        <label class="resource-label" for="{{entry.field}}">{{entry.name}} ({{entry.shown}})</label>
+    </div>
+    {{/each}}
+</div>
+{{/if}}
+{{#if foreignOptions.length}}
+<div class="contentBoxMargin">
+    <div class="flexrow subheader">
+        <h3 class="subheader dialog">{{localize "ep2e.roll.dialog.foreignOptions"}}</h3>
+    </div>
+    {{#each foreignOptions as |entry|}}
+    <div class="form-group listBackgroundMain">
+        <input type="checkbox" class="sheet" name="{{entry.field}}" id="{{entry.field}}">
+        <label class="resource-label" for="{{entry.field}}">{{entry.name}} ({{entry.shown}})</label>
+    </div>
+    {{/each}}
+</div>
+{{/if}}
+{{#if traitOptions.length}}
+<div class="contentBoxMargin">
+    <div class="flexrow subheader">
+        <h3 class="subheader dialog">{{localize "ep2e.roll.dialog.traitOptions"}}</h3>
+    </div>
+    {{#each traitOptions as |entry|}}
+    <div class="form-group listBackgroundMain">
+        <input type="checkbox" class="sheet" name="{{entry.field}}" id="{{entry.field}}">
         <label class="resource-label" for="{{entry.field}}">{{entry.drug}}: {{localize entry.option.label}} ({{entry.shown}})</label>
     </div>
     {{/each}}
 </div>
 {{/if}}
-{{#if (and actorWhole.system.additionalSystems.isJamming (ne rolledFrom "integration") (ne rolledFrom "vehicleSkill"))}}
-<div class="contentBoxMargin">
-    <div class="flexrow subheader colorJamming">
-        <h3 class="subheader dialog">{{localize "ep2e.roll.dialog.jamming.headline"}}</h3>
-    </div>
-    <div class="form-group listBackgroundMain">
-        <select name="jammingRollTarget" style="width: 100%;">
-            <option value="remote">{{localize "ep2e.roll.dialog.jamming.remoteBody"}}{{#unless actorWhole.system.additionalSystems.jamming.ignorePenalty}} (-10){{/unless}}</option>
-            <option value="own">{{localize "ep2e.roll.dialog.jamming.ownBody"}} (-30)</option>
-        </select>
-    </div>
-    <div id="jamming-pool-remote">
-        {{#if pool.skillPoolValue}}
-            {{#if pool.flexPoolValue}}
-                <div class="form-group listBackgroundMain">
-                    <label class="resource-labelDialog">{{localize "ep2e.roll.announce.poolUsage.usePoolSubheadline"}}</label>
-                    <select name="jammingUsePoolRemote" class="input-large">
-                        <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                        {{{epPoolOptions @root.poolOptions pool.poolType}}}
-                        <option value="pool">+20 {{localize "ep2e.roll.dialog.modifier"}} ({{localize pool.poolType}})</option>
-                        <option value="poolIgnore">{{localize "ep2e.skills.pool.ignoreModifiers"}} ({{localize pool.poolType}})</option>
-                        <option value="flex">+20 {{localize "ep2e.roll.dialog.modifier"}} ({{localize "ep2e.skills.flex.flexHeadline"}})</option>
-                        <option value="flexIgnore">{{localize "ep2e.skills.pool.ignoreModifiers"}} ({{localize "ep2e.skills.flex.flexHeadline"}})</option>
-                    </select>
-                </div>
-            {{else}}
-                <div class="form-group listBackgroundMain">
-                    <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.usePool"}} {{localize pool.poolType}}</label>
-                    <select name="jammingUsePoolRemote" class="input-large">
-                        <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                        {{{epPoolOptions @root.poolOptions pool.poolType}}}
-                        <option value="pool">+20 {{localize "ep2e.roll.dialog.modifier"}}</option>
-                        <option value="poolIgnore">{{localize "ep2e.skills.pool.ignoreModifiers"}}</option>
-                    </select>
-                </div>
-            {{/if}}
-        {{else}}
-            {{#if pool.flexPoolValue}}
-                <div class="form-group listBackgroundMain">
-                    <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.usePool"}} {{localize "ep2e.skills.flex.flexHeadline"}}</label>
-                    <select name="jammingUsePoolRemote" class="input-large">
-                        <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                        <option value="flex">+20 {{localize "ep2e.roll.dialog.modifier"}}</option>
-                        <option value="flexIgnore">{{localize "ep2e.skills.pool.ignoreModifiers"}}</option>
-                    </select>
-                </div>
-            {{else}}
-                <div class="form-group listBackgroundMain">
-                    <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.noPool"}}</label>
-                    <select name="jammingUsePoolRemote" class="input-large" disabled>
-                        <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                    </select>
-                </div>
-            {{/if}}
-        {{/if}}
-    </div>
-    <div id="jamming-pool-own" style="display: none;">
-        {{#if pool.own}}
-            {{#if pool.own.skillPoolValue}}
-                {{#if pool.own.flexPoolValue}}
-                    <div class="form-group listBackgroundMain">
-                        <label class="resource-labelDialog">{{localize "ep2e.roll.announce.poolUsage.usePoolSubheadline"}}</label>
-                        <select name="jammingUsePoolOwn" class="input-large">
-                            <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                            {{{epPoolOptions @root.poolOptions pool.own.poolType}}}
-                            <option value="pool">+20 {{localize "ep2e.roll.dialog.modifier"}} ({{localize pool.own.poolType}})</option>
-                            <option value="poolIgnore">{{localize "ep2e.skills.pool.ignoreModifiers"}} ({{localize pool.own.poolType}})</option>
-                            <option value="flex">+20 {{localize "ep2e.roll.dialog.modifier"}} ({{localize "ep2e.skills.flex.flexHeadline"}})</option>
-                            <option value="flexIgnore">{{localize "ep2e.skills.pool.ignoreModifiers"}} ({{localize "ep2e.skills.flex.flexHeadline"}})</option>
-                        </select>
-                    </div>
-                {{else}}
-                    <div class="form-group listBackgroundMain">
-                        <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.usePool"}} {{localize pool.own.poolType}}</label>
-                        <select name="jammingUsePoolOwn" class="input-large">
-                            <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                            {{{epPoolOptions @root.poolOptions pool.own.poolType}}}
-                            <option value="pool">+20 {{localize "ep2e.roll.dialog.modifier"}}</option>
-                            <option value="poolIgnore">{{localize "ep2e.skills.pool.ignoreModifiers"}}</option>
-                        </select>
-                    </div>
-                {{/if}}
-            {{else}}
-                {{#if pool.own.flexPoolValue}}
-                    <div class="form-group listBackgroundMain">
-                        <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.usePool"}} {{localize "ep2e.skills.flex.flexHeadline"}}</label>
-                        <select name="jammingUsePoolOwn" class="input-large">
-                            <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                            <option value="flex">+20 {{localize "ep2e.roll.dialog.modifier"}}</option>
-                            <option value="flexIgnore">{{localize "ep2e.skills.pool.ignoreModifiers"}}</option>
-                        </select>
-                    </div>
-                {{else}}
-                    <div class="form-group listBackgroundMain">
-                        <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.noPool"}}</label>
-                        <select name="jammingUsePoolOwn" class="input-large" disabled>
-                            <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                        </select>
-                    </div>
-                {{/if}}
-            {{/if}}
-        {{else}}
-            <div class="form-group listBackgroundMain">
-                <label class="resource-labelDialog">{{localize "ep2e.roll.dialog.noPool"}}</label>
-                <select name="jammingUsePoolOwn" class="input-large" disabled>
-                    <option value="">{{localize "ep2e.roll.dialog.push.none"}}</option>
-                </select>
-            </div>
-        {{/if}}
-    </div>
-</div>
-{{/if}}
-<div class="contentBoxMargin">
-    <div class="flexrow subheader">
-        <h3 class="subheader dialog">{{localize "ep2e.roll.rollType.label"}}</h3>
-    </div>
-    <div class="form-group listBackgroundMain">
-        <select name="rollMode">
-            <option value="public">{{localize "ep2e.roll.rollType.public"}}</option>
-            {{#if (eq rollType "psi")}}
-                <option value="private" selected>{{localize "ep2e.roll.rollType.private"}}</option>
-            {{else}}
-                <option value="private">{{localize "ep2e.roll.rollType.private"}}</option>
-            {{/if}}
-            <option value="blind">{{localize "ep2e.roll.rollType.blind"}}</option>
-        </select>
-    </div>
-</div>
+{{#unless noRollMode}}
+{{> systems/eclipsephase/templates/chat/partials/roll-mode.html }}
+{{/unless}}
 {{{epSlot "rollDialog.sections" this}}}

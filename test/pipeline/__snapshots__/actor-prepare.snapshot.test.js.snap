@@ -20,6 +20,7 @@ Object {
     "hasSleightAccess": false,
     "immunizers": false,
     "nanophages": false,
+    "noFlipFlop": false,
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
@@ -175,7 +176,6 @@ Object {
     "tt": 6,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -187,7 +187,11 @@ Object {
     "mentalMod": null,
     "physicalMod": null,
     "psiArmor": false,
+    "psiCamouflageMod": null,
+    "psiDefaultMod": null,
+    "psiDefenseMod": null,
     "psiMultiplier": 1,
+    "psiRangedMod": null,
     "traumaMod": null,
     "ttMod": null,
     "woundMod": null,
@@ -316,7 +320,6 @@ Object {
       "insight": null,
       "mod": NaN,
       "moxie": null,
-      "possible": true,
       "vigor": null,
     },
     "vigor": Object {
@@ -349,6 +352,8 @@ Object {
   "skillsIns": Object {
     "infosec": Object {
       "derived": 40,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.infosec",
       "roll": 40,
@@ -360,6 +365,8 @@ Object {
     },
     "interface": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.interface",
       "roll": 15,
@@ -371,6 +378,8 @@ Object {
     },
     "perceive": Object {
       "derived": 30,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.perceive",
       "roll": 30,
@@ -382,6 +391,8 @@ Object {
     },
     "program": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.program",
       "roll": 15,
@@ -393,6 +404,8 @@ Object {
     },
     "research": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.research",
       "roll": 15,
@@ -404,6 +417,8 @@ Object {
     },
     "survival": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.survival",
       "roll": 15,
@@ -417,6 +432,8 @@ Object {
   "skillsMox": Object {
     "deceive": Object {
       "derived": 35,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.deceive",
       "roll": 35,
@@ -428,6 +445,8 @@ Object {
     },
     "kinesics": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.kinesics",
       "roll": 15,
@@ -439,6 +458,8 @@ Object {
     },
     "persuade": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.persuade",
       "roll": 15,
@@ -450,6 +471,8 @@ Object {
     },
     "provoke": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.provoke",
       "roll": 15,
@@ -461,6 +484,8 @@ Object {
     },
     "psi": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.psi",
       "roll": 15,
@@ -474,6 +499,8 @@ Object {
   "skillsVig": Object {
     "athletics": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.athletics",
       "roll": 15,
@@ -485,6 +512,8 @@ Object {
     },
     "fray": Object {
       "derived": 60,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.fray",
       "roll": 60,
@@ -496,6 +525,8 @@ Object {
     },
     "free fall": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.free fall",
       "roll": 15,
@@ -507,6 +538,8 @@ Object {
     },
     "guns": Object {
       "derived": 55,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.guns",
       "roll": 55,
@@ -518,6 +551,8 @@ Object {
     },
     "infiltrate": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.infiltrate",
       "roll": 15,
@@ -529,6 +564,8 @@ Object {
     },
     "melee": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.melee",
       "roll": 15,
@@ -714,6 +751,7 @@ Object {
     "hasSleightAccess": false,
     "immunizers": false,
     "nanophages": false,
+    "noFlipFlop": false,
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
@@ -869,7 +907,6 @@ Object {
     "tt": 7,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -881,7 +918,11 @@ Object {
     "mentalMod": null,
     "physicalMod": null,
     "psiArmor": false,
+    "psiCamouflageMod": null,
+    "psiDefaultMod": null,
+    "psiDefenseMod": null,
     "psiMultiplier": 2,
+    "psiRangedMod": null,
     "traumaMod": null,
     "ttMod": null,
     "woundMod": null,
@@ -1010,7 +1051,6 @@ Object {
       "insight": null,
       "mod": NaN,
       "moxie": null,
-      "possible": true,
       "vigor": null,
     },
     "vigor": Object {
@@ -1043,6 +1083,8 @@ Object {
   "skillsIns": Object {
     "infosec": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.infosec",
       "roll": 18,
@@ -1054,6 +1096,8 @@ Object {
     },
     "interface": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.interface",
       "roll": 18,
@@ -1065,6 +1109,8 @@ Object {
     },
     "perceive": Object {
       "derived": 36,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.perceive",
       "roll": 36,
@@ -1076,6 +1122,8 @@ Object {
     },
     "program": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.program",
       "roll": 18,
@@ -1087,6 +1135,8 @@ Object {
     },
     "research": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.research",
       "roll": 18,
@@ -1098,6 +1148,8 @@ Object {
     },
     "survival": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.survival",
       "roll": 18,
@@ -1111,6 +1163,8 @@ Object {
   "skillsMox": Object {
     "deceive": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.deceive",
       "roll": 18,
@@ -1122,6 +1176,8 @@ Object {
     },
     "kinesics": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.kinesics",
       "roll": 18,
@@ -1133,6 +1189,8 @@ Object {
     },
     "persuade": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.persuade",
       "roll": 18,
@@ -1144,6 +1202,8 @@ Object {
     },
     "provoke": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.provoke",
       "roll": 18,
@@ -1155,6 +1215,8 @@ Object {
     },
     "psi": Object {
       "derived": 63,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.psi",
       "roll": 63,
@@ -1168,6 +1230,8 @@ Object {
   "skillsVig": Object {
     "athletics": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.athletics",
       "roll": 18,
@@ -1179,6 +1243,8 @@ Object {
     },
     "fray": Object {
       "derived": 36,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.fray",
       "roll": 36,
@@ -1190,6 +1256,8 @@ Object {
     },
     "free fall": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.free fall",
       "roll": 18,
@@ -1201,6 +1269,8 @@ Object {
     },
     "guns": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.guns",
       "roll": 18,
@@ -1212,6 +1282,8 @@ Object {
     },
     "infiltrate": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.infiltrate",
       "roll": 18,
@@ -1223,6 +1295,8 @@ Object {
     },
     "melee": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.melee",
       "roll": 18,
@@ -1409,6 +1483,7 @@ Object {
     "hasSleightAccess": false,
     "immunizers": false,
     "nanophages": false,
+    "noFlipFlop": false,
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
@@ -1564,7 +1639,6 @@ Object {
     "tt": 6,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -1576,7 +1650,11 @@ Object {
     "mentalMod": null,
     "physicalMod": null,
     "psiArmor": false,
+    "psiCamouflageMod": null,
+    "psiDefaultMod": null,
+    "psiDefenseMod": null,
     "psiMultiplier": 1,
+    "psiRangedMod": null,
     "traumaMod": null,
     "ttMod": null,
     "woundMod": null,
@@ -1705,7 +1783,6 @@ Object {
       "insight": null,
       "mod": NaN,
       "moxie": null,
-      "possible": true,
       "vigor": null,
     },
     "vigor": Object {
@@ -1738,6 +1815,8 @@ Object {
   "skillsIns": Object {
     "infosec": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.infosec",
       "roll": 15,
@@ -1749,6 +1828,8 @@ Object {
     },
     "interface": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.interface",
       "roll": 15,
@@ -1760,6 +1841,8 @@ Object {
     },
     "perceive": Object {
       "derived": 30,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.perceive",
       "roll": 30,
@@ -1771,6 +1854,8 @@ Object {
     },
     "program": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.program",
       "roll": 15,
@@ -1782,6 +1867,8 @@ Object {
     },
     "research": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.research",
       "roll": 15,
@@ -1793,6 +1880,8 @@ Object {
     },
     "survival": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.survival",
       "roll": 15,
@@ -1806,6 +1895,8 @@ Object {
   "skillsMox": Object {
     "deceive": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.deceive",
       "roll": 15,
@@ -1817,6 +1908,8 @@ Object {
     },
     "kinesics": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.kinesics",
       "roll": 15,
@@ -1828,6 +1921,8 @@ Object {
     },
     "persuade": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.persuade",
       "roll": 15,
@@ -1839,6 +1934,8 @@ Object {
     },
     "provoke": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.provoke",
       "roll": 15,
@@ -1850,6 +1947,8 @@ Object {
     },
     "psi": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.psi",
       "roll": 15,
@@ -1863,6 +1962,8 @@ Object {
   "skillsVig": Object {
     "athletics": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.athletics",
       "roll": 15,
@@ -1874,6 +1975,8 @@ Object {
     },
     "fray": Object {
       "derived": 30,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.fray",
       "roll": 30,
@@ -1885,6 +1988,8 @@ Object {
     },
     "free fall": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.free fall",
       "roll": 15,
@@ -1896,6 +2001,8 @@ Object {
     },
     "guns": Object {
       "derived": 55,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.guns",
       "roll": 55,
@@ -1907,6 +2014,8 @@ Object {
     },
     "infiltrate": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.infiltrate",
       "roll": 15,
@@ -1918,6 +2027,8 @@ Object {
     },
     "melee": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.melee",
       "roll": 15,
@@ -2091,7 +2202,7 @@ Object {
   "additionalSystems": Object {
     "airSealed": false,
     "antiGlare": false,
-    "armorEquipped": true,
+    "armorEquipped": false,
     "autoPushSelection": "none",
     "ccEquipped": false,
     "consumableEquipped": false,
@@ -2102,19 +2213,8 @@ Object {
     "hasPsi": null,
     "hasSleightAccess": false,
     "immunizers": false,
-    "isJamming": true,
-    "jamming": Object {
-      "ownBodyArmorMalus": -0,
-      "ownBodyPools": Object {
-        "bodyFlexRemaining": 0,
-        "flex": 0,
-        "insight": 0,
-        "moxie": 0,
-        "vigor": 0,
-      },
-      "ownBodyWoundMod": 0,
-    },
     "nanophages": false,
+    "noFlipFlop": false,
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
@@ -2215,9 +2315,9 @@ Object {
     },
   },
   "currentMovement": Object {
-    "base": 0,
-    "full": 0,
-    "type": "none",
+    "base": 4,
+    "full": 20,
+    "type": "walker",
   },
   "currentStatus": Array [],
   "editAll": false,
@@ -2237,7 +2337,7 @@ Object {
   },
   "health": Object {
     "death": Object {
-      "max": 20,
+      "max": 23,
       "value": 0,
     },
     "insanity": Object {
@@ -2249,7 +2349,7 @@ Object {
       "value": 0,
     },
     "physical": Object {
-      "max": 20,
+      "max": 45,
       "value": 0,
     },
   },
@@ -2270,7 +2370,6 @@ Object {
     "tt": 6,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -2282,7 +2381,11 @@ Object {
     "mentalMod": null,
     "physicalMod": null,
     "psiArmor": false,
+    "psiCamouflageMod": null,
+    "psiDefaultMod": null,
+    "psiDefenseMod": null,
     "psiMultiplier": 1,
+    "psiRangedMod": null,
     "traumaMod": null,
     "ttMod": null,
     "woundMod": null,
@@ -2368,42 +2471,42 @@ Object {
     },
   },
   "physical": Object {
-    "activeMorphType": "synth",
+    "activeMorphType": "bio",
     "additionalArmorMalus": 0,
     "additionalArmorTotal": 0,
     "armorDurAnnounce": "",
     "armorMalusTotal": 0,
     "armorSomMalus": 0,
     "damage": null,
-    "dr": 40,
-    "energyArmorTotal": 4,
-    "kineticArmorTotal": 4,
+    "dr": 68,
+    "energyArmorTotal": 0,
+    "kineticArmorTotal": 0,
     "mainArmorMalus": 0,
     "mainArmorTotal": 0,
     "min": 0,
-    "relativeDeathContainer": 50,
+    "relativeDeathContainer": 33.5,
     "relativeDeathDamage": 0,
-    "relativeDurabilityContainer": 50,
+    "relativeDurabilityContainer": 66.5,
     "relativePhysicalDamage": 0,
     "totalGearMalus": 0,
     "totalWeaponMalus": 0,
     "wounds": null,
-    "wt": 4,
+    "wt": 9,
   },
   "pools": Object {
     "flex": Object {
       "mod": 0,
-      "totalFlex": 0,
+      "totalFlex": 2,
       "value": null,
     },
     "insight": Object {
       "mod": 0,
-      "totalInsight": 0,
+      "totalInsight": 2,
       "value": null,
     },
     "moxie": Object {
       "mod": 0,
-      "totalMoxie": 0,
+      "totalMoxie": 1,
       "value": null,
     },
     "update": Object {
@@ -2411,12 +2514,11 @@ Object {
       "insight": null,
       "mod": NaN,
       "moxie": null,
-      "possible": true,
       "vigor": null,
     },
     "vigor": Object {
       "mod": 0,
-      "totalVigor": 0,
+      "totalVigor": 3,
       "value": null,
     },
   },
@@ -2444,6 +2546,8 @@ Object {
   "skillsIns": Object {
     "infosec": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.infosec",
       "roll": 15,
@@ -2455,6 +2559,8 @@ Object {
     },
     "interface": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.interface",
       "roll": 15,
@@ -2466,6 +2572,8 @@ Object {
     },
     "perceive": Object {
       "derived": 30,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.perceive",
       "roll": 30,
@@ -2477,6 +2585,8 @@ Object {
     },
     "program": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.program",
       "roll": 15,
@@ -2488,6 +2598,8 @@ Object {
     },
     "research": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.research",
       "roll": 15,
@@ -2499,6 +2611,8 @@ Object {
     },
     "survival": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.survival",
       "roll": 15,
@@ -2512,6 +2626,8 @@ Object {
   "skillsMox": Object {
     "deceive": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.deceive",
       "roll": 15,
@@ -2523,6 +2639,8 @@ Object {
     },
     "kinesics": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.kinesics",
       "roll": 15,
@@ -2534,6 +2652,8 @@ Object {
     },
     "persuade": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.persuade",
       "roll": 15,
@@ -2545,6 +2665,8 @@ Object {
     },
     "provoke": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.provoke",
       "roll": 15,
@@ -2556,6 +2678,8 @@ Object {
     },
     "psi": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.psi",
       "roll": 15,
@@ -2569,6 +2693,8 @@ Object {
   "skillsVig": Object {
     "athletics": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.athletics",
       "roll": 15,
@@ -2580,6 +2706,8 @@ Object {
     },
     "fray": Object {
       "derived": 30,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.fray",
       "roll": 30,
@@ -2591,6 +2719,8 @@ Object {
     },
     "free fall": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.free fall",
       "roll": 15,
@@ -2602,6 +2732,8 @@ Object {
     },
     "guns": Object {
       "derived": 55,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.guns",
       "roll": 55,
@@ -2613,6 +2745,8 @@ Object {
     },
     "infiltrate": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.infiltrate",
       "roll": 15,
@@ -2624,6 +2758,8 @@ Object {
     },
     "melee": Object {
       "derived": 15,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.melee",
       "roll": 15,
@@ -2809,6 +2945,7 @@ Object {
     "hasSleightAccess": false,
     "immunizers": false,
     "nanophages": false,
+    "noFlipFlop": false,
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
@@ -2964,7 +3101,6 @@ Object {
     "tt": 7,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -2976,7 +3112,11 @@ Object {
     "mentalMod": null,
     "physicalMod": null,
     "psiArmor": false,
+    "psiCamouflageMod": null,
+    "psiDefaultMod": null,
+    "psiDefenseMod": null,
     "psiMultiplier": 2,
+    "psiRangedMod": null,
     "traumaMod": null,
     "ttMod": null,
     "woundMod": null,
@@ -3105,7 +3245,6 @@ Object {
       "insight": null,
       "mod": NaN,
       "moxie": null,
-      "possible": true,
       "vigor": null,
     },
     "vigor": Object {
@@ -3138,6 +3277,8 @@ Object {
   "skillsIns": Object {
     "infosec": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.infosec",
       "roll": 18,
@@ -3149,6 +3290,8 @@ Object {
     },
     "interface": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.interface",
       "roll": 18,
@@ -3160,6 +3303,8 @@ Object {
     },
     "perceive": Object {
       "derived": 36,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.perceive",
       "roll": 36,
@@ -3171,6 +3316,8 @@ Object {
     },
     "program": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.program",
       "roll": 18,
@@ -3182,6 +3329,8 @@ Object {
     },
     "research": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.research",
       "roll": 18,
@@ -3193,6 +3342,8 @@ Object {
     },
     "survival": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.survival",
       "roll": 18,
@@ -3206,6 +3357,8 @@ Object {
   "skillsMox": Object {
     "deceive": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.deceive",
       "roll": 18,
@@ -3217,6 +3370,8 @@ Object {
     },
     "kinesics": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.kinesics",
       "roll": 18,
@@ -3228,6 +3383,8 @@ Object {
     },
     "persuade": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.persuade",
       "roll": 18,
@@ -3239,6 +3396,8 @@ Object {
     },
     "provoke": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.provoke",
       "roll": 18,
@@ -3250,6 +3409,8 @@ Object {
     },
     "psi": Object {
       "derived": 63,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.psi",
       "roll": 63,
@@ -3263,6 +3424,8 @@ Object {
   "skillsVig": Object {
     "athletics": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.athletics",
       "roll": 18,
@@ -3274,6 +3437,8 @@ Object {
     },
     "fray": Object {
       "derived": 36,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.fray",
       "roll": 36,
@@ -3285,6 +3450,8 @@ Object {
     },
     "free fall": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.free fall",
       "roll": 18,
@@ -3296,6 +3463,8 @@ Object {
     },
     "guns": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.guns",
       "roll": 18,
@@ -3307,6 +3476,8 @@ Object {
     },
     "infiltrate": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.infiltrate",
       "roll": 18,
@@ -3318,6 +3489,8 @@ Object {
     },
     "melee": Object {
       "derived": 18,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.melee",
       "roll": 18,
@@ -3503,6 +3676,7 @@ Object {
     "hasSleightAccess": false,
     "immunizers": false,
     "nanophages": false,
+    "noFlipFlop": false,
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
@@ -3658,7 +3832,6 @@ Object {
     "tt": 5,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -3670,7 +3843,11 @@ Object {
     "mentalMod": null,
     "physicalMod": null,
     "psiArmor": false,
+    "psiCamouflageMod": null,
+    "psiDefaultMod": null,
+    "psiDefenseMod": null,
     "psiMultiplier": 1,
+    "psiRangedMod": null,
     "traumaMod": null,
     "ttMod": null,
     "woundMod": null,
@@ -3799,7 +3976,6 @@ Object {
       "insight": null,
       "mod": NaN,
       "moxie": null,
-      "possible": true,
       "vigor": null,
     },
     "vigor": Object {
@@ -3832,6 +4008,8 @@ Object {
   "skillsIns": Object {
     "infosec": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.infosec",
       "roll": 12,
@@ -3843,6 +4021,8 @@ Object {
     },
     "interface": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.interface",
       "roll": 12,
@@ -3854,6 +4034,8 @@ Object {
     },
     "perceive": Object {
       "derived": 24,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.perceive",
       "roll": 24,
@@ -3865,6 +4047,8 @@ Object {
     },
     "program": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.program",
       "roll": 12,
@@ -3876,6 +4060,8 @@ Object {
     },
     "research": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.research",
       "roll": 12,
@@ -3887,6 +4073,8 @@ Object {
     },
     "survival": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.survival",
       "roll": 12,
@@ -3900,6 +4088,8 @@ Object {
   "skillsMox": Object {
     "deceive": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.deceive",
       "roll": 12,
@@ -3911,6 +4101,8 @@ Object {
     },
     "kinesics": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.kinesics",
       "roll": 12,
@@ -3922,6 +4114,8 @@ Object {
     },
     "persuade": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.persuade",
       "roll": 12,
@@ -3933,6 +4127,8 @@ Object {
     },
     "provoke": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.provoke",
       "roll": 12,
@@ -3944,6 +4140,8 @@ Object {
     },
     "psi": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.psi",
       "roll": 12,
@@ -3957,6 +4155,8 @@ Object {
   "skillsVig": Object {
     "athletics": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.athletics",
       "roll": 12,
@@ -3968,6 +4168,8 @@ Object {
     },
     "fray": Object {
       "derived": 24,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.fray",
       "roll": 24,
@@ -3979,6 +4181,8 @@ Object {
     },
     "free fall": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.free fall",
       "roll": 12,
@@ -3990,6 +4194,8 @@ Object {
     },
     "guns": Object {
       "derived": 52,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.guns",
       "roll": 52,
@@ -4001,6 +4207,8 @@ Object {
     },
     "infiltrate": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.infiltrate",
       "roll": 12,
@@ -4012,6 +4220,8 @@ Object {
     },
     "melee": Object {
       "derived": 12,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.melee",
       "roll": 12,
@@ -4197,6 +4407,7 @@ Object {
     "hasSleightAccess": false,
     "immunizers": false,
     "nanophages": false,
+    "noFlipFlop": false,
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
@@ -4323,7 +4534,6 @@ Object {
     "tt": null,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -4335,7 +4545,11 @@ Object {
     "mentalMod": null,
     "physicalMod": null,
     "psiArmor": false,
+    "psiCamouflageMod": null,
+    "psiDefaultMod": null,
+    "psiDefenseMod": null,
     "psiMultiplier": 1,
+    "psiRangedMod": null,
     "traumaMod": null,
     "ttMod": null,
     "woundMod": null,
@@ -4403,6 +4617,8 @@ Object {
   "skillsIns": Object {
     "infosec": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.infosec",
       "roll": 0,
@@ -4414,6 +4630,8 @@ Object {
     },
     "interface": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.interface",
       "roll": 0,
@@ -4425,6 +4643,8 @@ Object {
     },
     "perceive": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.perceive",
       "roll": 0,
@@ -4436,6 +4656,8 @@ Object {
     },
     "program": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.program",
       "roll": 0,
@@ -4447,6 +4669,8 @@ Object {
     },
     "research": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.research",
       "roll": 0,
@@ -4458,6 +4682,8 @@ Object {
     },
     "survival": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.survival",
       "roll": 0,
@@ -4471,6 +4697,8 @@ Object {
   "skillsMox": Object {
     "deceive": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.deceive",
       "roll": 0,
@@ -4482,6 +4710,8 @@ Object {
     },
     "kinesics": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.kinesics",
       "roll": 0,
@@ -4493,6 +4723,8 @@ Object {
     },
     "persuade": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.persuade",
       "roll": 0,
@@ -4504,6 +4736,8 @@ Object {
     },
     "provoke": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.provoke",
       "roll": 0,
@@ -4515,6 +4749,8 @@ Object {
     },
     "psi": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.psi",
       "roll": 0,
@@ -4528,6 +4764,8 @@ Object {
   "skillsVig": Object {
     "athletics": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.athletics",
       "roll": 0,
@@ -4539,6 +4777,8 @@ Object {
     },
     "fray": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.fray",
       "roll": 0,
@@ -4550,6 +4790,8 @@ Object {
     },
     "free fall": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.free fall",
       "roll": 0,
@@ -4561,6 +4803,8 @@ Object {
     },
     "guns": Object {
       "derived": 30,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.guns",
       "roll": 30,
@@ -4572,6 +4816,8 @@ Object {
     },
     "infiltrate": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.infiltrate",
       "roll": 0,
@@ -4583,6 +4829,8 @@ Object {
     },
     "melee": Object {
       "derived": 0,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.melee",
       "roll": 0,
@@ -4773,6 +5021,7 @@ Object {
     "hasSleightAccess": false,
     "immunizers": false,
     "nanophages": false,
+    "noFlipFlop": false,
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
@@ -4901,7 +5150,6 @@ Object {
     "tt": 6,
   },
   "mods": Object {
-    "chiMultiplier": 1,
     "durmod": null,
     "energyMod": null,
     "globalMod": null,
@@ -4913,7 +5161,11 @@ Object {
     "mentalMod": null,
     "physicalMod": null,
     "psiArmor": false,
+    "psiCamouflageMod": null,
+    "psiDefaultMod": null,
+    "psiDefenseMod": null,
     "psiMultiplier": 1,
+    "psiRangedMod": null,
     "traumaMod": null,
     "ttMod": null,
     "woundMod": null,
@@ -4986,6 +5238,8 @@ Object {
   "skillsIns": Object {
     "infosec": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.infosec",
       "roll": 14,
@@ -4997,6 +5251,8 @@ Object {
     },
     "interface": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.interface",
       "roll": 14,
@@ -5008,6 +5264,8 @@ Object {
     },
     "perceive": Object {
       "derived": 28,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.perceive",
       "roll": 28,
@@ -5019,6 +5277,8 @@ Object {
     },
     "program": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.program",
       "roll": 14,
@@ -5030,6 +5290,8 @@ Object {
     },
     "research": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.research",
       "roll": 14,
@@ -5041,6 +5303,8 @@ Object {
     },
     "survival": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.insightSkills.survival",
       "roll": 14,
@@ -5054,6 +5318,8 @@ Object {
   "skillsMox": Object {
     "deceive": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.deceive",
       "roll": 14,
@@ -5065,6 +5331,8 @@ Object {
     },
     "kinesics": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.kinesics",
       "roll": 14,
@@ -5076,6 +5344,8 @@ Object {
     },
     "persuade": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.persuade",
       "roll": 14,
@@ -5087,6 +5357,8 @@ Object {
     },
     "provoke": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.provoke",
       "roll": 14,
@@ -5098,6 +5370,8 @@ Object {
     },
     "psi": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.moxieSkills.psi",
       "roll": 14,
@@ -5111,6 +5385,8 @@ Object {
   "skillsVig": Object {
     "athletics": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.athletics",
       "roll": 14,
@@ -5122,6 +5398,8 @@ Object {
     },
     "fray": Object {
       "derived": 28,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.fray",
       "roll": 28,
@@ -5133,6 +5411,8 @@ Object {
     },
     "free fall": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.free fall",
       "roll": 14,
@@ -5144,6 +5424,8 @@ Object {
     },
     "guns": Object {
       "derived": 49,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.guns",
       "roll": 49,
@@ -5155,6 +5437,8 @@ Object {
     },
     "infiltrate": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.infiltrate",
       "roll": 14,
@@ -5166,6 +5450,8 @@ Object {
     },
     "melee": Object {
       "derived": 14,
+      "floor": 0,
+      "lent": false,
       "mod": 0,
       "name": "ep2e.skills.vigorSkills.melee",
       "roll": 14,

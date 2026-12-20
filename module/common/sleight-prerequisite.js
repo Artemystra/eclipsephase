@@ -1,8 +1,17 @@
 import { confirmation, findCompendiumItem } from "./general-sheet-functions.js";
 import { getStrainFamily, listStrainFamilies } from "../rolls/strain-families.js";
+import { getBodyBindingInfo } from "./morp-functions.js";
 
+// The tier trait each kind of sleight asks for; a higher tier includes the lower ones.
+const REQUIRED_TIER = { chi: 1, gamma: 2, epsilon: 3 };
+
+/**
+ * The tier a sleight needs: 1 for chi, 2 for gamma, 3 for epsilon.
+ * @param {String} psiType - The sleight's kind
+ * @returns {Number} The tier
+ */
 function requiredTier(psiType) {
-  return psiType === "chi" ? 1 : 2;
+  return REQUIRED_TIER[psiType] ?? 2;
 }
 
 // The tier traits of one family, by tier, as plain names.
@@ -18,19 +27,33 @@ function otherFamilies(family) {
 
 /**
  * The tier trait a sleight needs and the actor lacks - Psi I for a chi sleight, Psi II for a gamma
- * one; an actor with the higher tier needs nothing.
+ * one, Psi III for an epsilon one; an actor with that tier or a higher one needs nothing, and so
+ * does one whose family registers no such tier.
  * @param {Actor} actor - The actor
  * @param {Object} itemData - The sleight's data
- * @returns {Object|null} trait ({name, pack}) and the tier-1 trait the actor owns, or null when none is needed
+ * @returns {Object|null} trait ({name, pack}) and lowerOwned, the highest lower tier trait the actor owns, or null when none is needed
  */
 export function neededTierTrait(actor, itemData) {
   const traits = getStrainFamily(itemData.system?.strainFamily ?? "psi").tierTraits;
   const ownedTrait = (name) => actor.items.find(i => i.type === "traits" && i.name === name);
-  const tier1Owned = traits[1] && ownedTrait(traits[1].name);
-  const tier2Owned = traits[2] && ownedTrait(traits[2].name);
+  const highest = Object.keys(traits).map(Number).filter(tier => ownedTrait(traits[tier].name)).reduce((top, tier) => Math.max(top, tier), 0);
   const tier = requiredTier(itemData.system?.psiType);
-  if (tier2Owned || (tier === 1 && tier1Owned)) return null;
-  return traits[tier] ? { trait: traits[tier], tier1Owned: tier1Owned ?? null } : null;
+  if (highest >= tier || !traits[tier]) return null;
+  return { trait: traits[tier], lowerOwned: highest ? ownedTrait(traits[highest].name) : null };
+}
+
+/**
+ * Puts a morph tier trait on the body the actor is sleeved in, as a granted trait is placed.
+ * @param {Actor} actor - The actor
+ * @param {Object} data - The trait's data, changed in place
+ * @returns {Object} The data
+ */
+function placeTierTrait(actor, data) {
+  if (data.system?.morph !== true || data.system?.ego === true) return data;
+  const { bodies, boundToFor } = getBodyBindingInfo(actor);
+  const body = bodies.find(entry => entry.id === actor.system?.activeMorph) ?? bodies[0];
+  if (body || actor.type !== "character") data.system.boundTo = body ? boundToFor(body) : "activeMorph";
+  return data;
 }
 
 /**
@@ -57,9 +80,10 @@ export function findTrait(trait) {
 
 /**
  * Prompts to add or upgrade the prerequisite Psi/Ki trait for a sleight being dropped onto an
- * actor. Blocks the drop if the actor already carries a trait from the opposite family.
- * @param {Actor} actor
- * @param {Object} itemData
+ * actor. Blocks the drop if the actor already carries a trait from the opposite family, and when
+ * the prompt is turned down: without its trait the sleight stays off the sheet.
+ * @param {Actor} actor - The actor the sleight is dropped on
+ * @param {Object} itemData - The sleight's data
  * @returns {Promise<boolean>} false if the drop should be cancelled, true otherwise
  */
 export async function checkSleightPrerequisite(actor, itemData) {
@@ -85,12 +109,12 @@ export async function checkSleightPrerequisite(actor, itemData) {
 
   const needed = neededTierTrait(actor, itemData);
   if (!needed) return true;
-  const { trait: targetTrait, tier1Owned } = needed;
+  const { trait: targetTrait, lowerOwned } = needed;
   const targetName = targetTrait.name;
   const { confirm } = await confirmation(
     game.i18n.localize("ep2e.actorSheet.dialogHeadline.confirmationNeeded"),
     game.i18n.localize("ep2e.psi.popUp.prerequisiteHeadline"),
-    tier1Owned ? "ep2e.psi.popUp.prerequisiteUpgradeCopy" : "ep2e.psi.popUp.prerequisiteAddCopy",
+    lowerOwned ? "ep2e.psi.popUp.prerequisiteUpgradeCopy" : "ep2e.psi.popUp.prerequisiteAddCopy",
     undefined,
     "",
     "ep2e.actorSheet.button.confirm",
@@ -99,7 +123,7 @@ export async function checkSleightPrerequisite(actor, itemData) {
     "ep2e.psi.popUp.prerequisiteBoxLabel",
     targetName
   );
-  if (!confirm) return true;
+  if (!confirm) return false;
 
   const traitDoc = await findTrait(targetTrait);
   if (!traitDoc) {
@@ -107,7 +131,7 @@ export async function checkSleightPrerequisite(actor, itemData) {
     return true;
   }
 
-  await actor.createEmbeddedDocuments("Item", [traitDoc.toObject()]);
-  if (tier1Owned) await actor.deleteEmbeddedDocuments("Item", [tier1Owned.id]);
+  await actor.createEmbeddedDocuments("Item", [placeTierTrait(actor, traitDoc.toObject())]);
+  if (lowerOwned) await actor.deleteEmbeddedDocuments("Item", [lowerOwned.id]);
   return true;
 }

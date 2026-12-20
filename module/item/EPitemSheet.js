@@ -1,8 +1,9 @@
+import { tabLayout, customEffects, visualContext, registerVisualModifier } from "./effect-editor.js";
 import { listLandingRules } from "../api/registry.js";
 import { inducedChanges, multiSelectPills, registerEffectHandlers, registerCommonHandlers, itemToggle, moreInfo, addWindowControls, addDragSupport, addMinimizeSupport, escapeText, followingTooltips } from "../common/general-sheet-functions.js";
-import { sleightDamageMode, SLEIGHT_CONDITIONS } from "../rolls/psi.js";
+import { sleightDamageMode, SLEIGHT_CONDITIONS, QUERY_RECIPIENTS, queryRows, editQueryRow, removeQueryRow, sleightLasts, overTimeHalvers } from "../rolls/psi.js";
 import { folderTree, rowCandidates, RANDOM, learnedBy } from "../common/doses.js";
-import { hasSkillOptions, pickSpecialSkills } from "../rolls/modifiers.js";
+import { rollOptionRows, editRollOption, removeRollOption, pickOptionTests } from "../rolls/modifiers.js";
 import { choosePayload } from "../common/drugs.js";
 import { payloadCloudKind } from "../common/weapon-functions.js";
 
@@ -31,6 +32,9 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       selectPayload: this._onSelectPayload
     }
   };
+
+  // The item types whose sheet edits optional bonuses.
+  static ROLL_OPTION_TYPES = ["ware", "drug", "aspect"];
 
   /**
    * Picks the substance a munition carries as its payload.
@@ -136,11 +140,22 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     if (item.type === "ammo" || item.type === "grenade") context.cloudKind = item.system.cloud ? (item.system.cloudColor?.kind ?? "smoke") : "";
     if (item.type === "aspect") context.sleightDamageMode = sleightDamageMode(item);
     if (item.type === "aspect") {
+      context.query = item.system.landingRule === "query" ? {
+        recipient: QUERY_RECIPIENTS.includes(item.system.query?.recipient) ? item.system.query.recipient : "async",
+        recipients: Object.fromEntries(QUERY_RECIPIENTS.map(id => [id, `ep2e.item.query.recipients.${id}`])),
+        rows: queryRows(item.system.query, this.isEditable)
+      } : null;
+      context.field = { active: item.system.field?.active === true };
+      context.overTime = sleightLasts(item.system) ? { halvers: overTimeHalvers(item.system.overTime?.halvedBy) } : null;
       context.landingRule = item.system.landingRule === "select" ? "none" : item.system.landingRule;
       context.landingRules = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(listLandingRules().map(rule => [rule.id, rule.label])) };
       context.sleightConditions = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(SLEIGHT_CONDITIONS.map(id => [id, id === "impaired" ? "ep2e.item.aspect.table.condition.impaired" : `ep2e.conditions.${id}.name`])) };
     }
     context.editable = this.isEditable;
+    if (EPitemSheet.ROLL_OPTION_TYPES.includes(item.type)) {
+      context.rollOptionRows = rollOptionRows(item.system.rollOptions, this.isEditable);
+      context.showRollOptions = context.rollOptionRows.length > 0;
+    }
 
     if(item.type !== "knowSkill" && item.type !== "specialSkill"){
       let primaryTabs = Object.values(this._prepareTabs("primary"));
@@ -155,8 +170,8 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
 
       if (item.type === "drug" || item.type === "aspect") context.inducedChanges = inducedChanges(item);
 
-      const chiWithoutChanges = item.type === "aspect" && item.system.psiType === "chi" && !context.inducedChanges.length;
-      if ((item.type !== "drug" && item.type !== "aspect") || chiWithoutChanges) {
+      const chiWithoutMechanics = item.type === "aspect" && item.system.psiType === "chi" && !context.inducedChanges.length && !context.showRollOptions;
+      if ((item.type !== "drug" && item.type !== "aspect") || chiWithoutMechanics) {
         primaryTabs = primaryTabs.filter(tab => tab.id !== "mechanics");
       }
 
@@ -170,6 +185,9 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
 
       context.tabGroups = this.tabGroups;
       item.showEffectsTab = game.user.isGM;
+      context.visual = game.user.isGM ? visualContext(item) : null;
+      context.effectTab = tabLayout(item.type);
+      context.customEffects = customEffects(item);
     }
 
     if (item.type === "ccWeapon" || item.type === "rangedWeapon") {
@@ -183,8 +201,6 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
 
     if (item.type === "ware") {
       context.immunities = learnedBy(item);
-      context.skillSetup = hasSkillOptions(item) && item.parent instanceof Actor;
-      context.skillPicks = (item.system.rollOptions ?? []).filter(option => option.specialSkill).flatMap(option => option.specialSkills ?? []);
     }
 
     if (item.type === "rangedWeapon") {
@@ -392,6 +408,71 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     }));
   }
 
+  /**
+   * Wires the Optional Bonuses rows: a name or a value saves at once, and written into the empty
+   * row it starts a new bonus; the tests are picked in a dialog, which also asks the bearer's
+   * special skills for a bonus to a kind of them, and the cross drops the row. A cleared name is
+   * not taken.
+   * @param {HTMLElement} html - The sheet
+   * @param {Item} item - The ware, drug or sleight
+   * @returns {void}
+   */
+  _activateRollOptionListeners(html, item) {
+    const rowOf = element => Number(element.closest("[data-option-index]")?.dataset.optionIndex);
+    const options = () => item.system.rollOptions ?? [];
+    const save = (index, changes) => item.update({
+      "system.rollOptions": editRollOption(options(), index, changes),
+      ...(changes.specialSkills ? { "flags.eclipsephase.specialSkillsSet": true } : {})
+    });
+    html.querySelectorAll(".roll-option-name").forEach(input => input.addEventListener("change", event => {
+      event.stopPropagation();
+      const label = input.value.trim();
+      if (!label) return this.render();
+      save(rowOf(input), { label });
+    }));
+    html.querySelectorAll(".roll-option-value").forEach(input => input.addEventListener("change", event => {
+      event.stopPropagation();
+      const value = Number(input.value) || 0;
+      if (!value && !options()[rowOf(input)]) return this.render();
+      save(rowOf(input), { value });
+    }));
+    html.querySelectorAll(".roll-option-tests").forEach(button => button.addEventListener("click", async event => {
+      event.preventDefault();
+      const index = rowOf(button);
+      const option = options()[index];
+      if (!option) return;
+      const changes = await pickOptionTests(option, item);
+      if (changes) save(index, changes);
+    }));
+    html.querySelectorAll(".roll-option-delete").forEach(link => link.addEventListener("click", event => {
+      event.preventDefault();
+      item.update({ "system.rollOptions": removeRollOption(options(), rowOf(link)) });
+    }));
+  }
+
+  /**
+   * Wires the rows of a sleight's query: a kind, a name or a level saves at once, and chosen in
+   * the empty row a kind starts a new row; the cross drops the row.
+   * @param {HTMLElement} html - The sheet
+   * @param {Item} item - The sleight
+   * @returns {void}
+   */
+  _activateQueryListeners(html, item) {
+    const rowOf = element => Number(element.closest("[data-query-index]")?.dataset.queryIndex);
+    const rows = () => item.system.query?.rows ?? [];
+    const fields = { ".query-kind": "kind", ".query-name": "name", ".query-tier": "tier" };
+    for (const [selector, field] of Object.entries(fields)) {
+      html.querySelectorAll(selector).forEach(control => control.addEventListener("change", event => {
+        event.stopPropagation();
+        item.update({ "system.query.rows": editQueryRow(rows(), rowOf(control), { [field]: control.value.trim() }) });
+      }));
+    }
+    html.querySelectorAll(".query-delete").forEach(link => link.addEventListener("click", event => {
+      event.preventDefault();
+      item.update({ "system.query.rows": removeQueryRow(rows(), rowOf(link)) });
+    }));
+  }
+
 async _onRender(context, options) {
   await super._onRender(context, options);
 
@@ -451,6 +532,7 @@ async _onRender(context, options) {
   }
 
   registerEffectHandlers(html, item);
+  registerVisualModifier(html, item, multiSelectPills);
   registerCommonHandlers(html, item);
   multiSelectPills(html, item);
 
@@ -458,10 +540,11 @@ async _onRender(context, options) {
     this._activateGrantListeners(html, item);
   }
 
-  html.querySelector(".ware-skill-setup")?.addEventListener("click", event => {
-    event.preventDefault();
-    pickSpecialSkills(item.parent, item);
-  });
+  if (EPitemSheet.ROLL_OPTION_TYPES.includes(item.type)) {
+    this._activateRollOptionListeners(html, item);
+  }
+
+  if (item.type === "aspect") this._activateQueryListeners(html, item);
 
   html.querySelectorAll(".immunity-delete").forEach(button => button.addEventListener("click", event => {
     event.preventDefault();

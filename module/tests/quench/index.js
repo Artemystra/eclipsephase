@@ -11,6 +11,11 @@ import { applyTargetedAttack } from "../../rolls/attacks.js";
 import { registerChatCardBatch } from "./chat-cards.js";
 import { registerHealthBatch } from "./health.js";
 import { registerAreasBatch } from "./areas.js";
+import { registerRelayBatches } from "./relay.js";
+import { registerDronesBatch } from "./drones.js";
+import { registerSightBatch } from "./sight.js";
+import { VISUAL_FLAG } from "../../item/effect-editor.js";
+import { SENSE_KEY, HIDDEN_KEY } from "../../canvas/senses.js";
 import { usePoolFromChat } from "../../rolls/pools.js";
 import {
   withTempActor,
@@ -70,6 +75,9 @@ Hooks.on("quenchReady", quench => {
   registerChatCardBatch(quench);
   registerHealthBatch(quench);
   registerAreasBatch(quench);
+  registerRelayBatches(quench);
+  registerDronesBatch(quench);
+  registerSightBatch(quench);
 
   quench.registerBatch("eclipsephase.core.actors", context => {
     const { describe, it, assert } = context;
@@ -304,6 +312,81 @@ Hooks.on("quenchReady", quench => {
           });
         });
       }
+    });
+
+    describe("an item's Effects tab", function () {
+      it("keeps the rows of what its bearer perceives with in one effect: added, chosen, given details, turned into a hiding and removed", async function () {
+        this.timeout(20000);
+        await withTempItem({ type: "ware" }, async item => {
+          const kept = () => item.effects.find(effect => effect.flags?.eclipsephase?.[VISUAL_FLAG]);
+          const changes = () => kept()?.toObject().system.changes.map(change => [change.key, change.value]) ?? [];
+          const rows = () => Array.from(item.sheet.element?.querySelectorAll(".visual-row") ?? []);
+          const state = () => ({ changes: changes(), rows: rows().length });
+          const footnote = () => rows()[0]?.querySelector(".visual-footnote");
+          try {
+            await item.sheet.render(true);
+            await waitUntil(() => item.sheet.element?.querySelector(".visual-add"), 5000);
+            assert.lengthOf(rows(), 0, "no rows and no effect to begin with");
+            assert.isUndefined(kept());
+
+            item.sheet.element.querySelector(".visual-add").click();
+            await waitUntil(() => rows().length === 1 && changes().length === 1, 5000, state);
+            assert.deepEqual(changes(), [[`${SENSE_KEY}lowLight`, true]], "the first row is the first of the system's senses");
+            assert.isTrue(rows()[0].classList.contains("ep-sheet-grid-3"), "a row is laid out in the columns of the item's sheet");
+            assert.strictEqual(rows()[0].querySelector(".visual-type").value, "sense", "and is a sense to begin with");
+            assert.lengthOf(item.sheet.element.querySelectorAll(".effect-row"), 0, "the effect that keeps the rows is not listed among the item's own effects");
+
+            const choice = rows()[0].querySelector(".visual-choice");
+            choice.value = "radar";
+            choice.dispatchEvent(new Event("change", { bubbles: true }));
+            await waitUntil(() => changes()[0]?.[0] === `${SENSE_KEY}radar` && rows()[0]?.querySelector(".visual-choice")?.value === "radar", 5000, state);
+            assert.isTrue(footnote().classList.contains("visual-footnote-off"), "the system's radar keeps the footnote's place without showing it");
+
+            rows()[0].querySelector(".visual-details").click();
+            await waitUntil(() => document.querySelector(".visual-details-form"), 5000);
+            const form = document.querySelector(".visual-details-form").closest("form");
+            assert.strictEqual(form.elements.range.value, "100", "the details open with the system's values");
+            assert.isFalse(form.elements.weakens.disabled, "radar passes walls, so the walls it loses reach after can be set");
+            assert.isFalse(form.elements.extra.disabled, "a sight can go on past its range");
+            const pills = name => Array.from(form.querySelectorAll(`.visual-${name} .multiselect-pill`), pill => pill.firstChild.textContent);
+            assert.deepEqual([pills("highlighted"), pills("needs")], [[game.i18n.localize("ep2e.senses.radar")], []], "radar is highlighted by radar and needs nothing, both shown as pills");
+            assert.isTrue(form.querySelector(".visual-bodies").classList.contains("visual-locked"), "bodies do not stop radar, so no kinds of body can be chosen");
+            form.elements.range.value = "10";
+            form.elements.extra.value = "5";
+            form.closest(".application").querySelector('button[data-action="save"]').click();
+            await waitUntil(() => changes()[0]?.[1]?.range === 10 && footnote() && !footnote().classList.contains("visual-footnote-off"), 5000, state);
+            assert.strictEqual(changes()[0][1].effect, "radar", "a differing radar is kept as radar's effect with its own values");
+            assert.deepEqual([changes()[0][1].extra, changes()[0][1].highlightedBy], [5, ["radar"]], "with how far it goes on past its range, and what highlights its user");
+            assert.match(rows()[0].querySelector(".visual-choice").selectedOptions[0].textContent, /\*$/, "and its choice is starred");
+
+            item.sheet.element.querySelector(".visual-add").click();
+            await waitUntil(() => rows().length === 2 && changes().length === 2, 5000, state);
+            const type = rows()[1].querySelector(".visual-type");
+            type.value = "hidden";
+            type.dispatchEvent(new Event("change", { bubbles: true }));
+            await waitUntil(() => changes()[1]?.[0] === `${HIDDEN_KEY}sight` && rows()[1]?.querySelector(".visual-type")?.value === "hidden", 5000, state);
+            assert.lengthOf(changes(), 2, "a row turned into a hiding stays one row, and starts with plain sight");
+            assert.isNull(rows()[1].querySelector(".visual-details"), "a hiding has no details");
+            assert.deepEqual(Array.from(rows()[1].querySelectorAll(".multiselect-pill"), pill => !!pill.querySelector(".multiselect-pill-remove")), [false], "what it hides from shows as a pill, and the only one stays");
+
+            rows()[1].querySelector('.multiselect-option[data-key="radar"]').click();
+            await waitUntil(() => changes().length === 3 && rows()[1]?.querySelectorAll(".multiselect-pill-remove").length === 2, 5000, state);
+            assert.deepEqual([rows().length, changes()[2][0]], [2, `${HIDDEN_KEY}radar`], "hiding from one more is a pill more in the same row");
+            assert.isTrue(rows()[0].querySelector('.visual-type option[value="hidden"]').disabled, "and there is only one such row");
+            assert.isUndefined(rows()[1].querySelector(".visual-hidden-pills").dataset.path, "its combobox names no path the sheet would write to the item");
+            rows()[1].querySelector('.multiselect-pill-remove[data-key="sight"]').click();
+            await waitUntil(() => changes().length === 2 && changes()[1][0] === `${HIDDEN_KEY}radar`, 5000, state);
+
+            rows()[1].querySelector(".visual-delete").click();
+            await waitUntil(() => rows().length === 1, 5000, state);
+            rows()[0].querySelector(".visual-delete").click();
+            await waitUntil(() => rows().length === 0 && !kept(), 5000, state);
+            assert.isUndefined(kept(), "the effect goes with its last row");
+          } finally {
+            await item.sheet.close();
+          }
+        });
+      });
     });
   }, { displayName: "Eclipse Phase: Sheet rendering" });
 
