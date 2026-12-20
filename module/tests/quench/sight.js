@@ -712,8 +712,8 @@ export function registerSightBatch(quench) {
             await sense(0);
             await waitUntil(() => seen(standing(-20)), 5000);
             assert.deepEqual(behind(), [true, false], "ego sense finds the living body it found, not the machine");
-            const waves = blipMark(SENSES.egoSense.colour);
-            await waitUntil(() => drawnAs(-20) === waves && standing(-20).mesh.alpha === 0 && standing(-20).blip?.visible, 5000, () => [drawnAs(-20) === waves, standing(-20).mesh.alpha, standing(-20).blip?.visible]);
+            const mist = blipMark(SENSES.egoSense.colour);
+            await waitUntil(() => drawnAs(-20) === mist && standing(-20).mesh.alpha === 0 && standing(-20).blip?.visible, 5000, () => [drawnAs(-20) === mist, standing(-20).mesh.alpha, standing(-20).blip?.visible]);
             // On hover the blip shows what the sense knows of the body: nothing, its kind with a superior success, its morph's name with two; never its bars.
             const hovered = async () => {
               const token = standing(-20);
@@ -732,11 +732,11 @@ export function registerSightBatch(quench) {
             const morph = living.items.get(living.system.activeMorph).name;
             await waitUntil(() => markLabel(standing(-20)) === morph, 5000);
             assert.deepEqual(await hovered(), [morph, false, false], "with two the morph's name");
-            // The blip is waves in their own colours, and the frame around it has the colour they start in.
-            assert.deepEqual([standing(-20).blip.tint, standing(-20).border.tint], [0xffffff, waves.tint], "as a blip of waves in place of the token");
-            const wave = standing(-20).blip.texture;
-            await waitUntil(() => standing(-20).blip.texture !== wave, 5000);
-            assert.strictEqual(markStrength(standing(-20)), 1, "the waves run, and the blip does not flicker");
+            // The blip is mist in its own colours, and the frame around it has the mist's pink.
+            assert.deepEqual([standing(-20).blip.tint, standing(-20).border.tint], [0xffffff, mist.tint], "as a blip of mist in place of the token");
+            const drift = standing(-20).blip.texture;
+            await waitUntil(() => standing(-20).blip.texture !== drift, 5000);
+            assert.strictEqual(markStrength(standing(-20)), 1, "the mist drifts, and the blip does not flicker");
             assert.isTrue(seen(standing(40)), "and passes the wall");
             await ego.delete(quiet);
 

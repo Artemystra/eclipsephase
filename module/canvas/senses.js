@@ -113,17 +113,29 @@ export const FLICKER = Object.freeze({ every: 0.11, least: 0.6, grain: 0.35, spe
  * - every: seconds between waves
  * - sharp: how narrow a wave is; 1 is a plain swell
  * - frames: pictures per wave
- * - colours: inner and outer colour, RGB, by name: "ego" for ego sense, "heard" for hearing,
- *   "kin" for the aura of a highlighted token. `from` starts the waves that far out and leaves
+ * - colours: inner and outer colour, RGB, by name: "heard" for hearing, "kin" for the aura of
+ *   a highlighted token. `from` starts the waves that far out and leaves
  *   the middle empty; `rings` sets their own count.
  */
 export const WAVES = Object.freeze({
   rings: 3.5, every: 1.6, sharp: 2, frames: 32,
   colours: Object.freeze({
-    ego: Object.freeze({ inner: Object.freeze([1, 0.3, 0.85]), outer: Object.freeze([0.45, 0.2, 0.95]) }),
     heard: Object.freeze({ inner: Object.freeze([1, 1, 1]), outer: Object.freeze([0.5, 0.5, 0.5]) }),
     kin: Object.freeze({ inner: Object.freeze([1, 1, 1]), outer: Object.freeze([1, 1, 1]), from: 0.6, rings: 2 })
   })
+});
+
+/**
+ * A blip of mist that drifts and swirls around its middle.
+ * - every: seconds until the mist is back where it started
+ * - frames: pictures in that time
+ * - scale: size of the swirls; a larger number makes smaller ones
+ * - period: noise cells after which the swirls repeat
+ * - colours: RGB from the rim inward: dark, violet, pink, core
+ */
+export const MIST = Object.freeze({
+  every: 6, frames: 72, scale: 1.5, period: 4,
+  colours: Object.freeze({ dark: Object.freeze([0.17, 0.02, 0.32]), violet: Object.freeze([0.46, 0.1, 0.78]), pink: Object.freeze([1, 0.28, 0.8]), core: Object.freeze([1, 0.62, 0.93]) })
 });
 
 // Enhanced vision is a state of its own: it gives no sight, and some sights need it. Its eyes
@@ -155,6 +167,7 @@ const ENHANCED = Object.freeze([ENHANCED_VISION]);
  * - faintly: bodies found with a weak blip only: "living"
  * - flickers: blips flicker like static
  * - waves: blips are waves, in the WAVES colours named
+ * - mist: blips are a drifting mist, see MIST
  * - fades: marks weaken towards the end of the reach
  * - colour: colour of outline or blip, white by default
  * - names: found tokens within clear sight show name and bars
@@ -172,7 +185,7 @@ export const SENSES = Object.freeze({
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", highlightedBy: Object.freeze(["xRay"]), outline: true }),
   radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", highlightedBy: Object.freeze(["radar"]), blips: true, faintly: "living", colour: Object.freeze([0.85, 0.02, 0.18]) }),
   sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", highlightedBy: Object.freeze(["sonar"]), outline: true, colour: PULSE.lines }),
-  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, waves: "ego", fades: true, colour: WAVES.colours.ego.inner, targets: "living", opposed: true }),
+  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, mist: true, fades: true, colour: MIST.colours.pink, targets: "living", opposed: true }),
   electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
 });
 
@@ -1547,24 +1560,123 @@ export function wavePixels(size, phase, { inner, outer, from = 0, rings = WAVES.
 }
 
 /**
- * Which wave picture a blip shows at a time. Blips in different places are out of step; in the
- * calm state all show the first picture.
+ * Value noise on a lattice that repeats every `across` cells to the right and `down` cells down.
+ * @param {Number} x - Across, in cells
+ * @param {Number} y - Down, in cells
+ * @param {Number} across - Cells before it repeats across
+ * @param {Number} down - Cells before it repeats down
+ * @returns {Number} From 0 to 1
+ */
+function latticeNoise(x, y, across, down) {
+  const corner = (cx, cy) => {
+    let h = Math.imul(((cx % across) + across) % across, 374761393) + Math.imul(((cy % down) + down) % down, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = smooth(x - ix);
+  const fy = smooth(y - iy);
+  const top = corner(ix, iy) + (corner(ix + 1, iy) - corner(ix, iy)) * fx;
+  const bottom = corner(ix, iy + 1) + (corner(ix + 1, iy + 1) - corner(ix, iy + 1)) * fx;
+  return top + (bottom - top) * fy;
+}
+
+/**
+ * Layers of noise, each finer and fainter, repeating on the same lattice: moved by whole periods
+ * it comes back to itself.
+ * @param {Number} x - Across, in cells
+ * @param {Number} y - Down, in cells
+ * @param {Number} across - Cells before it repeats across
+ * @param {Number} down - Cells before it repeats down
+ * @param {Number} layers - Number of layers
+ * @returns {Number} From 0 to 1
+ */
+function layeredNoise(x, y, across, down, layers) {
+  let sum = 0;
+  let weight = 0;
+  let strength = 1;
+  let fine = 1;
+  for (let layer = 0; layer < layers; layer++) {
+    sum += strength * latticeNoise(x * fine + layer * 17, y * fine + layer * 31, across * fine, down * fine);
+    weight += strength;
+    strength /= 2;
+    fine *= 2;
+  }
+  return sum / weight;
+}
+
+/**
+ * The colour of the mist by how far in it lies: dark violet at the rim, then violet, pink and a
+ * pale core.
+ * @param {Number} heat - From 0 at the rim to 1 in the core
+ * @returns {Number[]} RGB
+ */
+function mistColour(heat) {
+  const { dark, violet, pink, core } = MIST.colours;
+  const stops = [[0, dark], [0.38, violet], [0.72, pink], [1, core]];
+  const next = stops.findIndex(([at]) => heat <= at);
+  if (next <= 0) return [...(next === 0 ? dark : core)];
+  const [[was, from], [at, to]] = [stops[next - 1], stops[next]];
+  const part = smooth((heat - was) / (at - was));
+  return from.map((value, index) => value + (to[index] - value) * part);
+}
+
+/**
+ * A picture of a blip made of mist: swirls that drift around the middle, pink inside and dark
+ * violet towards the rim, thinning out before it. The picture at phase 1 is the one at phase 0.
+ * @param {Number} size - Width and height in pixels
+ * @param {Number} phase - How far the mist has drifted, as a part of its way round
+ * @returns {Uint8Array} RGBA per pixel, premultiplied
+ */
+export function mistPixels(size, phase) {
+  const { scale, period } = MIST;
+  const bytes = new Uint8Array(size * size * 4);
+  const turn = phase * Math.PI * 2;
+  const wide = period * 16;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size * 2 - 1;
+      const v = (y + 0.5) / size * 2 - 1;
+      const rim = Math.hypot(u, v);
+      if (rim >= 1) continue;
+      const px = (u + 4) * scale;
+      const py = (v + 4) * scale;
+      const driftX = layeredNoise(px + phase * period, py, period, wide, 3);
+      const driftY = layeredNoise(px, py - phase * period, wide, period, 3);
+      const swirl = layeredNoise(px + 1.1 * driftX + 0.3 * Math.cos(turn), py + 1.1 * driftY + 0.3 * Math.sin(turn), period, period, 4);
+      const fall = 1 - smooth((rim - 0.15) / 0.83);
+      const alpha = Math.min(fall * (0.45 + 0.55 * smooth((swirl - 0.3) / 0.45)) * 1.05, 1);
+      if (alpha <= 0) continue;
+      const colour = mistColour(Math.min(Math.max(0.95 - rim * 1.15 + (swirl - 0.5) * 0.45, 0), 0.8));
+      const at = (y * size + x) * 4;
+      for (let part = 0; part < 3; part++) bytes[at + part] = Math.round(colour[part] * alpha * 255);
+      bytes[at + 3] = Math.round(alpha * 255);
+    }
+  }
+  return bytes;
+}
+
+/**
+ * Which picture a running blip shows at a time. Blips in different places are out of step; in
+ * the calm state all show the first picture.
  * @param {Number} time - Milliseconds
  * @param {{x: Number, y: Number}} place - Where the blip's token stands
+ * @param {{every: Number, frames: Number}} [timing] - Seconds per round and pictures in it: WAVES or MIST
  * @returns {Number} The picture, from 0
  */
-export function waveFrame(time, place) {
+export function waveFrame(time, place, { every, frames } = WAVES) {
   if (sightIsCalm()) return 0;
-  const run = time / 1000 / WAVES.every + place.x * 0.0013 + place.y * 0.0029;
-  return Math.floor((run - Math.floor(run)) * WAVES.frames);
+  const run = time / 1000 / every + place.x * 0.0013 + place.y * 0.0029;
+  return Math.floor((run - Math.floor(run)) * frames);
 }
 
 const blipPictures = new Map();
 
 /**
  * The texture a blip is drawn from, made once.
- * @param {String} [kind] - "plain", "grain", "flash", or a WAVES colour name
- * @param {Number} [which] - Grain picture from 1, flash step from 1 up to the brightest, or wave picture from 0
+ * @param {String} [kind] - "plain", "grain", "flash", "mist", or a WAVES colour name
+ * @param {Number} [which] - Grain picture from 1, flash step from 1 up to the brightest, or wave or mist picture from 0
  * @returns {Object} The texture
  */
 function blipPicture(kind = "plain", which = 0) {
@@ -1574,7 +1686,7 @@ function blipPicture(kind = "plain", which = 0) {
     const colours = WAVES.colours[kind];
     const part = which / SWEEP.flash.steps;
     const flash = { spot: BLIP.spot + (SWEEP.flash.spot - BLIP.spot) * part, shine: BLIP.shine + (SWEEP.flash.shine - BLIP.shine) * part };
-    const bytes = colours ? wavePixels(BLIP.size, which / WAVES.frames, colours) : kind === "flash" ? blipPixels(BLIP.size, 0, flash) : blipPixels(BLIP.size, which);
+    const bytes = kind === "mist" ? mistPixels(BLIP.size, which / MIST.frames) : colours ? wavePixels(BLIP.size, which / WAVES.frames, colours) : kind === "flash" ? blipPixels(BLIP.size, 0, flash) : blipPixels(BLIP.size, which);
     blipPictures.set(key, PIXI.Texture.fromBuffer(bytes, BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA }));
   }
   return blipPictures.get(key);
@@ -1728,11 +1840,12 @@ export function readyMark(token) {
   const found = marked.get(token);
   const flash = TIMED[found?.look]?.flash;
   const fresh = flash ? markFreshness(token) : 0;
-  if (found?.waves) blip.texture = blipPicture(found.waves, waveFrame(time, token.center));
+  if (found?.mist) blip.texture = blipPicture("mist", waveFrame(time, token.center, MIST));
+  else if (found?.waves) blip.texture = blipPicture(found.waves, waveFrame(time, token.center));
   else if (flash) blip.texture = blipPicture("flash", Math.round(fresh * flash.steps));
   else blip.texture = found?.flickers ? blipPicture("grain", 1 + flicker(time, token.center).frame) : blipPicture();
   blip.width = blip.height = token.externalRadius * 2 * BLIP.glow * (found?.faint || found?.small ? 1 : BLIP.full);
-  blip.tint = found?.waves ? 0xffffff : mark.tint;
+  blip.tint = found?.waves || found?.mist ? 0xffffff : mark.tint;
   if (flash) {
     const colour = mark.colour.map((part, index) => part + (flash.colour[index] - part) * fresh);
     blip.tint = token.border.tint = Number(foundry.utils.Color.fromRGB(colour));
@@ -1906,7 +2019,7 @@ function senseModes(DetectionMode) {
       const { blips, faint } = this.constructor;
       const reach = TIMED[sense.look] ? token.getLightRadius(senseRange(token, id)) : 0;
       const known = sense.opposed && !given ? sensedMark(config.object.actor, sensedBy(token.actor).get(config.object.actor?.uuid)) : {};
-      marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: sense.waves, look: sense.look, source: visionSource, reach, ...known });
+      marked.set(config.object, { shown, blip: blips, faint, flickers: !!sense.flickers, waves: sense.waves, mist: !!sense.mist, look: sense.look, source: visionSource, reach, ...known });
     }
 
     _canDetect(visionSource, target) {
