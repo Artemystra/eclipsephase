@@ -1,5 +1,5 @@
-2026/12/20-00:56:55.462730 170e73000 Recovering log #11
-2026/12/20-00:56:55.462829 170e73000 Level-0 table #13: started
-2026/12/20-00:56:55.463105 170e73000 Level-0 table #13: 27454 bytes OK
-2026/12/20-00:56:55.463354 170e73000 Delete type=0 #11
-2026/12/20-00:56:55.463385 170e73000 Delete type=3 #10
+2026/12/20-01:30:57.844093 17112b000 Delete type=3 #1
+2026/12/20-01:30:57.866048 1719c3000 Level-0 table #5: started
+2026/12/20-01:30:57.867967 1719c3000 Level-0 table #5: 405605 bytes OK
+2026/12/20-01:30:57.868026 1719c3000 Delete type=0 #3
+2026/12/20-01:30:57.868076 1719c3000 Manual compaction at level-0 from '!actors!6LnLGYRKgAU6nRJU' @ 72057594037927935 : 1 .. '!actors.items.effects!wjfP9LZPQdsW26Sm.rks66CHhBlVdh8Wa.meshMarkerAE0001' @ 0 : 0; will stop at (end)
