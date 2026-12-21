@@ -1,5 +1,5 @@
 import { makeActor, setSetting } from "../setup/factories.js";
-import { SIGHT, AWARENESS, EMISSIONS, ENHANCED_RANGE, LAMP, SENSES, WAVES, blipMark, sightDisplayChanged } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, ENHANCED_RANGE, LAMP, SENSES, WAVES, ICON_OUTLINE, blipMark, sightDisplayChanged } from "../../module/canvas/senses.js";
 
 // module/canvas/EPtoken.js extends Foundry's token classes at import time. These stand-ins do what
 // Foundry does as far as the system's own overrides lean on it.
@@ -20,6 +20,7 @@ foundry.canvas = {
       _refreshTooltip() { this.tooltip.text = this.document.elevation ? `+${this.document.elevation} m` : ""; }
       _getBorderColor() { return 0x33bc4e; }
       _refreshMesh() { if (this.mesh) this.mesh.alpha = 1; }
+      _refreshEffects() { this.laidOut = (this.laidOut ?? 0) + 1; }
     }
   }
 };
@@ -43,7 +44,7 @@ function place(changes = {}) {
   const token = new EPtoken();
   Object.assign(token, {
     document: { sight: { enabled: true }, hidden: false, rotation: 90 }, controlled: true, inSight: true, at: { x: 0, y: 0 },
-    nameplate: { visible: false }, bars: { visible: false }, tooltip: { visible: true, text: "" }, border: { alpha: 1, tint: 0 }, renderFlags: { set: jest.fn() }, layer: canvas.tokens, ...changes
+    nameplate: { visible: false }, bars: { visible: false }, tooltip: { visible: true, text: "" }, border: { alpha: 1, tint: 0 }, effects: { children: [] }, renderFlags: { set: jest.fn() }, layer: canvas.tokens, ...changes
   });
   canvas.tokens.placeables.push(token);
   return token;
@@ -327,6 +328,44 @@ describe("a token that is noticed close by", () => {
     blipped._refreshState();
     expect(blipped.renderFlags.set).toHaveBeenCalledWith({ refreshState: true });
     expect([blipped.mesh.alpha, blipped.border.alpha, blipped.border.tint, blipped.blip.visible]).toEqual([1, 1, 0x33bc4e, false]);
+  });
+});
+
+describe("a token the GM hides", () => {
+  afterEach(() => { game.user.isGM = true; });
+
+  test("a GM sees it wherever it stands, whatever the token in use sees; a player sees it no more than Foundry lets him", () => {
+    const hid = () => place({ document: { sight: { enabled: true }, hidden: true, rotation: 90 }, controlled: false, inSight: false });
+    const shown = place({ controlled: false, inSight: false });
+
+    expect([hid().isVisible, shown.isVisible]).toEqual([true, false]);
+    expect(place({ document: { sight: { enabled: true }, hidden: true, rotation: 90 }, controlled: false, inSight: false, _preview: { _previewType: "config" } }).isVisible).toBe(false);
+    game.user.isGM = false;
+    expect(hid().isVisible).toBe(false);
+  });
+});
+
+describe("the condition icons on a token under X-rays", () => {
+  test("each icon is outlined in black while a token in view looks with X-rays, the plate behind them is not, and the outline goes with the sight", () => {
+    const create = jest.fn(options => ({ options }));
+    foundry.canvas.rendering = { filters: { OutlineOverlayFilter: { create } } };
+    const viewer = sight => ({ active: true, light: { contains: () => true }, object: { actor: { system: { additionalSystems: { senses: { enhancedVision: true, xRay: true } } } }, document: { flags: { eclipsephase: { sight } } } } });
+    const [plate, icon] = [{}, {}];
+    const other = place({ controlled: false, effects: { bg: plate, children: [plate, icon] } });
+
+    canvas.effects.visionSources.push(viewer("xRay"));
+    other._refreshVisibility();
+    expect(other.renderFlags.set).toHaveBeenCalledWith({ refreshEffects: true });
+    other._refreshEffects();
+    expect(create).toHaveBeenCalledWith({ outlineColor: [0, 0, 0, 1], knockout: false, wave: false });
+    expect([icon.filters[0].thickness, icon.filters[0].animated, plate.filters, other.laidOut]).toEqual([ICON_OUTLINE, false, undefined, 1]);
+
+    canvas.effects.visionSources[0] = viewer(undefined);
+    other.renderFlags.set.mockClear();
+    other._refreshVisibility();
+    expect(other.renderFlags.set).toHaveBeenCalledWith({ refreshEffects: true });
+    other._refreshEffects();
+    expect(icon.filters).toBeNull();
   });
 });
 

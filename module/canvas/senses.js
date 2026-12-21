@@ -108,6 +108,15 @@ export const BLIP = Object.freeze({ spot: 0.45, glow: 1.1, shine: 0.45, faint: 0
 export const FLICKER = Object.freeze({ every: 0.11, least: 0.6, grain: 0.35, speck: 2, frames: 4 });
 
 /**
+ * The aura of a token seen as it is that a sense finds as well, measured on the aura's picture
+ * from its middle (0) to its rim (1).
+ * - from: where the token's rim lies
+ * - edge: how far inside the token's rim the aura comes in, as a part of `from`
+ * - crown: how far out a crown reaches
+ */
+export const AURA = Object.freeze({ from: 0.5, edge: 0.25, crown: 0.9 });
+
+/**
  * A blip made of rings that run outward from its middle and fade by its rim.
  * - rings: waves shown at a time
  * - every: seconds between waves
@@ -171,6 +180,7 @@ const ENHANCED = Object.freeze([ENHANCED_VISION]);
  * - fades: marks weaken towards the end of the reach
  * - colour: colour of outline or blip, white by default
  * - names: found tokens within clear sight show name and bars
+ * - states: what shows of a found token's conditions: "posture" or "none"; all of them otherwise
  * - hides: the sense to be hidden from to escape it, where not itself
  * - opposed: a sleight's sense that finds a body only once the body lost an opposed test against
  *   the async's roll; hiding from it costs that roll -30 instead of hiding the body. It shows
@@ -180,13 +190,13 @@ const ENHANCED = Object.freeze([ENHANCED_VISION]);
 export const SENSES = Object.freeze({
   lowLight: Object.freeze({ kind: "sight", range: 30, extra: 70, walls: "block", forward: true, findsInvisible: false, look: "lowLight", plain: true, hides: SIGHT_SENSE }),
   infrared: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "infrared", names: true }),
-  lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true, highlightedBy: Object.freeze(["lidar", ENHANCED_VISION]) }),
-  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: ENHANCED, look: "material", shadows: true, highlightedBy: Object.freeze(["tRay", ENHANCED_VISION]), outline: true, colour: Object.freeze([0.75, 1, 0.97]) }),
+  lidar: Object.freeze({ kind: "sight", range: 100, walls: "block", forward: true, findsInvisible: false, look: "points", shadows: true, highlightedBy: Object.freeze(["lidar", ENHANCED_VISION]), states: "posture" }),
+  tRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", forward: true, findsInvisible: false, needs: ENHANCED, look: "material", shadows: true, highlightedBy: Object.freeze(["tRay", ENHANCED_VISION]), outline: true, colour: Object.freeze([0.75, 1, 0.97]), states: "posture" }),
   xRay: Object.freeze({ kind: "sight", range: 20, walls: "halve", free: 1, forward: true, findsInvisible: true, needs: ENHANCED, look: "radiograph", highlightedBy: Object.freeze(["xRay"]), outline: true }),
-  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", highlightedBy: Object.freeze(["radar"]), blips: true, faintly: "living", colour: Object.freeze([0.85, 0.02, 0.18]) }),
-  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", highlightedBy: Object.freeze(["sonar"]), outline: true, colour: PULSE.lines }),
-  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, mist: true, fades: true, colour: MIST.colours.pink, targets: "living", opposed: true }),
-  electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric" })
+  radar: Object.freeze({ kind: "sight", range: 100, walls: "halve", forward: false, findsInvisible: true, look: "sweep", highlightedBy: Object.freeze(["radar"]), blips: true, faintly: "living", colour: Object.freeze([0.85, 0.02, 0.18]), states: "none" }),
+  sonar: Object.freeze({ kind: "sight", range: 20, walls: "block", echoes: true, forward: false, findsInvisible: true, look: "pulse", highlightedBy: Object.freeze(["sonar"]), outline: true, colour: PULSE.lines, states: "none" }),
+  egoSense: Object.freeze({ kind: "sense", range: 10, walls: "ignore", forward: false, findsInvisible: true, blips: true, mist: true, fades: true, colour: MIST.colours.pink, targets: "living", opposed: true, states: "none" }),
+  electricalSense: Object.freeze({ kind: "sense", range: 5, walls: "halve", forward: false, findsInvisible: true, blips: true, flickers: true, fades: true, colour: Object.freeze([1, 0.75, 0.2]), targets: "electric", states: "none" })
 });
 
 // All-round sight sees behind the figure as well, whatever sight it looks with.
@@ -501,14 +511,14 @@ const statesOf = actor => [ENHANCED_VISION, ALL_ROUND].filter(id => given(actor?
 
 /**
  * Whether a figure's eyes see a token that one of the figure's states highlights: in its line of
- * sight, as far as far sight goes, in the dark too.
+ * sight, as far as far sight goes, in the dark too. A token the GM hides is not highlighted.
  * @param {Object} visionSource - The figure's vision source
  * @param {{object: Object, tests: {point: {x: Number, y: Number}}[]}} config - The token and its test points
  * @returns {Boolean} True when it does
  */
 function seesEmitting(visionSource, config) {
   const viewer = visionSource.object;
-  if (!(config?.object instanceof foundry.canvas.placeables.Token) || viewer?.sightIsShared || visionSource.isBlinded || !visionSource.los) return false;
+  if (!(config?.object instanceof foundry.canvas.placeables.Token) || config.object.document?.hidden || viewer?.sightIsShared || visionSource.isBlinded || !visionSource.los) return false;
   const states = statesOf(viewer?.actor);
   if (!states.length || !givesAway(config.object, states)) return false;
   const reach = viewer.getLightRadius(plainFar(viewer.actor));
@@ -1427,10 +1437,48 @@ export function tokenSeenFromAfar(token) {
   return seenOnlyFromAfar(token.center, sources);
 }
 
+const perceived = new WeakMap();
+
+/**
+ * What a sight or sense perceives of the conditions of a token it finds. An opposed sense
+ * perceives all of them with two superior successes against the body.
+ * @param {Object} sense - What the sight or sense is like
+ * @param {Object} viewer - The token that uses it
+ * @param {Object} token - The token found
+ * @returns {String} "all", "posture" or "none"
+ */
+function statesThrough(sense, viewer, token) {
+  if (sense.opposed && sensedBy(viewer?.actor).get(token.actor?.uuid) >= 2) return "all";
+  return sense.states ?? "all";
+}
+
+/**
+ * Forgets how a token was found, before its visibility is tested anew.
+ * @param {Object} token - The token placeable
+ * @returns {void}
+ */
+export function perceiveAnew(token) {
+  perceived.delete(token);
+}
+
+/**
+ * What the user perceives of a token's conditions, by the sight or sense that found it last:
+ * plain sight, a sight that shows the body, a token of the user's own and one simply shown give
+ * all of them; a sight that shows an outline the posture; a blip, a sense and hearing none. An
+ * opposed sense that learned the body's morph gives all of them.
+ * @param {Object} token - The token placeable
+ * @returns {String} "all", "posture" or "none"
+ */
+export function statesPerceived(token) {
+  if (!game.user.isGM && token.isOwner) return "all";
+  return perceived.get(token) ?? "all";
+}
+
 /**
  * The detection mode for hearing: others close by, all round and in the dark. Walls that stop
  * sight or sound stop it, and so does invisibility; being blinded does not. Sonar replaces it.
- * Who is only heard shows as a small nameless blip of waves.
+ * Who is only heard shows as a small nameless blip of waves, without conditions. A token the GM
+ * hides is not heard.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The mode
  */
@@ -1441,11 +1489,12 @@ function awarenessMode(DetectionMode) {
     }
 
     testVisibility(visionSource, mode, config) {
-      if (yieldsToOwnSight(visionSource, config)) return false;
+      if (config.object?.document?.hidden || yieldsToOwnSight(visionSource, config)) return false;
       const found = super.testVisibility(visionSource, mode, config);
       if (found && config.object) {
         const shown = sensedAtBest(visionSource, openWay(visionSource.object.getLightRadius(SIGHT.awareness)), config.tests);
         marked.set(config.object, { shown, blip: true, small: true, waves: "heard" });
+        perceived.set(config.object, "none");
       }
       return found;
     }
@@ -1532,6 +1581,48 @@ export function blipPixels(size, grain = 0, { spot: reach = BLIP.spot, shine = B
     }
   }
   return bytes;
+}
+
+/**
+ * Takes the middle out of a blip's picture, so that it lies around a token as an aura: nothing
+ * shows inside the token's rim, and the picture comes in across it.
+ * @param {Uint8Array} bytes - RGBA per pixel, premultiplied; changed in place
+ * @param {Number} size - Width and height in pixels
+ * @returns {Uint8Array} The same bytes
+ */
+export function hollowed(bytes, size) {
+  const { from, edge } = AURA;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const out = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
+      const left = smooth((out - from * (1 - edge)) / (from * edge));
+      if (left >= 1) continue;
+      const at = (y * size + x) * 4;
+      for (let part = 0; part < 4; part++) bytes[at + part] = Math.round(bytes[at + part] * left);
+    }
+  }
+  return bytes;
+}
+
+/**
+ * The picture of a crown: a white glow around a token's rim that fades outward. With a grain,
+ * some specks have lost part of their light.
+ * @param {Number} size - Width and height in pixels
+ * @param {Number} [grain] - Which grain picture, from 1; 0 for none
+ * @returns {Uint8Array} RGBA per pixel, premultiplied
+ */
+export function crownPixels(size, grain = 0) {
+  const { from, crown } = AURA;
+  const bytes = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const out = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
+      const glow = 1 - smooth((out - from) / (crown - from));
+      const speck = grain ? 1 - FLICKER.grain * chance(Math.floor(y / FLICKER.speck) * size + Math.floor(x / FLICKER.speck), grain) : 1;
+      bytes.fill(Math.round(glow * speck * 255), (y * size + x) * 4, (y * size + x) * 4 + 4);
+    }
+  }
+  return hollowed(bytes, size);
 }
 
 /**
@@ -1625,21 +1716,25 @@ function mistColour(heat) {
 /**
  * A picture of a blip made of mist: swirls that drift around the middle, pink inside and dark
  * violet towards the rim, thinning out before it. The picture at phase 1 is the one at phase 0.
+ * As an aura the mist lies around a token: pink at the token's rim, nothing inside it.
  * @param {Number} size - Width and height in pixels
  * @param {Number} phase - How far the mist has drifted, as a part of its way round
+ * @param {Boolean} [aura] - Whether it lies around a token, as AURA says
  * @returns {Uint8Array} RGBA per pixel, premultiplied
  */
-export function mistPixels(size, phase) {
+export function mistPixels(size, phase, aura = false) {
   const { scale, period } = MIST;
   const bytes = new Uint8Array(size * size * 4);
   const turn = phase * Math.PI * 2;
   const wide = period * 16;
+  const inside = aura ? AURA.from * (1 - AURA.edge) : 0;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = (x + 0.5) / size * 2 - 1;
       const v = (y + 0.5) / size * 2 - 1;
-      const rim = Math.hypot(u, v);
-      if (rim >= 1) continue;
+      const out = Math.hypot(u, v);
+      if (out >= 1 || out < inside) continue;
+      const rim = (out - inside) / (1 - inside);
       const px = (u + 4) * scale;
       const py = (v + 4) * scale;
       const driftX = layeredNoise(px + phase * period, py, period, wide, 3);
@@ -1654,7 +1749,7 @@ export function mistPixels(size, phase) {
       bytes[at + 3] = Math.round(alpha * 255);
     }
   }
-  return bytes;
+  return aura ? hollowed(bytes, size) : bytes;
 }
 
 /**
@@ -1675,8 +1770,8 @@ const blipPictures = new Map();
 
 /**
  * The texture a blip is drawn from, made once.
- * @param {String} [kind] - "plain", "grain", "flash", "mist", or a WAVES colour name
- * @param {Number} [which] - Grain picture from 1, flash step from 1 up to the brightest, or wave or mist picture from 0
+ * @param {String} [kind] - "plain", "grain", "flash", "mist", "mistAura", "crown", or a WAVES colour name
+ * @param {Number} [which] - Grain picture from 1 (a crown's too, 0 for none), flash step from 1 up to the brightest, or wave or mist picture from 0
  * @returns {Object} The texture
  */
 function blipPicture(kind = "plain", which = 0) {
@@ -1686,7 +1781,7 @@ function blipPicture(kind = "plain", which = 0) {
     const colours = WAVES.colours[kind];
     const part = which / SWEEP.flash.steps;
     const flash = { spot: BLIP.spot + (SWEEP.flash.spot - BLIP.spot) * part, shine: BLIP.shine + (SWEEP.flash.shine - BLIP.shine) * part };
-    const bytes = kind === "mist" ? mistPixels(BLIP.size, which / MIST.frames) : colours ? wavePixels(BLIP.size, which / WAVES.frames, colours) : kind === "flash" ? blipPixels(BLIP.size, 0, flash) : blipPixels(BLIP.size, which);
+    const bytes = kind === "mist" ? mistPixels(BLIP.size, which / MIST.frames) : kind === "mistAura" ? mistPixels(BLIP.size, which / MIST.frames, true) : kind === "crown" ? crownPixels(BLIP.size, which) : colours ? wavePixels(BLIP.size, which / WAVES.frames, colours) : kind === "flash" ? blipPixels(BLIP.size, 0, flash) : blipPixels(BLIP.size, which);
     blipPictures.set(key, PIXI.Texture.fromBuffer(bytes, BLIP.size, BLIP.size, { scaleMode: PIXI.SCALE_MODES.LINEAR, alphaMode: PIXI.ALPHA_MODES.PMA }));
   }
   return blipPictures.get(key);
@@ -1719,6 +1814,23 @@ export function kinMark(filter = null, alone = false) {
   const key = alone ? "alone" : filter;
   if (!auras.has(key)) auras.set(key, Object.freeze({ aura: true, alone, hollow: alone, tint: 0xffffff, filter: alone ? null : filter }));
   return auras.get(key);
+}
+
+const felt = new Map();
+
+/**
+ * The mark of a token seen as it is that a sense finds as well: an aura in the sense's look
+ * around the token, or around what the sight shows of it.
+ * @param {Number[]} [colour] - RGB
+ * @param {Object|null} [filter] - The outline the sight draws it with, null for the token as it is
+ * @returns {{aura: Boolean, alone: Boolean, felt: Boolean, filter: Object|null, tint: Number}} The mark, one per colour and outline
+ */
+export function feltMark(colour = [1, 1, 1], filter = null) {
+  if (!felt.has(filter)) felt.set(filter, new Map());
+  const marks = felt.get(filter);
+  const key = colour.join();
+  if (!marks.has(key)) marks.set(key, Object.freeze({ aura: true, alone: false, felt: true, filter, tint: Number(foundry.utils.Color.fromRGB(colour)) }));
+  return marks.get(key);
 }
 
 /**
@@ -1810,7 +1922,8 @@ export function markFreshness(token) {
 
 /**
  * Gets a token's mark ready right before the token is drawn: sets the outline's strength, and
- * places, sizes and tints the blip and aura sprites. The token's frame takes the blip's colour.
+ * places, sizes and tints the blip and aura sprites. The aura of a token a sense finds as well
+ * is that sense's blip with the middle taken out, or a crown in its colour. The token's frame takes the blip's colour.
  * In the calm state an outline does not pulse.
  * @param {Object} token - The token placeable
  * @returns {Object|null} The filter to draw the token with, null when there is none
@@ -1826,8 +1939,12 @@ export function readyMark(token) {
   const time = canvas.app.ticker.lastTime;
   if (mark.aura) {
     const aura = markSprite(token, "aura", blipPicture("kin"));
-    aura.texture = blipPicture("kin", waveFrame(time, token.center));
-    aura.width = aura.height = token.externalRadius * 2 / WAVES.colours.kin.from;
+    const sensed = mark.felt ? marked.get(token)?.felt ?? marked.get(token) : null;
+    if (sensed?.mist) aura.texture = blipPicture("mistAura", waveFrame(time, token.center, MIST));
+    else if (mark.felt) aura.texture = blipPicture("crown", sensed?.flickers ? 1 + flicker(time, token.center).frame : 0);
+    else aura.texture = blipPicture("kin", waveFrame(time, token.center));
+    aura.width = aura.height = token.externalRadius * 2 / (mark.felt ? AURA.from : WAVES.colours.kin.from);
+    aura.tint = mark.felt && !sensed?.mist ? mark.tint : 0xffffff;
     aura.alpha = strength;
   }
   if (!mark.alone) return filter;
@@ -1931,7 +2048,8 @@ function shownTo(id, visionSource, target) {
 /**
  * The detection modes of the sights and senses: one each, and one (OWN) for those a figure has
  * under names of its own. Foundry asks the class for the detection filter right after a test, so
- * the class keeps how the last test came out.
+ * the class keeps how the last test came out. No mode finds a token the GM hides. A token a sight
+ * shows as it is and a sense finds as well gets that sense's aura.
  * @param {Function} DetectionMode - Foundry's detection mode class
  * @returns {Object} The modes by id
  */
@@ -1945,6 +2063,9 @@ function senseModes(DetectionMode) {
 
     // Whether the token found last is highlighted: "found" by the sight as well, or only "given" away.
     static sameKind = false;
+
+    // The colour of the sense that finds the token found last as well, null when none does.
+    static felt = null;
 
     /**
      * The sights and senses this mode stands for with a figure.
@@ -1967,25 +2088,30 @@ function senseModes(DetectionMode) {
     }
 
     testVisibility(visionSource, mode, config) {
+      const token = config.object instanceof foundry.canvas.placeables.Token ? config.object : null;
+      if (token?.document?.hidden) return false;
       try {
         for (const id of this.stands(visionSource)) {
           const range = senseRange(visionSource.object, id);
           if (!(range > 0)) continue;
           const sense = senseOf(visionSource.object.actor, id);
+          if (feeling && sense.kind === "sight") continue;
           this.using = { id, sense };
           this.walls = sense.walls !== "ignore";
           this.angle = !!sense.forward;
-          const token = config.object instanceof foundry.canvas.placeables.Token ? config.object : null;
           const scan = sense.shadows && token ? sightBodies(visionSource, id) : null;
           const reached = !(sense.shadows && token) || !!scan?.tokens.has(token);
           if (!reached && !scan?.given.has(token)) continue;
           const kin = !!token && givesAway(token, [sense.effect ?? id]);
           this.constructor.sameKind = false;
+          this.constructor.felt = null;
           const found = reached && super.testVisibility(visionSource, { ...mode, range }, config);
           if (found) {
             const highlighted = kin || seesEmitting(visionSource, config);
             this.constructor.sameKind = highlighted && "found";
             if (config.object && (highlighted || sense.outline || sense.blips)) this.mark(visionSource, config);
+            if (token) perceived.set(token, statesThrough(sense, visionSource.object, token));
+            if (token && sense.kind === "sight" && !sense.blips && !highlighted && !feeling) this.constructor.felt = feltColour(visionSource, config, !!sense.outline);
             return found;
           }
           if (!kin) continue;
@@ -1995,6 +2121,7 @@ function senseModes(DetectionMode) {
           if (!given) continue;
           Object.assign(this.constructor, { sameKind: "given", marks: true, blips: true, faint: false });
           this.mark(visionSource, config, true);
+          perceived.set(token, "none");
           return given;
         }
         return false;
@@ -2052,6 +2179,7 @@ function senseModes(DetectionMode) {
     static getDetectionFilter() {
       if (this.sameKind === "given") return kinMark(null, true);
       if (this.sameKind) return this.blips ? blipMark(this.colour, false, true) : kinMark(this.marks ? sensedFilter(this.colour) : null);
+      if (this.felt) return feltMark(this.felt, this.marks ? sensedFilter(this.colour) : null);
       if (!this.marks) return undefined;
       if (this.blips) return blipMark(this.colour);
       return sensedFilter(this.colour);
@@ -2100,15 +2228,76 @@ export function sharedTokenShown(token) {
   const found = canvas.visibility.testVisibility(points, { tolerance: 0, object: token });
   if (inOwnPicture(token.center)) return found;
   const config = { object: token, tests: points.map(point => ({ point })) };
-  const highlighted = (found && token.detectionFilter?.aura) || canvas.effects.visionSources.some(source => source.active && seesEmitting(source, config));
+  const highlighted = (found && token.detectionFilter?.aura && !token.detectionFilter.felt) || canvas.effects.visionSources.some(source => source.active && seesEmitting(source, config));
   marked.delete(token);
+  perceived.delete(token);
   token.detectionFilter = highlighted ? kinMark() : null;
   return true;
 }
 
+// How wide the outline of a token's condition icons is, in pixels of the map.
+export const ICON_OUTLINE = 2;
+
+let iconFilter = null;
+
+/**
+ * The filter that outlines a token's condition icons in black while the user looks with a sight
+ * whose picture is too light to tell them on: X-rays.
+ * @returns {Object|null} The filter, null while no such sight is in view
+ */
+export function iconOutline() {
+  if (!canvas.effects.visionSources.some(source => source.active && lookingWith(source.object)?.look === "radiograph")) return null;
+  if (!iconFilter) {
+    iconFilter = foundry.canvas.rendering.filters.OutlineOverlayFilter.create({ outlineColor: [0, 0, 0, 1], knockout: false, wave: false });
+    iconFilter.thickness = ICON_OUTLINE;
+    iconFilter.animated = false;
+  }
+  return iconFilter;
+}
+
+let feeling = false;
+
+/**
+ * The colour of a sense of a figure's that finds a token one of its sights shows as it is. The
+ * token's mark then knows how the sense's aura is drawn; everything else the sight's test left
+ * stays as it was.
+ * @param {Object} visionSource - The figure's vision source
+ * @param {{object: Object, tests: Object[]}} config - The token and its test points
+ * @param {Boolean} [outlined] - Whether the sight's test has just marked the token
+ * @returns {Number[]|null} RGB, null when no sense finds it
+ */
+function feltColour(visionSource, config, outlined = false) {
+  const token = config?.object;
+  if (!(token instanceof foundry.canvas.placeables.Token)) return null;
+  const actor = visionSource.object?.actor;
+  if (!outlined) marked.delete(token);
+  const [mark, level] = [marked.get(token), perceived.get(token)];
+  const asked = new Set();
+  let colour = null;
+  feeling = true;
+  try {
+    for (const id of Object.keys(sensesInUse(actorSenses(actor), null, actor))) {
+      const mode = CONFIG.Canvas.detectionModes[SENSES[id] ? id : OWN];
+      if (!mode || asked.has(mode) || colour) continue;
+      asked.add(mode);
+      const kept = { sameKind: mode.constructor.sameKind, marks: mode.constructor.marks, blips: mode.constructor.blips, faint: mode.constructor.faint, colour: mode.constructor.colour };
+      if (mode.testVisibility(visionSource, { enabled: true, range: 0 }, config) && mode.constructor.blips && !mode.constructor.sameKind) colour = mode.constructor.colour;
+      Object.assign(mode.constructor, kept);
+    }
+  } finally {
+    feeling = false;
+  }
+  const sensed = marked.get(token);
+  if (mark) marked.set(token, colour ? { ...mark, felt: { mist: !!sensed?.mist, flickers: !!sensed?.flickers } } : mark);
+  else if (!colour) marked.delete(token);
+  if (level === undefined) perceived.delete(token);
+  else perceived.set(token, level);
+  return colour;
+}
+
 /**
  * The detection mode of plain sight: off while another sight looks, and blind to who is hidden
- * from sight.
+ * from sight. Who it sees and a sense finds as well gets that sense's aura.
  * @param {Object} mode - Foundry's light perception mode
  * @returns {Object} The mode in its place
  */
@@ -2122,6 +2311,9 @@ function plainSightMode(mode) {
       if (seen && seesEmitting(visionSource, config)) {
         marked.delete(config.object);
         config.object.detectionFilter = kinMark();
+      } else if (seen) {
+        const colour = feltColour(visionSource, config);
+        if (colour) config.object.detectionFilter = feltMark(colour);
       }
       return seen;
     }

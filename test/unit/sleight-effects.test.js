@@ -1408,6 +1408,10 @@ describe("a sleight that works as a field around the async", () => {
       expect(fieldTargets(caster, { radius: 10, unresisted: false }, "psi")).toEqual([ana.uuid]);
       expect(fieldTargets(caster, { radius: 10, unresisted: true }, "psi")).toEqual([ana.uuid, bot.uuid]);
       expect(fieldTargets(mind("Nobody"), { radius: 10, unresisted: true }, "psi")).toEqual([]);
+      // A token the GM hides is not there for the field.
+      const hiding = { grid: scene.grid, get tokens() { return scene.tokens.map(token => (token.actor === ana ? { ...token, hidden: true } : token)); } };
+      caster.getActiveTokens = () => [{ document: { ...hiding.tokens[0], parent: hiding } }];
+      expect(fieldTargets(caster, { radius: 10, unresisted: true }, "psi")).toEqual([bot.uuid]);
     } finally {
       global.canvas = realCanvas;
     }

@@ -1,4 +1,4 @@
-import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, sceneSightChanges, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, mistPixels, MIST, sightIsCalm, sightDisplayChanged, markFromAfar, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, SENSED_FLAG, sensedBy, sensedMark, markLabel, NORMAL, DUSK } from "../../module/canvas/senses.js";
+import { SIGHT, AWARENESS, EMISSIONS, LAMP, SENSES, OWN, configured, senseOf, SENSE_KEY, HIDDEN_KEY, ruleSight, ruleDetection, seenOnlyFromAfar, sceneSightDefaults, sceneSightChanges, registerRuleSight, shinesAt, carriesLamp, lampLight, actorSenses, actorSights, tokenSight, seesPlainly, seesAllRound, sightChoices, sensesInUse, senseRange, hiddenFrom, senseFinds, sensedFilter, sightPictures, hearsAround, groundSeen, viewedSight, yieldsToOwnSight, sharedTokenShown, lampOff, senseShows, wallsCrossed, reachThroughWalls, wayThroughWalls, reachOutline, reachEnds, pulledIn, runsCool, fieldOfView, echoPoints, wallLines, rayEnds, reachedByRays, scanRays, sightScan, sightBodies, behindBody, heldWithin, sharpRange, clearSight, givesAway, BODY_KINDS, shownAlong, inField, markStrength, markFreshness, readyMark, blipMark, kinMark, filtersToken, blipPixels, sweepTurn, sweptAgo, afterglow, flicker, wavePixels, waveFrame, mistPixels, MIST, statesPerceived, perceiveAnew, feltMark, hollowed, crownPixels, AURA, sightIsCalm, sightDisplayChanged, markFromAfar, WAVES, FLICKER, pulsePhase, pulsedAgo, PULSE, SWEEP, BLIP, SCAN, SHIELDED_FLAG, SENSED_FLAG, sensedBy, sensedMark, markLabel, NORMAL, DUSK } from "../../module/canvas/senses.js";
 import { switchOnSight } from "../../module/common/migration.js";
 import { CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { maskStamp, pictureStamp, lightStamp, sightTriangles, fanTriangles, sharesBefore, fieldStamp, packScan, glowReach, wallQuads, packTimed, packSharp } from "../../module/canvas/sight-filter.js";
@@ -1495,6 +1495,49 @@ describe("recognising others by a sense", () => {
     expect(modes.radar).toMatchObject({ id: "radar", label: "ep2e.senses.radar" });
   });
 
+  test("no sight and no sense finds a token the GM hides", () => {
+    const listed = { enabled: true, range: 0 };
+    const hiddenToken = Object.assign(new foundry.canvas.placeables.Token(), token(), { document: { hidden: true } });
+    const shownToken = Object.assign(new foundry.canvas.placeables.Token(), token(), { document: { hidden: false } });
+    const config = object => ({ object, tests: [] });
+
+    expect(modes.electricalSense.testVisibility(source({ senses: { electricalSense: true } }), listed, config(hiddenToken))).toBe(false);
+    expect(modes.infrared.testVisibility(source({ senses: { infrared: 40 }, active: "infrared" }), listed, config(hiddenToken))).toBe(false);
+    expect(seen).toHaveLength(0);
+    expect(modes.infrared.testVisibility(source({ senses: { infrared: 40 }, active: "infrared" }), listed, config(shownToken))).toBe("tested");
+  });
+
+  test("how much of a found token's conditions shows follows the sight or sense that found it", () => {
+    expect(Object.fromEntries(Object.entries(SENSES).map(([id, sense]) => [id, sense.states ?? "all"]))).toEqual({
+      lowLight: "all", infrared: "all", xRay: "all", lidar: "posture", tRay: "posture", radar: "none", sonar: "none", egoSense: "none", electricalSense: "none"
+    });
+    expect(configured({ effect: "egoSense", label: "Machine Sense", range: 10 }).states).toBe("none");
+
+    const listed = { enabled: true, range: 0 };
+    const found = Object.assign(new foundry.canvas.placeables.Token(), token({ uuid: "Actor.found" }), { document: { hidden: false }, isOwner: false });
+    const feeling = { senses: { egoSense: true }, sensed: [{ uuid: "Actor.found", superior: 0 }] };
+    const through = (id, options) => {
+      perceiveAnew(found);
+      modes[id].testVisibility(source(options), listed, { object: found, tests: [] });
+      return statesPerceived(found);
+    };
+    const wasGM = game.user.isGM;
+    try {
+      game.user.isGM = false;
+      expect(statesPerceived(found)).toBe("all");
+      expect(through("infrared", { senses: { infrared: true }, active: "infrared" })).toBe("all");
+      expect(through("egoSense", feeling)).toBe("none");
+      expect(through("infrared", { senses: { infrared: true } })).toBe("all");
+      found.isOwner = true;
+      expect(through("egoSense", feeling)).toBe("all");
+      game.user.isGM = true;
+      expect(through("egoSense", feeling)).toBe("none");
+      expect([1, 2, 3].map(superior => through("egoSense", { ...feeling, sensed: [{ uuid: "Actor.found", superior }] }))).toEqual(["none", "all", "all"]);
+    } finally {
+      game.user.isGM = wasGM;
+    }
+  });
+
   test("a sight recognises as far as it reaches while the token looks with it, a sense beside any sight", () => {
     const listed = { enabled: true, range: 0 };
     const config = { tests: [] };
@@ -2028,6 +2071,13 @@ describe("recognising others by a sense", () => {
     expect([around.aura.width, around.aura.visible, around.blip, around.border.alpha]).toEqual([40 / WAVES.colours.kin.from, true, undefined, 0.5]);
     expect([lined.aura.visible, lined.blip]).toEqual([true, undefined]);
     expect([filtersToken(kinMark()), filtersToken(lined.detectionFilter), filtersToken(sensedFilter()), filtersToken(blipMark()), filtersToken(kinMark(null, true)), filtersToken(null)]).toEqual([false, true, true, true, true, false]);
+    // The aura of a sense that finds a token seen as it is: a crown in the sense's colour around the token, which keeps its picture and its frame.
+    const crowned = standing(feltMark(SENSES.electricalSense.colour));
+    crowned.border.alpha = 0.5;
+    expect([readyMark(crowned), filtersToken(feltMark()), feltMark(SENSES.electricalSense.colour)]).toEqual([null, false, crowned.detectionFilter]);
+    expect([crowned.aura.width, crowned.aura.height, crowned.aura.visible, crowned.blip, crowned.border.alpha]).toEqual([40 / AURA.from, 40 / AURA.from, true, undefined, 0.5]);
+    expect([crowned.aura.tint, around.aura.tint]).toEqual([foundry.utils.Color.fromRGB(SENSES.electricalSense.colour), 0xffffff]);
+    expect(crowned.aura.texture).not.toBe(around.aura.texture);
     // An aura alone stands in place of its token: no blip, a blip left from before is put away, and the frame is as strong as the aura.
     const only = standing(kinMark(null, true));
     only.blip = { visible: true };
@@ -2530,6 +2580,53 @@ describe("recognising others by a sense", () => {
       inRange = false;
       expect(finding(0, 50)).toBe(false);
     });
+  });
+
+  test("who a sight shows as it is and a sense finds as well gets that sense's aura: around the token under plain sight, around what another sight shows of it", () => {
+    const listed = { enabled: true, range: SIGHT.far };
+    const standing = hidden => Object.assign(new foundry.canvas.placeables.Token(), token({ uuid: "Actor.found" }), { document: { hidden, hasStatusEffect: () => false } });
+    const lost = [{ uuid: "Actor.found", superior: 0 }];
+    const feeling = (sensed, senses = {}, active) => source({ senses: { egoSense: true, ...senses }, sensed, active });
+    const pink = SENSES.egoSense.colour;
+    const core = jest.spyOn(foundry.canvas.perception.DetectionMode.prototype, "testVisibility").mockImplementation(function (visionSource, mode, config) {
+      return this._canDetect(visionSource, config.object) ? "tested" : false;
+    });
+    const looked = (viewer, found) => [modes.lightPerception.testVisibility(viewer, listed, { object: found, tests: [] }), found.detectionFilter];
+    const through = (id, viewer, found = standing(false)) => [modes[id].testVisibility(viewer, listed, { object: found, tests: [] }), modes[id].constructor.getDetectionFilter(), statesPerceived(found)];
+
+    const found = standing(false);
+    expect(looked(feeling(lost), found)).toEqual(["tested", feltMark(pink)]);
+    expect([feltMark(pink).aura, feltMark(pink).alone, feltMark(pink).felt, feltMark(pink).filter]).toEqual([true, false, true, null]);
+    expect(statesPerceived(found)).toBe("all");
+    // Not a body the sense did not find, not for a viewer without the sense, not one the GM hides, and nothing but a token.
+    expect(looked(feeling([]), standing(false))).toEqual(["tested", undefined]);
+    expect(looked(source(), standing(false))).toEqual(["tested", undefined]);
+    expect(looked(feeling(lost), standing(true))).toEqual(["tested", undefined]);
+    expect(modes.lightPerception.testVisibility(feeling(lost), listed, { object: { wall: {} }, tests: [] })).toBe("tested");
+
+    // Under a sight that shows the token itself the aura lies around it; one that draws an outline keeps the outline.
+    expect(through("infrared", feeling(lost, { infrared: true }, "infrared"))).toEqual(["tested", feltMark(pink), "all"]);
+    expect(through("infrared", feeling([], { infrared: true }, "infrared"))).toEqual(["tested", undefined, "all"]);
+    expect(through("xRay", feeling(lost, { enhancedVision: true, xRay: true }, "xRay"))).toEqual(["tested", feltMark(pink, sensedFilter(SENSES.xRay.colour)), "all"]);
+    expect(feltMark(pink, sensedFilter(SENSES.xRay.colour))).not.toBe(feltMark(pink));
+    expect(filtersToken(feltMark(pink, sensedFilter(SENSES.xRay.colour)))).toBe(true);
+    core.mockRestore();
+  });
+
+  test("an aura's picture leaves the token free: nothing inside its rim, the most light right outside it, none at the picture's rim", () => {
+    const size = 32;
+    const alphaAt = (bytes, out) => bytes[(Math.floor(size / 2) * size + Math.min(size - 1, Math.floor(size / 2 + out * size / 2))) * 4 + 3];
+    const inside = AURA.from * (1 - AURA.edge) - 0.1;
+    const [crown, grainy, mist] = [crownPixels(size), crownPixels(size, 2), mistPixels(size, 0, true)];
+
+    expect([alphaAt(crown, 0), alphaAt(crown, inside), alphaAt(mist, 0), alphaAt(mist, inside)]).toEqual([0, 0, 0, 0]);
+    expect(alphaAt(crown, AURA.from + 0.03)).toBeGreaterThan(200);
+    expect(alphaAt(crown, 0.97)).toBe(0);
+    expect(Math.max(...[0, 1, 2, 3].map(step => alphaAt(mist, AURA.from + step * 0.07)))).toBeGreaterThan(60);
+    expect(alphaAt(mist, 0.97)).toBeLessThan(20);
+    expect(Array.from(grainy).some((value, index) => value < crown[index])).toBe(true);
+    expect(Array.from(hollowed(new Uint8Array(size * size * 4).fill(255), size)).filter((value, index) => index % 4 === 3 && value === 0).length).toBeGreaterThan(0);
+    expect(mistPixels(size, 0)[(Math.floor(size / 2) * size + Math.floor(size / 2)) * 4 + 3]).toBeGreaterThan(0);
   });
 
   test("in light plain sight recognises others as far as the token says, and nobody while another sight has taken its place", () => {

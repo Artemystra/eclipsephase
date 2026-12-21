@@ -51,6 +51,22 @@ export function conditionEntry(id) {
   return CONDITIONS.find(entry => entry.id === id) ?? null;
 }
 
+// The conditions that leave a body lying on the ground.
+const LYING = Object.freeze(["prone", "unconscious", "incapacitated", "dead"]);
+
+/**
+ * The conditions that show on a token of which the user perceives less than everything: of its
+ * posture, that it lies on the ground - whatever the reason - and that it is held.
+ * @param {Set<String>} statuses - The actor's statuses
+ * @param {String} level - "posture" or "none"
+ * @returns {String[]} Condition ids
+ */
+export function conditionsPerceived(statuses, level) {
+  if (level !== "posture") return [];
+  const has = id => !!statuses?.has(id);
+  return [LYING.some(has) ? "prone" : null, has("grappled") ? "grappled" : null].filter(Boolean);
+}
+
 /**
  * The catalogue as Foundry's status effects, with the names and descriptions as lang keys.
  * @returns {Object[]} The status effects
