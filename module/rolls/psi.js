@@ -2053,6 +2053,7 @@ export function detectSleightAttack(context, { damaging }) {
     const selfOnly = (rule === "self" || field?.tracked === true) && !!context.actor?.uuid;
     const around = field && !field.tracked ? fieldTargets(context.actor, field, sleight.system.strainFamily ?? "psi") : [];
     const sweep = sweptSense(landing?.changes, pushes, sleight.system.strainFamily ?? "psi");
+    if (sweep) landing.changes = reachingChanges(landing.changes, sweep);
     return {
         targets: field && !field.tracked ? ANY_TARGETS : pushes.has("target") && !selfOnly ? 2 : 1,
         area: false,
@@ -2664,9 +2665,10 @@ export function registerSleightAttacks() {
     });
     Hooks.on("deleteActiveEffect", (effect, options, userId) => followSustainEnd(effect, options, userId));
     Hooks.on("updateToken", (token, changes) => {
-        if (!("x" in (changes ?? {}) || "y" in (changes ?? {}))) return;
-        checkSustainReach(token.parent);
-        if (isActiveGM() && token.actor) breakContact(token.actor);
+        const moved = "x" in (changes ?? {}) || "y" in (changes ?? {});
+        if (!moved && !("hidden" in (changes ?? {}))) return;
+        if (moved) checkSustainReach(token.parent);
+        if (moved && isActiveGM() && token.actor) breakContact(token.actor);
         if (isActiveGM()) sweepNewcomers(token.parent);
         if (isActiveGM()) fieldPass(token.parent);
     });
@@ -2862,6 +2864,20 @@ export function sweptSense(changes = [], pushes = new Set(), family = "psi") {
 }
 
 /**
+ * A sleight's effect changes with the reach of its sweep written into the sense they turn on, so
+ * the sense shows on the map as far as the sweep went.
+ * @param {Object[]} [changes] - The sleight's effect changes
+ * @param {Object|null} sweep - What sweptSense reported
+ * @returns {Object[]} The changes, the swept sense's value naming its range
+ */
+export function reachingChanges(changes = [], sweep) {
+    if (!sweep) return changes;
+    const key = SENSE_KEY + sweep.sense;
+    return changes.map(change => change?.key !== key ? change
+        : { ...change, value: configured(change.value) ? { ...change.value, range: sweep.range } : sweep.range });
+}
+
+/**
  * Whether a sweep reaches a body: its sense finds such a body, and its strain family works on it.
  * @param {Object} sweep - sense, range, family and targets
  * @param {Actor} body - The body
@@ -2873,7 +2889,8 @@ export function sweepReaches(sweep, body) {
 }
 
 /**
- * The bodies a sense reaches around the async, walls aside, each once.
+ * The bodies a sense reaches around the async, walls aside, each once. A token the GM hides is
+ * not there for it.
  * @param {Actor} actor - The async
  * @param {Object} sweep - sense, range, family and targets
  * @param {Object[]} [tokens] - The canvas tokens
@@ -2885,7 +2902,7 @@ export function sweepTargets(actor, sweep, tokens = globalThis.canvas?.tokens?.p
     const found = new Map();
     for (const token of tokens) {
         const body = token.actor;
-        if (!body || body.uuid === actor.uuid || found.has(body.uuid)) continue;
+        if (!body || token.document?.hidden || body.uuid === actor.uuid || found.has(body.uuid)) continue;
         if (!sweepReaches(sweep, body)) continue;
         if (tokenGap(from, token, globalThis.canvas?.grid) <= sweep.range) found.set(body.uuid, body);
     }
@@ -3030,7 +3047,8 @@ let newcomerCheck = Promise.resolve(0);
 
 /**
  * Tests the bodies that came within the reach of a sense still at work and were not tested yet,
- * each batch on cards of its own. Runs on the active GM, one pass after the other.
+ * each batch on cards of its own. A token the GM hides is tested once it is shown. Runs on the
+ * active GM, one pass after the other.
  * @param {Scene} [scene] - The scene
  * @returns {Promise<Number>} How many bodies were tested
  */
@@ -3069,7 +3087,8 @@ async function testNewcomers(scene) {
 
 /**
  * Notes a body's opposed test against a sense on the async: found when the async won, with the
- * superior successes of the async's roll against it; dropped again when a pool point turned it.
+ * superior successes of the async's roll against it, two for a critical success; dropped again
+ * when a pool point turned it.
  * @param {Object} attack - The attack
  * @param {Actor} target - The body
  * @param {String} outcome - "hit" when the sense found it
@@ -3078,7 +3097,7 @@ async function testNewcomers(scene) {
  */
 export async function noteSensed(attack, target, outcome, { roll = null } = {}) {
     const found = outcome === "hit";
-    const superior = found && roll && isHit(roll.result) ? superiorResults(roll.result, roll.value) : 0;
+    const superior = !found || !roll || !isHit(roll.result) ? 0 : isCriticalSuccess(roll.result) ? 2 : superiorResults(roll.result, roll.value);
     return setSensed({ actorUuid: attack.actorUuid, attackId: attack.id, targetUuid: target.uuid, found, superior });
 }
 
@@ -3169,7 +3188,8 @@ export function fieldTracked(system, landing) {
 }
 
 /**
- * The other bodies within a distance of a token on its scene, walls aside, each once.
+ * The other bodies within a distance of a token on its scene, walls aside, each once. A token the
+ * GM hides is not there.
  * @param {Scene} scene - The scene
  * @param {TokenDocument} token - The token at the centre
  * @param {Number} range - The distance in metres
@@ -3182,7 +3202,7 @@ export function bodiesWithin(scene, token, range) {
     const from = placedBox(token, scene.grid);
     for (const other of Array.from(scene.tokens ?? [])) {
         const body = other.actor;
-        if (!body || other === token || body.uuid === own.uuid || found.has(body.uuid)) continue;
+        if (!body || other === token || other.hidden || body.uuid === own.uuid || found.has(body.uuid)) continue;
         if (tokenGap(from, placedBox(other, scene.grid), scene.grid) <= range) found.set(body.uuid, body);
     }
     return found;
@@ -3288,7 +3308,7 @@ async function walkFields(scene) {
 /**
  * Follows one field: bodies new to it resist once, or are affected at once where it is not
  * resisted; what it left on a body is switched off while the body is outside and on again when it
- * comes back.
+ * comes back. A token the GM hides counts as outside.
  * @param {Scene} scene - The scene
  * @param {TokenDocument} token - The async's token
  * @param {ActiveEffect} effect - The async's own effect of the sleight

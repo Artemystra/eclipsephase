@@ -3,7 +3,7 @@ import path from "path";
 import {
   CONDITIONS, conditionStatusEffects, activeConditions, replacedConditions, removeReplacedConditions,
   conditionBlockReason, rollBlockContext, registerConditions, conditionNotes, conditionSkillModifiers,
-  targetsUnder, inflictCondition, registerConditionSocket, syncDamageConditions, registerDamageConditions
+  targetsUnder, inflictCondition, registerConditionSocket, syncDamageConditions, registerDamageConditions, conditionsPerceived
 } from "../../module/common/conditions.js";
 import { rollBlockReason, resetRegistry } from "../../module/api/registry.js";
 import { RollCheck, combatantClass } from "../../module/rolls/dice.js";
@@ -72,6 +72,20 @@ describe("the condition catalogue", () => {
     expect(CONDITIONS.map(entry => entry.id)).toContain(global.CONFIG.specialStatusEffects.DEFEATED);
     delete global.CONFIG.statusEffects;
     delete global.CONFIG.specialStatusEffects;
+  });
+});
+
+describe("the conditions that show on a token not perceived in full", () => {
+  test("an outline gives away who lies on the ground, whatever the reason, and who is held; a blip gives away nothing", () => {
+    const seen = (...statuses) => conditionsPerceived(new Set(statuses), "posture");
+
+    expect(seen("prone", "stunned", "blinded")).toEqual(["prone"]);
+    expect([seen("unconscious"), seen("incapacitated"), seen("dead"), seen("dead", "prone")]).toEqual([["prone"], ["prone"], ["prone"], ["prone"]]);
+    expect(seen("grappled", "dazed")).toEqual(["grappled"]);
+    expect(seen("unconscious", "grappled")).toEqual(["prone", "grappled"]);
+    expect(seen("stunned", "impaired20", "invisible", "immobilized")).toEqual([]);
+    expect(conditionsPerceived(new Set(["prone", "grappled"]), "none")).toEqual([]);
+    expect(conditionsPerceived(undefined, "posture")).toEqual([]);
   });
 });
 

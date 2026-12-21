@@ -1,6 +1,7 @@
 import { TACNET_KEY, seesThroughTacnet } from "../common/morp-functions.js";
 import { feedsOwner } from "../common/drones.js";
-import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, lampLight, lampOff, markFromAfar, markLabel, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesByItself, seesPlainly, sharedTokenShown, sightChoices, tokenSeenFromAfar } from "./senses.js";
+import { LAMP_FLAG, SIGHT_FLAG, carriesLamp, clearSight, daylight, filtersToken, groundSeen, iconOutline, lampLight, lampOff, markFromAfar, markLabel, perceiveAnew, readyMark, ruleDetection, ruleSight, seeAnew, seesAllRound, seesByItself, seesPlainly, sharedTokenShown, sightChoices, statesPerceived, tokenSeenFromAfar } from "./senses.js";
+import { conditionEntry, conditionsPerceived } from "../common/conditions.js";
 // Physical/Mental bars are two-part (health zone + Death Rating/Insanity overflow), like the actor sheet, not a single-fill native bar.
 const { Token } = foundry.canvas.placeables;
 
@@ -182,10 +183,21 @@ export default class EPtoken extends Token {
     return super.hasSight || seesByItself(this.actor);
   }
 
+  /**
+   * Whether the GM hides this token and the user is a GM: such a token shows as it is, whatever
+   * the token in use sees.
+   * @returns {Boolean} True for a hidden token in front of a GM
+   */
+  get #hiddenForGM() {
+    return this.document.hidden && game.user.isGM;
+  }
+
   // A token that shares its sight is not simply shown: the user's own sight says how. In the
-  // calm state a token seen only from afar gets its mark.
+  // calm state a token seen only from afar gets its mark. A GM sees a hidden token always.
   get isVisible() {
+    perceiveAnew(this);
     const visible = super.isVisible;
+    if (this.#hiddenForGM) return visible || (this._preview?._previewType !== "config" && !(this.layer.active && this.document.visible && ui.placeables?.isEntryVisible(this) === false));
     const shown = visible && this.sightIsShared && !this.controlled && !this.isPreview && this.vision?.active ? sharedTokenShown(this) : visible;
     if (shown) markFromAfar(this);
     return shown;
@@ -234,10 +246,46 @@ export default class EPtoken extends Token {
   #aura = false;
   // Found by an opposed sense: what its nameplate shows on hover, empty for nothing; otherwise undefined.
   #label = undefined;
+  // What shows of the token's conditions: "all", "posture" or "none".
+  #states = "all";
+  // The token's condition icons are outlined.
+  #outlined = false;
+
+  // Each condition icon takes the outline the sight in view asks for; the plate behind them stays.
+  _refreshEffects() {
+    super._refreshEffects();
+    const outline = iconOutline();
+    for (const icon of this.effects.children) if (icon !== this.effects.bg) icon.filters = outline ? [outline] : null;
+  }
+
+  // Of a token not perceived in full only the conditions its posture gives away are drawn.
+  async _drawEffects() {
+    if (this.#states === "all") return super._drawEffects();
+    this.effects.renderable = false;
+    this.effects.removeChildren().forEach(child => child.destroy());
+    this.effects.bg = this.effects.addChild(new PIXI.Graphics());
+    this.effects.bg.zIndex = -1;
+    this.effects.overlay = null;
+    const drawn = conditionsPerceived(this.actor?.statuses, this.#states).map((id, index) => this._drawEffect(conditionEntry(id).img, null).then(icon => { if (icon) icon.zIndex = index; }));
+    await Promise.allSettled(drawn);
+    this.effects.sortChildren();
+    this.effects.renderable = true;
+    this.renderFlags.set({ refreshEffects: true });
+  }
 
   _refreshVisibility() {
     super._refreshVisibility();
-    const nameless = this.visible && (!!this.detectionFilter?.nameless || tokenSeenFromAfar(this));
+    const states = this.visible ? statesPerceived(this) : this.#states;
+    if (states !== this.#states) {
+      this.#states = states;
+      this.renderFlags.set({ redrawEffects: true });
+    }
+    const outlined = !!iconOutline();
+    if (outlined !== this.#outlined) {
+      this.#outlined = outlined;
+      this.renderFlags.set({ refreshEffects: true });
+    }
+    const nameless = this.visible && !this.#hiddenForGM && (!!this.detectionFilter?.nameless || tokenSeenFromAfar(this));
     const blipped = this.visible && !!this.detectionFilter?.alone;
     const aura = this.visible && !!this.detectionFilter?.aura;
     const filterOnly = this.visible && filtersToken(this.detectionFilter) && (blipped || !groundSeen({ ...this.center, elevation: this.document.elevation ?? 0 }));

@@ -4,7 +4,8 @@ import { registerTargetedAttackHooks, applyTargetedAttack, rollDefence, rollRema
 import { usePoolFromChat } from "../../module/rolls/pools.js";
 import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/doses.js";
 import { registerWeaponAttacks, rollAttackDamage, sleightDamage } from "../../module/rolls/damage.js";
-import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAfterTouch, detectSleightAttack, sleightModifiers, psiRangeBand, isAsync, pushesRange, lockedOutOf, setLockOut, LOCK_OUT_FLAG, PSI_CURSOR, PSI_UNSUITABLE, psiDefenseModifiers, targetAwareness, raisesInfection, IDENTIFY_ROLL, sweptSense, sweepModifier, sweptRoll, sweepTargets, sensedBodies, sweepNewcomers, SWEEP_EFFECT, SWEPT_FLAG, SENSE_CARD, animalModifier, psiDefaultMultiplier, easedInfection, feedsOnStress, feedbackOf, controlsInfection, PSI_TRAITS, ownPsiTier, isExsurgent, catchesInfection, exsurgentPush, npcOnly, NPC_ONLY_MARKER, PSI_TARGETING, sleightLanding } from "../../module/rolls/psi.js";
+import { registerSleightAttacks, registerPsiTouch, touchComesFirst, useSleightAfterTouch, detectSleightAttack, sleightModifiers, psiRangeBand, isAsync, pushesRange, lockedOutOf, setLockOut, LOCK_OUT_FLAG, PSI_CURSOR, PSI_UNSUITABLE, psiDefenseModifiers, targetAwareness, raisesInfection, IDENTIFY_ROLL, sweptSense, sweepModifier, sweptRoll, sweepTargets, sensedBodies, sweepNewcomers, SWEEP_EFFECT, SWEPT_FLAG, SENSE_CARD, animalModifier, psiDefaultMultiplier, easedInfection, feedsOnStress, feedbackOf, controlsInfection, PSI_TRAITS, ownPsiTier, isExsurgent, catchesInfection, exsurgentPush, npcOnly, NPC_ONLY_MARKER, PSI_TARGETING, sleightLanding, reachingChanges } from "../../module/rolls/psi.js";
+import { actorSenses } from "../../module/canvas/senses.js";
 import { targetKinds, CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { _ep28_missingPsiArmorMarker, _ep30_missingPsiDefense, _ep30_missingPsiCamouflage, _ep30_missingPsiKick, _ep30_missingNpcOnlyMarker, _ep30_stripMemoryDuration } from "../../module/common/migration.js";
 import { RollCheck } from "../../module/rolls/dice.js";
@@ -644,6 +645,28 @@ describe("Ego Sense: the bodies around the async resist, and it finds those who 
     expect(sweptSense([])).toBeNull();
   });
 
+  test("the sense that lands reaches as far as the sweep went: twice as far with the range push, for Ego Sense and for a sense of a sleight's own", () => {
+    registerSleightAttacks();
+    const caster = makeActor({ type: "goon", name: "Async", system: { aptitudes: { wil: { value: 20 } } }, items: [EGO()] });
+    const context = push => ({ rolledFrom: "psiSleight", actor: caster, dataset: { itemid: "ego1" }, options: { push } });
+    const reach = (changes, id) => actorSenses({ system: { additionalSystems: { senses: { [id]: changes.find(change => change.key.endsWith(id)).value } } } })[id];
+
+    const plain = detectSleightAttack(context(""), { damaging: false });
+    const pushed = detectSleightAttack(context("range"), { damaging: false });
+    expect([plain.sweep.range, reach(plain.payload.landing.changes, "egoSense")]).toEqual([10, 10]);
+    expect([pushed.sweep.range, reach(pushed.payload.landing.changes, "egoSense")]).toEqual([20, 20]);
+    expect(Array.from(caster.items.get("ego1").effects).flatMap(effect => effect.changes ?? effect.system?.changes ?? []).find(change => change.key.endsWith("egoSense")).value).toBe(true);
+
+    const marker = { key: "system.mods.other", type: "add", value: "5" };
+    const own = [marker, { key: "system.additionalSystems.senses.machineSense", type: "override", value: { effect: "egoSense", label: "Machine Sense", range: 8, targets: "electric" } }];
+    const landed = reachingChanges(own, sweptSense(own, new Set(["range"]), "psi"));
+    expect(landed[0]).toBe(marker);
+    expect(landed[1].value).toEqual({ effect: "egoSense", label: "Machine Sense", range: 16, targets: "electric" });
+    expect(reach(landed, "machineSense")).toBe(16);
+    expect(own[1].value.range).toBe(8);
+    expect(reachingChanges(own, null)).toBe(own);
+  });
+
   test("a cyberbrain and Scramble each cost the async's roll -30 against that body; size counts as normal", () => {
     const sweep = { sense: "egoSense", range: 10 };
     expect(sweepModifier(sweep, body("Plain"))).toBe(0);
@@ -832,6 +855,53 @@ describe("Ego Sense: the bodies around the async resist, and it finds those who 
     game.users.activeGM = { isSelf: true };
     await own.update({ disabled: true });
     expect(await sweepNewcomers(scene2)).toBe(0);
+  });
+
+  test("a critical success tells as much as two superior successes, whatever the die shows", async () => {
+    registerSleightAttacks();
+    game.users = Object.assign([{ id: "p1", isGM: false }], { activeGM: { isSelf: true }, get: () => null });
+    const caster = makeActor({ type: "goon", name: "Async", system: { aptitudes: { wil: { value: 20 } } }, items: [EGO()] });
+    const bo = body("Bo");
+    lay(caster, [[bo, 5]]);
+
+    const card = await cast(caster, "ego1", 11);
+    await until(() => defenceCards().length === 1);
+    await yieldDefence(defenceCards()[0], bo.uuid);
+    await until(() => Number.isFinite(counted(card)));
+
+    expect(sensedBodies(caster, card.getFlag("eclipsephase", "roll").targetedAttack.id)).toEqual([{ uuid: bo.uuid, superior: 2 }]);
+  });
+
+  test("a token the GM hides is not there for the sense: no test while hidden, one once it is shown", async () => {
+    registerSleightAttacks();
+    game.users = Object.assign([{ id: "p1", isGM: false }], { activeGM: { isSelf: true }, get: () => null });
+    const caster = makeActor({ type: "goon", name: "Async", system: { aptitudes: { wil: { value: 20 } } }, items: [EGO()] });
+    const bo = body("Bo");
+    const hid = body("Hid");
+    const tokens = lay(caster, [[bo, 5], [hid, 3]]);
+    tokens[2].document = { hidden: true };
+
+    expect(sweepTargets(caster, { sense: "egoSense", range: 10 }, tokens).map(actor => actor.name)).toEqual(["Bo"]);
+    const card = await cast(caster, "ego1", 50);
+    await until(() => defenceCards().length === 1);
+    expect(defenceCards()[0].getFlag("eclipsephase", "attackDefence").entries.map(entry => entry.name)).toEqual(["Bo"]);
+    const attackId = card.getFlag("eclipsephase", "roll").targetedAttack.id;
+    const own = Array.from(caster.effects).find(effect => effect.getFlag("eclipsephase", "sleight")?.attackId === attackId);
+
+    const state = { hidden: true };
+    const placed = (actor, metres, more = {}) => ({ actor, _source: { x: metres * 100, y: 0, width: 1, height: 1 }, ...more });
+    const scene = { grid: { size: 100, distance: 1 }, get tokens() { return [placed(caster, 0), placed(bo, 5), placed(hid, 3, { hidden: state.hidden })]; } };
+    expect(await sweepNewcomers(scene)).toBe(0);
+    Hooks.callAll("updateToken", { actor: hid, parent: scene }, { hidden: true });
+    expect(await sweepNewcomers(scene)).toBe(0);
+    expect(own.getFlag("eclipsephase", SWEPT_FLAG).tested).toEqual([bo.uuid]);
+
+    state.hidden = false;
+    Hooks.callAll("updateToken", { actor: hid, parent: scene }, { hidden: false });
+    await until(() => defenceCards().length === 2);
+    expect(defenceCards()[1].getFlag("eclipsephase", "attackDefence").entries.map(entry => entry.name)).toEqual(["Hid"]);
+    expect(own.getFlag("eclipsephase", SWEPT_FLAG).tested).toEqual([bo.uuid, hid.uuid]);
+    expect(await sweepNewcomers(scene)).toBe(0);
   });
 
   test("the GM's card rolls the rest privately", async () => {
