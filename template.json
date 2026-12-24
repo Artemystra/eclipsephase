@@ -1635,6 +1635,7 @@
       },
       "init": null,
       "chassisType": null,
+      "customToken": null,
       "luc": null,
       "dur": null,
       "wounds": null,

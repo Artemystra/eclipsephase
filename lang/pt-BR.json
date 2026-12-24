@@ -1663,6 +1663,10 @@
         }
       },
       "vehicle": {
+        "bodyImage": "Imagem do corpo",
+        "bodyImageInfo": "A imagem deste corpo na ficha do personagem e em listas como o compêndio. O token dele a mostra enquanto não houver uma imagem do token.",
+        "tokenImage": "Imagem do token",
+        "tokenImageInfo": "A imagem que o token deste corpo mostra quando ele é implantado. Sem ela, o token mostra a imagem do corpo. Um PNJ cujo próprio corpo é este também mostra a imagem do token.",
         "tabs": {
           "skills": "Perícias"
         },

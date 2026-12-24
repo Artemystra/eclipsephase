@@ -1678,6 +1678,10 @@
         }
       },
       "vehicle": {
+        "bodyImage": "Körper-Bild",
+        "bodyImageInfo": "Das Bild dieses Körpers auf dem Charakterbogen und in Listen wie dem Kompendium. Sein Token zeigt es, solange kein Token-Bild gesetzt ist.",
+        "tokenImage": "Token-Bild",
+        "tokenImageInfo": "Das Bild, das das Token dieses Körpers zeigt, wenn er ausgesetzt wird. Ohne Bild zeigt das Token das Körper-Bild. Ein NSC, dessen eigener Körper dies ist, zeigt das Token-Bild ebenfalls.",
         "tabs": {
           "skills": "Skills"
         },

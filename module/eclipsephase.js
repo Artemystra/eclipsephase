@@ -342,6 +342,7 @@ Hooks.once('init', async function() {
     "systems/eclipsephase/templates/item/partials/munition-payload.hbs",
     "systems/eclipsephase/templates/item/partials/additions-tab.hbs",
     "systems/eclipsephase/templates/item/partials/movement-grid.hbs",
+    "systems/eclipsephase/templates/item/partials/body-images.hbs",
     "systems/eclipsephase/templates/apps/time-panel.hbs"
   ];
   await foundry.applications.handlebars.loadTemplates(templates);

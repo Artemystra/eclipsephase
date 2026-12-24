@@ -1,0 +1,16 @@
+{{!-- A body's own picture and the one its token shows, each with its preview, on a row of their own.
+     image, token: the lang keys of the two labels; each has an info text under the same key plus "Info". --}}
+<div class="ep-field ep-span-2 ep-row-start">
+    <span class="resource-label">{{localize image}}<a class="moreInfoDialog ep-info-icon" data-title="{{image}}" data-description="{{image}}Info" data-rolledfrom="info"><i class="fa-regular fa-circle-info awesomeIcon"></i></a></span>
+    <div class="ep-image-field">
+        {{#if item.img}}<img class="ep-image-thumb" src="{{item.img}}" data-action="editImage" data-field="img"/>{{else}}<span class="ep-image-thumb" data-action="editImage" data-field="img"></span>{{/if}}
+        <file-picker name="img" type="image" value="{{item.img}}"></file-picker>
+    </div>
+</div>
+<div class="ep-field ep-span-2">
+    <span class="resource-label">{{localize token}}<a class="moreInfoDialog ep-info-icon" data-title="{{token}}" data-description="{{token}}Info" data-rolledfrom="info"><i class="fa-regular fa-circle-info awesomeIcon"></i></a></span>
+    <div class="ep-image-field">
+        {{#if item.system.customToken}}<img class="ep-image-thumb" src="{{item.system.customToken}}" data-action="editImage" data-field="system.customToken"/>{{else}}<span class="ep-image-thumb" data-action="editImage" data-field="system.customToken"></span>{{/if}}
+        <file-picker name="system.customToken" type="image" value="{{item.system.customToken}}"></file-picker>
+    </div>
+</div>

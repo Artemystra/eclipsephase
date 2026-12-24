@@ -1658,6 +1658,10 @@
         }
       },
       "vehicle": {
+        "bodyImage": "躯体图像",
+        "bodyImageInfo": "此躯体在角色卡及合集等列表中显示的图片。未设置 Token 图像时，其 Token 显示此图片。",
+        "tokenImage": "Token 图像",
+        "tokenImageInfo": "此躯体被部署时其 Token 显示的图像。若未设置，Token 显示躯体图像。以此为自身躯体的 NPC 同样显示该 Token 图像。",
         "tabs": {
           "skills": "技能"
         },

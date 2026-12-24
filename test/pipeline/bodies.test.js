@@ -9,7 +9,7 @@ import { calcEffects, sleevingTest } from "../../module/rolls/resleeving.js";
 import { healBody } from "../../module/rolls/health.js";
 import { registerStrikeChecks } from "../../module/rolls/damage.js";
 import { readDialogValues } from "../../module/rolls/dice.js";
-import { makeActor, makeItem, resetWorld, seedDialogs, seedRolls, setSetting } from "../setup/factories.js";
+import { makeActor, makeItem, makeUnlinkedToken, resetWorld, seedDialogs, seedRolls, setSetting } from "../setup/factories.js";
 import { JSDOM } from "jsdom";
 
 const { createdMessages } = global.__ep;
@@ -639,14 +639,50 @@ describe("the token follows the body it is sleeved in", () => {
   function activeScene(tokens) {
     const scene = {
       id: "scene1",
+      uuid: "Scene.scene1",
       updates: [],
       tokens: tokens.map(({ id, actorId, actorLink = true, src = "tokens/me.webp", mayChange = true }) => ({
         id, actorId, actorLink, texture: { src }, canUserModify: () => mayChange
       })),
-      async updateEmbeddedDocuments(name, updates) { this.updates.push(...updates); }
+      async updateEmbeddedDocuments(name, updates) {
+        this.updates.push(...updates);
+        for (const update of updates) {
+          const token = this.tokens.find(entry => entry.id === update._id);
+          token.texture = { src: update["texture.src"] };
+          const kept = update["flags.eclipsephase.bodyToken"];
+          if (kept) token.flags = { eclipsephase: { bodyToken: kept } };
+        }
+      }
     };
     game.scenes = { active: scene, get: id => (id === scene.id ? scene : null) };
     return scene;
+  }
+
+  /**
+   * A goon with a plain body and a reserve one that has a token image, and tokens of it on a scene
+   * that are not linked: each with its own copy of the goon.
+   * @param {Object} scene - The scene
+   * @param {Object[]} tokens - Per token its id, its image and whether this user may change it
+   * @returns {{world: Actor, copies: Actor[]}} The world actor and the tokens' copies, in order
+   */
+  function horde(scene, tokens) {
+    const data = () => ({
+      _id: "goon1",
+      type: "goon",
+      system: { activeMorph: "plain" },
+      items: [
+        { _id: "plain", name: "Splicer", type: "morph", system: { type: "bio" } },
+        { _id: "fury", name: "Fury", type: "morph", system: { type: "bio", customToken: "tokens/fury.webp" } }
+      ]
+    });
+    const copies = tokens.map(({ id, src = "tokens/me.webp", mayChange = true }) => {
+      const copy = makeUnlinkedToken(scene, data(), { id });
+      Object.assign(copy.token, { actorId: "goon1", parent: scene, texture: { src }, canUserModify: () => mayChange });
+      return copy;
+    });
+    const world = makeActor(data());
+    world.prototypeToken = { texture: { src: "tokens/me.webp" } };
+    return { world, copies };
   }
 
   test("sleeving into a morph with a token image swaps the prototype and the actor's linked tokens on the active scene", async () => {
@@ -704,15 +740,111 @@ describe("the token follows the body it is sleeved in", () => {
     expect(actor.prototypeToken.texture.src).toBe("tokens/splicer.webp");
   });
 
-  test("a goon's prototype changes, its tokens on the scene are its own copies and stay", async () => {
-    const actor = sleeved("goon");
-    const scene = activeScene([{ id: "t1", actorId: actor.id }]);
+  test("a vehicle's token image leaves the token of the character who owns it alone", async () => {
+    const actor = sleeved();
+    await actor.createEmbeddedDocuments("Item", [{ _id: "bot", name: "Guardian", type: "vehicle", system: { chassisType: "robot" } }]);
+    activeScene([]);
 
-    await actor.update({ "system.activeMorph": "fury" });
+    await actor.items.get("bot").update({ "system.customToken": "tokens/guardian.webp" });
     await settle();
 
-    expect(actor.prototypeToken.texture.src).toBe("tokens/fury.webp");
+    expect(actor.prototypeToken.texture.src).toBe("tokens/me.webp");
+  });
+
+  test("an NPC whose own body is a vehicle shows that vehicle's token image", async () => {
+    const actor = makeActor({
+      type: "npc",
+      system: { activeMorph: "bot" },
+      items: [{ _id: "bot", name: "Guardian", type: "vehicle", system: { chassisType: "robot" } }]
+    });
+    actor.prototypeToken = { texture: { src: "tokens/npc.webp" } };
+    const scene = activeScene([{ id: "t1", actorId: actor.id, src: "tokens/npc.webp" }]);
+
+    await actor.items.get("bot").update({ "system.customToken": "tokens/guardian.webp" });
+    await settle();
+
+    expect(actor.prototypeToken.texture.src).toBe("tokens/guardian.webp");
+    expect(scene.updates).toEqual([{ _id: "t1", "texture.src": "tokens/guardian.webp" }]);
+  });
+
+  test("a token that is not linked follows the body its own copy takes, and only that token does", async () => {
+    const scene = activeScene([]);
+    const { world, copies: [first] } = horde(scene, [{ id: "t1" }, { id: "t2" }]);
+
+    await first.update({ "system.activeMorph": "fury" });
+    await settle();
+
+    expect(scene.updates).toEqual([{ _id: "t1", "texture.src": "tokens/fury.webp", "flags.eclipsephase.bodyToken": { base: "tokens/me.webp", shown: "tokens/fury.webp" } }]);
+    expect(world.prototypeToken.texture.src).toBe("tokens/me.webp");
+    expect(first.flags?.eclipsephase?.bodyToken).toBeUndefined();
+
+    await first.update({ "system.activeMorph": "plain" });
+    await settle();
+
+    expect(first.token.texture.src).toBe("tokens/me.webp");
+  });
+
+  test("a token image given to the body of a token's own copy shows on that token at once", async () => {
+    const scene = activeScene([]);
+    const { copies: [first, second] } = horde(scene, [{ id: "t1" }, { id: "t2" }]);
+
+    await first.items.get("plain").update({ "system.customToken": "tokens/splicer.webp" });
+    await settle();
+
+    expect([first.token.texture.src, second.token.texture.src]).toEqual(["tokens/splicer.webp", "tokens/me.webp"]);
+  });
+
+  test("the world actor's body change shows on its prototype and on its tokens that are not linked, each keeping its own image in mind", async () => {
+    const scene = activeScene([]);
+    const { world, copies } = horde(scene, [{ id: "t1" }, { id: "t2", src: "tokens/boss.webp" }]);
+
+    for (const copy of copies) copy.system.activeMorph = "fury";
+    await world.update({ "system.activeMorph": "fury" });
+    await settle();
+
+    expect(world.prototypeToken.texture.src).toBe("tokens/fury.webp");
+    expect(copies.map(copy => copy.token.texture.src)).toEqual(["tokens/fury.webp", "tokens/fury.webp"]);
+
+    for (const copy of copies) copy.system.activeMorph = "plain";
+    await world.update({ "system.activeMorph": "plain" });
+    await settle();
+
+    expect(world.prototypeToken.texture.src).toBe("tokens/me.webp");
+    expect(copies.map(copy => copy.token.texture.src)).toEqual(["tokens/me.webp", "tokens/boss.webp"]);
+  });
+
+  test("a token made while the prototype showed the body's image goes back to the actor's own image", async () => {
+    const scene = activeScene([]);
+    const { world, copies: [late] } = horde(scene, [{ id: "t1", src: "tokens/fury.webp" }]);
+    late.system.activeMorph = "fury";
+    world.system.activeMorph = "fury";
+    world.prototypeToken = { texture: { src: "tokens/fury.webp" } };
+    await world.setFlag("eclipsephase", "bodyToken", { base: "tokens/me.webp", shown: "tokens/fury.webp" });
+
+    late.system.activeMorph = "plain";
+    await world.update({ "system.activeMorph": "plain" });
+    await settle();
+
+    expect(late.token.texture.src).toBe("tokens/me.webp");
+  });
+
+  test("a single token this user may not change is left to the active GM, who works its image out anew", async () => {
+    const scene = activeScene([]);
+    const { copies: [first] } = horde(scene, [{ id: "t1", mayChange: false }, { id: "t2", mayChange: false }]);
+    game.user.isGM = false;
+    game.users.activeGM = { id: "gm" };
+
+    await first.update({ "system.activeMorph": "fury" });
+    await settle();
+
     expect(scene.updates).toEqual([]);
+    expect(emitted).toEqual([["system.eclipsephase", { action: "syncBodyToken", sceneId: "scene1", actorId: "goon1", tokenId: "t1" }]]);
+
+    game.user.isGM = true;
+    game.users.activeGM = { id: game.user.id };
+    for (const listen of listeners) await listen({ action: "syncBodyToken", sceneId: "scene1", actorId: "goon1", tokenId: "t1" });
+
+    expect(scene.updates.map(update => [update._id, update["texture.src"]])).toEqual([["t1", "tokens/fury.webp"]]);
   });
 
   test("tokens this user may not change are left to the active GM, who takes the image from the actor", async () => {

@@ -1694,6 +1694,10 @@
         }
       },
       "vehicle": {
+        "bodyImage": "Body Image",
+        "bodyImageInfo": "The picture of this body on the character sheet and in lists such as the compendium. Its token shows it as long as no token image is set.",
+        "tokenImage": "Token Image",
+        "tokenImageInfo": "The image this body's token shows when it is deployed. Without one, the token shows the body image. An NPC whose own body this is shows the token image as well.",
         "tabs": {
           "skills": "Skills"
         },

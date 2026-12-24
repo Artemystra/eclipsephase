@@ -61,6 +61,21 @@ describe("item sheets on the raster", () => {
     }
   });
 
+  test.each(["robot", "vehicle", "animal"])("a %s shows its two images as fields on a row of their own, and not in the title bar", async chassisType => {
+    const body = await renderSheet(makeItem({ type: "vehicle", img: "bots/guardian.webp", system: { chassisType, customToken: "tokens/guardian.webp" } }));
+    const field = name => body.querySelector(`file-picker[name="${name}"]`)?.closest(".ep-field");
+
+    expect(body.querySelector(".ep-titlebar-item-logo")).toBeNull();
+    expect(field("img").querySelector("img.ep-image-thumb").getAttribute("src")).toBe("bots/guardian.webp");
+    expect(field("system.customToken").querySelector("img.ep-image-thumb").getAttribute("src")).toBe("tokens/guardian.webp");
+    expect(field("img").classList.contains("ep-row-start")).toBe(true);
+    expect(field("img").nextElementSibling).toBe(field("system.customToken"));
+    expect(field("img").parentElement.classList.contains("ep-sheet-grid-4")).toBe(true);
+    for (const name of ["img", "system.customToken"]) {
+      expect(field(name).querySelector("a.moreInfoDialog").dataset.description).toMatch(/^ep2e\.item\.vehicle\.(body|token)ImageInfo$/);
+    }
+  });
+
   test("a seeker and a grenade share area and payload, a plain round has no area", async () => {
     const grenade = await renderSheet(makeItem({ type: "grenade" }));
     const seeker = await renderSheet(makeItem({ type: "ammo", system: { type: "seeker" } }));

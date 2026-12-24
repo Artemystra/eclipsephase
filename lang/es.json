@@ -1659,6 +1659,10 @@
         }
       },
       "vehicle": {
+        "bodyImage": "Imagen del cuerpo",
+        "bodyImageInfo": "La imagen de este cuerpo en la hoja de personaje y en listas como el compendio. Su token la muestra mientras no haya una imagen del token.",
+        "tokenImage": "Imagen del token",
+        "tokenImageInfo": "La imagen que muestra el token de este cuerpo cuando se despliega. Sin ella, el token muestra la imagen del cuerpo. Un PNJ cuyo propio cuerpo es este también muestra la imagen del token.",
         "tabs": {
           "skills": "Habilidades"
         },
