@@ -1761,9 +1761,137 @@ export async function damageValueCalc (object, dvPath, traits, calcType){
 }
 
 /**
+ * The image a sheet shows as its actor's token: the token's own when the sheet belongs to one, the
+ * prototype's otherwise. A default or random image is none.
+ * @param {Actor} actor - The actor
+ * @param {TokenDocument|null} [token] - The token the sheet belongs to
+ * @returns {String|null} The image, or null when there is none worth showing
+ */
+export function tokenArtwork(actor, token = null) {
+  const prototype = actor?.prototypeToken;
+  const src = token ? token.texture?.src : prototype?.randomImg ? null : prototype?.texture?.src;
+  return src && src !== CONST.DEFAULT_TOKEN ? src : null;
+}
+
+/**
+ * The entries a sheet's header menu keeps of those Foundry offers. Out go the choice of sheet
+ * and the token, which has a button of its own in the title bar. Ownership is left to the GM on a
+ * sheet opened from a token, as the sidebar offers it for everything else. Only the limited sheet
+ * keeps the token artwork. Entries of modules stay.
+ * @param {Object[]} controls - Foundry's header controls
+ * @param {Object} state - document: what the sheet shows; limited: whether it is the limited sheet; token: the token it was opened from
+ * @returns {Object[]} The controls to offer
+ */
+export function sheetHeaderControls(controls, { document, limited = false, token = null }) {
+  const offered = {
+    configureSheet: false,
+    configureOwnership: game.user.isGM && !!token,
+    configureToken: false,
+    configurePrototypeToken: false,
+    showPortraitArtwork: document.img !== CONST.DEFAULT_TOKEN,
+    showTokenArtwork: limited && !!tokenArtwork(document, token)
+  };
+  return controls.filter(control => offered[control.action] ?? true).map(control => {
+    if (control.action !== "showTokenArtwork") return control;
+    const { ownership, ...open } = control;
+    return open;
+  });
+}
+
+/**
+ * The title bar's button for the actor's token: the placed token when the sheet belongs to one,
+ * the prototype otherwise.
+ * @param {TokenDocument|null} token - The token the sheet belongs to
+ * @param {Boolean} editable - Whether this user may change the actor
+ * @returns {{action: String, label: String}|null} The button, or null when there is none to offer
+ */
+export function tokenControl(token, editable) {
+  if (!editable) return null;
+  return token
+    ? { action: "configureToken", label: "ep2e.actorSheet.button.sceneToken" }
+    : { action: "configurePrototypeToken", label: "ep2e.actorSheet.button.prototypeToken" };
+}
+
+/**
+ * The fields of a sheet that carry a name on one item, or on the actor when they sit on none. Many
+ * fields share a name: every ID lists the same reputations, every skill row the same value.
+ * @param {HTMLElement} root - The sheet or a part of it
+ * @param {{tag: String, name: String, item: String|undefined}} field - What to look for
+ * @returns {HTMLElement[]} The fields, in the order they stand
+ */
+function fieldsNamed(root, { tag, name, item }) {
+  return Array.from(root.querySelectorAll(`${tag}[name="${CSS.escape(name)}"]`))
+    .filter(element => element.closest("[data-item-id]")?.dataset.itemId === item);
+}
+
+/**
+ * The field the user is in, described so that it can be found again once the sheet is drawn anew.
+ * A browser reports a change when it loses a field somebody is typing in, so the old field is
+ * silenced: what stands in it is not finished.
+ * @param {HTMLElement} root - The sheet or a part of it, as it stands
+ * @returns {Object|null} The field with what was typed into it and not saved yet, or null
+ */
+export function fieldInUse(root) {
+  const element = root.querySelector(":focus")?.closest("[name]");
+  const name = element?.getAttribute("name");
+  if (!name) return null;
+  const field = { tag: element.tagName, name, item: element.closest("[data-item-id]")?.dataset.itemId };
+  field.index = fieldsNamed(root, field).indexOf(element);
+  const isText = element.tagName === "TEXTAREA" || ["text", "number"].includes(element.type);
+  if (!isText) return field;
+
+  field.marked = [element.selectionStart, element.selectionEnd];
+  if (element.value !== element.defaultValue) {
+    field.typed = element.value;
+    for (const type of ["change", "blur"]) element.addEventListener(type, event => event.stopImmediatePropagation(), { capture: true });
+  }
+  return field;
+}
+
+/**
+ * Puts the user back into the field they were in, with what they had typed and marked; a number
+ * field does not tell what is marked in it, so it is marked whole. A browser reports no
+ * change for a value set by code, so leaving the field reports it.
+ * @param {HTMLElement} root - The sheet or a part of it, drawn anew
+ * @param {Object} field - What fieldInUse returned
+ */
+export function returnToField(root, field) {
+  const element = fieldsNamed(root, field)[field.index];
+  if (!element) return;
+  element.focus();
+  const typed = field.typed !== undefined && element.value !== field.typed;
+  if (typed) element.value = field.typed;
+  if (Number.isInteger(field.marked?.[0])) element.setSelectionRange(...field.marked);
+  else if (field.marked && !typed) element.select();
+  if (!typed) return;
+
+  let reported = false;
+  element.addEventListener("change", () => { reported = true; }, { once: true });
+  element.addEventListener("blur", () => {
+    if (!reported && element.isConnected && element.value !== element.defaultValue) element.dispatchEvent(new Event("change", { bubbles: true }));
+  }, { once: true });
+}
+
+/**
+ * Selects a field's text when the user enters it. The mouse button coming up may set the caret and
+ * drop the selection, so the first one after entering selects again, unless text was marked by hand.
+ * @param {HTMLInputElement} element - The field
+ */
+export function selectOnEntry(element) {
+  element.addEventListener("focus", () => {
+    element.select();
+    element.addEventListener("mouseup", () => {
+      if (element.selectionStart === element.selectionEnd) element.select();
+    }, { once: true });
+  });
+}
+
+/**
  * Moves the native ApplicationV2 window header controls (button.header-control)
  * into a custom container inside the given parent element.
  * Safe to call on every render — no-op if controls are already present.
+ * The menu's button shows only while the menu has an entry; Foundry itself looks at that on the
+ * first render alone.
  * @param {ApplicationV2} sheet - The sheet instance
  * @param {HTMLElement} parent - The element to append controls into
  */
@@ -1777,7 +1905,12 @@ export function addWindowControls(sheet, parent) {
   // clones get data-action attributes so ApplicationV2's root-level event delegation handles clicks.
   const nativeButtons = sheet.element?.querySelectorAll('.window-header button.header-control');
   if (nativeButtons?.length) {
-    nativeButtons.forEach(btn => controls.appendChild(btn.cloneNode(true)));
+    const hasEntries = Array.from(sheet._headerControlButtons()).length > 0;
+    nativeButtons.forEach(btn => {
+      const clone = btn.cloneNode(true);
+      if (clone.dataset.action === "toggleControls") clone.classList.toggle("hidden", !hasEntries);
+      controls.appendChild(clone);
+    });
   } else {
     // Fallback: manual close button
     const closeBtn = document.createElement("button");

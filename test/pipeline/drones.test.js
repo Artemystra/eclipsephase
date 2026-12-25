@@ -121,6 +121,18 @@ describe("what a drone goes out with", () => {
     expect(data.prototypeToken).toMatchObject({ name: "Guardian", actorLink: true, texture: { src: "drone.png" } });
   });
 
+  test("its token shows the vehicle's token image, and the vehicle's own image when it has none", () => {
+    const actor = owner();
+    const vehicle = actor.items.get("drone1");
+    expect(droneActorData(actor, vehicle).prototypeToken.texture.src).toBe("drone.png");
+
+    vehicle.system.customToken = "tokens/guardian.webp";
+    const data = droneActorData(actor, vehicle);
+
+    expect(data.prototypeToken.texture.src).toBe("tokens/guardian.webp");
+    expect(data.img).toBe("drone.png");
+  });
+
   test("its token sees for itself", () => {
     const actor = owner();
 

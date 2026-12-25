@@ -9,6 +9,12 @@
             <input name="name" type="text" onFocus="this.select()" value="{{actor.name}}" placeholder="{{localize 'ep2e.actorSheet.placeholders.actorName'}}" style="width: 100%;"/>
             <span class="ep-titlebar-name-plain">{{actor.name}}</span>
         </div>
+        {{#if tokenControl}}
+        <button type="button" class="ep-titlebar-control" data-action="{{tokenControl.action}}" data-tooltip aria-label="{{localize tokenControl.label}}">
+            <i class="fa-regular fa-circle-user"></i>
+            <span>{{localize tokenControl.label}}</span>
+        </button>
+        {{/if}}
     </div>
 
     {{#if (eq actor.type 'character')}}

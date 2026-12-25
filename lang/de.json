@@ -36,10 +36,6 @@
       "name": "Keine Editiereinschränkungen",
       "hint": "Befähigt Spieler:innen alle Werte zu editieren, die eigentlich der SL vorbehalten sind. Das schliesst Werte wie Munition, Pools und Aufladung mit ein."
     },
-    "gmMenu": {
-      "name": "SL Menü",
-      "hint": "Zeigt das SL-Menü auf der linken Seite (nur für Spielleiter:innen)"
-    },
     "hideNPCs": {
       "name": "NPC/Bedrohungen-Werte verbergen",
       "hint": "Maskiert NPC/Bedrohungs-Charakterblätter wenn aktiviert. Spieler:innen sehen nur einen limitierten Bogen mit Bild und Kurzbeschreibung."
@@ -170,6 +166,8 @@
         "needsGM": "Ein GM muss verbunden sein, um die Wirkung zu übertragen."
       },
       "button": {
+        "sceneToken": "Token-Instanz der Szene",
+        "prototypeToken": "Prototyp-Token",
         "edit": "Editieren",
         "editBody": "Körper bearbeiten",
         "delete": "Löschen",
@@ -463,12 +461,13 @@
       },
       "traits": {
         "headline": "Vorteile",
-        "noItems": "Du hast keine Vorteile"
+        "noItems": "Dieses Ego hat keine Vorteile",
+        "noItemsNpc": "Dieses Ego ist eigenschaftslos"
       },
       "flaws": {
         "relievedBy": "Gelindert durch '{source}'",
         "headline": "Nachteile",
-        "noItems": "Du hast keine Nachteile"
+        "noItems": "Dieses Ego hat keine Nachteile"
       },
       "personality": {
         "headline": "Persönlichkeit"
@@ -1678,6 +1677,10 @@
         }
       },
       "vehicle": {
+        "bodyImage": "Körper-Bild",
+        "bodyImageInfo": "Das Bild dieses Körpers auf dem Charakterbogen und in Listen wie dem Kompendium. Sein Token zeigt es, solange kein Token-Bild gesetzt ist.",
+        "tokenImage": "Token-Bild",
+        "tokenImageInfo": "Das Bild, das das Token dieses Körpers zeigt, wenn er ausgesetzt wird. Ohne Bild zeigt das Token das Körper-Bild. Ein NSC, dessen eigener Körper dies ist, zeigt das Token-Bild ebenfalls.",
         "tabs": {
           "skills": "Skills"
         },
@@ -2920,17 +2923,20 @@
       "general": {
         "headline": "Spielercharaktere",
         "activeCharacters": "Aktive Charaktere",
-        "otherCharacters": "Inactive Charaktere"
+        "otherCharacters": "Inactive Charaktere",
+        "menu": "Eclipse Phase"
       },
       "resetRest": {
         "title": "Rast Zurücksetzen",
         "copy": "Dieser Dialog setzt ALLE Rast der ausgewählten, aktiven Charaktere zurück. Wenn ein Charakter nicht aktiv von einem/einer Spieler:in kontrolliert wird, wird diese:r hier nicht aufgeführt. Spieler:innen können ihren aktiven Charakter wechseln, indem sie das Spieler-Menü in der unteren linken Ecke von Foundry benutzen.",
-        "checkBoxLabelAll": "Alle Charaktere An/Abwählen"
+        "inputLabelAll": "Alle Charaktere An/Abwählen",
+        "recharges": "Aufladungen zurücksetzen",
+        "rechargesAndPools": "Aufladungen & Pools zurücksetzen"
       },
       "addRez": {
         "title": "Rez Verteilen",
         "copy": "Dieser Dialog ermöglicht es dir, jedem aktiven Spielercharakter im Spiel Rez hinzuzufügen. Wenn ein Charakter nicht aktiv ist, kannst du ihm dennoch Rez hinzufügen. Bitte beachte, dass die Option „Allen Charakteren REZ hinzufügen“ allen Charakteren denselben Rez-Wert hinzufügt, unabhängig davon, ob sie aktiv sind oder nicht. Rez, das einzelnen Charakteren spezifisch hinzugefügt wird, wird zusätzlich zu diesem Wert angerechnet.",
-        "checkBoxLabelAll": "Allen Charakteren REZ hinzufügen"
+        "inputLabelAll": "Allen Charakteren REZ hinzufügen"
       },
       "itemAttachment": {
         "itemAddedEgo": "{name} hinzugefügt.",

@@ -1,7 +1,8 @@
+import EPactorSheet from "../../module/actor/EPactorSheet.js";
 import { bodyCompendiumList } from "../../module/common/general-helper-functions.js";
 import { isHit, signed, TASK_RESULT } from "../../module/rolls/dice.js";
 import { isTimedSpan, SECONDS_PER } from "../../module/common/time.js";
-import { ownersAndGMs, actorAudience, findCompendiumItem, cloneCompendiumItem, escapeText, registerCommonHandlers } from "../../module/common/general-sheet-functions.js";
+import { ownersAndGMs, actorAudience, findCompendiumItem, cloneCompendiumItem, escapeText, registerCommonHandlers, sheetHeaderControls, tokenArtwork, tokenControl, addWindowControls } from "../../module/common/general-sheet-functions.js";
 import { JSDOM } from "jsdom";
 import { boundToActiveBody } from "../../module/common/morp-functions.js";
 import { makeActor, resetWorld, registerSystemPacks } from "../setup/factories.js";
@@ -145,5 +146,103 @@ describe("the pool droplists", () => {
     expect(listen.mock.calls.filter(([type]) => type === "click")).toHaveLength(1);
     expect([openedByIcon, flyoutHidden]).toEqual(["grid", true]);
     expect([list.style.display, sheet.classList.contains("ep-droplist-open")]).toEqual(["none", false]);
+  });
+});
+
+describe("a sheet's header menu", () => {
+  const FOUNDRY = ["configureSheet", "configureOwnership", "configureToken", "configurePrototypeToken", "showPortraitArtwork", "showTokenArtwork"];
+  const controls = () => FOUNDRY.map(action => ({ action, ownership: "OWNER" }));
+  const actor = (data = {}) => ({ documentName: "Actor", img: "portraits/ana.webp", isEmbedded: false, prototypeToken: { texture: { src: "tokens/ana.webp" } }, ...data });
+  const token = { texture: { src: "tokens/placed.webp" } };
+  const offered = state => sheetHeaderControls(controls(), state).map(control => control.action);
+  afterEach(() => { game.user.isGM = true; });
+
+  test("a sheet from the sidebar keeps the portrait, one from a token ownership for the GM too, and neither the token", () => {
+    expect(offered({ document: actor() })).toEqual(["showPortraitArtwork"]);
+    expect(offered({ document: actor(), token })).toEqual(["configureOwnership", "showPortraitArtwork"]);
+    game.user.isGM = false;
+    expect(offered({ document: actor() })).toEqual(["showPortraitArtwork"]);
+    expect(offered({ document: actor(), token })).toEqual(["showPortraitArtwork"]);
+  });
+
+  test("an actor without a portrait has nothing left in the menu", () => {
+    expect(offered({ document: actor({ img: CONST.DEFAULT_TOKEN }) })).toEqual([]);
+  });
+
+  test("the limited sheet offers the token artwork and leaves its ownership demand behind", () => {
+    game.user.isGM = false;
+    const shown = sheetHeaderControls(controls(), { document: actor({ img: CONST.DEFAULT_TOKEN }), limited: true, token });
+
+    expect(shown).toEqual([{ action: "showTokenArtwork" }]);
+  });
+
+  test("nothing of Foundry's is left on an item's sheet, in the world or on an actor", () => {
+    for (const isEmbedded of [true, false]) {
+      expect(sheetHeaderControls([{ action: "configureSheet" }, { action: "configureOwnership" }], { document: { documentName: "Item", img: "items/kit.webp", isEmbedded } })).toEqual([]);
+    }
+  });
+
+  test("an entry Foundry does not know of, such as a module's, stays", () => {
+    expect(sheetHeaderControls([{ action: "openShop" }], { document: actor() })).toEqual([{ action: "openShop" }]);
+  });
+
+  test("an open sheet follows the token it is opened from, forgets it once that token is gone, and starts afresh when reopened", () => {
+    const placed = { id: "t1" };
+    placed.parent = { tokens: new Map([["t1", placed]]) };
+    const sheet = Object.create(EPactorSheet.prototype, { document: { value: { token: null } } });
+    const base = Object.getPrototypeOf(EPactorSheet.prototype);
+    const own = Object.hasOwn(base, "_configureRenderOptions");
+    if (!own) base._configureRenderOptions = () => {};
+
+    sheet._configureRenderOptions({ isFirstRender: true });
+    expect(sheet.sheetToken).toBeNull();
+    sheet._configureRenderOptions({ isFirstRender: false, token: placed });
+    expect(sheet.sheetToken).toBe(placed);
+    sheet._configureRenderOptions({ isFirstRender: false });
+    expect(sheet.sheetToken).toBe(placed);
+    placed.parent.tokens.delete("t1");
+    expect(sheet.sheetToken).toBeNull();
+    placed.parent.tokens.set("t1", placed);
+    sheet._configureRenderOptions({ isFirstRender: true });
+    expect(sheet.sheetToken).toBeNull();
+    if (!own) delete base._configureRenderOptions;
+  });
+
+  test("the menu's button is hidden while the menu is empty and shown once it has an entry, whatever Foundry's own says", () => {
+    const button = (action, hidden) => {
+      const classes = new Set(hidden ? ["hidden"] : []);
+      return {
+        dataset: { action },
+        classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), contains: name => classes.has(name) },
+        cloneNode: () => button(action, classes.has("hidden"))
+      };
+    };
+    const shown = (entries, foundryHides) => {
+      const added = [];
+      const before = global.document;
+      global.document = { createElement: () => ({ classList: { add: () => {} }, appendChild: child => added.push(child) }) };
+      const sheet = {
+        element: { querySelectorAll: () => [button("toggleControls", foundryHides), button("close", false)] },
+        *_headerControlButtons() { yield* entries; }
+      };
+      addWindowControls(sheet, { querySelector: () => null, appendChild: () => {} });
+      global.document = before;
+      return added.map(child => !child.classList.contains("hidden"));
+    };
+    expect(shown([], false)).toEqual([false, true]);
+    expect(shown([{ action: "openShop" }], true)).toEqual([true, true]);
+  });
+
+  test("the title bar's button is for the placed token, else the prototype, and only where the actor may be changed", () => {
+    expect(tokenControl(token, true)).toEqual({ action: "configureToken", label: "ep2e.actorSheet.button.sceneToken" });
+    expect(tokenControl(null, true)).toEqual({ action: "configurePrototypeToken", label: "ep2e.actorSheet.button.prototypeToken" });
+    expect(tokenControl(token, false)).toBeNull();
+  });
+
+  test("the token artwork is the token's own image, else the prototype's, and never a default or random one", () => {
+    expect(tokenArtwork(actor(), token)).toBe("tokens/placed.webp");
+    expect(tokenArtwork(actor())).toBe("tokens/ana.webp");
+    expect(tokenArtwork(actor({ prototypeToken: { randomImg: true, texture: { src: "tokens/*.webp" } } }))).toBeNull();
+    expect(tokenArtwork(actor(), { texture: { src: CONST.DEFAULT_TOKEN } })).toBeNull();
   });
 });

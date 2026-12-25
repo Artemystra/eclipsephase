@@ -154,13 +154,12 @@ export default class EPtimePanel extends HandlebarsApplicationMixin(ApplicationV
     }
   };
 
-  /** @inheritDoc */
+  /**
+   * The panel has no menu entries of its own; modules may still add theirs.
+   * @returns {Object[]} An empty list
+   */
   _getHeaderControls() {
-    return [{
-      icon: "fas fa-stopwatch",
-      label: "ep2e.time.toggleFormat",
-      action: "toggleFormat"
-    }];
+    return [];
   }
 
   static PARTS = {

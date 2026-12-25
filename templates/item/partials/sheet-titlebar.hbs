@@ -1,5 +1,5 @@
 <div class="ep-sheet-titlebar">
-    {{#unless (eq item.type "morph")}}
+    {{#unless (or (eq item.type "morph") (eq item.type "vehicle"))}}
     <div class="ep-titlebar-item-logo">
         <img class="item-img" src="{{item.img}}" data-action="editImage" data-field="img" title="{{item.name}}"/>
     </div>

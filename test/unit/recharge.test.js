@@ -1,4 +1,4 @@
-import { hasBiomods, rechargeDurationKey, stampedDay, rechargeResetUpdate, resetRechargesForNewDay } from "../../module/common/recharge.js";
+import { hasBiomods, rechargeDurationKey, stampedDay, rechargeResetUpdate, resetRechargesForNewDay, rechargesBackUpdate, fullPoolsUpdate } from "../../module/common/recharge.js";
 import { setSetting } from "../setup/factories.js";
 import { makeActor, resetWorld } from "../setup/factories.js";
 
@@ -122,5 +122,30 @@ describe("resetting the whole world on a day change", () => {
     game.users.activeGM = null;
     spentCharacter("Hex");
     await expect(resetRechargesForNewDay()).resolves.toBeUndefined();
+  });
+});
+
+describe("the updates a GM hands out by hand", () => {
+  test("recharges back means all four allowances unused", () => {
+    expect(rechargesBackUpdate()).toEqual({
+      "system.rest.short1": false,
+      "system.rest.short2": false,
+      "system.rest.shortExtra": false,
+      "system.rest.long": false
+    });
+  });
+
+  test("full pools means each pool at what body and ego give", () => {
+    const actor = { system: { pools: { insight: { totalInsight: 3 }, vigor: { totalVigor: 4 }, moxie: { totalMoxie: 2 }, flex: { totalFlex: 5 } } } };
+    expect(fullPoolsUpdate(actor)).toEqual({
+      "system.pools.insight.value": 3,
+      "system.pools.vigor.value": 4,
+      "system.pools.moxie.value": 2,
+      "system.pools.flex.value": 5
+    });
+  });
+
+  test("a pool without a maximum is filled to nothing", () => {
+    expect(fullPoolsUpdate({ system: { pools: {} } })["system.pools.flex.value"]).toEqual(0);
   });
 });

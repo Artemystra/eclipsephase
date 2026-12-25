@@ -333,6 +333,54 @@
   flex-direction: column;
 }
 
+/* An NPC's or threat's traits and flaws in one list, a third of the tab, beside the description */
+.ep-npc-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.ep-npc-identity > * {
+  min-width: 0;
+  min-height: 0;
+}
+
+.ep-npc-traits {
+  margin: 0;
+  overflow-y: auto;
+}
+
+.ep-npc-description {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.ep-npc-description > .subheader {
+  flex: 0 0 auto;
+}
+
+/* Straight bars: side by side the slanted ends look uneven */
+.ep-npc-identity > .contentBox > .subheader > h3.subheader {
+  clip-path: none;
+}
+
+.ep-npc-traits .item-row-list-entry .ep-row-icons {
+  grid-template-columns: 0 repeat(3, 24px);
+  column-gap: 2px;
+  margin-left: 4px;
+}
+
+.ep-npc-traits .ep-name-tip > .truncate {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+}
+
 .scrolly {
   overflow-y: scroll;
   overflow-x: hidden;
@@ -458,6 +506,10 @@
 
 .eclipsephase.reset-rest-all-dialog .form-group-stacked {
   text-align: right;
+}
+
+.ep-character-list .checkbox-label {
+  gap: 5px;
 }
 
 .morph-img{
@@ -818,6 +870,19 @@ span.neutral {
 
 .ep-menu {
   background-color: rgba(64, 152, 214, 0.4)!important;
+}
+
+.ep-menu-icon {
+  position: relative;
+}
+
+.ep-menu-icon::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background-color: currentColor;
+  -webkit-mask: url("../resources/icons/ep-menu.svg") center / contain no-repeat;
+  mask: url("../resources/icons/ep-menu.svg") center / contain no-repeat;
 }
 
 .window-app .window-content {
@@ -1844,6 +1909,33 @@ body.game:is(.performance-low, .noblur) .application.eclipsephase.sheet::before 
 
 .ep-sheet-titlebar .ep-window-controls button.header-control:hover {
   opacity: 1;
+}
+
+/* A button of the system's own beside the native controls */
+.ep-sheet-titlebar .ep-titlebar-control {
+  align-self: flex-end;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  height: 40px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--mainText, #ccc);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.ep-sheet-titlebar .ep-titlebar-control:hover {
+  opacity: 1;
+}
+
+.application.eclipsephase.sheet.ep-minimized .ep-titlebar-control span {
+  display: none;
 }
 
 /* Fallback manual close button */
@@ -5036,6 +5128,10 @@ img.icon-xsmall ~ i.fa-plus.awesomeIcon {
 
 .ep-span-2 {
   grid-column: span 2;
+}
+
+.ep-span-2.ep-row-start {
+  grid-column: 1 / span 2;
 }
 
 /* An image path field with a small preview of the image in front, an empty square when none. */

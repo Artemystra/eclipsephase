@@ -59,9 +59,30 @@ export function rechargeResetUpdate(actor, today) {
   if (stamped === today) return null;
   if (stamped === null) return { "flags.eclipsephase.rechargeDay": today };
 
-  const update = { "flags.eclipsephase.rechargeDay": today };
-  for (const field of RECHARGE_FIELDS) update[`system.rest.${field}`] = false;
-  return update;
+  return { "flags.eclipsephase.rechargeDay": today, ...rechargesBackUpdate() };
+}
+
+/**
+ * The update that hands an actor all its recharges of the day back.
+ * @returns {Object} The update payload
+ */
+export function rechargesBackUpdate() {
+  return Object.fromEntries(RECHARGE_FIELDS.map(field => [`system.rest.${field}`, false]));
+}
+
+/**
+ * The update that fills an actor's four pools to what its body and ego give it.
+ * @param {Actor} actor - The actor whose pools are filled
+ * @returns {Object} The update payload
+ */
+export function fullPoolsUpdate(actor) {
+  const pools = actor?.system?.pools ?? {};
+  return {
+    "system.pools.insight.value": Number(pools.insight?.totalInsight) || 0,
+    "system.pools.vigor.value": Number(pools.vigor?.totalVigor) || 0,
+    "system.pools.moxie.value": Number(pools.moxie?.totalMoxie) || 0,
+    "system.pools.flex.value": Number(pools.flex?.totalFlex) || 0
+  };
 }
 
 /**

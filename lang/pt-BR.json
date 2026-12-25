@@ -36,10 +36,6 @@
       "name": "No edit restrictions",
       "hint": "Enables players to edit all values normally restricted to the GM. This includes values like ammunition, pools and reset rest."
     },
-    "gmMenu": {
-      "name": "Enable GM Menu",
-      "hint": "Shows special GM menu on the lefthand side of the game canvas (marked in blue)"
-    },
     "hideNPCs": {
       "name": "Always Hide NPC/Threat Stats",
       "hint": "If activated, shows a 'limited'-sheet for all NPCs & Threats to everyone instead of showing all details and values"
@@ -167,6 +163,8 @@
         "needsGM": "Um GM precisa estar conectado para transferir o efeito."
       },
       "button": {
+        "sceneToken": "Instância do Token na Cena",
+        "prototypeToken": "Token Protótipo",
         "edit": "Editar",
         "editBody": "Editar corpo",
         "delete": "Excluir",
@@ -456,12 +454,13 @@
       },
       "traits": {
         "headline": "Traços",
-        "noItems": "Você não possui traços"
+        "noItems": "Este ego não possui traços",
+        "noItemsNpc": "Este ego não possui traços"
       },
       "flaws": {
         "relievedBy": "Aliviado por '{source}'",
         "headline": "Falhas",
-        "noItems": "Você não possui falhas"
+        "noItems": "Este ego não possui falhas"
       },
       "personality": {
         "headline": "Personalidade"
@@ -1663,6 +1662,10 @@
         }
       },
       "vehicle": {
+        "bodyImage": "Imagem do corpo",
+        "bodyImageInfo": "A imagem deste corpo na ficha do personagem e em listas como o compêndio. O token dele a mostra enquanto não houver uma imagem do token.",
+        "tokenImage": "Imagem do token",
+        "tokenImageInfo": "A imagem que o token deste corpo mostra quando ele é implantado. Sem ela, o token mostra a imagem do corpo. Um PNJ cujo próprio corpo é este também mostra a imagem do token.",
         "tabs": {
           "skills": "Perícias"
         },
@@ -2900,12 +2903,15 @@
       "general": {
         "activeCharacters": "Active Characters",
         "otherCharacters": "Other Characters",
-        "headline": "Player Characters"
+        "headline": "Player Characters",
+        "menu": "Eclipse Phase"
       },
       "resetRest": {
         "title": "Reset Rest",
         "copy": "This dialog resets ALL rest for the selected characters. If a character is actively controlled by a player, it will be selected by default. Check the All players box to select all characters or uncheck it to select only the active characters.",
-        "inputLabelAll": "Toggle All Characters"
+        "inputLabelAll": "Toggle All Characters",
+        "recharges": "Redefinir Recargas",
+        "rechargesAndPools": "Redefinir Recargas e Reservas"
       },
       "addRez": {
         "title": "Update Rez",

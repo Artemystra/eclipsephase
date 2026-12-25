@@ -1,6 +1,6 @@
 import { tabLayout, customEffects, visualContext, registerVisualModifier } from "./effect-editor.js";
 import { listLandingRules } from "../api/registry.js";
-import { inducedChanges, multiSelectPills, registerEffectHandlers, registerCommonHandlers, itemToggle, moreInfo, addWindowControls, addDragSupport, addMinimizeSupport, escapeText, followingTooltips } from "../common/general-sheet-functions.js";
+import { inducedChanges, multiSelectPills, registerEffectHandlers, registerCommonHandlers, itemToggle, moreInfo, addWindowControls, sheetHeaderControls, addDragSupport, addMinimizeSupport, escapeText, followingTooltips } from "../common/general-sheet-functions.js";
 import { sleightDamageMode, SLEIGHT_CONDITIONS, QUERY_RECIPIENTS, queryRows, editQueryRow, removeQueryRow, sleightLasts, overTimeHalvers } from "../rolls/psi.js";
 import { folderTree, rowCandidates, RANDOM, learnedBy } from "../common/doses.js";
 import { rollOptionRows, editRollOption, removeRollOption, pickOptionTests } from "../rolls/modifiers.js";
@@ -106,6 +106,19 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     const parts = super._configureRenderParts(options);
     parts.body.template = this._getSheetTemplate();
     return parts;
+  }
+
+  /** @inheritDoc */
+  _getHeaderControls() {
+    return sheetHeaderControls(super._getHeaderControls(), { document: this.item });
+  }
+
+  /**
+   * The sheet has a fixed size, so it stays out of a browser window of its own.
+   * @returns {Boolean} Always false
+   */
+  _canDetach() {
+    return false;
   }
 
   async _onFirstRender(context, options) {

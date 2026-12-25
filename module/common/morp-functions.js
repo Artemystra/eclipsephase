@@ -753,62 +753,124 @@ export function strainSubstrate(actor, strainFamily){
   return getStrainFamily(strainFamily).substrate(actor);
 }
 
-// Actor types whose token follows the body they are sleeved in.
+// Actor types whose token follows the body they are in.
 const BODY_TOKEN_TYPES = ["character", "npc", "goon"];
 
 /**
- * The prototype token image an actor should show in its sleeved morph, and the flag that remembers
- * its own image: a morph's custom token image while it is sleeved, the actor's base image otherwise.
- * An image the system did not set is the base, so a token image picked by hand is kept.
+ * The image a token shows for the body its actor is in, and what is remembered of it: the body's
+ * token image while it has one, the image shown before otherwise. An image the system did not set
+ * is the base, so a token image picked by hand is kept.
+ * @param {String} src - The image shown now
+ * @param {Object} state - What was remembered: base, the own image, and shown, the image set last
+ * @param {String|null} custom - The body's token image
+ * @returns {{src: String, state: Object}|null} The image and what to remember, or null when nothing changes
+ */
+function bodyImage(src, state, custom) {
+  if (!custom && !state.shown) return null;
+  const base = state.shown && src === state.shown ? state.base : src;
+  const next = custom || base;
+  if (next === src && state.base === base && (state.shown ?? null) === custom) return null;
+  return { src: next, state: { base, shown: custom } };
+}
+
+/**
+ * The token image of the body an actor is in: of its morph, or of the vehicle that is an NPC's own body.
+ * @param {Actor} actor - The actor
+ * @returns {String|null} The image, or null when the body has none
+ */
+function bodyTokenImage(actor) {
+  return actor?.items?.get(actor.system?.activeMorph)?.system?.customToken || null;
+}
+
+/**
+ * The prototype token image an actor should show in the body it is in, and the flag that remembers
+ * its own image.
  * @param {Actor} actor - The actor
  * @returns {Object|null} The update for the actor, or null when nothing changes
  */
 export function bodyTokenUpdate(actor) {
   if (!BODY_TOKEN_TYPES.includes(actor?.type)) return null;
-  const state = actor.getFlag?.("eclipsephase", "bodyToken") ?? {};
-  const src = actor.prototypeToken?.texture?.src ?? "";
-  const custom = actor.items?.get(actor.system?.activeMorph)?.system?.customToken || null;
-  if (!custom && !state.shown) return null;
-  const base = state.shown && src === state.shown ? state.base : src;
-  const next = custom || base;
-  if (next === src && state.base === base && (state.shown ?? null) === custom) return null;
-  return { "prototypeToken.texture.src": next, "flags.eclipsephase.bodyToken": { base, shown: custom } };
+  const change = bodyImage(actor.prototypeToken?.texture?.src ?? "", actor.getFlag?.("eclipsephase", "bodyToken") ?? {}, bodyTokenImage(actor));
+  return change && { "prototypeToken.texture.src": change.src, "flags.eclipsephase.bodyToken": change.state };
 }
 
 /**
- * Swaps an actor's token image to the morph it is sleeved in: its prototype and its linked tokens
- * on the active scene. Tokens this user may not change are left to the active GM.
+ * The image a token with an actor of its own - one not linked to its actor - should show for the
+ * body that actor is in. Its own image is remembered on the token; a token that remembers nothing
+ * yet goes by what its world actor remembers, whose prototype it was made from.
+ * @param {TokenDocument} token - The token
+ * @param {Object} [inherited] - What its world actor remembers
+ * @returns {Object|null} The update for the token, or null when nothing changes
+ */
+export function ownTokenUpdate(token, inherited = {}) {
+  if (!token || token.actorLink || !BODY_TOKEN_TYPES.includes(token.actor?.type)) return null;
+  const state = token.flags?.eclipsephase?.bodyToken ?? inherited ?? {};
+  const change = bodyImage(token.texture?.src ?? "", state, bodyTokenImage(token.actor));
+  return change && { _id: token.id, "texture.src": change.src, "flags.eclipsephase.bodyToken": change.state };
+}
+
+/**
+ * The updates that bring an actor's tokens on a scene in step with its body: a linked token shows
+ * what the prototype shows, a token with an actor of its own what that actor's body gives it.
+ * @param {Scene} scene - The scene
+ * @param {Actor} actor - The world actor
+ * @param {Object} [options] - linked: whether linked tokens follow the prototype; inherited: what the actor remembered; only: the one token to look at
+ * @returns {Object[]} The token updates
+ */
+function sceneTokenUpdates(scene, actor, { linked = true, inherited = {}, only = null } = {}) {
+  const src = actor.prototypeToken?.texture?.src;
+  return Array.from(scene?.tokens ?? [])
+    .filter(token => token.actorId === actor.id && (!only || token.id === only))
+    .map(token => {
+      if (!token.actorLink) return ownTokenUpdate(token, inherited);
+      return linked && src && token.texture?.src !== src ? { _id: token.id, "texture.src": src } : null;
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Makes token updates on a scene. Tokens this user may not change are left to the active GM, who
+ * works the updates out anew.
+ * @param {Scene} scene - The scene
+ * @param {String} actorId - The actor the tokens belong to
+ * @param {Object[]} updates - The token updates
+ * @param {String|null} [tokenId] - The one token they are about, when it is a single one
+ * @returns {Promise<void>}
+ */
+async function changeTokens(scene, actorId, updates, tokenId = null) {
+  if (!updates.length) return;
+  const tokens = Array.from(scene.tokens).filter(token => updates.some(update => update._id === token.id));
+  if (game.user.isGM || tokens.every(token => token.canUserModify?.(game.user, "update"))) {
+    await scene.updateEmbeddedDocuments("Token", updates);
+    return;
+  }
+  relayToActiveGM("syncBodyToken", tokenId ? { sceneId: scene.id, actorId, tokenId } : { sceneId: scene.id, actorId });
+}
+
+/**
+ * Swaps an actor's token image to the body it is in. A world actor changes its prototype and its
+ * tokens on the active scene; the actor of a token that is not linked changes that token alone.
  * @param {Actor} actor - The actor
  * @returns {Promise<void>}
  */
 export async function applyBodyToken(actor) {
-  const update = bodyTokenUpdate(actor);
-  if (!update) return;
-  await actor.update(update);
-  if (actor.type === "goon") return;
-  await syncSceneTokens(game.scenes?.active, actor.id, update["prototypeToken.texture.src"]);
-}
-
-/**
- * Gives an actor's linked tokens on a scene the image its prototype shows.
- * @param {Scene} scene - The scene
- * @param {String} actorId - The actor
- * @param {String} src - The image
- * @returns {Promise<void>}
- */
-async function syncSceneTokens(scene, actorId, src) {
-  const tokens = (scene?.tokens ?? []).filter(token => token.actorLink && token.actorId === actorId && token.texture?.src !== src);
-  if (!tokens.length) return;
-  if (game.user.isGM || tokens.every(token => token.canUserModify?.(game.user, "update"))) {
-    await scene.updateEmbeddedDocuments("Token", tokens.map(token => ({ _id: token.id, "texture.src": src })));
+  if (actor.isToken) {
+    const token = actor.token;
+    const inherited = game.actors.get(token.actorId)?.flags?.eclipsephase?.bodyToken;
+    await changeTokens(token.parent, token.actorId, [ownTokenUpdate(token, inherited)].filter(Boolean), token.id);
     return;
   }
-  relayToActiveGM("syncBodyToken", { sceneId: scene.id, actorId });
+  const inherited = foundry.utils.deepClone(actor.flags?.eclipsephase?.bodyToken ?? {});
+  const update = bodyTokenUpdate(actor);
+  if (update) await actor.update(update);
+  const scene = game.scenes?.active;
+  await changeTokens(scene, actor.id, sceneTokenUpdates(scene, actor, { linked: !!update, inherited }));
 }
 
 /**
- * Lets a body change swap the token image: when an actor is sleeved in another morph, and when the
- * sleeved morph gets another token image. Runs on the client that made the change.
+ * Lets a body change swap the token image: when an actor is sleeved in another body, and when the
+ * body it is in gets another token image. Runs on the client that made the change. A world actor's
+ * tokens learn of a changed item only after that item's hook, so the hook waits for them.
  * @returns {void}
  */
 export function registerBodyTokens() {
@@ -819,15 +881,19 @@ export function registerBodyTokens() {
   });
   Hooks.on("updateItem", async (item, changed, options, userId) => {
     if (!madeHere(userId, options)) return;
-    if (item.type !== "morph" || !foundry.utils.hasProperty(changed, "system.customToken")) return;
+    if (!["morph", "vehicle"].includes(item.type) || !foundry.utils.hasProperty(changed, "system.customToken")) return;
     if (item.parent?.system?.activeMorph !== item.id) return;
+    await Promise.resolve();
     await applyBodyToken(item.parent);
   });
   registerSocketActions({
-    // The GM takes the image from the actor's prototype, not from the request.
-    syncBodyToken: async ({ sceneId, actorId }) => {
-      const src = game.actors.get(actorId)?.prototypeToken?.texture?.src;
-      if (src) await syncSceneTokens(game.scenes.get(sceneId), actorId, src);
+    // The GM takes the images from the actor and its tokens, not from the request.
+    syncBodyToken: async ({ sceneId, actorId, tokenId }) => {
+      const scene = game.scenes.get(sceneId);
+      const actor = game.actors.get(actorId);
+      if (!scene || !actor) return;
+      const updates = sceneTokenUpdates(scene, actor, { inherited: actor.flags?.eclipsephase?.bodyToken, only: tokenId });
+      if (updates.length) await scene.updateEmbeddedDocuments("Token", updates);
     }
   });
 }
