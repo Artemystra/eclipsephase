@@ -1761,9 +1761,63 @@ export async function damageValueCalc (object, dvPath, traits, calcType){
 }
 
 /**
+ * The image a sheet shows as its actor's token: the token's own when the sheet belongs to one, the
+ * prototype's otherwise. A default or random image is none.
+ * @param {Actor} actor - The actor
+ * @param {TokenDocument|null} [token] - The token the sheet belongs to
+ * @returns {String|null} The image, or null when there is none worth showing
+ */
+export function tokenArtwork(actor, token = null) {
+  const prototype = actor?.prototypeToken;
+  const src = token ? token.texture?.src : prototype?.randomImg ? null : prototype?.texture?.src;
+  return src && src !== CONST.DEFAULT_TOKEN ? src : null;
+}
+
+/**
+ * The entries a sheet's header menu keeps of those Foundry offers. Out go the choice of sheet
+ * and the token, which has a button of its own in the title bar. Ownership is left to the GM on a
+ * sheet opened from a token, as the sidebar offers it for everything else. Only the limited sheet
+ * keeps the token artwork. Entries of modules stay.
+ * @param {Object[]} controls - Foundry's header controls
+ * @param {Object} state - document: what the sheet shows; limited: whether it is the limited sheet; token: the token it was opened from
+ * @returns {Object[]} The controls to offer
+ */
+export function sheetHeaderControls(controls, { document, limited = false, token = null }) {
+  const offered = {
+    configureSheet: false,
+    configureOwnership: game.user.isGM && !!token,
+    configureToken: false,
+    configurePrototypeToken: false,
+    showPortraitArtwork: document.img !== CONST.DEFAULT_TOKEN,
+    showTokenArtwork: limited && !!tokenArtwork(document, token)
+  };
+  return controls.filter(control => offered[control.action] ?? true).map(control => {
+    if (control.action !== "showTokenArtwork") return control;
+    const { ownership, ...open } = control;
+    return open;
+  });
+}
+
+/**
+ * The title bar's button for the actor's token: the placed token when the sheet belongs to one,
+ * the prototype otherwise.
+ * @param {TokenDocument|null} token - The token the sheet belongs to
+ * @param {Boolean} editable - Whether this user may change the actor
+ * @returns {{action: String, label: String}|null} The button, or null when there is none to offer
+ */
+export function tokenControl(token, editable) {
+  if (!editable) return null;
+  return token
+    ? { action: "configureToken", label: "ep2e.actorSheet.button.sceneToken" }
+    : { action: "configurePrototypeToken", label: "ep2e.actorSheet.button.prototypeToken" };
+}
+
+/**
  * Moves the native ApplicationV2 window header controls (button.header-control)
  * into a custom container inside the given parent element.
  * Safe to call on every render — no-op if controls are already present.
+ * The menu's button shows only while the menu has an entry; Foundry itself looks at that on the
+ * first render alone.
  * @param {ApplicationV2} sheet - The sheet instance
  * @param {HTMLElement} parent - The element to append controls into
  */
@@ -1777,7 +1831,12 @@ export function addWindowControls(sheet, parent) {
   // clones get data-action attributes so ApplicationV2's root-level event delegation handles clicks.
   const nativeButtons = sheet.element?.querySelectorAll('.window-header button.header-control');
   if (nativeButtons?.length) {
-    nativeButtons.forEach(btn => controls.appendChild(btn.cloneNode(true)));
+    const hasEntries = Array.from(sheet._headerControlButtons()).length > 0;
+    nativeButtons.forEach(btn => {
+      const clone = btn.cloneNode(true);
+      if (clone.dataset.action === "toggleControls") clone.classList.toggle("hidden", !hasEntries);
+      controls.appendChild(clone);
+    });
   } else {
     // Fallback: manual close button
     const closeBtn = document.createElement("button");

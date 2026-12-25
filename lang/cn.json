@@ -36,10 +36,6 @@
       "name": "No edit restrictions",
       "hint": "Enables players to edit all values normally restricted to the GM. This includes values like ammunition, pools and reset rest."
     },
-    "gmMenu": {
-      "name": "Enable GM Menu",
-      "hint": "Shows special GM menu on the lefthand side of the game canvas (marked in blue)"
-    },
     "hideNPCs": {
       "name": "Always Hide NPC/Threat Stats",
       "hint": "If activated, shows a 'limited'-sheet for all NPCs & Threats to everyone instead of showing all details and values"
@@ -167,6 +163,8 @@
         "needsGM": "需要GM在线才能转移效果。"
       },
       "button": {
+        "sceneToken": "场景指示物实例",
+        "prototypeToken": "原型指示物",
         "edit": "编辑",
         "editBody": "编辑身体",
         "delete": "删除",
@@ -2896,12 +2894,15 @@
       "general": {
         "activeCharacters": "Active Characters",
         "otherCharacters": "Other Characters",
-        "headline": "Player Characters"
+        "headline": "Player Characters",
+        "menu": "Eclipse Phase"
       },
       "resetRest": {
         "title": "Reset Rest",
         "copy": "This dialog resets ALL rest for the selected characters. If a character is actively controlled by a player, it will be selected by default. Check the All players box to select all characters or uncheck it to select only the active characters.",
-        "inputLabelAll": "Toggle All Characters"
+        "inputLabelAll": "Toggle All Characters",
+        "recharges": "重置充能",
+        "rechargesAndPools": "重置充能与所有池"
       },
       "addRez": {
         "title": "Update Rez",

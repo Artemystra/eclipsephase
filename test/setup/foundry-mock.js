@@ -722,7 +722,6 @@ const SETTING_DEFAULTS = {
   hideNPCs: false,
   effectPanel: false,
   editAll: false,
-  GMmenu: true,
   migrationVersion: "newInstall",
   showTraps: "players",
   superBrew: false
@@ -1129,6 +1128,7 @@ global.Item = MockItem;
 global.ActiveEffect = MockActiveEffect;
 
 global.CONST = {
+  DEFAULT_TOKEN: "icons/svg/mystery-man.svg",
   TOKEN_DISPLAY_MODES: { HOVER: 20, NONE: 0 },
   TOKEN_DISPOSITIONS: { NEUTRAL: 0, FRIENDLY: 1, HOSTILE: -1 },
   ACTIVE_EFFECT_MODES: { ADD: 2, OVERRIDE: 5 },

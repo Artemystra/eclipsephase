@@ -27,8 +27,8 @@
         {{#if (eq menuType "restMenu")}}
           {{#each activeChars as |char|}}
           <div class="checkbox-label">
-            <label for="{{char.ownedByPlayer}}">{{char.actor.name}}</label>
-            <input type="checkbox" data-checkbox-type="player-character" data-owner-id="{{char.ownedByPlayer}}" id="{{char.ownedByPlayer}}" name="{{char.actor.id}}" {{checkedIf char.ownedByPlayer}}>
+            <label for="resetRest-{{char.actor.id}}">{{char.actor.name}}</label>
+            <input type="checkbox" data-checkbox-type="player-character" id="resetRest-{{char.actor.id}}" name="{{char.actor.id}}" {{checkedIf char.ownedByPlayer}}>
           </div>
           {{/each}}
         {{else if (eq menuType "rezMenu")}}
@@ -53,8 +53,8 @@
         {{#if (eq menuType "restMenu")}}
           {{#each otherChars as |char|}}
           <div class="checkbox-label">
-            <label for="{{char.ownedByPlayer}}">{{char.actor.name}}</label>
-            <input type="checkbox" data-checkbox-type="player-character" data-owner-id="{{char.ownedByPlayer}}" id="{{char.ownedByPlayer}}" name="{{char.actor.id}}" {{checkedIf char.ownedByPlayer}}>
+            <label for="resetRest-{{char.actor.id}}">{{char.actor.name}}</label>
+            <input type="checkbox" data-checkbox-type="player-character" id="resetRest-{{char.actor.id}}" name="{{char.actor.id}}" {{checkedIf char.ownedByPlayer}}>
           </div>
           {{/each}}
         {{else if (eq menuType "rezMenu")}}
@@ -67,6 +67,5 @@
         {{/if}}
       </div>
     </div>
-    {{else}}
     {{/if}}
 </form>

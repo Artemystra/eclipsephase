@@ -460,6 +460,10 @@
   text-align: right;
 }
 
+.ep-character-list .checkbox-label {
+  gap: 5px;
+}
+
 .morph-img{
   margin: -10px 0 10px 10px;
   max-width: 210px;
@@ -818,6 +822,19 @@ span.neutral {
 
 .ep-menu {
   background-color: rgba(64, 152, 214, 0.4)!important;
+}
+
+.ep-menu-icon {
+  position: relative;
+}
+
+.ep-menu-icon::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background-color: currentColor;
+  -webkit-mask: url("../resources/icons/ep-menu.svg") center / contain no-repeat;
+  mask: url("../resources/icons/ep-menu.svg") center / contain no-repeat;
 }
 
 .window-app .window-content {
@@ -1844,6 +1861,33 @@ body.game:is(.performance-low, .noblur) .application.eclipsephase.sheet::before 
 
 .ep-sheet-titlebar .ep-window-controls button.header-control:hover {
   opacity: 1;
+}
+
+/* A button of the system's own beside the native controls */
+.ep-sheet-titlebar .ep-titlebar-control {
+  align-self: flex-end;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  height: 40px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--mainText, #ccc);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.ep-sheet-titlebar .ep-titlebar-control:hover {
+  opacity: 1;
+}
+
+.application.eclipsephase.sheet.ep-minimized .ep-titlebar-control span {
+  display: none;
 }
 
 /* Fallback manual close button */

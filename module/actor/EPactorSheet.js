@@ -233,11 +233,15 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     actions: {
       editImage: this._onEditImage,
       modifierBreakdown: this._onModifierBreakdown,
-      // Guards a rare core edge case (actor.token null despite the "Configure Token" control being
-      // shown) instead of letting ActorSheetV2's own handler throw.
       configureToken: function () {
-        if (!this.actor.token) return ui.notifications.warn(game.i18n.localize("ep2e.actorSheet.warnings.noPlacedToken"));
-        this.actor.token.sheet.render({ force: true });
+        const token = this.sheetToken;
+        if (!token) return ui.notifications.warn(game.i18n.localize("ep2e.actorSheet.warnings.noPlacedToken"));
+        token.sheet.render({ force: true });
+      },
+      showTokenArtwork: function () {
+        const src = SHEET.tokenArtwork(this.actor, this.sheetToken);
+        if (!src) return;
+        new foundry.applications.apps.ImagePopout({ src, uuid: this.actor.uuid, window: { title: this.actor.name } }).render({ force: true });
       }
     },
     dragDrop: [
@@ -402,6 +406,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     await this._prepareRenderedHTMLContent(context);
 
     context.editable = this.isEditable;
+    context.tokenControl = SHEET.tokenControl(this.sheetToken, this.isEditable);
     context.psiDetailsOpen = this._psiDetailsOpen;
 
     context.sleightFamily = strainFamily.id;
@@ -440,6 +445,43 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const parts = super._configureRenderParts(options);
     parts.body.template = this._getSheetTemplate();
     return parts;
+  }
+
+  // The linked token the sheet was opened from.
+  _openedFrom = null;
+
+  /**
+   * The token this sheet belongs to: the one a token's own actor sits on, or the linked token the
+   * sheet was opened from, as long as it is still on its scene.
+   * @returns {TokenDocument|null} The token
+   */
+  get sheetToken() {
+    if (this.document.token) return this.document.token;
+    const token = this._openedFrom;
+    return token?.parent?.tokens?.get(token.id) === token ? token : null;
+  }
+
+  /** @inheritDoc */
+  _configureRenderOptions(options) {
+    super._configureRenderOptions(options);
+    if (options.isFirstRender || options.token) this._openedFrom = options.token ?? null;
+  }
+
+  /** @inheritDoc */
+  _getHeaderControls() {
+    return SHEET.sheetHeaderControls(this.options.window.controls?.slice() ?? [], {
+      document: this.actor,
+      limited: !game.user.isGM && !this.actor.isOwner,
+      token: this.sheetToken
+    });
+  }
+
+  /**
+   * The sheet has a fixed size, so it stays out of a browser window of its own.
+   * @returns {Boolean} Always false
+   */
+  _canDetach() {
+    return false;
   }
 
   //Insert the sheet dimensions

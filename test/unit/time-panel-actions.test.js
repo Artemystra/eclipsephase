@@ -249,3 +249,23 @@ describe("refreshing the panel", () => {
     expect(renders).toEqual(1);
   });
 });
+
+describe("the title bar's button for the time format", () => {
+  test("GM and player both get it, and the menu holds nothing of the panel's own", async () => {
+    for (const canControl of [true, false]) {
+      const html = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/apps/time-panel.hbs", { canControl });
+      const titlebar = html.slice(0, html.indexOf("contentBox"));
+      expect(titlebar).toContain('data-action="toggleFormat"');
+    }
+    expect(EPtimePanel.prototype._getHeaderControls()).toEqual([]);
+  });
+
+  test("a click switches between hours and beats and back", async () => {
+    const shown = panel();
+    await EPtimePanel._onToggleFormat.call(shown);
+    expect(game.settings.get("eclipsephase", "timeFormat")).toEqual(BEATS);
+    await EPtimePanel._onToggleFormat.call(shown);
+    expect(game.settings.get("eclipsephase", "timeFormat")).toEqual(HOURS);
+    expect(shown.renders).toEqual(2);
+  });
+});
