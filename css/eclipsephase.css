@@ -333,6 +333,54 @@
   flex-direction: column;
 }
 
+/* An NPC's or threat's traits and flaws in one list, a third of the tab, beside the description */
+.ep-npc-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.ep-npc-identity > * {
+  min-width: 0;
+  min-height: 0;
+}
+
+.ep-npc-traits {
+  margin: 0;
+  overflow-y: auto;
+}
+
+.ep-npc-description {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.ep-npc-description > .subheader {
+  flex: 0 0 auto;
+}
+
+/* Straight bars: side by side the slanted ends look uneven */
+.ep-npc-identity > .contentBox > .subheader > h3.subheader {
+  clip-path: none;
+}
+
+.ep-npc-traits .item-row-list-entry .ep-row-icons {
+  grid-template-columns: 0 repeat(3, 24px);
+  column-gap: 2px;
+  margin-left: 4px;
+}
+
+.ep-npc-traits .ep-name-tip > .truncate {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+}
+
 .scrolly {
   overflow-y: scroll;
   overflow-x: hidden;

@@ -488,13 +488,38 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
     this.setPosition(this._getSheetDimensions());
+    this.element.addEventListener("pointerdown", event => { this._press = this.#pressOnField(event); }, { capture: true });
   }
 
-  // Foundry v14 core bug: for a root:true part, _replaceHTML empties newElement via
-  // replaceChildren() before calling _syncPartState(), so its focus-restore query
-  // (newElement.querySelector(state.focus)) always misses and submitOnChange silently
-  // drops focus on every edit. Retry the same selector against the live DOM if core's
-  // own restore found nothing.
+  /**
+   * A press of the mouse on a field, until it is released and its click is through. A further press
+   * ends it too, for a release the browser never reported.
+   * @param {PointerEvent} event - The press
+   * @returns {Promise<void>|null} Resolves after the click, null when the press is not on a field
+   */
+  #pressOnField(event) {
+    if (!event.target.closest("input, select, textarea, label")) return null;
+    return new Promise(resolve => {
+      const listening = new AbortController();
+      const released = () => {
+        listening.abort();
+        setTimeout(resolve);
+      };
+      for (const type of ["pointerup", "pointercancel", "pointerdown"]) window.addEventListener(type, released, { capture: true, signal: listening.signal });
+    });
+  }
+
+  /**
+   * Holds the new drawing back while a field is pressed: put into the sheet in between, it would
+   * take the field away and swallow the click.
+   * @inheritDoc
+   */
+  async _renderHTML(context, options) {
+    const rendered = await super._renderHTML(context, options);
+    await this._press;
+    return rendered;
+  }
+
   /**
    * What the sheet's form saves. A jammed drone shows the ego's aptitudes, skills and Ego Flex in
    * its fields, which must never be saved over the drone's own.
@@ -509,11 +534,25 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     return jammingEgo(this.document) ? stripEgoOverlay(data) : data;
   }
 
+  /**
+   * Remembers the field in use. Core remembers it by name alone, which finds another item's field.
+   * @inheritDoc
+   */
+  _preSyncPartState(partId, newElement, priorElement, state) {
+    super._preSyncPartState(partId, newElement, priorElement, state);
+    state.field = SHEET.fieldInUse(priorElement);
+    if (state.field) state.focus = undefined;
+  }
+
+  /**
+   * Puts the focus back. Core looks in the part it has just emptied into the sheet, so the search
+   * runs on the sheet itself.
+   * @inheritDoc
+   */
   _syncPartState(partId, newElement, priorElement, state) {
     super._syncPartState(partId, newElement, priorElement, state);
-    if (state.focus && !newElement.querySelector(state.focus)) {
-      this.element.querySelector(state.focus)?.focus();
-    }
+    if (state.field) SHEET.returnToField(this.element, state.field);
+    else if (state.focus && !newElement.querySelector(state.focus)) this.element.querySelector(state.focus)?.focus();
   }
 
   //Sheet template based on actor.type
@@ -1877,6 +1916,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     //Edit Item Input Fields
     html.querySelectorAll(".sheet-inline-edit").forEach(element => {
       element.addEventListener("change", this._onSkillEdit.bind(this));
+      if (element.dataset.field !== "name") SHEET.selectOnEntry(element);
     });
 
     //Reload Ranged Weapon Functionality

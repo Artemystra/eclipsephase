@@ -207,39 +207,45 @@
                     {{/if}}
                         <div style="display: flex; flex-wrap: nowrap; align-items: stretch; gap: 10px; flex: 1; min-height: 0;">
                             <div class="contentBox" style="flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column;">
-                                <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; width: 100%; padding: 5px 0.5em;">
+                                <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px 5px; width: 100%; padding: 5px 0.5em;">
                                     {{#each idValues.system.rep as |rep key|}}
-                                        <div style="display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0;">
-                                            <div class="reveal item" style="display: flex; gap: 5px; height: 24px; flex-wrap: wrap; justify-content: center; align-content: center;">
-                                                <span class="toggle input-medium resource-label" style="min-width: 100%;">{{localize rep.name}}</span>
-                                                <div class="toggle flexrow flex-group-left input-medium noShow" style="padding-left: 5px; min-width: 100%;">
-                                                    <img data-type="skill" data-key="rep" data-name="{{key}}" data-rollvalue="{{rep.value}}"
-                                                    src="icons/svg/d10-grey.svg" class="icon-small roll-label task-check"/>
-                                                </div>
+                                        <div class="reveal item" style="display: flex; gap: 5px; height: 24px; min-width: 0; flex-wrap: wrap; justify-content: center; align-content: center;">
+                                            <span class="toggle input-medium resource-label" style="min-width: 100%;">{{localize rep.name}}</span>
+                                            <div class="toggle flexrow flex-group-left input-medium noShow" style="padding-left: 5px; min-width: 100%;">
+                                                <img data-type="skill" data-key="rep" data-name="{{key}}" data-rollvalue="{{rep.value}}"
+                                                src="icons/svg/d10-grey.svg" class="icon-small roll-label task-check"/>
                                             </div>
-                                            <div class="flex-group-center item" data-item-id="{{idValues._id}}">
-                                                <input class="input-small sheet-inline-edit" onFocus="this.select()" type="text" data-field="system.rep.{{key}}.value" name="system.rep.{{key}}.value"
-                                                    value="{{rep.value}}" placeholder="0" style="text-align: center; width: 100%"/>
+                                        </div>
+                                    {{/each}}
+                                    {{#each idValues.system.rep as |rep key|}}
+                                        <div class="flex-group-center item" style="min-width: 0;" data-item-id="{{idValues._id}}">
+                                            <input class="input-small sheet-inline-edit" type="text" data-field="system.rep.{{key}}.value" name="system.rep.{{key}}.value"
+                                                value="{{rep.value}}" placeholder="0" style="text-align: center; width: 100%"/>
+                                        </div>
+                                    {{/each}}
+                                    {{#each idValues.system.rep as |rep key|}}
+                                        <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
+                                            {{localize "ep2e.id.complexity.min"}}
+                                            <div style="display: flex; flex-wrap: wrap; gap: 5px; justify-content: center;">
+                                                <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.small1" name="system.rep.{{key}}.small1" {{checked rep.small1}}>
+                                                <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.small2" name="system.rep.{{key}}.small2" {{checked rep.small2}}>
+                                                <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.small3" name="system.rep.{{key}}.small3" {{checked rep.small3}}>
                                             </div>
-                                            <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
-                                                {{localize "ep2e.id.complexity.min"}}
-                                                <div style="display: flex; flex-wrap: wrap; gap: 5px; justify-content: center;">
-                                                    <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.small1" name="system.rep.{{key}}.small1" {{checked rep.small1}}>
-                                                    <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.small2" name="system.rep.{{key}}.small2" {{checked rep.small2}}>
-                                                    <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.small3" name="system.rep.{{key}}.small3" {{checked rep.small3}}>
-                                                </div>
+                                        </div>
+                                    {{/each}}
+                                    {{#each idValues.system.rep as |rep key|}}
+                                        <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
+                                            {{localize "ep2e.id.complexity.mod"}}
+                                            <div style="display: flex; flex-wrap: wrap; justify-content: center;">
+                                                <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.med1" name="system.rep.{{key}}.med1" {{checked rep.med1}}>
                                             </div>
-                                            <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
-                                                {{localize "ep2e.id.complexity.mod"}}
-                                                <div style="display: flex; flex-wrap: wrap; justify-content: center;">
-                                                    <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.med1" name="system.rep.{{key}}.med1" {{checked rep.med1}}>
-                                                </div>
-                                            </div>
-                                            <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
-                                                {{localize "ep2e.id.complexity.maj"}}
-                                                <div style="display: flex; flex-wrap: wrap; justify-content: center;">
-                                                    <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.large" name="system.rep.{{key}}.large" {{checked rep.large}}>
-                                                </div>
+                                        </div>
+                                    {{/each}}
+                                    {{#each idValues.system.rep as |rep key|}}
+                                        <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
+                                            {{localize "ep2e.id.complexity.maj"}}
+                                            <div style="display: flex; flex-wrap: wrap; justify-content: center;">
+                                                <input type="checkbox" class="sheet equipped checkBox" data-item-id="{{idValues.id}}" data-path="system.rep.{{key}}.large" name="system.rep.{{key}}.large" {{checked rep.large}}>
                                             </div>
                                         </div>
                                     {{/each}}
@@ -320,19 +326,41 @@
         </ol>
     </div>
     {{/if}}
-    <div class="{{#if (eq actor.type 'npc')}}npc-editor{{else}}goon-editor{{/if}}">
-        {{#if editable}}
-            <prose-mirror
-                id="npcBio"
-                name="system.biography"
-                button="true"
-                editable="true"
-                toggled="false"
-                value="{{biographyValue}}">
-                {{{htmlBiography}}}
-            </prose-mirror>
-        {{else}}
-            {{{htmlBiography}}}
-        {{/if}}
+    <div class="ep-npc-identity">
+        <div class="contentBox ep-npc-traits">
+            <div class="flexrow subheader colorV1">
+                <h3 class="subheader colorV1">{{localize "ep2e.ego.tabs.traitsFlaws"}}</h3>
+            </div>
+            <div class="itemBackground noPadBot">
+                {{#if (or actor.trait.length actor.flaw.length)}}
+                {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=actor.trait}}
+                {{> systems/eclipsephase/templates/global-partials/item-row-list.hbs item=actor.flaw}}
+                {{else}}
+                <div class="flex-group-center">
+                    <label class="resource-label">{{localize "ep2e.ego.traits.noItemsNpc"}}</label>
+                </div>
+                {{/if}}
+            </div>
+        </div>
+        <div class="contentBox ep-npc-description">
+            <div class="flexrow subheader colorV1">
+                <h3 class="subheader colorV1">{{localize "ep2e.item.general.table.description"}}</h3>
+            </div>
+            <div class="{{#if (eq actor.type 'npc')}}npc-editor{{else}}goon-editor{{/if}}">
+                {{#if editable}}
+                    <prose-mirror
+                        id="npcBio"
+                        name="system.biography"
+                        button="true"
+                        editable="true"
+                        toggled="false"
+                        value="{{biographyValue}}">
+                        {{{htmlBiography}}}
+                    </prose-mirror>
+                {{else}}
+                    {{{htmlBiography}}}
+                {{/if}}
+            </div>
+        </div>
     </div>
 {{/if}}

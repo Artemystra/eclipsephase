@@ -468,12 +468,13 @@
       },
       "traits": {
         "headline": "Traits",
-        "noItems": "You are traitless"
+        "noItems": "This Ego is Traitless",
+        "noItemsNpc": "This Ego is Traitless"
       },
       "flaws": {
         "relievedBy": "Relieved by '{source}'",
         "headline": "Flaws",
-        "noItems": "You are flawless"
+        "noItems": "This Ego is Flawless"
       },
       "personality": {
         "headline": "Personality"

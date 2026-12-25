@@ -1813,6 +1813,80 @@ export function tokenControl(token, editable) {
 }
 
 /**
+ * The fields of a sheet that carry a name on one item, or on the actor when they sit on none. Many
+ * fields share a name: every ID lists the same reputations, every skill row the same value.
+ * @param {HTMLElement} root - The sheet or a part of it
+ * @param {{tag: String, name: String, item: String|undefined}} field - What to look for
+ * @returns {HTMLElement[]} The fields, in the order they stand
+ */
+function fieldsNamed(root, { tag, name, item }) {
+  return Array.from(root.querySelectorAll(`${tag}[name="${CSS.escape(name)}"]`))
+    .filter(element => element.closest("[data-item-id]")?.dataset.itemId === item);
+}
+
+/**
+ * The field the user is in, described so that it can be found again once the sheet is drawn anew.
+ * A browser reports a change when it loses a field somebody is typing in, so the old field is
+ * silenced: what stands in it is not finished.
+ * @param {HTMLElement} root - The sheet or a part of it, as it stands
+ * @returns {Object|null} The field with what was typed into it and not saved yet, or null
+ */
+export function fieldInUse(root) {
+  const element = root.querySelector(":focus")?.closest("[name]");
+  const name = element?.getAttribute("name");
+  if (!name) return null;
+  const field = { tag: element.tagName, name, item: element.closest("[data-item-id]")?.dataset.itemId };
+  field.index = fieldsNamed(root, field).indexOf(element);
+  const isText = element.tagName === "TEXTAREA" || ["text", "number"].includes(element.type);
+  if (!isText) return field;
+
+  field.marked = [element.selectionStart, element.selectionEnd];
+  if (element.value !== element.defaultValue) {
+    field.typed = element.value;
+    for (const type of ["change", "blur"]) element.addEventListener(type, event => event.stopImmediatePropagation(), { capture: true });
+  }
+  return field;
+}
+
+/**
+ * Puts the user back into the field they were in, with what they had typed and marked; a number
+ * field does not tell what is marked in it, so it is marked whole. A browser reports no
+ * change for a value set by code, so leaving the field reports it.
+ * @param {HTMLElement} root - The sheet or a part of it, drawn anew
+ * @param {Object} field - What fieldInUse returned
+ */
+export function returnToField(root, field) {
+  const element = fieldsNamed(root, field)[field.index];
+  if (!element) return;
+  element.focus();
+  const typed = field.typed !== undefined && element.value !== field.typed;
+  if (typed) element.value = field.typed;
+  if (Number.isInteger(field.marked?.[0])) element.setSelectionRange(...field.marked);
+  else if (field.marked && !typed) element.select();
+  if (!typed) return;
+
+  let reported = false;
+  element.addEventListener("change", () => { reported = true; }, { once: true });
+  element.addEventListener("blur", () => {
+    if (!reported && element.isConnected && element.value !== element.defaultValue) element.dispatchEvent(new Event("change", { bubbles: true }));
+  }, { once: true });
+}
+
+/**
+ * Selects a field's text when the user enters it. The mouse button coming up may set the caret and
+ * drop the selection, so the first one after entering selects again, unless text was marked by hand.
+ * @param {HTMLInputElement} element - The field
+ */
+export function selectOnEntry(element) {
+  element.addEventListener("focus", () => {
+    element.select();
+    element.addEventListener("mouseup", () => {
+      if (element.selectionStart === element.selectionEnd) element.select();
+    }, { once: true });
+  });
+}
+
+/**
  * Moves the native ApplicationV2 window header controls (button.header-control)
  * into a custom container inside the given parent element.
  * Safe to call on every render — no-op if controls are already present.

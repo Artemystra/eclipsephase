@@ -454,12 +454,13 @@
       },
       "traits": {
         "headline": "Traços",
-        "noItems": "Você não possui traços"
+        "noItems": "Este ego não possui traços",
+        "noItemsNpc": "Este ego não possui traços"
       },
       "flaws": {
         "relievedBy": "Aliviado por '{source}'",
         "headline": "Falhas",
-        "noItems": "Você não possui falhas"
+        "noItems": "Este ego não possui falhas"
       },
       "personality": {
         "headline": "Personalidade"

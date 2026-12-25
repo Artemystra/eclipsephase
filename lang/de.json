@@ -461,12 +461,13 @@
       },
       "traits": {
         "headline": "Vorteile",
-        "noItems": "Du hast keine Vorteile"
+        "noItems": "Dieses Ego hat keine Vorteile",
+        "noItemsNpc": "Dieses Ego ist eigenschaftslos"
       },
       "flaws": {
         "relievedBy": "Gelindert durch '{source}'",
         "headline": "Nachteile",
-        "noItems": "Du hast keine Nachteile"
+        "noItems": "Dieses Ego hat keine Nachteile"
       },
       "personality": {
         "headline": "Persönlichkeit"

@@ -453,12 +453,13 @@
       },
       "traits": {
         "headline": "正面特征",
-        "noItems": "你没有正面特征"
+        "noItems": "该自我没有正面特征",
+        "noItemsNpc": "该自我没有特征"
       },
       "flaws": {
         "relievedBy": "由 '{source}' 缓解",
         "headline": "负面特征",
-        "noItems": "你没有负面特征"
+        "noItems": "该自我没有负面特征"
       },
       "personality": {
         "headline": "个人描述"
