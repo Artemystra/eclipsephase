@@ -2,6 +2,7 @@ import { tempEffectDeletion, prepareRecipients } from "../common/general-sheet-f
 import * as DICE from "./dice.js";
 import { endAllChiPushes, easedInfection } from "./psi.js";
 import { rechargeDurationKey } from "../common/recharge.js";
+import { modifierValue } from "./modifiers.js";
 
 const REST_DISTRIBUTION_TEMPLATE = "systems/eclipsephase/templates/chat/rest-distribution.html";
 
@@ -185,7 +186,7 @@ export async function takeRecharge(actorWhole, restType, { rollMode = "public" }
   }
 
   const poolSpend = (maxInsight - curInsight) + (maxVigor - curVigor) + (maxMoxie - curMoxie) + (maxFlex - curFlex);
-  const rollFormula = "1d6" + (actorModel.additionalSystems.restChiMod ? " + " + eval(actorModel.additionalSystems.restChiMod) * actorModel.mods.psiMultiplier : "") + (actorModel.mods.recoverBonus ? " + " + eval(actorModel.mods.recoverBonus) : "");
+  const rollFormula = "1d6" + (actorModel.additionalSystems.restChiMod ? " + " + modifierValue(actorModel.additionalSystems.restChiMod) * actorModel.mods.psiMultiplier : "") + (actorModel.mods.recoverBonus ? " + " + modifierValue(actorModel.mods.recoverBonus) : "");
   const roll = await new Roll(rollFormula).evaluate();
   const message = {
     rollTitle: "ep2e.roll.announce.total",

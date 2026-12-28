@@ -312,7 +312,7 @@ export async function takeDamage(receiveDamage, currentDamage, bar, overBar, cur
 
   if (inputValue >= 1 && oldDamageBarTarget != "" && oldOverBarTarget != "") {
     bar = bar >= 1 ? bar : 1;
-    let newDamage = eval(inputValue + currentDamage) >= maxHealth ? maxHealth : eval(inputValue + currentDamage);
+    let newDamage = Math.min(inputValue + (Number(currentDamage) || 0), maxHealth);
     let newModifier = Math.floor(inputValue / threshold) + currentModifier;
 
     if (announce && actor.type === "character") {

@@ -80,7 +80,6 @@ export function switchModifyChoice(element) {
  * @param {Object} actorWhole - The actor object data is being pulled from
 */
 export async function update(options, pool, task, actorWhole){
-    let poolValue
     let poolPath
     let poolType
     let updatedPool = pool.skillPoolValue
@@ -88,16 +87,15 @@ export async function update(options, pool, task, actorWhole){
 
     if (options === "flex" || options === "flexIgnore"){
         poolPath = pool.updateFlexPath
-        poolValue = eval("actorWhole." + poolPath)
         poolType = "ep2e.skills.flex.poolHeadline"
         updatedFlex = pool.flexPoolValue - 1
     }
     else {
         poolPath = pool.updatePoolPath
-        poolValue = eval("actorWhole." + poolPath)
         poolType = pool.poolType
         updatedPool = pool.skillPoolValue - 1
     }
+    const poolValue = foundry.utils.getProperty(actorWhole, poolPath)
     
     //Checks if pool used
     if (poolValue > 0){
@@ -281,7 +279,7 @@ export async function outcomeAlternatives(outputData, pool, systemOptions, actor
 //SwipSwap Dice
 async function swapDice(str){
     if (str<10){
-        return eval(str + "0")
+        return Number(str + "0")
     }
     let string = str.toString()
     return parseInt(string[1] + string[0]);

@@ -245,6 +245,31 @@ describe("RollCheck skipDialog seam", () => {
     const card = global.__ep.createdMessages[0];
     expect(card.content).toContain("-10");
   });
+
+  test.each([["+20", 20], ["- 10", -10], ["much", null], ["", null]])("a global modifier typed as %p counts as %p", async (typed, expected) => {
+    const actor = makeRoller();
+    seedDialogs(plainDialogAnswer({ globalMod: typed }));
+    seedRolls([42]);
+    let task;
+    Hooks.on("eclipsephase.preRoll", context => { task = context.task; });
+
+    await RollCheck(skillDataset(), actor.system, actor, SYSTEM_OPTIONS, null, "skill");
+
+    const row = task.modifiers.find(modifier => modifier.text === "ep2e.roll.announce.global");
+    expect(row?.value ?? null).toBe(expected);
+  });
+
+  test("a goon's roll offers its threat points and no Flex", async () => {
+    const goon = makeActor({ type: "goon", name: "Thug", system: { threatLevel: { current: 3 } } });
+    seedDialogs(plainDialogAnswer());
+    seedRolls([42]);
+    let pool;
+    Hooks.on("eclipsephase.preRoll", context => { pool = context.pool; });
+
+    await RollCheck(skillDataset(), goon.system, goon, SYSTEM_OPTIONS, null, "skill");
+
+    expect([pool.skillPoolValue, pool.flexPoolValue]).toEqual([3, 0]);
+  });
 });
 
 describe("who sees a roll the GM makes for a player's character", () => {

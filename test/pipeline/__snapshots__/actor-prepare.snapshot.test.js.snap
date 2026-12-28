@@ -318,7 +318,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -1049,7 +1049,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -1781,7 +1781,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -2512,7 +2512,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -3243,7 +3243,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -3974,7 +3974,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -4592,7 +4592,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -5211,7 +5211,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },

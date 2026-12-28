@@ -5,7 +5,7 @@ import { strainSubstrate } from "../common/morp-functions.js";
 import { getStrainFamily } from "./strain-families.js";
 import { getRollSource, applicablePoolOptions, getTaskResultText, rollBlockReason } from "../api/registry.js";
 import { rollBlockContext, conditionSkillModifiers, isUnder, targetsUnder } from "../common/conditions.js";
-import { doseRollOptions, wareRollOptions, sleightRollOptions, traitRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, drugPsiPenalties, globalModifiers, rollScope, scopeModKey } from "./modifiers.js";
+import { doseRollOptions, wareRollOptions, sleightRollOptions, traitRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, drugPsiPenalties, globalModifiers, rollScope, scopeModKey, modifierValue, modifierWithChi } from "./modifiers.js";
 import { TASK_RESULT_TEMPLATE, taskCardState, damageCardState } from "./cards.js";
 import { wirePreRollTargets, measuredDistances } from "../common/targeting.js";
 import { attackPicking, chosenTargets, blindAttacker, rollBlindPerceive, rollBlindAttack } from "./attacks.js";
@@ -120,10 +120,10 @@ export const TASK_RESULT_TEXT = {
 }    
 
 const POOL_SUM = {
-    INS: { poolType: "ep2e.skills.insightSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.insight", skillPoolValue: "actorModel.pools.insight.value", updatePoolPath: "system.pools.insight.value", flexPoolValue: "actorModel.pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
-    VIG: { poolType: "ep2e.skills.vigorSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.vigor", skillPoolValue: "actorModel.pools.vigor.value", updatePoolPath: "system.pools.vigor.value", flexPoolValue: "actorModel.pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
-    MOX: { poolType: "ep2e.skills.moxieSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.moxie", skillPoolValue: "actorModel.pools.moxie.value", updatePoolPath: "system.pools.moxie.value", flexPoolValue: "actorModel.pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
-    THR: { poolType: "ep2e.healthbar.tooltip.threat", useMessage: "ep2e.skills.pool.use.threat", skillPoolValue: "actorModel.threatLevel.current", updatePoolPath: "system.threatLevel.current", flexPoolValue: 0, poolUsageCount: 0 },
+    INS: { poolType: "ep2e.skills.insightSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.insight", skillPoolValue: "pools.insight.value", updatePoolPath: "system.pools.insight.value", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
+    VIG: { poolType: "ep2e.skills.vigorSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.vigor", skillPoolValue: "pools.vigor.value", updatePoolPath: "system.pools.vigor.value", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
+    MOX: { poolType: "ep2e.skills.moxieSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.moxie", skillPoolValue: "pools.moxie.value", updatePoolPath: "system.pools.moxie.value", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
+    THR: { poolType: "ep2e.healthbar.tooltip.threat", useMessage: "ep2e.skills.pool.use.threat", skillPoolValue: "threatLevel.current", updatePoolPath: "system.threatLevel.current", flexPoolValue: 0, poolUsageCount: 0 },
     NON: { poolType: "ep2e.roll.dialog.ranged.attacker.visual.none", useMessage: "-", skillPoolValue: 0, updatePoolPath: "-", flexPoolValue: 0, poolUsageCount: 0 }
 }
 
@@ -186,9 +186,9 @@ async function poolCalc(actorType, actorModel, aptType, poolType, rollType, roll
         }
     }
 
-    let calcPool = {poolType: pool.poolType, useMessage: pool.useMessage, skillPoolValue: eval(pool.skillPoolValue), updatePoolPath: pool.updatePoolPath, flexPoolValue: eval(pool.flexPoolValue), updateFlexPath: pool.updateFlexPath, poolUsageCount: pool.poolUsageCount}
+    const points = path => path ? foundry.utils.getProperty(actorModel, path) : 0
 
-    return calcPool
+    return { ...pool, skillPoolValue: points(pool.skillPoolValue), flexPoolValue: points(pool.flexPoolValue) }
 }
 
 /**
@@ -1193,23 +1193,24 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
     let addition
     let announce
     let weaponTraits = weaponSelected ? weaponSelected.weaponTraits : null
-    let wounds = 10*(parseInt(actorModel.physical.wounds)+eval(actorModel.mods.woundMod) + (actorModel.mods.woundChiMod ? (eval(actorModel.mods.woundChiMod)*actorModel.mods.psiMultiplier) : 0))*eval(actorModel.mods.woundMultiplier)
-    let trauma = 10*(parseInt(actorModel.mental.trauma)+eval(actorModel.mods.traumaMod) + (actorModel.mods.traumaChiMod ? (eval(actorModel.mods.traumaChiMod)*actorModel.mods.psiMultiplier) : 0))
+    let wounds = 10*(parseInt(actorModel.physical.wounds) + modifierWithChi(actorModel.mods.woundMod, actorModel.mods.woundChiMod, actorModel.mods.psiMultiplier))*modifierValue(actorModel.mods.woundMultiplier)
+    let trauma = 10*(parseInt(actorModel.mental.trauma) + modifierWithChi(actorModel.mods.traumaMod, actorModel.mods.traumaChiMod, actorModel.mods.psiMultiplier))
 
     if(options.rangedFray)
-        task.addModifier(new TaskRollModifier('ep2e.roll.announce.combat.ranged.fray', eval(null), "Skill base value halved"))
+        task.addModifier(new TaskRollModifier('ep2e.roll.announce.combat.ranged.fray', null, "Skill base value halved"))
 
     if(options.fullDefense)
         task.addModifier(new TaskRollModifier('ep2e.roll.announce.combat.fullDefense', 30))
 
-    if(options.globalMod)
-        task.addModifier(new TaskRollModifier('ep2e.roll.announce.global', Number(options.globalMod)))
+    const globalMod = modifierValue(options.globalMod)
+    if(globalMod)
+        task.addModifier(new TaskRollModifier('ep2e.roll.announce.global', globalMod))
 
     if(options.useSpec === true)
         task.addModifier(new TaskRollModifier('ep2e.roll.announce.specialization', 10))
 
     if(options.favorMod)
-        task.addModifier(new TaskRollModifier('ep2e.roll.announce.favor', eval(options.favorMod)))
+        task.addModifier(new TaskRollModifier('ep2e.roll.announce.favor', modifierValue(options.favorMod)))
 
     const woundsFrom = task.modifiers.length
     if(wounds > 0 && rolledFrom !== "vehicleSkill")
@@ -1519,12 +1520,12 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
         // v2.0 migration for the fix applied to already-placed copies of these traits).
         const aversionValue = targetType ? actorModel?.additionalSystems?.sleeving?.aversions?.[targetType] : undefined;
         if (aversionValue) {
-            modValue = eval(aversionValue)
+            modValue = modifierValue(aversionValue)
             announce = "ep2e.roll.announce.sleeving.aversion";
             task.addModifier(new TaskRollModifier(announce, modValue))
         }
         if(options.exoticMorphology){
-            modValue = eval(actorModel.additionalSystems.sleeving.exotic)
+            modValue = modifierValue(actorModel.additionalSystems.sleeving.exotic)
             announce = "ep2e.roll.announce.sleeving.exoticMorphology";
             task.addModifier(new TaskRollModifier(announce, modValue))
         }
