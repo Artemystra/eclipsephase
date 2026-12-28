@@ -3,6 +3,7 @@ import { CONDITION_KEY } from "./conditions.js";
 import { CARRIED_TYPES, MESH_INSERTS_MARKER, chainHasWareMarker, storedBodyDamage, keepBodyDamage, bodyIsDestroyed } from "./morp-functions.js";
 import { SYSTEM_SOCKET, isActingTab, madeHere, registerSocketActions, relayToActiveGM } from "./socket.js";
 import { confirmation } from "./general-sheet-functions.js";
+import { ownItemSkill } from "./general-helper-functions.js";
 
 // A deployed drone is a vehicle a character owns, out on its own as an NPC: its body is a copy of
 // the vehicle with all that is bound to it, and it has a token where the character has one. The
@@ -447,10 +448,8 @@ export function* egoEffects(ego) {
  * @returns {{special: Object[], know: Object[]}} The rows
  */
 export function egoSkillRows(ego, aptitudes) {
-  const rows = type => ego.items.filter(item => item.type === type).map(item => {
-    const aptitude = Number(aptitudes?.[item.system.aptitude]?.value) || 0;
-    return { _id: item.id, id: item.id, name: item.name, img: item.img, type, system: item.system, roll: Math.min(100, (Number(item.system.value) || 0) + aptitude) };
-  });
+  const rows = type => ego.items.filter(item => item.type === type).map(item => (
+    { _id: item.id, id: item.id, name: item.name, img: item.img, type, system: item.system, roll: ownItemSkill(ego, item, aptitudes) }));
   return { special: rows("specialSkill"), know: rows("knowSkill") };
 }
 

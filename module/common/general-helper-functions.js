@@ -591,12 +591,13 @@ export function lenderOf(actor, item) {
  * 100; a Threat rolls on the points alone.
  * @param {Actor} actor - The actor
  * @param {Item} item - The skill
+ * @param {Object} [aptitudes] - The prepared aptitudes to roll with, the actor's own by default
  * @returns {Number} The value
  */
-export function ownItemSkill(actor, item) {
+export function ownItemSkill(actor, item, aptitudes = actor?.system?.aptitudes) {
   const points = Number(item.system?.value) || 0;
   if (actor?.type === "goon") return points;
-  return Math.min(100, points + (Number(actor?.system?.aptitudes?.[item.system?.aptitude]?.value) || 0));
+  return Math.min(100, points + (Number(aptitudes?.[item.system?.aptitude]?.value) || 0));
 }
 
 /**

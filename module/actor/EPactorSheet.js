@@ -258,7 +258,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     body: {
       template: "systems/eclipsephase/templates/actor/actor-sheet.html",
       root: true,
-      scrollable: ["#egoPane", "#skillsPane", "#bodySubNav", "#bodyDetails", "#vehiclesPane", "#weaponsPane", "#psiPane", "#gmEffectsList", "#rezLedger", ".contentright", ".wrapperright"]
+      scrollable: ["#egoPane", "#skillsPane", "#bodySubNav", "#bodyDetails", "#weaponsPane", "#psiPane", "#gmEffectsList", "#rezLedger", ".contentright", ".wrapperright"]
     }
   };
 
@@ -521,8 +521,9 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
   }
 
   /**
-   * What the sheet's form saves. A jammed drone shows the ego's aptitudes, skills and Ego Flex in
-   * its fields, which must never be saved over the drone's own.
+   * What the sheet's form saves. The fields of the actor's items stay out of it: each saves into its
+   * item by itself. A jammed drone shows the ego's aptitudes, skills and Ego Flex in its fields,
+   * which must never be saved over the drone's own.
    * @param {Event} event - The submit event
    * @param {HTMLFormElement} form - The form
    * @param {FormDataExtended} formData - Its data
@@ -530,6 +531,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
    * @returns {Object} The data to save
    */
   _prepareSubmitData(event, form, formData, updateData) {
+    for (const name of SHEET.itemFieldNames(form)) delete formData.object[name];
     const data = super._prepareSubmitData(event, form, formData, updateData);
     return jammingEgo(this.document) ? stripEgoOverlay(data) : data;
   }
@@ -798,43 +800,11 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         }
 
         // Append to features.
-        if (item.type === 'specialSkill') {
-          let aptSelect = 0;
-          if (itemModel.aptitude === "int") {
-            aptSelect = actorModel.aptitudes.int.value;
-          }
-          else if (itemModel.aptitude === "cog") {
-            aptSelect = actorModel.aptitudes.cog.value;
-          }
-          else if (itemModel.aptitude === "ref") {
-            aptSelect = actorModel.aptitudes.ref.value;
-          }
-          else if (itemModel.aptitude === "som") {
-            aptSelect = actorModel.aptitudes.som.value;
-          }
-          else if (itemModel.aptitude === "wil") {
-            aptSelect = actorModel.aptitudes.wil.value;
-          }
-          else if (itemModel.aptitude === "sav") {
-            aptSelect = actorModel.aptitudes.sav.value;
-          }
-          item.roll = (Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100;
-          item.specroll = ((Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100) + 10;
+        if (item.type === 'specialSkill' || item.type === 'knowSkill') {
+          item.roll = HELPER.ownItemSkill(actor, item);
+          item.specroll = item.roll + 10;
           SHEET.raiseLentSkill(actor, item);
-          special.push(item);
-          }
-          else if (item.type === 'knowSkill') {
-            let aptSelect = 0;
-            if (itemModel.aptitude === "int") {
-              aptSelect = actorModel.aptitudes.int.value;
-            }
-            else if (itemModel.aptitude === "cog") {
-              aptSelect = actorModel.aptitudes.cog.value;
-            }
-            item.roll = (Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100;
-            item.specroll = ((Number(itemModel.value) + aptSelect)<100 ? Number(itemModel.value) + aptSelect : 100) + 10;
-            SHEET.raiseLentSkill(actor, item);
-            know.push(item);
+          (item.type === 'specialSkill' ? special : know).push(item);
           }
           else if (item.type === "id"){
             item.system.displayNumber =  id.length + 1;

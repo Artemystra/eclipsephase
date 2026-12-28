@@ -124,9 +124,21 @@ const POOL_SUM = {
     VIG: { poolType: "ep2e.skills.vigorSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.vigor", skillPoolValue: "pools.vigor.value", updatePoolPath: "system.pools.vigor.value", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
     MOX: { poolType: "ep2e.skills.moxieSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.moxie", skillPoolValue: "pools.moxie.value", updatePoolPath: "system.pools.moxie.value", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
     THR: { poolType: "ep2e.healthbar.tooltip.threat", useMessage: "ep2e.skills.pool.use.threat", skillPoolValue: "threatLevel.current", updatePoolPath: "system.threatLevel.current", flexPoolValue: 0, poolUsageCount: 0 },
+    FLX: { poolType: null, skillPoolValue: 0, updatePoolPath: "-", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
     NON: { poolType: "ep2e.roll.dialog.ranged.attacker.visual.none", useMessage: "-", skillPoolValue: 0, updatePoolPath: "-", flexPoolValue: 0, poolUsageCount: 0 }
 }
 
+/**
+ * The pools a check can draw on. A check no aptitude stands behind, such as a skill with the aptitude
+ * Soft, has Flex alone.
+ * @param {String} actorType - The actor's type; a Threat has its threat points only
+ * @param {Object} actorModel - The actor's prepared system data
+ * @param {String} [aptType] - The aptitude the check is made with
+ * @param {String} [poolType] - Insight, Vigor or Moxie, where no aptitude is given
+ * @param {String} [rollType] - The check's own type, such as "rep" or "muse"
+ * @param {String} [rolledFrom] - Where the check comes from
+ * @returns {Promise<Object>} An entry of POOL_SUM with the points left in place of their paths
+ */
 async function poolCalc(actorType, actorModel, aptType, poolType, rollType, rolledFrom){
 
     let pool
@@ -185,6 +197,8 @@ async function poolCalc(actorType, actorModel, aptType, poolType, rollType, roll
               break;
         }
     }
+
+    pool ??= POOL_SUM.FLX
 
     const points = path => path ? foundry.utils.getProperty(actorModel, path) : 0
 

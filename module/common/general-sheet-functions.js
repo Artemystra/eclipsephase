@@ -1825,6 +1825,15 @@ function fieldsNamed(root, { tag, name, item }) {
 }
 
 /**
+ * The names of the fields on an actor sheet that belong to an item of the actor.
+ * @param {HTMLElement} form - The sheet's form
+ * @returns {Set<String>} The names
+ */
+export function itemFieldNames(form) {
+  return new Set(Array.from(form.querySelectorAll(".sheet-inline-edit[name], [data-item-id][data-path][name]"), field => field.getAttribute("name")));
+}
+
+/**
  * The field the user is in, described so that it can be found again once the sheet is drawn anew.
  * A browser reports a change when it loses a field somebody is typing in, so the old field is
  * silenced: what stands in it is not finished.

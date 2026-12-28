@@ -1106,6 +1106,7 @@ global.foundry = {
         static PARTS = {};
         constructor(options = {}) { this.options = options; }
         async _prepareContext() { return {}; }
+        _prepareSubmitData(event, form, formData) { return foundry.utils.expandObject(formData.object); }
         render() { return this; }
       },
       ItemSheetV2: class ItemSheetV2 {}

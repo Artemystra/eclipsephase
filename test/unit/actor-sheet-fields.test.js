@@ -1,8 +1,25 @@
+import { readFileSync, readdirSync } from "fs";
+import { JSDOM } from "jsdom";
 import EPactorSheet from "../../module/actor/EPactorSheet.js";
 import { fieldInUse, returnToField, selectOnEntry } from "../../module/common/general-sheet-functions.js";
 import { makeActor, resetWorld } from "../setup/factories.js";
 
 const EGO_TAB = "systems/eclipsephase/templates/actor/partials/tabs/ego-tab.html";
+const SKILLS_TAB = "systems/eclipsephase/templates/actor/partials/tabs/skills-tab.html";
+
+/**
+ * One tab as the actor sheet renders it.
+ * @param {Actor} actor - The actor
+ * @param {String} template - The tab's template
+ * @returns {Promise<{html: String, sheet: EPactorSheet}>} The tab's HTML and the sheet
+ */
+async function renderTab(actor, template) {
+  const sheet = Object.create(EPactorSheet.prototype);
+  Object.defineProperty(sheet, "document", { value: actor });
+  sheet.tabGroups = { ego: "identification", id: "active" };
+  sheet._prepareTabs = () => ({});
+  return { sheet, html: await foundry.applications.handlebars.renderTemplate(template, await sheet._prepareContext({})) };
+}
 
 /**
  * A stand-in for an input with just what the focus code touches.
@@ -210,11 +227,7 @@ describe("the Identity tab", () => {
    * @returns {Promise<String>} The tab's HTML
    */
   async function identityTab(actor) {
-    const sheet = Object.create(EPactorSheet.prototype);
-    Object.defineProperty(sheet, "document", { value: actor });
-    sheet.tabGroups = { ego: "identification", id: "active" };
-    sheet._prepareTabs = () => ({});
-    return foundry.applications.handlebars.renderTemplate(EGO_TAB, await sheet._prepareContext({}));
+    return (await renderTab(actor, EGO_TAB)).html;
   }
 
   const trait = (_id, name, traitType, system = {}) => ({ _id, name, type: "traits", system: { traitType, ego: true, ...system } });
@@ -237,5 +250,73 @@ describe("the Identity tab", () => {
     expect(flawed).toContain('data-item-name="Aversion"');
     expect(flawed).not.toContain("ep2e.ego.traits.noItemsNpc");
     expect(await identityTab(makeActor({ type }))).toContain("ep2e.ego.traits.noItemsNpc");
+  });
+});
+
+describe("what an actor sheet saves", () => {
+  beforeEach(() => resetWorld());
+
+  /**
+   * What a tab's form would save into the actor.
+   * @param {Actor} actor - The actor
+   * @param {String} template - The tab's template
+   * @returns {Promise<{names: String[], data: Object}>} The names of the form's fields and the data saved
+   */
+  async function saved(actor, template) {
+    const { sheet, html } = await renderTab(actor, template);
+    const form = new JSDOM(`<form>${html}</form>`).window.document.querySelector("form");
+    const fields = Array.from(form.querySelectorAll("input[name], select[name], textarea[name]"));
+    const object = Object.fromEntries(fields.map(field => [field.name, field.type === "checkbox" ? field.checked : field.value]));
+    return { names: Object.keys(object), data: sheet._prepareSubmitData(null, form, { object }) };
+  }
+
+  test("an ID's reputations and favors stay out, the actor's own fields stay in", async () => {
+    const ana = makeActor({ type: "character", system: { activeID: "id1", ego: { origin: "Luna" } }, items: [{ _id: "id1", name: "Ana", type: "id" }] });
+    const { names, data } = await saved(ana, EGO_TAB);
+    expect(names).toEqual(expect.arrayContaining(["system.rep.c-rep.value", "system.rep.c-rep.small1"]));
+    expect(data.system.rep).toBeUndefined();
+    expect(data.system.ego.origin).toBe("Luna");
+  });
+
+  test("the points of Know and Field skills stay out, those of the actor's own skills stay in", async () => {
+    const ana = makeActor({ type: "character", items: [{ _id: "k1", name: "Physics", type: "knowSkill", system: { value: 40, aptitude: "cog" } }] });
+    const { names, data } = await saved(ana, SKILLS_TAB);
+    expect(names).toContain("item.system.value");
+    expect(data.item).toBeUndefined();
+    expect(data.system.skillsVig.guns).toHaveProperty("value");
+  });
+
+  test("every item field in the actor's templates is one the sheet can tell apart", () => {
+    const folders = ["templates/actor", "templates/global-partials"];
+    const files = folders.flatMap(folder => readdirSync(folder, { recursive: true }).filter(file => /\.(html|hbs)$/.test(file)).map(file => `${folder}/${file}`));
+    const missed = files.flatMap(file => Array.from(readFileSync(file, "utf8").matchAll(/<(?:input|select|textarea)\b[^>]*\sname="item\.[^>]*>/g), match => match[0])
+      .filter(field => !field.includes("sheet-inline-edit")).map(field => `${file}: ${field}`));
+    expect(files.length).toBeGreaterThan(20);
+    expect(missed).toEqual([]);
+  });
+});
+
+describe("Know and Field skills on the sheet", () => {
+  beforeEach(() => resetWorld());
+
+  const skill = (_id, name, type, value, aptitude) => ({ _id, name, type, system: { value, aptitude } });
+  const rollsOf = (html, name) => Array.from(new JSDOM(html).window.document.querySelectorAll(`img[data-name="${name}"]`), die => die.dataset.rollvalue);
+
+  test.each([["character", "55"], ["npc", "55"], ["goon", "40"]])("a %s rolls a Field skill of 40 with an aptitude of 15 at %s", async (type, expected) => {
+    const actor = makeActor({ type, items: [skill("s1", "Pilot", "specialSkill", 40, "ref")] });
+    actor.system.aptitudes.ref.value = 15;
+    expect(rollsOf((await renderTab(actor, SKILLS_TAB)).html, "Pilot")).toEqual([expected]);
+  });
+
+  test.each(["character", "npc"])("a %s's Field skill hands its aptitude to the roll, which picks the pool by it", async type => {
+    const { html } = await renderTab(makeActor({ type, items: [skill("s1", "Pilot", "specialSkill", 40, "ref")] }), SKILLS_TAB);
+    expect(new JSDOM(html).window.document.querySelector('img[data-name="Pilot"]').dataset.apttype).toBe("ref");
+  });
+
+  test("points and aptitude reach 100 at most, and Soft adds none", async () => {
+    const ana = makeActor({ type: "character", items: [skill("k1", "Physics", "knowSkill", 95, "cog"), skill("k2", "Law", "knowSkill", 30, "soft")] });
+    ana.system.aptitudes.cog.value = 20;
+    const { html } = await renderTab(ana, SKILLS_TAB);
+    expect([rollsOf(html, "Physics"), rollsOf(html, "Law")]).toEqual([["100"], ["30"]]);
   });
 });

@@ -103,9 +103,6 @@
                     <div class="tab {{#if tabs.primary.morph.active}}active{{/if}}" data-group="primary" data-tab="morph">
                         {{> systems/eclipsephase/templates/actor/partials/tabs/morph-tab.html }}
                     </div>
-                    <div class="tab {{#if tabs.primary.vehicles.active}}active{{/if}}" data-group="primary" data-tab="vehicles">
-                        {{> systems/eclipsephase/templates/actor/partials/tabs/vehicles-tab.html }}
-                    </div>
                     <div class="tab {{#if tabs.primary.weapons.active}}active{{/if}}" data-group="primary" data-tab="weapons">
                         {{#if (eq actor.type 'character')}}
                             {{> systems/eclipsephase/templates/actor/partials/tabs/gear-tab.html }}

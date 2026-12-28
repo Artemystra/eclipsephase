@@ -38,6 +38,13 @@ describe("localization files", () => {
     for (const language of ["en", ...LANGUAGES]) expect(() => readLanguage(language)).not.toThrow();
   });
 
+  test("every text key a new actor or item starts with exists", () => {
+    const template = fs.readFileSync(path.join(SYSTEM_ROOT, "template.json"), "utf8");
+    const used = new Set(Array.from(template.matchAll(/"(ep2e\.[^"]+)"/g), match => match[1]));
+    expect(used.size).toBeGreaterThan(50);
+    expect([...used].filter(key => !english.has(key))).toEqual([]);
+  });
+
   for (const language of LANGUAGES) {
     test(`${language} has no key missing beyond the recorded baseline`, () => {
       const keys = new Set(leafKeys(readLanguage(language)));

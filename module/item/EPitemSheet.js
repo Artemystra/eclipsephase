@@ -165,6 +165,7 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       context.sleightConditions = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(SLEIGHT_CONDITIONS.map(id => [id, id === "impaired" ? "ep2e.item.aspect.table.condition.impaired" : `ep2e.conditions.${id}.name`])) };
     }
     context.editable = this.isEditable;
+    context.onThreat = item.actor?.type === "goon";
     if (EPitemSheet.ROLL_OPTION_TYPES.includes(item.type)) {
       context.rollOptionRows = rollOptionRows(item.system.rollOptions, this.isEditable);
       context.showRollOptions = context.rollOptionRows.length > 0;

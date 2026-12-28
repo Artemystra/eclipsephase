@@ -124,6 +124,13 @@ describe("item sheets on the raster", () => {
   });
 });
 
+describe("the sheet of a Know or Field skill", () => {
+  test.each(["knowSkill", "specialSkill"])("a %s asks for its aptitude, but not on a Threat, which rolls on the points alone", async type => {
+    const asks = async onThreat => (await renderSheet(makeItem({ type }), { onThreat })).querySelector('[name="system.aptitude"]') !== null;
+    expect([await asks(false), await asks(true)]).toEqual([true, false]);
+  });
+});
+
 describe("induced changes", () => {
   /**
    * The lines for an item with one effect.

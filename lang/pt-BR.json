@@ -621,7 +621,7 @@
         "electronics": "Eletrônica",
         "accounting": "Contabilidade",
         "psychology": "Psicologia",
-        "Psychosurgery": "Psicocirurgia"
+        "psychosurgery": "Psicocirurgia"
       },
       "pool": {
         "label": "parada",

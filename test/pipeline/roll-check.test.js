@@ -270,6 +270,32 @@ describe("RollCheck skipDialog seam", () => {
 
     expect([pool.skillPoolValue, pool.flexPoolValue]).toEqual([3, 0]);
   });
+
+  test.each([["npc", "ref", "vigor"], ["character", "cog", "insight"]])("a %s's Field skill draws on the pool of its aptitude %s", async (type, apttype, expected) => {
+    const actor = makeActor({ type, name: "Pilot" });
+    seedDialogs(plainDialogAnswer());
+    seedRolls([42]);
+    let pool;
+    Hooks.on("eclipsephase.preRoll", context => { pool = context.pool; });
+
+    await RollCheck(skillDataset({ key: "Pilot: Groundcraft", pooltype: undefined, apttype }), actor.system, actor, SYSTEM_OPTIONS, null, "skill");
+
+    expect(pool.updatePoolPath).toBe(`system.pools.${expected}.value`);
+  });
+
+  test("a skill with the aptitude Soft offers Flex alone and spends it", async () => {
+    const actor = makeRoller();
+    actor.system.pools.flex.value = 1;
+    seedDialogs(plainDialogAnswer({ usePool: "flex" }));
+    seedRolls([42]);
+    let pool;
+    Hooks.on("eclipsephase.preRoll", context => { pool = { ...context.pool }; });
+
+    await RollCheck(skillDataset({ key: "Chess", pooltype: undefined, apttype: "soft" }), actor.system, actor, SYSTEM_OPTIONS, null, "skill");
+
+    expect([pool.skillPoolValue, pool.updateFlexPath]).toEqual([0, "system.pools.flex.value"]);
+    expect(actor.system.pools.flex.value).toBe(0);
+  });
 });
 
 describe("who sees a roll the GM makes for a player's character", () => {

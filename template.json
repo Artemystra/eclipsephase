@@ -1373,16 +1373,14 @@
       "specname" : "",
       "value": null,
       "aptitude": null,
-      "roll": 0,
-      "isThreat": false 
+      "roll": 0
     },
     "knowSkill": {
       "name": "",
       "specname" : "",
       "value": null,
       "aptitude": null,
-      "roll": 0,
-      "isThreat": false
+      "roll": 0
     },
     "vehicle": {
       "templates": [

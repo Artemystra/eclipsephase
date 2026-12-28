@@ -245,39 +245,6 @@ export default class EPactor extends Actor {
       pool.mod = modifierWithChi(pool.mod, pool.chiMod, chiMultiplier);
     }
 
-    //Showing skill calculations for know/spec skills
-    for (let value of items ) {
-      let key = value.type;
-      let aptSelect = 0;
-      if (value.aptitude === "int") {
-        aptSelect = actorModel.aptitudes.int.value;
-      }
-      else if (value.aptitude === "cog") {
-        aptSelect = actorModel.aptitudes.cog.value;
-      }
-      else if (value.aptitude === "ref") {
-        aptSelect = actorModel.aptitudes.ref.value;
-      }
-      else if (value.aptitude === "som") {
-        aptSelect = actorModel.aptitudes.som.value;
-      }
-      else if (value.aptitude === "wil") {
-        aptSelect = actorModel.aptitudes.wil.value;
-      }
-      else if (value.aptitude === "sav") {
-        aptSelect = actorModel.aptitudes.sav.value;
-      }
-      else if (value.aptitude === "soft") {
-        aptSelect = 0;
-      }
-      if(key === 'specialSkill' || key === 'knowSkill'){
-        if(actorModel.type=="goon")
-          value.roll = value.value?Number(value.value):aptSelect;
-        else
-          value.roll = (Number(value.value) + aptSelect)<100 ? Number(value.value) + aptSelect : 100;
-      }
-    }
-
     if (actorWhole.getFlag("eclipsephase", "resleeving") === true && actorWhole.isOwner){
         // Flex is deliberately left out here: jamming/unjamming set it themselves (Body-Flex-first
         // carry-over math in morp-functions.js), and a blanket refill to full would undo that.

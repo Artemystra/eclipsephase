@@ -15,7 +15,7 @@
     <span class="resource-label">{{localize "ep2e.item.additionalSkill.table.valueLabel"}}</span>
     <input onFocus="this.select()" type="number" name="system.value" value="{{item.system.value}}" placeholder="0" data-dtype="Number"/>
 </label>
-{{#unless item.system.isThreat}}
+{{#unless onThreat}}
 <label class="ep-field">
     <span class="resource-label">{{localize "ep2e.item.additionalSkill.table.aptitudeLabel"}}</span>
     <select name="system.aptitude" data-type="String">
