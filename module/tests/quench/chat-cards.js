@@ -6,6 +6,7 @@ import { postDefenceCards, rollRemainingDefences, applyTargetedAttack, rollDefen
 import { rollAttackDamage, postStrikeCheck, requestStrikeCheck, STRIKE_CHECK_KEY } from "../../rolls/damage.js";
 import { lockedOutOf, rollPsiEffect, controlInfluence, settleSleightOverTime, endSustaining, lendableSkills, disorderChoices, applySleightChoice } from "../../rolls/psi.js";
 import { putFailure } from "../../rolls/cards.js";
+import { ownerVision } from "../../rolls/chat.js";
 import { weaponPreparation } from "../../common/weapon-functions.js";
 import { wirePreRollTargets } from "../../common/targeting.js";
 import { sleightRollOptions } from "../../rolls/modifiers.js";
@@ -286,6 +287,24 @@ export function registerChatCardBatch(quench) {
         }));
       });
 
+      it("the roll buttons of a body change are out of sight for whoever does not own the actor", async function () {
+        const shown = async uuid => {
+          const row = document.createElement("div");
+          row.innerHTML = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/change.html", { type: "resleeve", actor: { id: "none", uuid, system: {} }, morphtype: "bio", morphname: "Quench Morph" });
+          document.body.append(row);
+          try {
+            await ownerVision(row);
+            return row.querySelector("button.resleeve").checkVisibility();
+          } finally {
+            row.remove();
+          }
+        };
+        await withTempActor({ type: "character", name: "Quench Sleever" }, async actor => {
+          assert.isTrue(await shown(actor.uuid), "its owner sees them");
+          assert.isFalse(await shown("Actor.quenchNobody0000"), "nobody else does");
+        });
+      });
+
       it("an addiction check card turns its button into a note once rolled", async function () {
         this.timeout(20000);
         await keepingOnly(() => withTempActor({ type: "character", name: "Quench Taker", items: [drug("Quench Juice", { addictionType: "mental", addictionMod: "-20" })] }, async actor => {
@@ -418,7 +437,7 @@ export function registerChatCardBatch(quench) {
           seedDice([uniformForFace(30, 100)]);
           await RollCheck({ type: "skill", key: "guns", name: "Guns", rollvalue: 60, pooltype: "Vigor" }, shooter.system, shooter, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0, attackMode: "single" } }, weapon, "rangedWeapon");
           const card = newestWith("taskCard");
-          await applyTargetedAttack(card, { pick: async () => [{ actor: mark }], confirm: async () => true });
+          await applyTargetedAttack(card, [mark]);
           const defence = newestWith("attackDefence");
 
           seedDice([uniformForFace(95, 100)]);
@@ -449,7 +468,7 @@ export function registerChatCardBatch(quench) {
           seedDice([uniformForFace(30, 100)]);
           await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === "Quench Stab").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0 } }, null, "psiSleight");
           const card = newestWith("taskCard");
-          await applyTargetedAttack(card, { pick: async () => [{ actor: mind }], confirm: async () => true });
+          await applyTargetedAttack(card, [mind]);
           const defence = newestWith("attackDefence");
           const shape = cardShape(defence);
           assert.include(defence.content, "data-kind=\"will\"");
@@ -478,7 +497,7 @@ export function registerChatCardBatch(quench) {
           seedDice([uniformForFace(30, 100)]);
           await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === "Quench Sense").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0 } }, null, "psiSleight");
           const card = newestWith("taskCard");
-          await applyTargetedAttack(card, { pick: async () => [{ actor: mind }], confirm: async () => true });
+          await applyTargetedAttack(card, [mind]);
           const defence = newestWith("attackDefence");
 
           seedDice([uniformForFace(22, 100)]);
@@ -516,7 +535,7 @@ export function registerChatCardBatch(quench) {
           seedDice([uniformForFace(50, 100)]);
           await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.name === "Quench Spam").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0 } }, null, "psiSleight");
           const card = newestWith("taskCard");
-          await applyTargetedAttack(card, { pick: async () => [{ actor: mind }], confirm: async () => true });
+          await applyTargetedAttack(card, [mind]);
           const defence = newestWith("attackDefence");
           await yieldDefence(defence, mind.uuid);
           const landed = () => mind.effects.find(effect => effect.getFlag("eclipsephase", "sleight"));
@@ -1310,7 +1329,7 @@ export function registerChatCardBatch(quench) {
           const weapon = await weaponPreparation(shooter, "guns", "rangedWeapon", shooter.items.find(item => item.name === "Quench Crit Pistol").id);
           seedDice([uniformForFace(11, 100)]);
           await RollCheck({ type: "skill", key: "guns", name: "Guns", rollvalue: 60, pooltype: "Vigor" }, shooter.system, shooter, { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0, attackMode: "single" } }, weapon, "rangedWeapon");
-          await applyTargetedAttack(newestWith("taskCard"), { pick: async () => [{ actor: mark }], confirm: async () => true });
+          await applyTargetedAttack(newestWith("taskCard"), [mark]);
 
           seedDice([uniformForFace(95, 100)]);
           await rollDefence(newestWith("attackDefence"), mark.uuid, "dodge", { skipDialog: true, presetOptions: { rollMode: "public", usePool: "", globalMod: 0, rangedFray: true, behindCover: false } });
@@ -1466,7 +1485,7 @@ export function registerChatCardBatch(quench) {
         assert.equal(root.querySelector('[name="preTargets"]').value, "");
       });
 
-      it("an attack card refuses to pick targets, so no defence card goes out", async function () {
+      it("an attack is not delivered, so no defence card goes out", async function () {
         this.timeout(20000);
         await keepingOnly(() => withTempActor({ type: "character", name: "Quench Shooter", system: { skillsVig: { guns: { value: 60 } } }, items: [pistol] }, async shooter => {
           await waitUntil(() => shooter.getFlag("eclipsephase", "defaultMorphAdded"));
@@ -1474,13 +1493,11 @@ export function registerChatCardBatch(quench) {
           seedDice([uniformForFace(30, 100)]);
           await RollCheck({ type: "skill", key: "guns", name: "Guns", rollvalue: 60, pooltype: "Vigor" }, shooter.system, shooter, { skipDialog: true, presetOptions: { ...preset, attackMode: "single" } }, weapon, "rangedWeapon");
           const card = newestWith("taskCard");
-          let picked = 0;
           await withoutGM(async warnings => {
-            const result = await applyTargetedAttack(card, { pick: async () => { picked += 1; return []; }, confirm: async () => true });
+            const result = await applyTargetedAttack(card, [shooter]);
             assert.isNull(result);
             assert.equal(warnings.length, 1);
           });
-          assert.equal(picked, 0);
           assert.isNotOk(newestWith("attackDefence"));
         }));
       });

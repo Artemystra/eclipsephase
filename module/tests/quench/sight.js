@@ -1,5 +1,5 @@
 import { waitUntil, withTempActor } from "./helpers.js";
-import { CALM, SIGHT, AWARENESS, ENHANCED_VISION, ENHANCED_RANGE, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, SENSED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, markLabel, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
+import { CALM, SIGHT, AWARENESS, ENHANCED_VISION, ENHANCED_RANGE, LAMP, SCAN, SENSES, PULSE, SWEEP, BLIP, FLICKER, WAVES, SENSE_KEY, HIDDEN_KEY, NORMAL, SIGHT_FLAG, LAMP_FLAG, SHIELDED_FLAG, SENSED_FLAG, DUSK, daylight, sensedFilter, blipMark, kinMark, feltMark, senseOf, sightChoices, wallLines, sightPictures, sightScan, markStrength, markLabel, tokenSight, viewedSight, yieldsToOwnSight } from "../../canvas/senses.js";
 import { CYBERBRAIN_MARKER, TACNET_KEY, targetKinds } from "../../common/morp-functions.js";
 
 // Sight by the rules on a real canvas: a scratch scene of 200 x 200 metres without walls, viewed
@@ -461,12 +461,13 @@ export function registerSightBatch(quench) {
         // Further down the scene than the other tests, so there is room behind the watcher.
         const from = { x: WATCHER.x, y: 50 * METRE };
         const stand = (actor, metresAhead) => ({ actorId: actor.id, actorLink: true, name: actor.name, x: from.x, y: from.y + metresAhead * METRE });
+        const unlit = (actor, metresAhead) => ({ ...stand(actor, metresAhead), flags: { eclipsephase: { [LAMP_FLAG]: false } } });
         await withTempActor({ type: "character", name: "Quench Watcher" }, watcher => withTempActor({ type: "npc", name: "Quench Seen" }, async other => {
           await settled(watcher);
           await settled(other);
           await scene.update({ "environment.globalLight.enabled": false });
           await waitUntil(() => canvas.ready && !canvas.environment.globalLightSource.active, 5000);
-          const created = await scene.createEmbeddedDocuments("Token", [{ ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 }, stand(other, 40), stand(other, 120), stand(other, -40)]);
+          const created = await scene.createEmbeddedDocuments("Token", [{ ...stand(watcher, 0), sight: { enabled: true }, rotation: 0 }, unlit(other, 40), unlit(other, 120), unlit(other, -40)]);
           try {
             const ids = created.map(token => token.id);
             await waitUntil(() => ids.every(id => canvas.tokens.get(id)), 5000);
@@ -524,8 +525,8 @@ export function registerSightBatch(quench) {
             await waitUntil(() => seen(standing(-40)), 5000);
             assert.deepEqual(all(), [true, false, true], "a sense works beside plain sight, all round");
             await lookWith("infrared");
-            await waitUntil(() => drawnAs(40) === null, 5000);
-            assert.deepEqual([drawnAs(40), drawnAs(-40)], [null, blipMark(SENSES.egoSense.colour)], "and beside another sight: ahead infrared finds first, behind only the sense");
+            await waitUntil(() => drawnAs(40) === feltMark(SENSES.egoSense.colour), 5000, () => drawnAs(40));
+            assert.deepEqual([drawnAs(40), drawnAs(-40)], [feltMark(SENSES.egoSense.colour), blipMark(SENSES.egoSense.colour)], "and beside another sight: ahead infrared shows the token with the sense's aura, behind only the sense");
 
             await lookWith(NORMAL);
             for (const given of [infrared, radar, ego]) await given.delete(quiet);

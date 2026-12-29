@@ -138,7 +138,7 @@
         {{/if}}
     {{/if}}
     {{#if (or integrationTest.diceBreakdown stressTest.diceBreakdown)}}
-        <div class="privateChatButton horizontal" data-ownerid="{{#if stressTest}}{{stressTest.actor.id}}{{else}}{{integrationTest.actor.id}}{{/if}}"  style="margin-top: 20px; padding: 0px;">
+        <div class="ep-chat-box horizontal ownerOnlyControl" data-actor-uuid="{{#if stressTest}}{{stressTest.actor.uuid}}{{else}}{{integrationTest.actor.uuid}}{{/if}}"  style="margin-top: 20px; padding: 0px;">
             {{#if (or (and (eq stressTest.alternatives.options.swap true)(eq stressTest.resultClass "fail")) (and (eq integrationTest.alternatives.options.swap true)(eq integrationTest.resultClass "fail")))}}
                 <div class="item" style="width: 100%; display: flex; flex-wrap: wrap; gap: 10px; background-color: var(--pitchBorder); padding: 10px;">
                     <div class="slideShow" style="width: 100%;">

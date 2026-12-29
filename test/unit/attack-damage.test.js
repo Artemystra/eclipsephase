@@ -1,7 +1,7 @@
 import { clearBlast, registerTargetedAttackHooks, applyTargetedAttack, rollDefence, attackFor, exposureModifiers, strikeUnderSuppression, layDownSuppression, takeCover, suppressOnTurn, inOpenPart, reviveSuppression, endSuppression, blastNote, blastPosition, spareRemaining, soakRemaining, renderDefenceCard, scatterBlast, scatterOffset, detonateArmed, defuseArmed, tickArmed, armedExplosives, armedAfterCombat, trapOwnership, armedIcon, armedCountdown, gasReaches, unsealedInClouds, smokeBetween, cloudsOnScene, endCloud, attackPicking as pickingFor, PROXIMITY_BEHAVIOR, CLOUD_BEHAVIOR, SUPPRESSIVE_BEHAVIOR, attackEffect } from "../../module/rolls/attacks.js";
 import { registerChemicalAttacks, registerDoseHooks, registerDoseSocket } from "../../module/common/doses.js";
 import { JSDOM } from "jsdom";
-import { registerWeaponAttacks, registerWeaponAttackSocket, detectWeaponAttack, detectThrow, damageAgainst, armorAgainst, rollAttackDamage, attackDamageLine, applyAttackDamage } from "../../module/rolls/damage.js";
+import { registerWeaponAttacks, registerWeaponAttackSocket, detectWeaponAttack, detectThrow, settleAttackDefence, damageAgainst, armorAgainst, rollAttackDamage, attackDamageLine, applyAttackDamage } from "../../module/rolls/damage.js";
 import { scatterSide } from "../../module/rolls/cards.js";
 import { cellCentre, spotShapes, spotTop, wholeShapes, createShadowedArea, outlineEdges, cellOutlines, cloudOutline, OUTER_ZONE_COLOR } from "../../module/common/targeting.js";
 import { MELEE_CURSOR, wirePreRollTargets, areaSquares, squareShapes, shapeContains } from "../../module/common/targeting.js";
@@ -146,20 +146,13 @@ describe("what the damage card says about each target", () => {
 });
 
 describe("which weapon rolls are attacks on targets", () => {
-  test("a ranged weapon's hit is picked with the crosshair and meets the armour its mode names", async () => {
+  test("a ranged weapon's hit is an attack on one target and meets the armour its mode names", async () => {
     const actor = armed("Battle_Laser_cyFRVwMRy0cC2OeW.json");
     const weapon = await weaponPreparation(actor, "guns", "rangedWeapon", "gun1");
 
     const found = detectWeaponAttack({ rolledFrom: "rangedWeapon", weapon, options: {} });
 
-    expect(found).toMatchObject({ targets: 1, area: false, cursor: {}, payload: { armorUsed: "energy", armorPiercing: false } });
-  });
-
-  test("a melee weapon's hit is picked with the slash", async () => {
-    const actor = armed("Knife_PmMMe4WzKsEXpsAo.json");
-    const weapon = await weaponPreparation(actor, "melee", "ccWeapon", "gun1");
-
-    expect(detectWeaponAttack({ rolledFrom: "ccWeapon", weapon, options: {} }).cursor).toEqual(MELEE_CURSOR);
+    expect(found).toMatchObject({ targets: 1, area: false, payload: { armorUsed: "energy", armorPiercing: false } });
   });
 
   test("an attack whose dialog picked no targets has none picked before the roll, one that did has them", async () => {
@@ -193,7 +186,7 @@ describe("a weapon attack on a target", () => {
   test("no damage card follows while a target has still to defend, nor when they got away", async () => {
     const target = armoured("Bo");
     const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 5);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
 
     expect(damageCards()).toHaveLength(0);
 
@@ -207,7 +200,7 @@ describe("a weapon attack on a target", () => {
   test("once the target is struck, a damage card follows the defence, seen as the attack was, with the button to roll", async () => {
     const target = armoured("Bo");
     const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
     await defend(target, 95);
     await until(() => damageCards().length);
 
@@ -221,7 +214,7 @@ describe("a weapon attack on a target", () => {
   test("a struck target takes the one damage roll less its armour, and the damage card turns into the roll and says so", async () => {
     const target = armoured("Bo");
     const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
     await defend(target, 95);
     await until(() => damageCards().length);
     const damageCard = damageCards()[0];
@@ -246,7 +239,7 @@ describe("a weapon attack on a target", () => {
     seedRolls([30]);
     await RollCheck({ type: "skill", key: "melee", name: "melee", rollvalue: 60, pooltype: "Vigor" }, actor.system, actor, SINGLE_SHOT, weapon, "ccWeapon");
     const card = createdMessages.filter(message => message.getFlag?.("eclipsephase", "roll")?.targetedAttack).at(-1);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     const defence = createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence")).at(-1);
     seedRolls([95]);
     await rollDefence(defence, ana.uuid, "parry", DODGE);
@@ -255,10 +248,59 @@ describe("a weapon attack on a target", () => {
     expect(card.getFlag("eclipsephase", "taskCard").targets[0]).toMatchObject({ outcome: "hit", kind: "parry" });
   });
 
+  test("a pool point that turns the defence after the damage card is out takes the button off it, and the target is spared", async () => {
+    const target = armoured("Bo");
+    const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 30);
+    await applyTargetedAttack(card, [target]);
+    await defend(target, 95);
+    await until(() => damageCards().length);
+
+    await settleAttackDefence(card, target.uuid, "none", "dodge");
+
+    expect(damageCards()).toHaveLength(1);
+    expect(damageCards()[0].getFlag("eclipsephase", "damageCard").targets).toEqual([expect.objectContaining({ uuid: target.uuid, outcome: "none" })]);
+    expect(damageCards()[0].content).not.toContain("data-action=\"attackDamage\"");
+    expect(damageCards()[0].content).toContain("Bo");
+  });
+
+  test("with several targets the one who turned the defence is spared, and the others still take the damage", async () => {
+    const [ana, bo] = [armoured("Ana"), armoured("Bo")];
+    const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 30);
+    await applyTargetedAttack(card, [ana, bo]);
+    await settleAttackDefence(card, ana.uuid, "hit", "dodge");
+    await settleAttackDefence(card, bo.uuid, "hit", "dodge");
+    const before = ana.system.health.physical.value;
+
+    await settleAttackDefence(card, ana.uuid, "none", "dodge");
+    expect(damageCards()).toHaveLength(1);
+    expect(damageCards()[0].content).toContain("data-action=\"attackDamage\"");
+    seedRolls([9, 5]);
+    const total = await rollAttackDamage(damageCards()[0]);
+
+    expect(ana.system.health.physical.value).toBe(before);
+    expect(bo.system.health.physical.value).toBe(total - 6);
+  });
+
+  test("a defence that changes after the damage is rolled leaves the damage card as it is", async () => {
+    const target = armoured("Bo");
+    const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 30);
+    await applyTargetedAttack(card, [target]);
+    await defend(target, 95);
+    await until(() => damageCards().length);
+    seedRolls([9, 5]);
+    await rollAttackDamage(damageCards()[0]);
+    const content = damageCards()[0].content;
+
+    await settleAttackDefence(card, target.uuid, "none", "dodge");
+
+    expect(damageCards()).toHaveLength(1);
+    expect(damageCards()[0].content).toBe(content);
+  });
+
   test("the damage is rolled once only", async () => {
     const target = armoured("Bo");
     const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
     await defend(target, 95);
     await until(() => damageCards().length);
     seedRolls([9, 5]);
@@ -274,7 +316,7 @@ describe("a weapon attack on a target", () => {
     seedRolls([30]);
     await RollCheck({ type: "skill", key: "guns", name: "guns", rollvalue: 60, pooltype: "Vigor" }, actor.system, actor, { skipDialog: true, presetOptions: { ...SINGLE_SHOT.presetOptions, rollMode: "private" } }, weapon, "rangedWeapon");
     const card = createdMessages.filter(message => message.getFlag?.("eclipsephase", "roll")?.targetedAttack).at(-1);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
 
     await defend(target, 95);
 
@@ -283,29 +325,23 @@ describe("a weapon attack on a target", () => {
     expect(defenceRoll.whisper).toEqual(expect.arrayContaining(card.whisper));
   });
 
-  test("suppressive fire takes any number of targets after the roll, without asking about fewer", async () => {
+  test("suppressive fire has no limit of targets, in a form that survives being stored", async () => {
     const actor = armed("Medium_Pistol_yWrFfONiXTuWWPpz.json");
     await actor.items.get("gun1").update({ "system.ammoMin": 20, "system.ammoMax": 20 });
     const weapon = await weaponPreparation(actor, "guns", "rangedWeapon", "gun1");
     seedRolls([30]);
     await RollCheck({ type: "skill", key: "guns", name: "guns", rollvalue: 60, pooltype: "Vigor" }, actor.system, actor, { skipDialog: true, presetOptions: { ...SINGLE_SHOT.presetOptions, attackMode: "suppressive" } }, weapon, "rangedWeapon");
     const card = createdMessages.filter(message => message.getFlag?.("eclipsephase", "roll")?.targetedAttack).at(-1);
-    const pick = jest.fn(async () => [{ actor: armoured("Ana") }]);
-    const confirm = jest.fn(async () => true);
 
     const stored = card.getFlag("eclipsephase", "roll").targetedAttack;
+    expect(stored.targets).toBe(ANY_TARGETS);
     expect(JSON.parse(JSON.stringify(stored)).targets).toBe(stored.targets);
-
-    await applyTargetedAttack(card, { pick, confirm });
-
-    expect(pick).toHaveBeenCalledWith(expect.objectContaining({ multi: true, max: Infinity }));
-    expect(confirm).not.toHaveBeenCalled();
   });
 
   test("a defence is measured against the attack as its card shows it now, a die swapped after the targets were chosen included", async () => {
     const target = armoured("Bo");
     const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 50);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
     await card.update({ "flags.eclipsephase.taskCard.data.rollResult": 5 });
 
     await defend(target, 8);
@@ -319,7 +355,7 @@ describe("a weapon attack on a target", () => {
     const actor = armed("Medium_Pistol_yWrFfONiXTuWWPpz.json");
     await actor.update({ "system.pools.vigor.value": 2 });
     const card = await attack(actor, "rangedWeapon", 50);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
 
     expect(card.content).toContain("data-usepool");
 
@@ -361,11 +397,11 @@ describe("how many targets a ranged attack strikes", () => {
     expect(coneDamage(rifle, "none")).toBe("");
   });
 
-  test("a cone strikes as an area, at targets within a meter of each other", async () => {
+  test("a cone strikes as an area, at more than one target", async () => {
     const actor = armed("Shredder_Ld92RSqzeF4zQQwf.json");
     const weapon = await weaponPreparation(actor, "guns", "rangedWeapon", "gun1");
 
-    expect(detectWeaponAttack({ rolledFrom: "rangedWeapon", weapon, options: { range: "range" } })).toMatchObject({ targets: 2, area: true, within: 1 });
+    expect(detectWeaponAttack({ rolledFrom: "rangedWeapon", weapon, options: { range: "range" } })).toMatchObject({ targets: 2, area: true });
   });
 
   test("a cone's damage at close range has the extra d10", async () => {
@@ -737,6 +773,21 @@ describe("suppressive fire (Core p.207)", () => {
     await new Promise(resolve => setTimeout(resolve, 20));
 
     expect(damageCards().map(damage => damage.getFlag("eclipsephase", "damageCard").targets.map(target => target.name))).toEqual([["Bo"]]);
+  });
+
+  test("a pool point that turns one target's defence changes that target's damage card alone, and one who is struck only then gets a card", async () => {
+    const { card } = await suppress(30);
+    const [ana, bo, cy] = [armoured("Ana"), armoured("Bo"), armoured("Cy")];
+    for (const actor of [ana, bo, cy]) await strikeUnderSuppression(card, actor);
+    await settleAttackDefence(card, ana.uuid, "hit", "dodge");
+    await settleAttackDefence(card, bo.uuid, "hit", "dodge");
+    await settleAttackDefence(card, cy.uuid, "none", "dodge");
+
+    await settleAttackDefence(card, ana.uuid, "none", "dodge");
+
+    expect(damageCards().map(message => [message.getFlag("eclipsephase", "damageCard").targets[0].uuid, message.content.includes("data-action=\"attackDamage\"")])).toEqual([[ana.uuid, false], [bo.uuid, true]]);
+    await settleAttackDefence(card, cy.uuid, "hit", "dodge");
+    expect(damageCards()).toHaveLength(3);
   });
 
   test("someone in the cone when their turn begins may move into cover instead of dodging; someone who moved in may not", async () => {
@@ -1927,7 +1978,7 @@ describe("a munition's payload (Core p.211-212)", () => {
     for (const target of [soft, hard]) {
       const card = await attack(shooter, "rangedWeapon", 30);
       expect(card.getFlag("eclipsephase", "roll").targetedAttack.dose).toMatchObject({ uuid: drug.uuid, when: "dealt" });
-      await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+      await applyTargetedAttack(card, [target]);
       const named = createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence")).at(-1);
       expect(named.getFlag("eclipsephase", "attackDefence").attack.effectInfo).toEqual({ label: "ep2e.chat.defence.payloadLabel", text: "Aggro", uuid: drug.uuid });
       expect(named.content).toContain(`class="ep-effect-info" data-uuid="${drug.uuid}"`);
@@ -1983,7 +2034,7 @@ describe("a munition's payload (Core p.211-212)", () => {
     for (const [target, aim, die] of [[struck, 30, 95], [dodger, 5, 8]]) {
       const card = await attack(shooter, "rangedWeapon", aim);
       expect(card.getFlag("eclipsephase", "roll").targetedAttack).toMatchObject({ noDamage: true, dose: { when: "struck" } });
-      await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+      await applyTargetedAttack(card, [target]);
       await defend(target, die);
       await until(() => card.getFlag("eclipsephase", "taskCard").targets[0].outcome);
     }
@@ -2005,7 +2056,7 @@ describe("taking a hit without a roll", () => {
   test("a target alone on its defence card may soak the damage: the attack lands without a roll", async () => {
     const target = armoured("Bo");
     const card = await attack(armed("Medium_Pistol_yWrFfONiXTuWWPpz.json"), "rangedWeapon", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
     const defence = createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence")).at(-1);
 
     expect(defence.content).toContain("ep2e.chat.defence.soak");
@@ -2024,7 +2075,7 @@ describe("taking a hit without a roll", () => {
     seedRolls([30]);
     await RollCheck({ type: "skill", key: "guns", name: "guns", rollvalue: 60, pooltype: "Vigor" }, actor.system, actor, { skipDialog: true, presetOptions: { ...SINGLE_SHOT.presetOptions, attackMode: "burstTargets", range: "range" } }, weapon, "rangedWeapon");
     const card = createdMessages.filter(message => message.getFlag?.("eclipsephase", "taskCard")).at(-1);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: bo }, { actor: cy }], confirm: async () => true });
+    await applyTargetedAttack(card, [bo, cy]);
     const defence = createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence")).at(-1);
     const order = ["defenceSpare", "defenceSoakRest", "defenceRollAll"].map(action => defence.content.indexOf(`data-action="${action}"`));
 

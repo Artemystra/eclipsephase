@@ -113,7 +113,7 @@ async function cast(actor, itemid, die, options = {}) {
  */
 async function landOn(caster, itemid, target, die, options = {}) {
   const card = await cast(caster, itemid, die, options);
-  await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+  await applyTargetedAttack(card, [target]);
   const defence = createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence")).at(-1);
   if (defence) await yieldDefence(defence, target.uuid);
   return card;
@@ -222,7 +222,7 @@ describe("what a sleight leaves where it lands (Core p.276)", () => {
     const ana = mind("Ana");
     const bo = mind("Bo");
     const card = await cast(caster, "spam1", 5);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }, { actor: bo }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana, bo]);
     const defence = createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence")).at(-1);
     await yieldDefence(defence, ana.uuid);
     await until(() => sleightEffects(ana).length);
@@ -335,7 +335,7 @@ describe("using a sleight on oneself (Core p.277)", () => {
   test("picking one's own token is a success test: no defence card, no range modifier, the effect lands", async () => {
     const caster = async();
     const card = await cast(caster, "spam1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: caster }], confirm: async () => true });
+    await applyTargetedAttack(card, [caster]);
     await until(() => sleightEffects(caster).length);
 
     expect(createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence"))).toHaveLength(0);
@@ -352,12 +352,6 @@ describe("using a sleight on oneself (Core p.277)", () => {
     expect(attackPicking(context("static1"))).toBeNull();
     expect(attackPicking(context("calm1")).refuse({ actor: caster })).toBe("ep2e.targeting.notOnSelf");
     expect(attackPicking(context("calm1")).refuse({ actor: mind("Ana") })).toBeNull();
-
-    let refused = null;
-    const card = await cast(caster, "calm1", 30);
-    await applyTargetedAttack(card, { pick: async ({ refuse }) => { refused = refuse({ actor: caster }); return [{ actor: caster }]; }, confirm: async () => true });
-    expect(refused).toBe("ep2e.targeting.notOnSelf");
-    expect(sleightEffects(caster)).toHaveLength(0);
   });
 });
 
@@ -561,7 +555,7 @@ describe("a sleight that heals", () => {
     await ana.update({ "system.health.mental.value": 10 });
     const card = await cast(caster, "down1", 50);
     seedRolls([6]);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     const defence = createdMessages.filter(message => message.getFlag?.("eclipsephase", "attackDefence")).at(-1);
     await yieldDefence(defence, ana.uuid);
     await until(() => ana.system.health.mental.value !== 10);
@@ -877,7 +871,7 @@ describe("the conditions a sleight leaves (Core p.226)", () => {
     game.user.isGM = false;
 
     const card = await cast(caster, "circuit1", 50, { willing: true });
-    await applyTargetedAttack(card, { pick: async () => [{ actor: npc }], confirm: async () => true });
+    await applyTargetedAttack(card, [npc]);
     await until(() => emit.mock.calls.some(([, sent]) => sent?.action === "inflictConditions"));
     const requests = emit.mock.calls.filter(([, sent]) => sent?.action === "inflictConditions");
     expect(requests.map(([, sent]) => sent.conditions.map(entry => entry.id))).toEqual([["prone", "incapacitated", "stunned"]]);

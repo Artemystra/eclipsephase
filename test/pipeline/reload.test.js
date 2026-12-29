@@ -126,6 +126,17 @@ describe("reloading a weapon", () => {
     expect(Array.isArray(createdMessages[0].whisper)).toBe(true);
     expect(createdMessages[0].whisper).not.toEqual([game.user.id]);
   });
+
+  test.each([["npc", true], ["character", false]])("a self-replenishing weapon of a %s says so to the GMs alone: %s", async (type, whispered) => {
+    const items = [pistol({ mode1: { traits: { ...NO_TRAITS, selfReplenishing: { value: true } } } })];
+    const actor = type === "npc" ? makeActor({ type, items }) : carrying(items);
+
+    await pressReload(actor);
+
+    expect(actor.items.get("gun1").system.ammoMin).toEqual(10);
+    expect(createdMessages).toHaveLength(1);
+    expect(Array.isArray(createdMessages[0].whisper)).toBe(whispered);
+  });
 });
 
 describe("reloading from the weapon's own body", () => {

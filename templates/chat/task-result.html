@@ -27,7 +27,7 @@
       <p class="ep-pool-spent">{{poolSpent}}</p>
       {{else if defended}}
       {{else}}
-      <div class="item privateChatButton" data-ownerid={{actor.id}}>
+      <div class="item ep-chat-box ownerOnlyControl" data-actor-uuid="{{actor.uuid}}">
         {{#if alternatives.options.available}}
         {{!-- Modify Result: the option the system suggests, and the other one where both apply. --}}
         <div class="slideShow">
@@ -138,7 +138,7 @@
 
   {{#if (and (eq skillKey "psi")(ne rolledFrom "psiIdentify")(or (eq alternatives.options.available true) poolSpent)(ne options.usePool "ignoreInfection")(ne actor.type "goon")(not exsurgent)(not infectionImmuneNote))}}
       <div class="chatControls">
-        <button type="button" class="chatButton psiEffect privateChatButton" data-action="psiEffect">{{#if infectionLabel}}{{localize infectionLabel}}{{else}}{{localize "ep2e.chat.buttonLabel.psiInfection"}}{{/if}}</button>
+        <button type="button" class="chatButton psiEffect ownerOnlyControl ep-chat-box" data-action="psiEffect" data-actor-uuid="{{actor.uuid}}">{{#if infectionLabel}}{{localize infectionLabel}}{{else}}{{localize "ep2e.chat.buttonLabel.psiInfection"}}{{/if}}</button>
       </div>
   {{/if}}
 
@@ -178,19 +178,19 @@
   {{else if (or (eq rolledFrom "rangedWeapon")(eq rolledFrom "ccWeapon"))}}
     {{#if (or (and (not rollContext.targetedAttack) (eq resultClass "success")) (eq itemdata.weaponTraits.automatedEffects.dvOnMiss.value true))}}
      <div class="chatControls">
-       <button type="button" class="chatButton weaponDamage privateChatButton" data-action="weaponDamage">{{localize "ep2e.chat.buttonLabel.weaponDamage"}}</button>
+       <button type="button" class="chatButton weaponDamage ownerOnlyControl ep-chat-box" data-action="weaponDamage" data-actor-uuid="{{actor.uuid}}">{{localize "ep2e.chat.buttonLabel.weaponDamage"}}</button>
      </div>
     {{/if}}
   {{/if}}
 
   {{#if (and (eq rolledFrom "psiSleight")(eq resultClass "success") itemdata.damage (not rollContext.targetedAttack))}}
    <div class="chatControls">
-     <button type="button" class="chatButton psiDamage privateChatButton" data-action="psiDamage">{{localize "ep2e.chat.buttonLabel.psiDamage"}}</button>
+     <button type="button" class="chatButton psiDamage ownerOnlyControl ep-chat-box" data-action="psiDamage" data-actor-uuid="{{actor.uuid}}">{{localize "ep2e.chat.buttonLabel.psiDamage"}}</button>
    </div>
   {{/if}}
   {{#if (and rollContext.doseCheck.harm (ne resultClass "success"))}}
    <div class="chatControls">
-     <button type="button" class="chatButton doseHarm privateChatButton" data-action="doseHarm" data-ownerid="{{actor.id}}">{{#if (eq rollContext.doseCheck.harm "damage")}}{{localize "ep2e.chat.dose.rollDamage"}}{{else}}{{localize "ep2e.chat.dose.rollWearOff"}}{{/if}}</button>
+     <button type="button" class="chatButton doseHarm ownerOnlyControl ep-chat-box" data-action="doseHarm" data-actor-uuid="{{actor.uuid}}">{{#if (eq rollContext.doseCheck.harm "damage")}}{{localize "ep2e.chat.dose.rollDamage"}}{{else}}{{localize "ep2e.chat.dose.rollWearOff"}}{{/if}}</button>
    </div>
   {{/if}}
   {{{epSlot "chatCard.buttons" this}}}

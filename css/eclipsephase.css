@@ -1321,11 +1321,13 @@ body.game button:focus-visible {
   max-height: 20px;
 }
 
+.ep-chat-box,
 .privateChatButton {
   min-width: 100%; 
   background-color: var(--mainBackground);
 }
 
+.ep-chat-box.horizontal,
 .privateChatButton.horizontal {
   display: flex;
   flex-wrap: wrap;
@@ -2723,6 +2725,15 @@ h3.subheaderBlank {
 
 .noShow {
   display: none;
+}
+
+/* What a card keeps from a user stays hidden, however its box is laid out. */
+.ownerOnlyControl.noShow,
+.notForOwnerControl.noShow,
+.gmOnlyControl.noShow,
+.playerOnlyControl.noShow,
+.privateChatButton.noShow {
+  display: none !important;
 }
 
 .showFlex {

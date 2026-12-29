@@ -158,7 +158,6 @@
         "ammoPackNotTaken": "{name} 是弹药包：请将其装入武器，而不是服用。",
         "noPlacedToken": "该角色当前没有已放置的指令牌。",
         "npcOnly": "{name}不可用于玩家角色。",
-        "attackDelivered": "此攻击已应用于其目标。",
         "attackNoPayload": "武器不知道装填的是哪种药物。请先重新装填。",
         "needsGM": "需要GM在线才能转移效果。"
       },
@@ -2379,12 +2378,6 @@
         "header": "服药记录",
         "copy": "{actor} 在<strong class=\"dose-history-highlight\">过去 24 小时</strong>内服用 <strong>{name}</strong> <strong class=\"dose-history-highlight\">{day} 次</strong>，<strong class=\"dose-history-highlight\">过去 7 天</strong>内 <strong class=\"dose-history-highlight\">{week} 次</strong>。"
       },
-      "targeting": {
-        "fewerTitle": "目标较少",
-        "fewerHeadline": "目标少于剂量",
-        "fewerCopy": "该武器会散布 {max} 剂。确定只选择 {count} 个目标吗？",
-        "fewerConfirm": "确认"
-      },
       "selectPayload": {
         "header": "选择载荷",
         "copy": "这种弹药携带哪种物质？",
@@ -2493,8 +2486,6 @@
         "done": "所有调整已完成。"
       },
       "attack": {
-        "applyDose": "对所选目标施用剂量",
-        "applyTargets": "应用到所选目标",
         "targets": "目标：{names}",
         "sweepPending": "所有受影响的目标都必须抵抗该 sleight。结果尚未得出。",
         "sweepFound": "{name}察觉到{count}个生命体。",
@@ -2502,7 +2493,6 @@
         "sweepFoundBodies": "{name}察觉到{count}个躯体。",
         "chooseTarget": "选择目标",
         "rollDamage": "投掷伤害",
-        "damageWithoutTarget": "无目标伤害",
         "damageReady": "{weapon} 造成的伤害",
         "suppressiveArea": "压制射击（{name}）",
         "suppressiveNote": "压制射击已展开：在锥形范围内移动者必须防御。",

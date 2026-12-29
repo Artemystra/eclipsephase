@@ -85,14 +85,15 @@ describe("resleeving in one dialog", () => {
     expect(dialogs[0].content).not.toMatch(/<form\b/);
     expect(card.whisper).toContain(game.user._id);
     expect(card.flavor).toContain('data-stressseverity="majorStress"');
+    expect(card.flavor).toContain(`ownerOnlyControl" data-actor-uuid="${actor.uuid}"`);
     expect(card.flavor).toContain("-10");
   });
 
-  test("once its tests are rolled, the announcement of the body change loses its roll buttons and says so", async () => {
+  test.each(["ep-chat-box horizontal ownerOnlyControl", "privateChatButton horizontal"])("once its tests are rolled, the announcement of the body change loses its roll buttons and says so (%s)", async classes => {
     const { window } = new JSDOM("");
     global.DOMParser = window.DOMParser;
     const actor = makeActor({ type: "character", name: "Ana", system: { aptitudes: { som: { value: 15 }, wil: { value: 15 } } } });
-    const announcement = await ChatMessage.create({ content: `<p>Sleeved</p><div class="item privateChatButton horizontal"><button class="chatButton resleeve">Roll</button></div>` });
+    const announcement = await ChatMessage.create({ content: `<p>Sleeved</p><div class="item ${classes}"><button class="chatButton resleeve">Roll</button></div>` });
     const row = window.document.createElement("li");
     row.className = "chat-message";
     row.dataset.messageId = announcement.id;

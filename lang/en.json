@@ -162,7 +162,6 @@
         "ammoPackNotTaken": "{name} is an ammunition pack: load it into a weapon instead.",
         "noPlacedToken": "This actor isn't represented by a placed token right now.",
         "npcOnly": "{name} is not available to player characters.",
-        "attackDelivered": "This attack has already been applied to its targets.",
         "attackNoPayload": "The weapon does not know which drug it is loaded with. Reload it first.",
         "needsGM": "A GM needs to be connected to carry the effect over."
       },
@@ -2435,12 +2434,6 @@
         "header": "Dose History",
         "copy": "{actor} took <strong>{name}</strong> <strong class=\"dose-history-highlight\">{day} times</strong> in the <strong class=\"dose-history-highlight\">last 24 hours</strong> and <strong class=\"dose-history-highlight\">{week} times</strong> in the <strong class=\"dose-history-highlight\">last 7 days</strong>."
       },
-      "targeting": {
-        "fewerTitle": "Fewer Targets",
-        "fewerHeadline": "Fewer targets than doses",
-        "fewerCopy": "The weapon delivers {max} doses, are you sure that you want to select {count} targets only?",
-        "fewerConfirm": "Confirm"
-      },
       "selectPayload": {
         "header": "Select payload",
         "copy": "Which substance does this munition carry?",
@@ -2550,8 +2543,6 @@
         "done": "All adjustments done."
       },
       "attack": {
-        "applyDose": "Apply dose to selected targets",
-        "applyTargets": "Apply to selected targets",
         "targets": "Targets: {names}",
         "sweepPending": "All affected targets must resist the sleight. The results are still pending.",
         "sweepFound": "{name} senses {count} living beings.",
@@ -2559,7 +2550,6 @@
         "sweepFoundBodies": "{name} senses {count} bodies.",
         "chooseTarget": "Choose target",
         "rollDamage": "Roll damage",
-        "damageWithoutTarget": "Damage without target",
         "damageReady": "Damage from the {weapon}",
         "suppressiveArea": "Suppressive fire ({name})",
         "suppressiveNote": "Suppressive fire laid down: whoever moves inside the cone has to defend.",

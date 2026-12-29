@@ -97,7 +97,7 @@ export async function sleevingTest (data) {
  */
 export async function markSleevingRolled(message) {
     const doc = new DOMParser().parseFromString(String(message?.content ?? ""), "text/html")
-    const buttons = doc.querySelector(".privateChatButton")
+    const buttons = doc.querySelector(".ownerOnlyControl, .privateChatButton")
     if (!buttons) return null
     const note = doc.createElement("p")
     note.className = "footnote"

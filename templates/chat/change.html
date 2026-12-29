@@ -12,7 +12,7 @@
             <span style="font-size: 14px;">{{localize "ep2e.morph.sleeving.announce.copy.sleeved"}}:<br></span>
             <span><b>{{morphname}}</b></span><br>
         </div>
-        <div class="item privateChatButton horizontal" data-ownerid={{actor.id}}>
+        <div class="item ep-chat-box horizontal ownerOnlyControl" data-actor-uuid="{{actor.uuid}}">
             {{#if (or (and (eq actor.system.additionalSystems.sleeving.ignoreBio true) (eq morphtype "bio"))(and (eq actor.system.additionalSystems.sleeving.ignoreSynth true) (eq morphtype "synth"))(and (eq actor.system.additionalSystems.sleeving.ignoreInfo true) (eq morphtype "info")))}}
                 <button type="button" 
                     class="chatButton resleeve"  
@@ -71,7 +71,7 @@
             <span><b>{{morphname}}</b></span><br>
         </div>
         {{#unless actor.system.additionalSystems.jamming.noIntegration}}
-        <div class="item privateChatButton horizontal" data-ownerid={{actor.id}}>
+        <div class="item ep-chat-box horizontal ownerOnlyControl" data-actor-uuid="{{actor.uuid}}">
             <button type="button"
                 class="chatButton resleeve"
                 data-type = "integration"

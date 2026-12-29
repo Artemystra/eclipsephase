@@ -2057,14 +2057,11 @@ export function detectSleightAttack(context, { damaging }) {
     return {
         targets: field && !field.tracked ? ANY_TARGETS : pushes.has("target") && !selfOnly ? 2 : 1,
         area: false,
-        labelKey: "ep2e.chat.attack.chooseTarget",
-        cursor: PSI_CURSOR,
         sleightName: sleight.name,
         strainFamily: sleight.system.strainFamily ?? "psi",
         willing: context.options?.willing === true || context.options?.willing === "on" || (field?.unresisted === true && !field.tracked),
         ...(selfOnly ? { selfOnly: true, preTargets: [context.actor.uuid] } : {}),
         ...(around.length ? { preTargets: around } : {}),
-        ...(rule === "others" || (field && !field.tracked) ? { refuseSelf: true } : {}),
         ...(sweep ? { sweep: context.ignoresModifiers ? { ...sweep, unmodified: true } : sweep } : {}),
         ...(field ? { field } : {}),
         payload: {
@@ -3459,10 +3456,8 @@ export async function startTouch(rollContext, values) {
                 effect: "touch",
                 targets: 1,
                 area: false,
-                labelKey: "",
                 weaponName: sleight.name,
                 touch: true,
-                cursor: PSI_CURSOR,
                 strainFamily: sleight.system.strainFamily ?? "psi",
                 preTargets: [target],
                 payload: { sleightName: sleight.name, dataset: storable(rollContext.dataset), options: storable(values) }

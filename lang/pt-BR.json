@@ -158,7 +158,6 @@
         "ammoPackNotTaken": "{name} é um pacote de munição: carregue-o numa arma em vez de tomá-lo.",
         "noPlacedToken": "Este ator não está representado por um token posicionado no momento.",
         "npcOnly": "{name} não está disponível para personagens jogadores.",
-        "attackDelivered": "Este ataque já foi aplicado aos seus alvos.",
         "attackNoPayload": "A arma não sabe com qual droga está carregada. Recarregue-a primeiro.",
         "needsGM": "Um GM precisa estar conectado para transferir o efeito."
       },
@@ -2386,12 +2385,6 @@
         "header": "Histórico de doses",
         "copy": "{actor} tomou <strong>{name}</strong> <strong class=\"dose-history-highlight\">{day} vezes</strong> nas <strong class=\"dose-history-highlight\">últimas 24 horas</strong> e <strong class=\"dose-history-highlight\">{week} vezes</strong> nos <strong class=\"dose-history-highlight\">últimos 7 dias</strong>."
       },
-      "targeting": {
-        "fewerTitle": "Menos alvos",
-        "fewerHeadline": "Menos alvos que doses",
-        "fewerCopy": "A arma espalha {max} doses. Tem certeza de que quer selecionar apenas {count} alvos?",
-        "fewerConfirm": "Confirmar"
-      },
       "selectPayload": {
         "header": "Escolher carga",
         "copy": "Que substância esta munição carrega?",
@@ -2500,8 +2493,6 @@
         "done": "Todos os ajustes feitos."
       },
       "attack": {
-        "applyDose": "Aplicar dose aos alvos selecionados",
-        "applyTargets": "Aplicar aos alvos selecionados",
         "targets": "Alvos: {names}",
         "sweepPending": "Todos os alvos afetados devem resistir ao sleight. Os resultados ainda estão pendentes.",
         "sweepFound": "{name} percebe {count} seres vivos.",
@@ -2509,7 +2500,6 @@
         "sweepFoundBodies": "{name} percebe {count} corpos.",
         "chooseTarget": "Escolher alvo",
         "rollDamage": "Rolar dano",
-        "damageWithoutTarget": "Dano sem alvo",
         "damageReady": "Dano de {weapon}",
         "suppressiveArea": "Fogo de supressão ({name})",
         "suppressiveNote": "Fogo de supressão: quem se mover dentro do cone precisa se defender.",

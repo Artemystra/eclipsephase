@@ -158,7 +158,6 @@
         "ammoPackNotTaken": "{name} es un paquete de munición: cárgalo en un arma en lugar de tomarlo.",
         "noPlacedToken": "Este actor no está representado por un token colocado en este momento.",
         "npcOnly": "{name} no está disponible para personajes jugadores.",
-        "attackDelivered": "Este ataque ya se ha aplicado a sus objetivos.",
         "attackNoPayload": "El arma no sabe con qué droga está cargada. Recárgala primero.",
         "needsGM": "Un GM debe estar conectado para transferir el efecto."
       },
@@ -2372,12 +2371,6 @@
         "header": "Historial de dosis",
         "copy": "{actor} tomó <strong>{name}</strong> <strong class=\"dose-history-highlight\">{day} veces</strong> en las <strong class=\"dose-history-highlight\">últimas 24 horas</strong> y <strong class=\"dose-history-highlight\">{week} veces</strong> en los <strong class=\"dose-history-highlight\">últimos 7 días</strong>."
       },
-      "targeting": {
-        "fewerTitle": "Menos objetivos",
-        "fewerHeadline": "Menos objetivos que dosis",
-        "fewerCopy": "El arma reparte {max} dosis. ¿Seguro que quieres seleccionar solo {count} objetivos?",
-        "fewerConfirm": "Confirmar"
-      },
       "selectPayload": {
         "header": "Elegir carga",
         "copy": "¿Qué sustancia lleva esta munición?",
@@ -2486,8 +2479,6 @@
         "done": "Todos los ajustes hechos."
       },
       "attack": {
-        "applyDose": "Aplicar dosis a los objetivos seleccionados",
-        "applyTargets": "Aplicar a los objetivos seleccionados",
         "targets": "Objetivos: {names}",
         "sweepPending": "Todos los objetivos afectados deben resistir el sleight. Los resultados aún están pendientes.",
         "sweepFound": "{name} percibe {count} seres vivos.",
@@ -2495,7 +2486,6 @@
         "sweepFoundBodies": "{name} percibe {count} cuerpos.",
         "chooseTarget": "Elegir objetivo",
         "rollDamage": "Tirar daño",
-        "damageWithoutTarget": "Daño sin objetivo",
         "damageReady": "Daño de {weapon}",
         "suppressiveArea": "Fuego de supresión ({name})",
         "suppressiveNote": "Fuego de supresión: quien se mueva dentro del cono debe defenderse.",

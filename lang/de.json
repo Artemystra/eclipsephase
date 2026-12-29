@@ -161,7 +161,6 @@
         "ammoPackNotTaken": "{name} ist ein Munitionspack: Lade es in eine Waffe, statt es einzunehmen.",
         "noPlacedToken": "Dieser Actor wird gerade von keinem platzierten Token repräsentiert.",
         "npcOnly": "{name} steht Spielercharakteren nicht zur Verfügung.",
-        "attackDelivered": "Dieser Angriff wurde bereits auf seine Ziele angewendet.",
         "attackNoPayload": "Die Waffe weiß nicht, mit welcher Droge sie geladen ist. Lade sie zuerst nach.",
         "needsGM": "Ein GM muss verbunden sein, um die Wirkung zu übertragen."
       },
@@ -2412,12 +2411,6 @@
         "header": "Dosis-Verlauf",
         "copy": "{actor} hat <strong>{name}</strong> in den <strong class=\"dose-history-highlight\">letzten 24 Stunden {day}-mal</strong> und in den <strong class=\"dose-history-highlight\">letzten 7 Tagen {week}-mal</strong> genommen."
       },
-      "targeting": {
-        "fewerTitle": "Weniger Ziele",
-        "fewerHeadline": "Weniger Ziele als Dosen",
-        "fewerCopy": "Die Waffe verteilt {max} Dosen. Willst du wirklich nur {count} Ziele auswählen?",
-        "fewerConfirm": "Bestätigen"
-      },
       "selectPayload": {
         "header": "Ladung wählen",
         "copy": "Welchen Wirkstoff trägt diese Munition?",
@@ -2526,8 +2519,6 @@
         "done": "Alle Anpassungen erledigt."
       },
       "attack": {
-        "applyDose": "Dosis auf ausgewählte Ziele anwenden",
-        "applyTargets": "Auf ausgewählte Ziele anwenden",
         "targets": "Ziele: {names}",
         "sweepPending": "Alle betroffenen Ziele müssen dem Sleight widerstehen. Die Ergebnisse stehen noch aus.",
         "sweepFound": "{name} nimmt {count} Lebewesen wahr.",
@@ -2535,7 +2526,6 @@
         "sweepFoundBodies": "{name} nimmt {count} Körper wahr.",
         "chooseTarget": "Ziel wählen",
         "rollDamage": "Schaden würfeln",
-        "damageWithoutTarget": "Schaden ohne Ziel",
         "damageReady": "Schaden durch {weapon}",
         "suppressiveArea": "Sperrfeuer ({name})",
         "suppressiveNote": "Sperrfeuer gelegt: Wer sich im Kegel bewegt, muss sich verteidigen.",

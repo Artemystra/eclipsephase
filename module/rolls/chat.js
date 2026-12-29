@@ -53,8 +53,10 @@ export async function playerVision(html){
 }
 
 /**
- * Hides Buttons & Owner info from other players that are restricte from using them
- * @param {*} html 
+ * Hides what a card offers only to an actor's owners, or only to everyone else, from those it is not
+ * for. Cards posted before 3.0.5 name the actor by id instead of uuid.
+ * @param {HTMLElement} html - The card's markup
+ * @returns {Promise<void>}
  */
 export async function ownerVision(html){ 
     for(const button of html.querySelectorAll(".privateChatButton")){

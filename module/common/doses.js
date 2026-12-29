@@ -591,7 +591,6 @@ export async function forceDose(actor, item, systemOptions = {}) {
         effect: "dose",
         targets: 1,
         area: false,
-        labelKey: "ep2e.chat.attack.applyDose",
         weaponName: item.name,
         effectInfo: { label: game.i18n.localize("ep2e.chat.defence.doseInfo"), text: item.name, uuid: item.uuid },
         cursor: DOSE_CURSOR,
@@ -727,7 +726,7 @@ export function registerChemicalAttacks() {
       const payload = weaponPayload(context.actor, context.weapon?.weapon);
       const effectInfo = payload ? { label: game.i18n.localize("ep2e.chat.defence.payloadLabel"), text: payload.name, uuid: payload.data?.origin ?? "" } : null;
       const targets = attackTargetCount(context.weapon?.weapon, context.options ?? {});
-      return { targets, area: false, within: targets > 1 ? 1 : null, payload, labelKey: "ep2e.chat.attack.applyDose", ...(effectInfo ? { effectInfo } : {}) };
+      return { targets, area: false, payload, ...(effectInfo ? { effectInfo } : {}) };
     },
     ready(attack) {
       if (attack.payload?.data) return true;

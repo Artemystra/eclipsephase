@@ -953,7 +953,7 @@ async function renderTemplate(templatePath, data) {
   const source = readTemplate(templatePath);
   if (source === null) return "";
   registerReferencedPartials(source);
-  return getHandlebars().compile(source)(data);
+  return getHandlebars().compile(source)(data, { allowProtoMethodsByDefault: true, allowProtoPropertiesByDefault: true });
 }
 
 /**

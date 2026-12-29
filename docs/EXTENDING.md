@@ -865,10 +865,9 @@ one that is not, and between equals the higher die wins, a tie going to the defe
 card keeps its pool controls until the first target has defended. A defender who wins against a
 sleight with a critical success is noted as having locked the async out (2.8.5): the async gets an
 ActiveEffect flagged `psiLockOut: { targetUuid, attackId }`, listed among the running effects of the
-time panel, where the GM may end it. Target pickers for sleights refuse that mind before and after
-the roll, a pool point that turns the defence lifts the lock again, and the async's recharge
-(`eclipsephase.postRest`) ends all of them. `lockedOutOf(actor, target)` in `module/rolls/psi.js`
-answers whether one holds.
+time panel, where the GM may end it. The target picker for sleights refuses that mind, a pool point
+that turns the defence lifts the lock again, and the async's recharge (`eclipsephase.postRest`) ends
+all of them. `lockedOutOf(actor, target)` in `module/rolls/psi.js` answers whether one holds.
 
 Defence cards, defence rolls and the damage card are seen as the attack card was:
 `api.attacks.followUpVisibility(attackCard, targets)` is public for a public attack, and otherwise
@@ -882,22 +881,19 @@ What the hit brings is registered:
 game.eclipsephase.api.attacks.registerAttackEffect("my-module.net", {
   detect(rollContext) {            // at preRoll: does this roll carry the effect?
     if (!rollContext.weapon?.weapon?.getFlag("my-module", "net")) return null;
-    return { targets: 1, area: false, labelKey: "my-module.applyNet", effectLabel: "", payload: {},
+    return { targets: 1, area: false, effectLabel: "", payload: {},
       effectInfo: { label: "Net", text: "Sticky net", uuid: "" },   // optional: the card's box, "label: text", an info icon opening uuid read-only
-      cursor: { icon: "fa-spider-web" },       // optional: icon, color, markColor; the crosshair otherwise
-      within: null,                             // optional: picker distance for several targets
-      unsuitable: ["infomorph"],                // optional: target kinds it cannot strike
       willing: false };                         // optional: land without defence cards
   },
-  ready(attack) { return true; },              // optional, before picking: false refuses
-  async beforeDelivery(attack) { return true; }, // optional, after picking: false refuses
+  ready(attack) { return true; },              // optional, before delivery: false refuses
+  async beforeDelivery(attack) { return true; }, // optional, after ready: false refuses, e.g. once nothing is left to spend
   async resolve(attack, target, outcome, { byPool, defenceId, kind }) {}
 });
 ```
 
 The attack travels in `flags.eclipsephase.roll.targetedAttack` on the attack card:
-`{ id, effect, actorUuid, weaponName, defence, area, targets, within, unsuitable, willing, payload,
-labelKey, effectLabel, effectInfo, cursor, preTargets, delivered, targetNames, roll, messageId }`.
+`{ id, effect, actorUuid, weaponName, defence, area, targets, unsuitable, willing, payload,
+effectLabel, effectInfo, cursor, preTargets, delivered, targetNames, roll, messageId }`.
 `effectInfo` takes the place of `effectLabel` in the defence card's box when given: "label: text",
 with an info icon that opens the item at `uuid` in a sheet nobody can edit (`api.ui` has no call for
 it; a card button of your own can use the same class `ep-effect-info` with `data-uuid`). A
@@ -905,6 +901,9 @@ munition's payload shows as "Payload: <substance>", a forced dose as "Dose: <dru
 stands for any number. `defence` is `"ranged"`, `"melee"` or `"will"`. `preTargets` lists the actor
 uuids picked in the dialog. A caller can set an attack up itself through
 `dataset.contextFlags.targetedAttack`, as `forceDose` does; its dialog picks targets the same way.
+There `cursor` (`icon`, `color`, `markColor`; the crosshair otherwise) and `unsuitable` shape that
+picking. `api.attacks.applyTargetedAttack(message, targets)` delivers an attack card's attack to
+actors of your choice, once; since 3.0.5 it takes the actors themselves and opens no picker.
 `resolve` runs where the defence settles; `outcome` is `"hit"`, `"half"` or `"none"`, `kind` how the
 target defended (`"dodge"`, `"parry"`, `"will"`, `"yield"` or `"willing"`), and with `byPool` it
 should undo what the earlier outcome did first.
@@ -913,11 +912,11 @@ should undo what the earlier outcome did first.
 
 `api.actors.targetKinds(actor)` names what an actor counts as when picked: `"biomorph"`,
 `"synthmorph"` or `"infomorph"` by its morph, `"bot"`, `"vehicle"` or `"animal"` for an NPC that is one,
-and `"cyberbrain"` as well when its body runs one. An attack's `unsuitable` lists the kinds it
-cannot strike; the picker refuses those with a notice, before the roll and after it alike.
+and `"cyberbrain"` as well when its body runs one. The `unsuitable` of an attack
+a caller sets up lists the kinds it cannot strike; the picker refuses those with a notice.
 `api.attacks.unsuitableTarget(actor, unsuitable)` returns that notice, or `null`. A psi-gamma
 sleight cannot strike a synthmorph, an infomorph, a bot or a vehicle, and takes -30 against a
-cyberbrain picked before the roll (once the roll has landed, the modifier can no longer apply).
+cyberbrain.
 
 ### Landing rules (2.8.5)
 
