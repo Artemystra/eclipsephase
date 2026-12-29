@@ -744,7 +744,7 @@ async function prepareRollCheck(dataset, actorModel, actorWhole, weaponSelected,
     const rollContext = {
         dataset, actor: actorWhole, actorModel, rolledFrom, roll, weapon: weaponSelected ?? null,
         rollType: roll.type, sections: [], cancelReason: null,
-        options: null, task: null, pool: null, modifiers: [], itemData: null, flags: { ...(dataset.contextFlags ?? {}) },
+        options: null, task: null, pool: null, modifiers: [], ignoresModifiers: false, itemData: null, flags: { ...(dataset.contextFlags ?? {}) },
         outputData: null, message: null, blind: false, rollMode: null
     }
 
@@ -773,7 +773,6 @@ async function prepareRollCheck(dataset, actorModel, actorWhole, weaponSelected,
  */
 async function finishRollCheck(prepared, values, systemOptions) {
     const { dataset, actorModel, actorWhole, weaponSelected, rolledFrom, roll, rollContext, pool } = prepared
-    let proceed
     let options = {}
 
     if (roll.type === "psi" && await psi.startTouch(rollContext, values))
@@ -792,6 +791,10 @@ async function finishRollCheck(prepared, values, systemOptions) {
     if (dataset.favorDifficultyLocked) {
         options.favorMod = Number(dataset.favorDifficultyModifier) || 0;
     }
+
+    if (rolledFrom === "rangedWeapon" && await refuseWithoutAmmo(actorWhole, weaponSelected, options.attackMode)) return
+
+    if (options.attackMode === "suppressive") options.usePool = ""
 
     let numberOfTargets = 1
     if(options.numberOfTargets) numberOfTargets = parseInt(options.numberOfTargets);
@@ -817,7 +820,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
             const perceived = await rollBlindPerceive(actorWhole)
             if (perceived === null) return
             if (!perceived && await rollBlindAttack(actorWhole, weaponSelected?.weaponName ?? dataset.name, rollVisibility(options, dataset, actorWhole))) {
-                if (rolledFrom === "rangedWeapon" && await checkAmmo(actorWhole, weaponSelected, options.attackMode) === "cancel") return
+                if (rolledFrom === "rangedWeapon") await spendAmmo(actorWhole, weaponSelected, options.attackMode)
                 continue
             }
         }
@@ -849,15 +852,17 @@ async function finishRollCheck(prepared, values, systemOptions) {
         if(psi.raisesInfection(roll.type, rolledFrom) && psi.catchesInfection(actorWhole))
             options.totalInfection = await psi.infectionUpdate(actorWhole, options)
 
-        if(activePoolChoice != "poolIgnore" && activePoolChoice != "flexIgnore")
+        const ignoresModifiers = activePoolChoice === "poolIgnore" || activePoolChoice === "flexIgnore"
+        if(!ignoresModifiers)
             addTaskModifiers(actorWhole, actorModel, options, task, roll.type, rolledFrom, weaponSelected, rollScope(dataset, rolledFrom))
 
         rollContext.options = options
         rollContext.task = task
         rollContext.pool = activePool
         rollContext.modifiers = []
+        rollContext.ignoresModifiers = ignoresModifiers
         Hooks.callAll("eclipsephase.preRoll", rollContext)
-        for(const modifier of rollContext.modifiers){
+        for(const modifier of ignoresModifiers ? [] : rollContext.modifiers){
             if(modifier instanceof TaskRollModifier) task.addModifier(modifier)
             else if(modifier?.text) task.addModifier(new TaskRollModifier(modifier.text, modifier.value, modifier.comment))
         }
@@ -895,12 +900,10 @@ async function finishRollCheck(prepared, values, systemOptions) {
         const { blind, recipientList } = rollVisibility(options, dataset, actorWhole)
 
         if(rolledFrom === "rangedWeapon")
-        proceed = await checkAmmo(actorWhole, weaponSelected, options.attackMode)
+        await spendAmmo(actorWhole, weaponSelected, options.attackMode)
         else if (rolledFrom === "grenade")
         await spendGrenade(actorWhole, weaponSelected)
 
-        if(proceed === "cancel")
-            return
         rollResult = await rollToChat(dataset, outputData, TASK_RESULT_TEMPLATE, diceRoll, actingPerson, recipientList, blind)
 
         rollContext.outputData = outputData
@@ -1141,7 +1144,7 @@ function markUnderSuppression(task, from) {
 
 // The attack dialog's fields that still count under suppressive fire: the mode, the distance, what
 // the damage depends on, and how the roll is shown. Every other field is a modifier the fire ignores
-// (Core p.207) - a pool point spent before the roll included; one spent on the card still counts.
+// (Core p.207) - a pool point before the roll included, so none is spent; one spent on the card still counts.
 const SUPPRESSIVE_FIELDS = new Set(["attackMode", "range", "vacuum", "biomorphTarget", "ammoEffect", "rollMode", "preTargets", "measuredRanges", "placedArea"]);
 
 /**
@@ -1328,7 +1331,7 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
     if (rolledFrom === "ccWeapon" && targetsUnder(options, "prone"))
         task.addModifier(new TaskRollModifier("ep2e.roll.announce.combat.melee.proneTarget", 20))
     if (options.inMelee) {
-        if (weaponTraits.automatedEffects.long){
+        if (weaponTraits?.automatedEffects?.long){
             modValue = -30
         }
         else{
@@ -1566,47 +1569,45 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
 
 }
 
-async function checkAmmo(actorWhole, weaponSelected, attackMode){
-
-    let updateAmmo
-    let ammoUpdate = [] 
+/**
+ * The rounds a ranged weapon has left after an attack in the given mode.
+ * @param {Object} weaponSelected - What weaponPreparation returned
+ * @param {String} attackMode - The mode chosen in the dialog
+ * @returns {Number} The rounds left; negative when the weapon holds too few, NaN for a mode that fires none
+ */
+function ammoAfter(weaponSelected, attackMode) {
     const multiShot = Number(weaponSelected.weaponTraits.additionalEffects.multiShot ? weaponSelected.weaponTraits.additionalEffects.multiShot.number : 1)
+    return weaponSelected.currentAmmo - ATTACK_MODES[attackMode]?.rounds * multiShot
+}
 
-    const rounds = ATTACK_MODES[attackMode]?.rounds
-    if (rounds) {
-        updateAmmo = weaponSelected.currentAmmo - (rounds * multiShot);
-    }
-    //Rolls only if the weapon has enough amunition & updates the ammo accordingly
-    if (updateAmmo>=0){
-    
-        ammoUpdate.push({
-            "_id" : weaponSelected.weaponID,
-            "system.ammoMin": updateAmmo
-        });
-    
-        //This updates the items ammunition
-        actorWhole.updateEmbeddedDocuments("Item", ammoUpdate);
-    }
-    
-    else {
-    
-        let message = {}
+/**
+ * Refuses an attack the weapon holds too few rounds for, telling the user to reload.
+ * @param {Actor} actorWhole - The attacker
+ * @param {Object} weaponSelected - What weaponPreparation returned
+ * @param {String} attackMode - The mode chosen in the dialog
+ * @returns {Promise<Boolean>} True when the attack is refused
+ */
+async function refuseWithoutAmmo(actorWhole, weaponSelected, attackMode) {
+    if (ammoAfter(weaponSelected, attackMode) >= 0) return false
+    const content = await foundry.applications.handlebars.renderTemplate(WEAPON_DAMAGE_OUTPUT, {
+        type: "reload",
+        copy: "ep2e.roll.announce.combat.ranged.reloadNeeded",
+        weaponName: weaponSelected.weaponName,
+        ammoLoadedName: weaponSelected.weapon.system.ammoSelected.name
+    })
+    ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: actorWhole }), content, whisper: [game.user._id] })
+    return true
+}
 
-        message.type = "reload";
-        message.copy = "ep2e.roll.announce.combat.ranged.reloadNeeded";
-        message.weaponName = weaponSelected.weaponName;
-        message.ammoLoadedName = weaponSelected.weapon.system.ammoSelected.name
-    
-        let html = await foundry.applications.handlebars.renderTemplate(WEAPON_DAMAGE_OUTPUT, message)
-    
-        ChatMessage.create({
-            speaker: ChatMessage.getSpeaker({actor: actorWhole}),
-            content: html,
-            whisper: [game.user._id]
-        })
-
-        return "cancel"
-    }
+/**
+ * Takes the rounds an attack fires out of the weapon.
+ * @param {Actor} actorWhole - The attacker
+ * @param {Object} weaponSelected - What weaponPreparation returned
+ * @param {String} attackMode - The mode chosen in the dialog
+ * @returns {Promise<Item[]>} The updated weapon
+ */
+function spendAmmo(actorWhole, weaponSelected, attackMode) {
+    return actorWhole.updateEmbeddedDocuments("Item", [{ _id: weaponSelected.weaponID, "system.ammoMin": ammoAfter(weaponSelected, attackMode) }])
 }
 
 /**

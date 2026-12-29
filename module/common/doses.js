@@ -584,6 +584,7 @@ export async function forceDose(actor, item, systemOptions = {}) {
     key: "melee",
     type: "skill",
     rollvalue: actor.system.skillsVig?.melee?.roll ?? 0,
+    specname: actor.system.skillsVig?.melee?.specname ?? "",
     pooltype: "Vigor",
     contextFlags: {
       targetedAttack: {

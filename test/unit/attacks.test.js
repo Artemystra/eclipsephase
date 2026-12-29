@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { registerTargetedAttackHooks, applyTargetedAttack, defenceGroups, rollDefence, rollRemainingDefences, defenceOutcome, unsuitableTarget } from "../../module/rolls/attacks.js";
+import { registerTargetedAttackHooks, applyTargetedAttack, defenceGroups, rollDefence, rollRemainingDefences, defenceDataset, defenceOutcome, unsuitableTarget } from "../../module/rolls/attacks.js";
 import { targetKinds, CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { registerChemicalAttacks, registerDoseHooks, forceDose, chemicalPayload, activeDoseFor, DOSE_CURSOR } from "../../module/common/doses.js";
 import { chemicalDoses, weaponPreparation, forceableDrugs } from "../../module/common/weapon-functions.js";
@@ -479,6 +479,20 @@ describe("forcing a drug on someone in melee", () => {
     const roll = createdMessages.filter(message => message.getFlag?.("eclipsephase", "roll")?.attackDefence).at(-1);
 
     expect(roll.getFlag("eclipsephase", "taskCard").data.modifiers).toContainEqual(expect.objectContaining({ text: "ep2e.roll.announce.combat.fullDefense" }));
+  });
+
+  test("checks rolled from a card or a drug offer the skill's specialization, as the sheet does", async () => {
+    const actor = attacker();
+    await actor.update({ "system.skillsVig.melee.specname": "Needles", "system.skillsVig.fray.specname": "Dodge" });
+    const offered = [];
+    Hooks.on("eclipsephase.preRoll", context => { offered.push(context.dataset.specname); });
+
+    await lunge(actor, 5);
+
+    expect(offered).toEqual(["Needles"]);
+    expect(defenceDataset(actor, { defence: "melee" }, "parry").specname).toBe("Needles");
+    expect(defenceDataset(actor, { defence: "melee" }, "dodge").specname).toBe("Dodge");
+    expect(defenceDataset(target("Ana"), { defence: "ranged" }, "dodge").specname).toBe("");
   });
 
   test("a successful parry keeps the dose out, a failed dodge lets it in", async () => {

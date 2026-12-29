@@ -2065,7 +2065,7 @@ export function detectSleightAttack(context, { damaging }) {
         ...(selfOnly ? { selfOnly: true, preTargets: [context.actor.uuid] } : {}),
         ...(around.length ? { preTargets: around } : {}),
         ...(rule === "others" || (field && !field.tracked) ? { refuseSelf: true } : {}),
-        ...(sweep ? { sweep } : {}),
+        ...(sweep ? { sweep: context.ignoresModifiers ? { ...sweep, unmodified: true } : sweep } : {}),
         ...(field ? { field } : {}),
         payload: {
             armorUsed: sleightArmor(sleight),
@@ -2921,13 +2921,15 @@ export function sweepSize(actor) {
 /**
  * What the async's roll loses or gains against one body: what the sweep's strain family counts
  * against such a body (psi: -30 each for a cyberbrain and an animal), -30 for hiding from the
- * sense, Psi Camouflage -10 per level, and the body's size as against a ranged attack.
- * @param {Object} sweep - sense, range and family
+ * sense, Psi Camouflage -10 per level, and the body's size as against a ranged attack. A roll that
+ * ignores all modifiers takes none of them.
+ * @param {Object} sweep - sense, range and family; unmodified when the roll ignores all modifiers
  * @param {Actor} target - The body
  * @param {Actor|null} [async] - The async, whose Zoosemiotics spares the animal's cost
  * @returns {Number} The modifier
  */
 export function sweepModifier(sweep, target, async = null) {
+    if (sweep?.unmodified) return 0;
     const family = getStrainFamily(sweep?.family ?? "psi").targeting.modifiers(target, targetKinds(target), async).reduce((sum, modifier) => sum + (Number(modifier.value) || 0), 0);
     const hidden = hiddenFrom(target, sweep?.sense) ? SWEEP_SCRAMBLE_MODIFIER : 0;
     const camouflage = Number(target?.system?.mods?.psiCamouflageMod) || 0;
@@ -3450,6 +3452,7 @@ export async function startTouch(rollContext, values) {
         key: "melee",
         type: "skill",
         rollvalue: actor.system.skillsVig?.melee?.roll ?? 0,
+        specname: actor.system.skillsVig?.melee?.specname ?? "",
         pooltype: "Vigor",
         contextFlags: {
             targetedAttack: {

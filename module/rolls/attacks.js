@@ -644,13 +644,14 @@ export function defenceDataset(actor, attack, kind) {
     return { type: "skill", key: `system.aptitudes.${aptitude}.value`, apttype: aptitude, name: game.i18n.localize(actor.system.aptitudes?.[aptitude]?.name ?? aptitude.toUpperCase()), rollvalue: attack.payload?.halveWill ? Math.floor(will / 2) : will, pooltype: pool, defence: true };
   }
   if (kind === "parry") {
-    return { type: "skill", key: "melee", name: game.i18n.localize("ep2e.skills.vigorSkills.melee"), rollvalue: actor.system.skillsVig?.melee?.roll ?? 0, pooltype: "Vigor", defence: true };
+    return { type: "skill", key: "melee", name: game.i18n.localize("ep2e.skills.vigorSkills.melee"), rollvalue: actor.system.skillsVig?.melee?.roll ?? 0, specname: actor.system.skillsVig?.melee?.specname ?? "", pooltype: "Vigor", defence: true };
   }
   return {
     type: "skill",
     key: "fray",
     name: game.i18n.localize("ep2e.skills.vigorSkills.fray"),
     rollvalue: actor.system.skillsVig?.fray?.roll ?? 0,
+    specname: actor.system.skillsVig?.fray?.specname ?? "",
     pooltype: "Vigor",
     frayMelee: attack.defence === "melee",
     dodgeCover: attack.defence === "ranged" && attack.area === true,

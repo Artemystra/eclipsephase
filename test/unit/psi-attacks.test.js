@@ -655,6 +655,8 @@ describe("Ego Sense: the bodies around the async resist, and it finds those who 
     const pushed = detectSleightAttack(context("range"), { damaging: false });
     expect([plain.sweep.range, reach(plain.payload.landing.changes, "egoSense")]).toEqual([10, 10]);
     expect([pushed.sweep.range, reach(pushed.payload.landing.changes, "egoSense")]).toEqual([20, 20]);
+    expect(plain.sweep.unmodified).toBeUndefined();
+    expect(detectSleightAttack({ ...context(""), ignoresModifiers: true }, { damaging: false }).sweep.unmodified).toBe(true);
     expect(Array.from(caster.items.get("ego1").effects).flatMap(effect => effect.changes ?? effect.system?.changes ?? []).find(change => change.key.endsWith("egoSense")).value).toBe(true);
 
     const marker = { key: "system.mods.other", type: "add", value: "5" };
@@ -673,6 +675,7 @@ describe("Ego Sense: the bodies around the async resist, and it finds those who 
     expect(sweepModifier(sweep, body("Pod", { extra: [BRAIN] }))).toBe(-30);
     expect(sweepModifier(sweep, scrambled(body("Hider")))).toBe(-30);
     expect(sweepModifier(sweep, scrambled(body("Both", { extra: [BRAIN] })))).toBe(-60);
+    expect(sweepModifier({ ...sweep, unmodified: true }, scrambled(body("Both", { extra: [BRAIN] })))).toBe(0);
     expect(loadPackItem("psi-sleights/Scramble_SQumYJLzfuFUMQ2E.json").effects[0].system.changes[0].key).toBe("system.additionalSystems.hiddenFrom.egoSense");
   });
 

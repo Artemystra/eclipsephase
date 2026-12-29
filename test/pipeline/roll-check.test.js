@@ -769,6 +769,114 @@ describe("a drug option that applies on its own", () => {
   });
 });
 
+describe("Ignore All Modifiers", () => {
+  beforeEach(() => { resetWorld(); resetRegistry(); });
+
+  /**
+   * Rolls Infiltrate with every kind of modifier on it: a wound, the global one and one a hook adds.
+   * @param {String} usePool - The pool choice of the dialog
+   * @param {Number} vigor - The Vigor points at hand
+   * @returns {Promise<Object>} labels of the card's modifiers, what the hook saw, and the points left
+   */
+  async function rolledWith(usePool, vigor = 2) {
+    const actor = makeActor({ type: "character", system: { physical: { wounds: 1 }, pools: { vigor: { value: vigor } } } });
+    let seen = null;
+    Hooks.on("eclipsephase.preRoll", context => {
+      seen = context.ignoresModifiers;
+      context.modifiers.push({ text: "x.fromHook", value: -30 });
+    });
+    seedRolls([42]);
+    await RollCheck(skillDataset(), actor.system, actor, { skipDialog: true, presetOptions: plainDialogAnswer({ usePool, globalMod: -10 }) }, null, "skill");
+    const card = global.__ep.createdMessages.at(-1);
+    return { labels: (card.getFlag("eclipsephase", "taskCard").data.modifiers ?? []).map(modifier => modifier.text), seen, left: actor.system.pools.vigor.value };
+  }
+
+  test("skips what a hook adds as well as the system's own, and tells the hook", async () => {
+    expect(await rolledWith("poolIgnore")).toEqual({ labels: [], seen: true, left: 1 });
+  });
+
+  test("any other choice keeps them all", async () => {
+    const { labels, seen } = await rolledWith("");
+
+    expect(labels).toEqual(expect.arrayContaining(["ep2e.roll.announce.global", "ep2e.roll.announce.woundModifier", "x.fromHook"]));
+    expect(seen).toBe(false);
+  });
+
+  test("without a point to pay for it, the modifiers count", async () => {
+    const { labels, seen } = await rolledWith("poolIgnore", 0);
+
+    expect(labels).toContain("x.fromHook");
+    expect(seen).toBe(false);
+  });
+});
+
+describe("firing a weapon", () => {
+  beforeEach(() => { resetWorld(); resetRegistry(); });
+
+  /**
+   * Fires a rifle holding the given rounds, with a Vigor point put into the roll.
+   * @param {Number} rounds - The rounds loaded
+   * @param {Object} answer - The dialog's further values
+   * @param {String[]} [statuses] - Conditions the shooter is under
+   * @returns {Promise<Object>} rounds and vigor left, and the roll cards posted
+   */
+  async function fire(rounds, answer, statuses = []) {
+    const actor = makeActor({
+      type: "character",
+      system: { pools: { vigor: { value: 2 } } },
+      items: [{ _id: "gun1", name: "Rifle", type: "rangedWeapon", system: { active: true, ammoMin: rounds, ammoSelected: { name: "Standard" } } }]
+    });
+    actor.statuses = new Set(statuses);
+    const weapon = {
+      weapon: actor.items.get("gun1"), weaponID: "gun1", weaponName: "Rifle", weaponDamage: "2d10", weaponType: "ranged", rolledFrom: "rangedWeapon",
+      currentAmmo: rounds, weaponTraits: { additionalEffects: {}, automatedEffects: {}, confirmationEffects: {} }, weaponMode: "1"
+    };
+    seedRolls([42]);
+    await RollCheck(skillDataset({ name: "Guns", key: "guns" }), actor.system, actor, { skipDialog: true, presetOptions: plainDialogAnswer({ usePool: "pool", smartlink: true, preTargets: false, ...answer }) }, weapon, "rangedWeapon");
+    const cards = global.__ep.createdMessages.filter(message => message.flags?.eclipsephase?.roll);
+    return { rounds: actor.items.get("gun1").system.ammoMin, vigor: actor.system.pools.vigor.value, cards };
+  }
+
+  test("a weapon with too few rounds is refused before a pool point is spent or a die is rolled", async () => {
+    const { rounds, vigor, cards } = await fire(2, { attackMode: "burst" });
+
+    expect([rounds, vigor, cards.length]).toEqual([2, 2, 0]);
+    expect(global.__ep.createdMessages).toHaveLength(1);
+    expect(global.__ep.createdMessages[0].content).toContain("ep2e.roll.announce.combat.ranged.reloadNeeded");
+  });
+
+  test("a blinded shooter with an empty weapon is refused before the Perceive Test", async () => {
+    const { cards } = await fire(0, { attackMode: "single" }, ["blinded"]);
+
+    expect(cards).toHaveLength(0);
+    expect(global.__ep.createdMessages).toHaveLength(1);
+  });
+
+  test("the last rounds can still be fired, and cost what the mode fires", async () => {
+    const { rounds, vigor, cards } = await fire(3, { attackMode: "burst" });
+
+    expect([rounds, vigor, cards.length]).toEqual([0, 1, 1]);
+  });
+
+  test.each(["pool", "poolIgnore"])("suppressive fire spends no point on the greyed-out choice %s, and keeps range and wounds", async usePool => {
+    const { rounds, vigor, cards } = await fire(30, { attackMode: "suppressive", usePool, range: "range", globalMod: 20 });
+
+    expect([rounds, vigor]).toEqual([10, 2]);
+    expect(cards[0].flags.eclipsephase.taskCard.data.modifiers.map(modifier => modifier.text)).toEqual(["ep2e.roll.announce.combat.ranged.range"]);
+  });
+
+  test("the guns dialog without a weapon rolls with everything ticked, in melee at -10", async () => {
+    const actor = makeRoller();
+    seedRolls([42]);
+    const ticked = { attackMode: null, inMelee: true, running: true, coverAttacker: true, superiorPosition: true, calledShot: true, prone: true, hiddenDefender: true, aim: "quick", size: "s", range: "pointBlank", coverDefender: "minor", visualImpairment: "minor", ammoEffect: "ammoSkillModifier" };
+
+    await RollCheck(skillDataset({ name: "Guns", key: "guns" }), actor.system, actor, { skipDialog: true, presetOptions: plainDialogAnswer(ticked) }, null, null);
+
+    const { modifiers } = global.__ep.createdMessages[0].flags.eclipsephase.taskCard.data;
+    expect(modifiers.find(modifier => modifier.text === "ep2e.roll.announce.combat.ranged.inMelee").value).toMatch(/10/);
+  });
+});
+
 describe("the fields of the roll dialogs", () => {
   test("every field a roll dialog names is one the roll reads, so none is silently ignored", () => {
     const fs = require("fs");
