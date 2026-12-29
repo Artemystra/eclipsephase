@@ -1619,6 +1619,8 @@
           "growingModifierTip": "Somado a todas as ações a cada intervalo, p. ex. -5 por hora",
           "incapacitates": "Incapacita ao atingir DUR",
           "incapacitatesTip": "Incapacitado quando o modificador crescente atinge a Durabilidade do alvo",
+          "blocksPsi": "Bloqueia psi",
+          "blocksPsiTip": "Sem sleights enquanto uma dose durar, sem teste",
           "healing": "Diálogo de cura",
           "healingTip": "Enquanto uma dose durar, o diálogo de cura começa com este adicional",
           "harm": "Dano",

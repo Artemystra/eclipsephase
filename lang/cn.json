@@ -1618,6 +1618,8 @@
           "growingModifierTip": "每个间隔叠加到所有行动上，例如每小时 -5",
           "incapacitates": "达到 DUR 时失能",
           "incapacitatesTip": "递增修正达到目标的耐久度时失能",
+          "blocksPsi": "封锁灵能",
+          "blocksPsiTip": "剂量生效期间无法使用灵能技巧，无需检定",
           "healing": "治疗对话框",
           "healingTip": "剂量生效期间，治疗对话框默认选中此附加项",
           "harm": "伤害",

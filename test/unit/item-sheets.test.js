@@ -124,6 +124,20 @@ describe("item sheets on the raster", () => {
   });
 });
 
+describe("what an item sheet offers", () => {
+  test("no item sheet shows a die, as none of them rolls", async () => {
+    for (const type of ["id", "vehicle", "drug", "aspect", "rangedWeapon"]) {
+      const form = await renderSheet(makeItem({ type, system: { chassisType: "animal" } }));
+      expect(form.querySelector(".task-check, .roll-label")).toBeNull();
+    }
+  });
+
+  test("a drug can be set to block psi", async () => {
+    const box = async blocksPsi => (await renderSheet(makeItem({ type: "drug", system: { blocksPsi } }))).querySelector('input[type="checkbox"][name="system.blocksPsi"]');
+    expect([(await box(false)).checked, (await box(true)).checked]).toEqual([false, true]);
+  });
+});
+
 describe("the sheet of a Know or Field skill", () => {
   test.each(["knowSkill", "specialSkill"])("a %s asks for its aptitude, but not on a Threat, which rolls on the points alone", async type => {
     const asks = async onThreat => (await renderSheet(makeItem({ type }), { onThreat })).querySelector('[name="system.aptitude"]') !== null;

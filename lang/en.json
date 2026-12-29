@@ -1650,6 +1650,8 @@
           "growingModifierTip": "Added to all actions every interval, e.g. -5 per hour",
           "incapacitates": "Incapacitates at DUR",
           "incapacitatesTip": "Incapacitated once the growing modifier reaches the target's Durability",
+          "blocksPsi": "Blocks Psi",
+          "blocksPsiTip": "No sleights while a dose runs, without a check",
           "healing": "Healing Dialog",
           "healingTip": "While a dose runs, the healing dialog starts on this addition",
           "harm": "Damage",

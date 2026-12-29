@@ -1001,7 +1001,7 @@ async function applyFailure(actor, effect, dose) {
 async function applySuccess(actor, effect, dose) {
   const penalty = Number(dose.useCheck.successPsiPenalty) || 0;
   if (!penalty) return;
-  await effect.update({ "flags.eclipsephase.dose.blocksPsi": false, "flags.eclipsephase.dose.psiPenalty": penalty });
+  await effect.update({ "flags.eclipsephase.dose.psiPenalty": penalty });
 }
 
 /**
@@ -1009,12 +1009,13 @@ async function applySuccess(actor, effect, dose) {
  * the player's to roll from its card and is not undone here.
  * @param {Actor} actor - The actor the dose is on
  * @param {ActiveEffect} effect - The running dose
+ * @param {Object} dose - Its flag
  * @returns {Promise<void>} Resolves once undone
  */
-async function undoFailure(actor, effect) {
+async function undoFailure(actor, effect, dose) {
   const incapacitations = Array.from(actor.effects).filter(entry => entry.getFlag?.("eclipsephase", "incapacitatedBy") === effect.id);
   if (incapacitations.length) await actor.deleteEmbeddedDocuments("ActiveEffect", incapacitations.map(entry => entry.id));
-  await effect.update({ "flags.eclipsephase.dose.blocksPsi": false });
+  if (dose.useCheck.failure === "blocksPsi") await effect.update({ "flags.eclipsephase.dose.blocksPsi": false });
 }
 
 /**
@@ -1030,7 +1031,7 @@ export async function settleUseCheck(check, passed) {
   const outcome = passed ? "passed" : "failed";
   if (dose.checkOutcome === outcome || dose.checkOutcome === "passed") return null;
 
-  if (dose.checkOutcome === "failed" && passed) await undoFailure(actor, effect);
+  if (dose.checkOutcome === "failed" && passed) await undoFailure(actor, effect, dose);
   await effect.update({ "flags.eclipsephase.dose.checkOutcome": outcome });
   const current = effect.getFlag("eclipsephase", "dose");
   if (passed) await applySuccess(actor, effect, current);

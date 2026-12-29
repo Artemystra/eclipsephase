@@ -7,11 +7,8 @@
 <div class="ep-sheet-strip">
     {{#each item.system.rep as |repType key|}}
     <div class="ep-strip-cell">
-        <div class="reveal item ep-rep-head">
-            <span class="toggle resource-label">{{localize repType.name}}</span>
-            <div class="toggle noShow">
-                <img data-type="skill" data-key="rep" data-name="{{key}}" data-rollvalue="{{repType.value}}" src="icons/svg/d10-grey.svg" class="icon-small roll-label task-check"/>
-            </div>
+        <div class="ep-rep-head">
+            <span class="resource-label">{{localize repType.name}}</span>
         </div>
         <input onFocus="this.select()" type="text" name="system.rep.{{key}}.value" value="{{repType.value}}" placeholder="0"/>
         <span class="resource-sub-label">{{localize "ep2e.id.complexity.min"}}</span>

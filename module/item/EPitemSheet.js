@@ -568,24 +568,7 @@ async _onRender(context, options) {
   if (item.type === "vehicle") {
     this._activateVehicleListeners(html, item);
   }
-
-  html.querySelectorAll(".reveal").forEach(element => {
-    element.addEventListener("mouseover", this._onToggleReveal.bind(this));
-    element.addEventListener("mouseout", this._onToggleReveal.bind(this));
-  });
 }
-
-  _onToggleReveal(event) {
-    const reveals = event.currentTarget.getElementsByClassName("info");
-    for (const value of reveals) {
-      value.classList.toggle("icon-hidden");
-    }
-
-    const revealer = event.currentTarget.getElementsByClassName("toggle");
-    for (const value of revealer) {
-      value.classList.toggle("noShow");
-    }
-  }
 
   _activateVehicleListeners(html, item) {
     html.querySelectorAll(".autoBot").forEach(element => {

@@ -1638,6 +1638,8 @@
           "growingModifierTip": "Kommt jedes Intervall auf alle Aktionen dazu, z. B. -5 pro Stunde",
           "incapacitates": "Lähmt bei DUR",
           "incapacitatesTip": "Handlungsunfähig, sobald der wachsende Modifikator die Durability des Ziels erreicht",
+          "blocksPsi": "Blockiert Psi",
+          "blocksPsiTip": "Keine Sleights, solange eine Dosis wirkt, ohne Probe",
           "healing": "Heilungsdialog",
           "healingTip": "Solange eine Dosis wirkt, startet der Heilungsdialog mit dieser Ergänzung",
           "harm": "Schaden",

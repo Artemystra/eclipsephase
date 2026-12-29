@@ -1307,7 +1307,7 @@ describe("the body panels and the Stash tab", () => {
       items: [
         { _id: "morph1", name: "Splicer", type: "morph", system: { type: "bio" } },
         { _id: "gun", name: "Pistol", type: "rangedWeapon", system: { boundTo: "stash" } },
-        { _id: "app", name: "App", type: "program", system: {} }
+        { _id: "app", name: "App", type: "program", system: { description: "<p>Hides <strong>you</strong></p>" } }
       ]
     }));
 
@@ -1315,6 +1315,7 @@ describe("the body panels and the Stash tab", () => {
 
     expect(html).toContain("ep2e.inventory.weaponsLabel");
     expect(html).toContain("ep2e.inventory.programs.label");
+    expect(html).toContain("<p>Hides <strong>you</strong></p>");
     expect(html.match(/item-equip/g)).toHaveLength(1);
     expect(html).not.toContain("data-path=\"system.active\"");
   });

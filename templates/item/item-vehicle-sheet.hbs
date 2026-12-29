@@ -6,12 +6,9 @@
 {{#if (eq item.system.chassisType "animal")}}
 <div class="ep-sheet-strip ep-vehicle-aptitudes">
     {{#each item.system.aptitudes as |aptitude key|}}
-    <div class="ep-strip-cell reveal">
+    <div class="ep-strip-cell">
         <div class="ep-rep-head">
             <span class="resource-label">{{localize aptitude.label}}</span>
-            <label class="roll-label task-check noShow" data-type="aptitude" data-name="{{localize aptitude.name}}" data-key="item.system.aptitudes.{{key}}.value" data-apttype="{{key}}" data-rollvalue="{{aptitude.roll}}">
-                <img src="icons/svg/d10-grey.svg" class="icon-small"/>
-            </label>
         </div>
         <input onFocus="this.select()" type="number" name="system.aptitudes.{{key}}.value" value="{{aptitude.value}}" data-dtype="Number" placeholder="0"/>
     </div>

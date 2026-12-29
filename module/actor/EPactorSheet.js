@@ -1060,39 +1060,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
             consumable.push(item);
           }
           else if (item.type === 'vehicle') {
-            let slotType = itemModel.slotType;
-              switch (slotType){
-                case 'vs':
-                  itemModel.slotName = "ep2e.item.vehicle.table.size.vs";
-                  break;
-                case 's':
-                  itemModel.slotName = "ep2e.item.vehicle.table.size.s";
-                  break;
-                case 'n':
-                  itemModel.slotName = "ep2e.item.vehicle.table.size.m";
-                  break;
-                case 'l':
-                  itemModel.slotName = "ep2e.item.vehicle.table.size.l";
-                  break;
-                case 'vl':
-                  itemModel.slotName = "ep2e.item.vehicle.table.size.vl";
-                  break;
-                default:
-                  break;
-              }
-            itemModel.wt = Math.round(itemModel.dur / 5);
-            if (itemModel.chassisType != "animal"){
-              itemModel.dr = Math.round(itemModel.dur * 2);
-            }
-            else {
-              itemModel.dr = Math.round(itemModel.dur * 1.5);
-            }
             itemModel.luc = Math.round(itemModel.aptitudes.wil.value * 2);
-            itemModel.tt = Math.round(itemModel.luc / 5);
-            itemModel.ir = Math.round(itemModel.luc * 2);
-            for (const aptitude of Object.values(itemModel.aptitudes)) {
-              aptitude.roll = (aptitude.value ?? 0) * 3;
-            }
             vehicle[itemModel.chassisType].push(item)
           }
         else if (item.type === 'ware' && itemModel.boundTo && bodies[boundTo]) {
