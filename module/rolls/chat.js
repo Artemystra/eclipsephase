@@ -149,6 +149,7 @@ export async function addChatListeners(html) {
       if (roll?.blindPerceive) acceptBlindPerceive(message);
       else if (roll?.interference) psiFunctions.acceptInterference(message);
       else if (roll?.targetedAttack?.sweep) acceptSweep(message);
+      else if (roll?.sleevingCheck) resleeving.acceptSleevingTest(message);
       else if (message) acceptStrikeCheck(message);
       return;
     }
@@ -286,12 +287,6 @@ export async function addChatListeners(html) {
     const resleeve = event.target.closest("button.resleeve");
     if (resleeve) {
       resleeving.sleevingTest({ currentTarget: resleeve });
-      return;
-    }
-
-    const resleeveResult = event.target.closest("button.resleeveResult");
-    if (resleeveResult) {
-      resleeving.result({ currentTarget: resleeveResult });
       return;
     }
 

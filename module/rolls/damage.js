@@ -281,6 +281,23 @@ export async function appendDamageLines(output, lines) {
   await updateCard(output.chatMessage, "damageCard", "applied", { lines });
 }
 
+/**
+ * Rolls the harm something other than an attack does - a drug, a change of body - through the
+ * system's roll output, so the 3D dice play before the result shows, and applies it through the
+ * ordinary damage path, trauma and wounds included.
+ * @param {Actor} actor - The actor harmed
+ * @param {Object} harm - formula, target ("mental" or "physical"), copy (the card's line), and
+ *   optionally rollTitle, whisper (user ids, empty for public; the actor's audience by default) and blind
+ * @returns {Promise<Number>} The stress or damage rolled
+ */
+export async function rollHarm(actor, { formula, target, copy, rollTitle = "ep2e.roll.announce.total", whisper = actorAudience(actor), blind = false }) {
+  const roll = await new Roll(formula).evaluate();
+  const posted = await rollToChat(null, { type: "defaultDamage", copy, rollTitle }, WEAPON_DAMAGE_OUTPUT, roll, actor.name, whisper, blind, "rollOutput");
+  const result = await applyDamage(actor, roll.total, { target });
+  await appendDamageLines(posted, [damageLine(actor, result, target)]);
+  return roll.total;
+}
+
 //Take Damage through character sheet
 export async function takeDamage(receiveDamage, currentDamage, bar, overBar, currentModifier, threshold, damageTarget, modifierTarget, actor, barTarget, maxHealth, { announce = true, updateOptions = {} } = {}) {
   let inputValue = Number(receiveDamage?.value) < maxHealth ? Number(receiveDamage?.value) : maxHealth;

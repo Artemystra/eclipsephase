@@ -139,23 +139,21 @@ describe("what a drone goes out with", () => {
     expect(droneActorData(actor, actor.items.get("drone1")).prototypeToken.sight).toEqual({ enabled: true });
   });
 
-  test("the damage and the conditions the vehicle kept go out with it, and its copy keeps no marks", () => {
-    const actor = owner({ flags: { eclipsephase: { bodyDamage: { value: 9, wounds: 1 }, bodyConditions: [{ name: "Stunned", statuses: ["stunned"] }] } } });
+  test("the damage the vehicle kept goes out with it, of its conditions only Dead, and its copy keeps no marks", () => {
+    const actor = owner({ flags: { eclipsephase: { bodyDamage: { value: 9, wounds: 1 }, bodyConditions: [{ name: "Stunned", statuses: ["stunned"] }, DEAD] } } });
     const data = droneActorData(actor, actor.items.get("drone1"));
 
     expect([data.system.health.physical.value, data.system.physical.wounds]).toEqual([9, 1]);
-    expect(data.effects.map(effect => effect.statuses)).toEqual([["stunned"]]);
+    expect(data.effects.map(effect => effect.statuses)).toEqual([["dead"]]);
     expect(data.items.find(item => item.type === "vehicle").flags?.eclipsephase ?? {}).toEqual({});
   });
 
-  test("nothing in its data asks the actor to change itself before it exists; its pools are filled once it does", async () => {
+  test("its pools are filled once it exists", async () => {
     const actor = owner();
-    expect(droneActorData(actor, actor.items.get("drone1")).flags.eclipsephase.resleeving).toBeUndefined();
-
     const { drone } = await createDrone(actor, "drone1");
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    expect([drone.system.pools.vigor.value, drone.getFlag("eclipsephase", "resleeving")]).toEqual([drone.system.pools.vigor.totalVigor, false]);
+    expect(drone.system.pools.vigor.value).toBe(drone.system.pools.vigor.totalVigor);
     expect(drone.system.pools.vigor.totalVigor).toBe(1);
   });
 });
@@ -260,14 +258,14 @@ describe("bringing a drone home", () => {
     return { actor, drone, scene };
   }
 
-  test("writes its damage, conditions and what it carries back onto the vehicle", async () => {
+  test("writes its damage and what it carries back onto the vehicle", async () => {
     const { actor, drone } = await afterTheFight();
 
     await bringDroneHome(drone);
     const vehicle = actor.items.get("drone1");
 
     expect(vehicle.getFlag("eclipsephase", "bodyDamage")).toEqual({ value: 12, wounds: 2 });
-    expect(vehicle.getFlag("eclipsephase", "bodyConditions").map(data => data.statuses)).toEqual([["stunned"]]);
+    expect(vehicle.getFlag("eclipsephase", "bodyConditions")).toBeUndefined();
     expect([actor.items.get("rounds").system.quantity, actor.items.get("rounds").system.boundTo]).toEqual([1, "drone1"]);
     expect(actor.items.get("radar")).toBeUndefined();
     expect(actor.items.find(item => item.name === "Grenade").system.boundTo).toBe("drone1");
@@ -304,7 +302,7 @@ describe("bringing a drone home", () => {
     expect(bodyIsDestroyed(vehicle)).toBe(false);
   });
 
-  test("lying prone or knocked out does not come home with it, its other conditions do", async () => {
+  test("none of its conditions come home with it; sent out again as damaged as it is, it is incapacitated once more", async () => {
     const { actor, drone } = await afterTheFight();
     await drone.createEmbeddedDocuments("ActiveEffect", [
       { name: "Unconscious", statuses: ["unconscious"], flags: { eclipsephase: { effectKey: "condition" } } },
@@ -313,7 +311,11 @@ describe("bringing a drone home", () => {
 
     await bringDroneHome(drone);
 
-    expect(actor.items.get("drone1").getFlag("eclipsephase", "bodyConditions").map(data => data.statuses)).toEqual([["stunned"]]);
+    expect(actor.items.get("drone1").getFlag("eclipsephase", "bodyConditions")).toBeUndefined();
+
+    await setBodyDamage(actor, "drone1", { value: 30 });
+    const { drone: again } = await createDrone(actor, "drone1");
+    expect(again.effects.flatMap(effect => Array.from(effect.statuses))).toEqual(["incapacitated"]);
   });
 
   test("what the copies changed, lost and gained, as the recall reads it", async () => {

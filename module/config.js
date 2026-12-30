@@ -594,3 +594,9 @@ eclipsephase.otherPsiLabels = {
     motivation: "ep2e.psi.effect.motivation.label",
     other: "ep2e.psi.effect.other"
 }
+
+// The actor fields holding the modifiers to all, physical and mental tests. They sit here, in a file
+// importing nothing, because conditions.js reads them while the system is still loading.
+export const GLOBAL_MOD_KEY = "system.mods.globalMod";
+export const PHYSICAL_MOD_KEY = "system.mods.physicalMod";
+export const MENTAL_MOD_KEY = "system.mods.mentalMod";

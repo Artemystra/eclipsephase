@@ -1,12 +1,17 @@
 import * as sheetFunction from "./general-sheet-functions.js"
-import * as resleeving from "../rolls/resleeving.js"
+import { fillBodyPools } from "../rolls/pools.js";
 import { getStrainFamily } from "../rolls/strain-families.js";
 import { madeHere, registerSocketActions, relayToActiveGM } from "./socket.js";
-import { setAsideBodyConditions, bringBackBodyConditions, activeConditions } from "./conditions.js";
+import { endAllDoses, setAsideBodyConditions, bringBackBodyConditions, activeConditions } from "./conditions.js";
 import { eclipsephase } from "../config.js";
 
-// A change of body brings wounds the body has had all along, not new ones: no checks for them.
-const BODY_CHANGE = { eclipsephase: { woundCheck: false } };
+/**
+ * The options for one step of a change of body: the sheet is drawn once, by the last of them, which
+ * also fills the pools. The wounds a body brings it has had all along, so they call for no checks.
+ * Made anew for every step, as Foundry writes the step's parent into the options it is given.
+ * @returns {Object} The options
+ */
+const bodyChange = () => ({ render: false, eclipsephase: { woundCheck: false, settlePools: false } });
 
 export async function resleeveMorph(actor, currentTarget, sheet){
     const dataset = currentTarget.dataset;
@@ -29,20 +34,21 @@ export async function resleeveMorph(actor, currentTarget, sheet){
         const egoFlex = Number(actor.system.ego.egoFlex) || 0;
         const newBodyFlexMax = Number(newMorph.system.flex) || 0;
 
-        // Damage and wounds stay with the body left behind, the new one brings its own; stress and trauma go with the ego.
+        // Damage, wounds and drugs stay with the body left behind, the new one brings its own damage; stress and trauma go with the ego.
         const oldMorph = actor.items.get(actor.system.activeMorph);
-        await setAsideBodyConditions(actor, oldMorph);
-        await bringBackBodyConditions(actor, newMorph);
-        if (oldMorph) await keepBodyDamage(oldMorph, actor.system.health.physical.value, actor.system.physical.wounds);
+        await endAllDoses(actor, bodyChange());
+        await setAsideBodyConditions(actor, oldMorph, bodyChange());
+        await bringBackBodyConditions(actor, newMorph, bodyChange());
+        if (oldMorph) await keepBodyDamage(oldMorph, actor.system.health.physical.value, actor.system.physical.wounds, bodyChange());
         const kept = storedBodyDamage(newMorph);
         await actor.update({
             "system.activeMorph": itemID,
             "system.pools.flex.value": egoFlex + newBodyFlexMax,
             "system.health.physical.value": kept.value,
             "system.physical.wounds": kept.wounds
-        }, BODY_CHANGE);
-        if (newMorph.getFlag("eclipsephase", "bodyDamage")) await newMorph.unsetFlag("eclipsephase", "bodyDamage");
-        await actor.update({ "flags.eclipsephase.resleeving": true });
+        }, bodyChange());
+        await keepBodyDamage(newMorph, 0, 0, bodyChange());
+        await fillBodyPools(actor);
         
         let message = {
         type : "resleeve",
@@ -81,6 +87,7 @@ export async function replaceMorph(actor, activeMorph, newMorph){
 
     let popUp = await sheetFunction.confirmation(popUpTitle, popUpHeadline, popUpCopy, popUpInfo, "", popUpPrimary);
     if (popUp.confirm !== true) return false;
+    await endAllDoses(actor);
     if (oldMorph) await deleteBody(actor, activeMorph);
     return true;
 }
@@ -100,13 +107,14 @@ export function storedBodyDamage(body) {
  * @param {Item} body - A morph or vehicle
  * @param {Number} value - Its damage
  * @param {Number} wounds - Its wounds
+ * @param {Object} [options] - Options for the update
  * @returns {Promise<*>}
  */
-export async function keepBodyDamage(body, value, wounds) {
+export async function keepBodyDamage(body, value, wounds, options = {}) {
     value = Number(value) || 0;
     wounds = Number(wounds) || 0;
-    if (value || wounds) return body.setFlag("eclipsephase", "bodyDamage", { value, wounds });
-    if (body.getFlag("eclipsephase", "bodyDamage")) return body.unsetFlag("eclipsephase", "bodyDamage");
+    if (value || wounds) return body.update({ "flags.eclipsephase.bodyDamage": { value, wounds } }, options);
+    if (body.getFlag("eclipsephase", "bodyDamage")) return body.update({ "flags.eclipsephase.bodyDamage": new foundry.data.operators.ForcedDeletion() }, options);
 }
 
 /**
@@ -862,7 +870,7 @@ export async function applyBodyToken(actor) {
   }
   const inherited = foundry.utils.deepClone(actor.flags?.eclipsephase?.bodyToken ?? {});
   const update = bodyTokenUpdate(actor);
-  if (update) await actor.update(update);
+  if (update) await actor.update(update, { render: false });
   const scene = game.scenes?.active;
   await changeTokens(scene, actor.id, sceneTokenUpdates(scene, actor, { linked: !!update, inherited }));
 }

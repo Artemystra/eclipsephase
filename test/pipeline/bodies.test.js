@@ -1,11 +1,13 @@
 import EPactorSheet, { isSectionOpen, setSectionOpen, toggleBodySection } from "../../module/actor/EPactorSheet.js";
 import {
-  resleeveMorph, bodyDamage, bodyDamagePlace, setBodyDamage, bodyKind, deleteBody, getBodyBindingInfo, resolveBodyForItem, rebindItem,
+  resleeveMorph, replaceMorph, bodyDamage, bodyDamagePlace, setBodyDamage, bodyKind, deleteBody, getBodyBindingInfo, resolveBodyForItem, rebindItem,
   stashItem, equipItemFromStash, announceKind, ANNOUNCE_KINDS, resolveItemsOnBodyDelete, tacnetChannel, seesThroughTacnet, TACNET_SECRETS,
   registerBodyTokens, locationOf, itemsOn, isUsable, moveItem, npcBodyKey, targetKinds
 } from "../../module/common/morp-functions.js";
 import { mergeOrCreateItem } from "../../module/common/general-sheet-functions.js";
-import { calcEffects, sleevingTest } from "../../module/rolls/resleeving.js";
+import { sleevingTest, registerSleeving, acceptSleevingTest, settleSleevingTest } from "../../module/rolls/resleeving.js";
+import { usePoolFromChat, registerPoolRule } from "../../module/rolls/pools.js";
+import { registerDoseHooks } from "../../module/common/doses.js";
 import { healBody } from "../../module/rolls/health.js";
 import { registerStrikeChecks } from "../../module/rolls/damage.js";
 import { readDialogValues } from "../../module/rolls/dice.js";
@@ -57,7 +59,42 @@ function sleeveClick(itemId) {
 beforeEach(() => resetWorld());
 
 describe("resleeving in one dialog", () => {
-  afterEach(() => jest.restoreAllMocks());
+  const ONE = { values: [{ globalMod: "", usePool: "" }], rollMode: "public", shared: {} };
+  const BOTH = { values: [{ globalMod: "", usePool: "" }, { globalMod: "", usePool: "" }], rollMode: "public", shared: { stressSeverity: "minorStress" } };
+
+  const { Roll } = global;
+
+  beforeEach(() => registerSleeving());
+  afterEach(() => {
+    global.Roll = Roll;
+    jest.restoreAllMocks();
+  });
+
+  /**
+   * A character who passes SOM and WIL Checks on 45 or less.
+   * @param {Object} [pools] - Pools with points in them
+   * @returns {Actor} The actor
+   */
+  function sleeving(pools = {}) {
+    return makeActor({ type: "character", name: "Ana", system: { ego: { egoFlex: 1 }, aptitudes: { som: { value: 15 }, wil: { value: 15 } }, pools } });
+  }
+
+  /**
+   * The cards that say what a change of body did.
+   * @param {String} key - The end of the text's localization key
+   * @returns {Object[]} The cards
+   */
+  const notes = key => createdMessages.filter(message => String(message.content).includes(`ep2e.morph.sleeving.announce.result.${key}`));
+
+  /**
+   * Waits for work a hook starts without awaiting. Gives up after a second.
+   * @param {Function} predicate - Checked after every tick
+   * @returns {Promise<void>} Resolves once the predicate holds
+   */
+  async function settled(predicate) {
+    for (let tick = 0; tick < 200 && !predicate(); tick++) await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  const quiet = () => new Promise(resolve => setTimeout(resolve, 20));
 
   /**
    * Runs a body change's tests, answering their one dialog with the given values.
@@ -65,28 +102,27 @@ describe("resleeving in one dialog", () => {
    * @param {String} type - "resleeve", "integration" or "stress"
    * @param {Object} answer - What the dialog returns: values per column, rollMode, shared
    * @param {Number[]} dice - The d100 results, in order
-   * @returns {Promise<Object>} The dialog's options and the result card
+   * @returns {Promise<Object>} The dialog's options, what the rolls returned and their cards
    */
   async function resleeve(actor, type, answer, dice) {
     const wait = jest.spyOn(foundry.applications.api.DialogV2, "wait").mockResolvedValue(answer);
     seedRolls(dice);
-    const card = await sleevingTest({ currentTarget: { dataset: { actorid: actor.id, type } } });
-    return { dialogs: wait.mock.calls.map(([options]) => options), card };
+    const results = await sleevingTest({ currentTarget: { dataset: { actorid: actor.id, type } } });
+    return { dialogs: wait.mock.calls.map(([options]) => options), results, cards: createdMessages.filter(message => message.getFlag?.("eclipsephase", "taskCard")) };
   }
 
-  test("asks for both tests side by side, with one roll mode and what a failed Stress Test costs, then rolls each with its own values", async () => {
+  test("asks for both tests side by side, with one roll mode and what a failed Stress Test costs, then rolls each on a card of its own with its own values", async () => {
     const actor = makeActor({ type: "character", name: "Ana", system: { aptitudes: { som: { value: 15 }, wil: { value: 15 } } } });
-    const { dialogs, card } = await resleeve(actor, "resleeve", { values: [{ globalMod: "", usePool: "" }, { globalMod: "-10", usePool: "" }], rollMode: "private", shared: { stressSeverity: "majorStress" } }, [20, 30]);
+    const { dialogs, cards } = await resleeve(actor, "resleeve", { values: [{ globalMod: "", usePool: "" }, { globalMod: "-10", usePool: "" }], rollMode: "private", shared: { stressSeverity: "majorStress" } }, [20, 30]);
 
     expect(dialogs).toHaveLength(1);
     expect(dialogs[0].content.match(/class="ep-dialog-column"/g)).toHaveLength(2);
     expect(dialogs[0].content.match(/name="rollMode"/g)).toHaveLength(1);
     expect(dialogs[0].content).toContain('name="stressSeverity"');
     expect(dialogs[0].content).not.toMatch(/<form\b/);
-    expect(card.whisper).toContain(game.user._id);
-    expect(card.flavor).toContain('data-stressseverity="majorStress"');
-    expect(card.flavor).toContain(`ownerOnlyControl" data-actor-uuid="${actor.uuid}"`);
-    expect(card.flavor).toContain("-10");
+    expect(cards.map(card => card.getFlag("eclipsephase", "roll").sleevingCheck)).toEqual([expect.objectContaining({ kind: "integration", tests: 2 }), expect.objectContaining({ kind: "stress", tests: 2, stressSeverity: "majorStress" })]);
+    expect(cards.map(card => card.getFlag("eclipsephase", "taskCard").data.modValue)).toEqual([0, -10]);
+    for (const card of cards) expect(card.whisper).toContain(game.user._id);
   });
 
   test.each(["ep-chat-box horizontal ownerOnlyControl", "privateChatButton horizontal"])("once its tests are rolled, the announcement of the body change loses its roll buttons and says so (%s)", async classes => {
@@ -115,32 +151,148 @@ describe("resleeving in one dialog", () => {
 
   test("a single test shows one column and no stress choice", async () => {
     const actor = makeActor({ type: "character", name: "Ana", system: { aptitudes: { som: { value: 15 } } } });
-    const { dialogs, card } = await resleeve(actor, "integration", { values: [{ globalMod: "", usePool: "" }], rollMode: "public", shared: {} }, [20]);
+    const { dialogs, cards } = await resleeve(actor, "integration", { values: [{ globalMod: "", usePool: "" }], rollMode: "public", shared: {} }, [20]);
 
     expect(dialogs[0].content.match(/class="ep-dialog-column"/g)).toHaveLength(1);
     expect(dialogs[0].content).not.toContain('name="stressSeverity"');
-    expect(card.whisper ?? []).toEqual([]);
+    expect(cards.map(card => card.whisper ?? [])).toEqual([[]]);
   });
 
   test("cancelling the dialog rolls nothing", async () => {
     const actor = makeActor({ type: "character", name: "Ana" });
     const before = createdMessages.length;
-    const { card } = await resleeve(actor, "resleeve", { cancelled: true }, []);
+    const { results } = await resleeve(actor, "resleeve", { cancelled: true }, []);
 
-    expect(card).toBeNull();
+    expect(results).toBeNull();
     expect(createdMessages).toHaveLength(before);
   });
 
-  test("a failed Stress Test costs the stress chosen before the roll, without asking again, seen as the result card was", async () => {
-    const actor = makeActor({ type: "character", system: { aptitudes: { wil: { value: 15 } } } });
-    const wait = jest.spyOn(foundry.applications.api.DialogV2, "wait");
-    seedRolls([4]);
+  test("a clean change says so once, after the last of its tests", async () => {
+    const { results } = await resleeve(sleeving(), "resleeve", BOTH, [20, 30]);
+    await settled(() => notes("cleanCopy").length);
 
-    await calcEffects(actor, actor.system, 4, 1, { stressSeverity: "minorStress", whisper: ["gm1"], blind: false });
+    expect(results).toHaveLength(2);
+    expect(notes("cleanCopy")).toHaveLength(1);
+  });
 
-    expect(wait).not.toHaveBeenCalled();
-    expect(actor.system.health.mental.value).toEqual(4);
-    expect(createdMessages.at(-1).whisper).toEqual(["gm1"]);
+  test("a single passed test is a clean change of its own", async () => {
+    await resleeve(sleeving(), "integration", ONE, [20]);
+    await settled(() => notes("cleanCopy").length);
+
+    expect(notes("cleanCopy")).toHaveLength(1);
+  });
+
+  test("a failed Integration Test hampers the character at once when no pool point could change it, and the change is not clean", async () => {
+    const actor = sleeving();
+    await resleeve(actor, "resleeve", BOTH, [97, 30]);
+    await settled(() => notes("integrationCopy").length);
+    await quiet();
+
+    expect(actor.effects.map(effect => effect.getFlag("eclipsephase", "effectKey"))).toEqual(["integrationIssues"]);
+    expect(notes("cleanCopy")).toHaveLength(0);
+  });
+
+  test.each([["minorStress", "1d6", 4], ["majorStress", "1d10", 4]])("a failed Stress Test costs the stress chosen before the roll (%s), through the ordinary damage path, seen as the test was", async (stressSeverity, formula, taken) => {
+    const actor = sleeving();
+    const asked = [];
+    global.Roll = class extends Roll { constructor(...args) { super(...args); asked.push(args[0]); } };
+    await resleeve(actor, "stress", { ...ONE, rollMode: "private", shared: { stressSeverity } }, [97, taken]);
+    await settled(() => actor.system.health.mental.value);
+
+    const card = createdMessages.filter(message => message.getFlag?.("eclipsephase", "damageCard")).at(-1);
+    await settled(() => card.getFlag("eclipsephase", "damageCard").lines.length);
+    expect(asked).toContain(formula);
+    expect(actor.system.health.mental.value).toBe(taken);
+    expect(actor.system.mental.trauma).toBe(Math.floor(taken / actor.system.mental.tt));
+    expect(card.content).toContain("ep2e.chat.damage.appliedMental");
+    expect(card.whisper).toContain(game.user._id);
+  });
+
+  test("while a pool point could still change a test, nothing lands until its result is accepted, and then once", async () => {
+    const actor = sleeving({ flex: { value: 1 } });
+    const { cards: [card] } = await resleeve(actor, "resleeve", BOTH, [73, 30]);
+    await quiet();
+
+    expect(card.content).toContain('data-action="acceptResult"');
+    expect(actor.effects).toHaveLength(0);
+
+    expect(await acceptSleevingTest(card)).toBe("failed");
+    expect(await acceptSleevingTest(card)).toBeNull();
+
+    expect(actor.effects).toHaveLength(1);
+    expect(notes("integrationCopy")).toHaveLength(1);
+    expect(card.content).not.toContain('data-action="acceptResult"');
+    expect(card.content).not.toContain("data-usepool");
+  });
+
+  test("a pool point spent on a test's own card turns it and settles it at once", async () => {
+    const actor = sleeving({ flex: { value: 1 } });
+    const { cards: [card] } = await resleeve(actor, "resleeve", BOTH, [73, 44]);
+
+    await usePoolFromChat({ currentTarget: { dataset: { usepool: "flex" }, closest: () => ({ dataset: { messageId: card.id } }) } });
+    await settled(() => notes("cleanCopy").length);
+
+    expect(actor.system.pools.flex.value).toBe(0);
+    expect(actor.effects).toHaveLength(0);
+    expect(notes("cleanCopy")).toHaveLength(1);
+    expect(card.content).not.toContain('data-action="acceptResult"');
+    expect(await acceptSleevingTest(card)).toBeNull();
+  });
+
+  test("the last Flex point is spent on one of the two cards only: the other says there is none left and stays as it is", async () => {
+    const actor = sleeving({ flex: { value: 1 } });
+    const { cards } = await resleeve(actor, "resleeve", BOTH, [73, 73]);
+    const spend = card => usePoolFromChat({ currentTarget: { dataset: { usepool: "flex" }, closest: () => ({ dataset: { messageId: card.id } }) } });
+
+    await spend(cards[0]);
+    const posted = createdMessages.length;
+    await spend(cards[1]);
+
+    expect(actor.system.pools.flex.value).toBe(0);
+    expect(cards[1].getFlag("eclipsephase", "sleevingDone")).toBeUndefined();
+    expect(cards[1].content).toContain('data-action="acceptResult"');
+    expect(createdMessages.slice(posted).some(message => String(message.content).includes("notEnough"))).toBe(true);
+    expect(await acceptSleevingTest(cards[1])).toBe("failed");
+  });
+
+  test("only Ego Flex may go into the tests: neither the morph's Flex nor Vigor or Moxie is offered, and a point spent before one test is gone for the other", async () => {
+    const actor = sleeving({ vigor: { value: 2 }, moxie: { value: 2 }, flex: { value: 3 } });
+    actor.system.pools.flex.totalFlex = 3;
+    const { dialogs: [dialog], cards } = await resleeve(actor, "resleeve", { ...BOTH, values: [{ globalMod: "", usePool: "flex" }, { globalMod: "", usePool: "" }] }, [73, 73]);
+    await quiet();
+
+    expect(dialog.content).not.toContain('value="pool"');
+    expect(dialog.content).toContain('value="flex"');
+    expect([actor.system.pools.flex.value, actor.system.pools.vigor.value, actor.system.pools.moxie.value]).toEqual([2, 2, 2]);
+    for (const card of cards) expect(card.content).not.toContain("data-usepool");
+    expect(cards.map(card => card.getFlag("eclipsephase", "sleevingDone"))).toEqual(["failed", "failed"]);
+  });
+
+  test("the test a jam calls for still draws on the pools of the body", async () => {
+    const { dialogs: [dialog] } = await resleeve(sleeving({ vigor: { value: 2 } }), "integration", ONE, [20]);
+
+    expect(dialog.content).toContain('value="pool"');
+  });
+
+  test("major stress costs a point even when the Stress Test is passed, and such a change is not called clean", async () => {
+    const actor = sleeving();
+    await resleeve(actor, "resleeve", { ...BOTH, shared: { stressSeverity: "majorStress" } }, [20, 30, 1]);
+    await settled(() => actor.system.health.mental.value);
+    await quiet();
+
+    expect(actor.system.health.mental.value).toBe(1);
+    expect(notes("cleanCopy")).toHaveLength(0);
+  });
+
+  test("a passed test the GM turns into a failure still costs what a failed one does, once", async () => {
+    const actor = sleeving();
+    const { cards: [card] } = await resleeve(actor, "integration", ONE, [20]);
+    await settled(() => notes("cleanCopy").length);
+    const check = card.getFlag("eclipsephase", "roll").sleevingCheck;
+
+    expect(await settleSleevingTest(check, 2, card, { byPool: true })).toBe("failed");
+    expect(await settleSleevingTest(check, 2, card, { byPool: true })).toBeNull();
+    expect(actor.effects).toHaveLength(1);
   });
 
   test("a roll dialog's column is read by its own fields: text, checkbox and radio", () => {
@@ -153,28 +305,6 @@ describe("resleeving in one dialog", () => {
 });
 
 describe("resleeving", () => {
-  test("a resleeve with both tests passed says so in the chat and leaves nothing behind", async () => {
-    const actor = makeActor();
-    await calcEffects(actor, actor.system, 3, 4);
-
-    expect(createdMessages.at(-1).content).toContain("ep2e.morph.sleeving.announce.result.cleanCopy");
-    expect(Array.from(actor.effects)).toHaveLength(0);
-  });
-
-  test("a passed integration test without a stress test counts as clean too", async () => {
-    const actor = makeActor();
-    await calcEffects(actor, actor.system, 5, null);
-
-    expect(createdMessages.at(-1).content).toContain("ep2e.morph.sleeving.announce.result.cleanCopy");
-  });
-
-  test("a failed integration test brings no clean message", async () => {
-    const actor = makeActor();
-    await calcEffects(actor, actor.system, 1, 4);
-
-    expect(createdMessages.some(message => String(message.content).includes("cleanCopy"))).toBe(false);
-  });
-
   test("a confirmed resleeve moves the ego into the new morph and refills every pool", async () => {
     const actor = twoBodies({ system: { pools: { insight: { value: 0 }, vigor: { value: 0 }, moxie: { value: 0 } } } });
     const sheet = { tabGroups: {} };
@@ -188,7 +318,6 @@ describe("resleeving", () => {
     expect(pools.flex.value).toEqual(3);
     expect([pools.insight.value, pools.vigor.value, pools.moxie.value])
       .toEqual([pools.insight.totalInsight, pools.vigor.totalVigor, pools.moxie.totalMoxie]);
-    expect(actor.getFlag("eclipsephase", "resleeving")).toBe(false);
     expect(sheet.tabGroups.morph).toEqual("sleeved");
     expect(createdMessages).toHaveLength(1);
   });
@@ -298,7 +427,7 @@ describe("a body's own damage", () => {
     expect(createdMessages.filter(message => String(message.content).includes("ep2e.chat.strike"))).toHaveLength(0);
   });
 
-  test("resleeving leaves the body's conditions with it and brings the new body's own", async () => {
+  test("resleeving ends the conditions of the body, but Dead stays with it and is back when the ego returns; the ego's own go along", async () => {
     const actor = hurt();
     await actor.createEmbeddedDocuments("ActiveEffect", [
       { name: "Prone", statuses: ["prone"], flags: { eclipsephase: { effectKey: "condition" } } },
@@ -309,8 +438,81 @@ describe("a body's own damage", () => {
 
     await resleeveMorph(actor, sleeveClick("morph2"), { tabGroups: {} });
 
-    expect(actor.effects.flatMap(effect => Array.from(effect.statuses)).sort()).toEqual(["confused", "stunned"]);
-    expect(actor.items.get("morph1").getFlag("eclipsephase", "bodyConditions")).toHaveLength(1);
+    expect(actor.effects.flatMap(effect => Array.from(effect.statuses))).toEqual(["confused"]);
+    expect(actor.items.get("morph1").getFlag("eclipsephase", "bodyConditions")).toBeUndefined();
+
+    await actor.createEmbeddedDocuments("ActiveEffect", [{ name: "Dead", statuses: ["dead"], flags: { eclipsephase: { effectKey: "condition" } } }]);
+    seedDialogs(true);
+    await resleeveMorph(actor, sleeveClick("morph1"), { tabGroups: {} });
+    expect(actor.effects.flatMap(effect => Array.from(effect.statuses))).toEqual(["confused"]);
+    expect(actor.items.get("morph2").getFlag("eclipsephase", "bodyConditions").map(effect => effect.name)).toEqual(["Dead"]);
+
+    seedDialogs(true);
+    await resleeveMorph(actor, sleeveClick("morph2"), { tabGroups: {} });
+    expect(actor.effects.flatMap(effect => Array.from(effect.statuses)).sort()).toEqual(["confused", "dead"]);
+  });
+
+  test("resleeving ends every drug with the conditions it caused, and neither the old body keeps them nor the new one gets them", async () => {
+    registerDoseHooks();
+    const actor = hurt();
+    await actor.createEmbeddedDocuments("ActiveEffect", [
+      { _id: "kick", name: "Kick", flags: { eclipsephase: { dose: { name: "Kick", type: "nano", wearOff: "1d6" } } } },
+      { _id: "loop", name: "Loop", flags: { eclipsephase: { dose: { name: "Loop", type: "electronic" } } } },
+      { _id: "down", name: "Incapacitated", statuses: ["incapacitated"], flags: { eclipsephase: { effectKey: "condition", incapacitatedBy: "kick" } } },
+      { _id: "prone", name: "Prone", statuses: ["prone"], flags: { eclipsephase: { effectKey: "condition" } } }
+    ]);
+    seedDialogs(true);
+
+    await resleeveMorph(actor, sleeveClick("morph2"), { tabGroups: {} });
+    await new Promise(resolve => setTimeout(resolve, 10));
+
+    expect(Array.from(actor.effects)).toHaveLength(0);
+    expect(actor.items.get("morph1").getFlag("eclipsephase", "bodyConditions")).toBeUndefined();
+    expect(createdMessages.filter(message => message.getFlag?.("eclipsephase", "wearOff")).map(message => message.getFlag("eclipsephase", "wearOff").name)).toEqual(["Kick"]);
+  });
+
+  test("a resleeve draws the sheet once, by its last step, whatever drugs, conditions, damage and pools it moves", async () => {
+    registerPoolRule();
+    const actor = hurt();
+    actor.items.get("morph2").flags = { eclipsephase: { bodyDamage: { value: 3, wounds: 0 }, bodyConditions: [{ name: "Dead", statuses: ["dead"], flags: { eclipsephase: { effectKey: "condition" } } }] } };
+    await actor.createEmbeddedDocuments("ActiveEffect", [
+      { name: "Kick", flags: { eclipsephase: { dose: { name: "Kick" } } }, changes: [{ key: "system.pools.vigor.mod", mode: 2, value: 1 }] },
+      { name: "Prone", statuses: ["prone"], flags: { eclipsephase: { effectKey: "condition" } } }
+    ]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const drawn = [];
+    for (const name of ["updateActor", "updateItem", "createActiveEffect", "deleteActiveEffect"]) {
+      Hooks.on(name, (document, ...rest) => { if (rest.at(-2)?.render !== false) drawn.push([name, rest.at(-2)?.diff]); });
+    }
+    seedDialogs(true);
+
+    await resleeveMorph(actor, sleeveClick("morph2"), { tabGroups: {} });
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    const pools = actor.system.pools;
+    expect(drawn).toEqual([["updateActor", false]]);
+    expect([pools.insight.value, pools.vigor.value, pools.moxie.value]).toEqual([pools.insight.totalInsight, pools.vigor.totalVigor, pools.moxie.totalMoxie]);
+    expect(actor.system.health.physical.value).toBe(3);
+    expect(Array.from(actor.effects).map(effect => effect.name)).toEqual(["Dead"]);
+  });
+
+  test("backing out of a resleeve leaves the drugs running", async () => {
+    const actor = hurt();
+    await actor.createEmbeddedDocuments("ActiveEffect", [{ name: "Kick", flags: { eclipsephase: { dose: { name: "Kick" } } } }]);
+    seedDialogs(false);
+
+    await resleeveMorph(actor, sleeveClick("morph2"), { tabGroups: {} });
+
+    expect(Array.from(actor.effects)).toHaveLength(1);
+  });
+
+  test("an NPC whose one body is replaced loses its drugs as well", async () => {
+    const actor = makeActor({ type: "npc", system: { activeMorph: "bot1" }, items: [{ _id: "bot1", name: "Drone", type: "vehicle", system: { chassisType: "robot" } }] });
+    await actor.createEmbeddedDocuments("ActiveEffect", [{ name: "Kick", flags: { eclipsephase: { dose: { name: "Kick" } } } }]);
+    seedDialogs(true);
+
+    expect(await replaceMorph(actor, "bot1", { name: "Fury" })).toBe(true);
+    expect(Array.from(actor.effects)).toHaveLength(0);
   });
 
   test("resleeving leaves damage and wounds with the body left behind and brings the new body's own; stress goes with the ego", async () => {

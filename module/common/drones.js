@@ -1,8 +1,9 @@
 import EPactor from "../actor/EPactor.js";
-import { CONDITION_KEY } from "./conditions.js";
+import { lastingConditions, syncDamageConditions } from "./conditions.js";
 import { CARRIED_TYPES, MESH_INSERTS_MARKER, chainHasWareMarker, storedBodyDamage, keepBodyDamage, bodyIsDestroyed } from "./morp-functions.js";
 import { SYSTEM_SOCKET, isActingTab, madeHere, registerSocketActions, relayToActiveGM } from "./socket.js";
 import { confirmation } from "./general-sheet-functions.js";
+import { fillBodyPools, flexLeft } from "../rolls/pools.js";
 import { ownItemSkill } from "./general-helper-functions.js";
 
 // A deployed drone is a vehicle a character owns, out on its own as an NPC: its body is a copy of
@@ -28,9 +29,6 @@ const FLEX_SYNC = "eclipsephaseFlexSync";
 // What a trait may do for its ego but not for a drone the ego jams.
 const NOT_CARRIED = ["system.additionalSystems.hasPsi"];
 const SKILL_LISTS = ["skillsIns", "skillsMox", "skillsVig"];
-
-// The conditions a drone does not bring home.
-const LEFT_BEHIND = ["unconscious", "prone"];
 
 const NOTE_CARD = "systems/eclipsephase/templates/chat/change.html";
 const SKILL_GROUPS = { insight: "skillsIns", moxie: "skillsMox", vigor: "skillsVig" };
@@ -145,7 +143,7 @@ export function droneActorData(actor, vehicle, folderId = null, temporary = fals
       ...ai.skills
     },
     items: [body, ...bound, ...ai.items],
-    effects: foundry.utils.deepClone(vehicle.flags?.eclipsephase?.bodyConditions ?? []),
+    effects: lastingConditions(vehicle.flags?.eclipsephase?.bodyConditions),
     flags: {
       eclipsephase: {
         [DRONE_FLAG]: { owner: actor.uuid, vehicle: vehicle.id, body: body._id, items: copies, temporary },
@@ -235,7 +233,8 @@ export async function createDrone(actor, bodyId, { temporary = false } = {}) {
   const folder = await droneFolder();
   const drone = await Actor.create(droneActorData(actor, body, folder?.id ?? null, temporary));
   // Its pools start full, which only an actor that exists can be told.
-  await drone.update({ "flags.eclipsephase.resleeving": true });
+  await fillBodyPools(drone);
+  await syncDamageConditions(drone);
   await body.setFlag("eclipsephase", DEPLOYED_FLAG, drone.id);
 
   const scene = game.scenes?.active;
@@ -320,13 +319,7 @@ export async function bringDroneHome(drone) {
 
   if (vehicle) {
     await keepBodyDamage(vehicle, drone.system.health.physical.value, drone.system.physical.wounds);
-    // Collected, a drone is picked up and switched back on: lying prone or knocked out does not come home with it.
-    const kept = effect => effect.flags?.eclipsephase?.effectKey === CONDITION_KEY && !Array.from(effect.statuses ?? []).some(status => LEFT_BEHIND.includes(status));
-    const conditions = Array.from(drone.effects ?? []).filter(kept).map(effect => {
-      const data = effect.toObject();
-      delete data._id;
-      return data;
-    });
+    const conditions = lastingConditions(drone.effects);
     if (conditions.length) await vehicle.setFlag("eclipsephase", "bodyConditions", conditions);
     else if (vehicle.getFlag("eclipsephase", "bodyConditions")) await vehicle.unsetFlag("eclipsephase", "bodyConditions");
 
@@ -451,20 +444,6 @@ export function egoSkillRows(ego, aptitudes) {
   const rows = type => ego.items.filter(item => item.type === type).map(item => (
     { _id: item.id, id: item.id, name: item.name, img: item.img, type, system: item.system, roll: ownItemSkill(ego, item, aptitudes) }));
   return { special: rows("specialSkill"), know: rows("knowSkill") };
-}
-
-/**
- * How much Flex of the ego's own is left, and how much of its real body's, read off the character.
- * Flex is spent body first, as jamming a body at hand counts it.
- * @param {Actor} actor - The character
- * @returns {{ego: Number, body: Number}} What is left of each
- */
-function flexLeft(actor) {
-  const egoFlex = Number(actor.system.ego?.egoFlex) || 0;
-  const total = Number(actor.system.pools.flex.totalFlex) || 0;
-  const bodyMax = total - egoFlex;
-  const spent = total - (Number(actor.system.pools.flex.value) || 0);
-  return { ego: Math.max(0, egoFlex - Math.max(0, spent - bodyMax)), body: Math.max(0, bodyMax - spent) };
 }
 
 /**

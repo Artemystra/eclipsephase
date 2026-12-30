@@ -20,6 +20,7 @@ import { needsSkillSetup, pickSpecialSkills } from "../rolls/modifiers.js";
 import { checkSleightPrerequisite } from "../common/sleight-prerequisite.js";
 import { deployedDrone, deployDrone, recallDrone, isDrone, jammedDrone, jammingEgo, jamDrone, unjamDrone, droneJamBlock, egoSkillRows, stripEgoOverlay } from "../common/drones.js";
 import { getRezSpendOptions } from "../api/registry.js";
+import { fillBodyPools } from "../rolls/pools.js";
 
 const MODIFIER_BREAKDOWN = "systems/eclipsephase/templates/actor/partials/currentStatus/modifier-breakdown.hbs";
 
@@ -1382,9 +1383,9 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       const newBodyFlexMax = Number(itemModel.flex) || 0;
       await actor.update({
         "system.activeMorph": created[0].id,
-        "system.pools.flex.value": egoFlex + newBodyFlexMax,
-        "flags.eclipsephase.resleeving": true
-      });
+        "system.pools.flex.value": egoFlex + newBodyFlexMax
+      }, { render: false, eclipsephase: { settlePools: false } });
+      await fillBodyPools(actor);
       await maybeApplyStandardEnhancements(actor, created[0], "activeMorph");
       await MORPHFUNCTION.applyFrame(actor, created[0], "activeMorph");
       return created[0];

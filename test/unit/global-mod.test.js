@@ -1,4 +1,5 @@
-import { modifierValue, modifierWithChi, globalModifiers, rollScope, scopeModKey, modifierSummary, GLOBAL_MOD_KEY, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../../module/rolls/modifiers.js";
+import { modifierValue, modifierWithChi, globalModifiers, rollScope, scopeModKey, modifierSummary } from "../../module/rolls/modifiers.js";
+import { GLOBAL_MOD_KEY, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../../module/config.js";
 import { makeActor, resetWorld } from "../setup/factories.js";
 
 /**

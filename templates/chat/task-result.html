@@ -55,7 +55,7 @@
             {{#if (ne actor.type "goon")}}
               {{#if (gt pools.skillPoolValue 0)}}
                 <button type="button" class="chatButton usePool autoClose" data-action="usePool" data-usepool="pool">{{localize pools.useMessage}}</button>
-              {{else}}
+              {{else if pools.useMessage}}
                 <button type="button" class="chatButton" disabled>{{localize pools.useMessage}}</button>
               {{/if}}
               {{#if (gt pools.flexPoolValue 0)}}

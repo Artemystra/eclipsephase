@@ -503,7 +503,7 @@ describe("the 3.0 end of the retired way of jamming", () => {
     });
   }
 
-  test("brings the ego back into its own body: its damage and pools return, the drone keeps what it took and its conditions", async () => {
+  test("brings the ego back into its own body: its damage and pools return, the drone keeps what it took", async () => {
     const actor = midJam();
 
     await runLadderFrom(INVENTORY);
@@ -513,7 +513,7 @@ describe("the 3.0 end of the retired way of jamming", () => {
     expect([actor.system.pools.vigor.value, actor.system.pools.insight.value, actor.system.pools.moxie.value, actor.system.pools.flex.value]).toEqual([2, 1, 1, 2]);
     expect(actor.getFlag("eclipsephase", "jamHealthBackup")).toBeUndefined();
     expect(actor.items.get("drone1").getFlag("eclipsephase", "bodyDamage")).toEqual({ value: 6, wounds: 1 });
-    expect(actor.items.get("drone1").getFlag("eclipsephase", "bodyConditions").map(data => data.statuses)).toEqual([["prone"]]);
+    expect(actor.items.get("drone1").getFlag("eclipsephase", "bodyConditions")).toBeUndefined();
     expect(actor.effects).toHaveLength(0);
     expect(game.settings.get("eclipsephase", "migrationVersion")).toEqual(LATEST_MIGRATION);
   });

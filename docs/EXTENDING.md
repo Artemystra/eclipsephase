@@ -122,9 +122,8 @@ Bodies out as drones, and jamming (3.0):
   character's own rolls are at -30 meanwhile. Ego Flex is one pool for both: `droneJam` holds what
   is left of the drone's own Flex (`droneFlex`), of the character's own body's (`ownFlex`) and of
   the ego's (`egoFlex`), and each sheet's Flex pool shows its body's share plus the ego's.
-- A body nobody acts in keeps its damage and its physical conditions on its item, in
-  `flags.eclipsephase.bodyDamage` (`value`, `wounds`) and `flags.eclipsephase.bodyConditions`
-  (effect data). They are back on the actor when the ego sleeves into it, or on the drone when it
+- A body nobody acts in keeps its damage on its item, in `flags.eclipsephase.bodyDamage` (`value`,
+  `wounds`), and of its conditions only Dead, in `flags.eclipsephase.bodyConditions` (effect data). They are back on the actor when the ego sleeves into it, or on the drone when it
   goes out.
 - A strain family's `substrate` still returns `jamBlocked`; the core Psi family always answers
   `false` now, as the ego's own brain stays on its sheet while it jams.
@@ -203,7 +202,7 @@ heading }`, as `RollCheck` takes them - gets a column that is the roll dialog it
 without its own roll mode. Below the columns sit one roll mode for all of them and whatever the caller
 adds as `shared: { content, read(root) }` (HTML, and a function reading its fields); `shared.noBlind`
 leaves blind out. Each check is then rolled with its column's values and the shared roll mode, one
-after the other. It resolves to `{ results, rollMode, shared }` - `results` holding what `RollCheck`
+after the other; what `read` returned is among each roll's options (3.0.5). It resolves to `{ results, rollMode, shared }` - `results` holding what `RollCheck`
 would return for each check, `shared` what `read` returned - or to `null` when cancelled or refused.
 The system's resleeving asks its Integration and Stress Tests this way.
 `api.chat.readRollContext(element)` takes any element inside a chat card (typically the button a

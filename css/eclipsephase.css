@@ -1433,16 +1433,6 @@ a.content-link, a.inline-roll {
   width: 100%;
 }
 
-.resleeveResult {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: auto;
-  min-height: 0;
-  line-height: normal;
-  padding: 10px;
-}
-
 .chatActionButton {
   max-width: 85%;
   margin: 10px 0;

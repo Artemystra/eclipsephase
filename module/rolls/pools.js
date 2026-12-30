@@ -73,9 +73,42 @@ export function switchModifyChoice(element) {
     if (box && element.dataset.forChoice) box.dataset.choice = element.dataset.forChoice
 }
 
+/**
+ * How much Flex of the ego's own is left, and how much of its real body's, read off the character.
+ * Flex is spent body first, as jamming a body at hand counts it.
+ * @param {Actor} actor - The character
+ * @returns {{ego: Number, body: Number}} What is left of each
+ */
+export function flexLeft(actor) {
+  const egoFlex = Number(actor.system.ego?.egoFlex) || 0;
+  const total = Number(actor.system.pools.flex.totalFlex) || 0;
+  const bodyMax = total - egoFlex;
+  const spent = total - (Number(actor.system.pools.flex.value) || 0);
+  return { ego: Math.max(0, egoFlex - Math.max(0, spent - bodyMax)), body: Math.max(0, bodyMax - spent) };
+}
+
+// On an actor: the change of body its Ego Flex was last spent on, and how many points.
+const EGO_FLEX_SPENT = "egoFlexSpent";
+
+/**
+ * How much Ego Flex may still go into the tests of one change of body, which nothing but Ego Flex
+ * may modify (Core p.288). The Flex pool counts the body's share as spent first, so the points these
+ * tests took are counted by themselves.
+ * @param {Actor} actor - The character
+ * @param {String} changeId - The change of body
+ * @returns {Number} The points left
+ */
+export function egoFlexLeft(actor, changeId) {
+    const spent = actor.getFlag?.("eclipsephase", EGO_FLEX_SPENT)
+    const own = spent?.id === changeId ? Number(spent.points) || 0 : 0
+    const value = Number(actor.system.pools.flex.value) || 0
+    return Math.max(0, Math.min(flexLeft(actor).ego, (Number(actor.system.ego?.egoFlex) || 0) - own, value))
+}
+
 /** 
  * Updates the pool value of the actor based on the options selected in the dialog
  * @param {Object} options - The options selected in the dialog
+ * @param {Object} pool - The roll's pool; egoFlexFor names the change of body only Ego Flex may go into
  * @param {Object} task - The task object that will be rolled
  * @param {Object} actorWhole - The actor object data is being pulled from
 */
@@ -96,15 +129,21 @@ export async function update(options, pool, task, actorWhole){
         updatedPool = pool.skillPoolValue - 1
     }
     const poolValue = foundry.utils.getProperty(actorWhole, poolPath)
+    const changeId = pool.egoFlexFor
+    const available = changeId ? egoFlexLeft(actorWhole, changeId) : poolValue
     
     //Checks if pool used
-    if (poolValue > 0){
+    if (available > 0){
         let poolMod = 20;
         let poolUpdate = poolValue - 1;
         let message = game.i18n.localize('ep2e.roll.announce.poolUsage.poolUsed') + ": " + game.i18n.localize(poolType);
         //Determine pool to be updated
 
-        await actorWhole.update({[poolPath] : poolUpdate});
+        const spent = changeId ? actorWhole.getFlag("eclipsephase", EGO_FLEX_SPENT) : null
+        await actorWhole.update({
+            [poolPath] : poolUpdate,
+            ...(changeId ? { [`flags.eclipsephase.${EGO_FLEX_SPENT}`]: { id: changeId, points: (spent?.id === changeId ? Number(spent.points) || 0 : 0) + 1 } } : {})
+        });
         
         if(options === "pool" && task || options === "flex" && task)
             task.addModifier(new TaskRollModifier(message, poolMod))
@@ -113,7 +152,7 @@ export async function update(options, pool, task, actorWhole){
 
         return poolReturn
     }
-    else if (poolValue <= 0){
+    else {
         let message = {}
         
         message.type = "notEnoughPool";
@@ -332,6 +371,18 @@ function setsPoolValue(changes, pool) {
 }
 
 /**
+ * Fills the pools of the body an actor is in, as the last step of a change of body: it is saved, and
+ * so draws the sheet, even when the pools are full already. Flex is left out: it holds the ego's
+ * share too, so whoever changes the body sets it.
+ * @param {Actor} actor - The actor, prepared in that body
+ * @returns {Promise<Actor>} The actor
+ */
+export async function fillBodyPools(actor) {
+  const totals = poolTotals(actor);
+  return actor.update(Object.fromEntries(["insight", "vigor", "moxie"].map(pool => [`system.pools.${pool}.value`, totals[pool]])), { diff: false });
+}
+
+/**
  * Remembers an actor's pool totals before a change lands, so the change can be measured.
  * @param {Actor|null} actor - The actor about to change
  * @returns {void}
@@ -346,7 +397,8 @@ export function rememberPoolTotals(actor) {
  * before it has re-prepared the actor, and reading then would show no change at all. Re-preparing
  * the actor here instead is not an option - EPactor.prepareData issues updates of its own, and run
  * inside a delete hook those reach the server for a document that is already gone. A change that
- * writes a pool's value itself is left as written. Consumes the snapshot, so a batch that lands
+ * writes a pool's value itself is left as written, and so is one made with the option
+ * eclipsephase.settlePools false, whose caller sets the pools afterwards. Consumes the snapshot, so a batch that lands
  * several documents at once settles exactly once.
  * @param {Actor|null} actor - The actor that changed
  * @param {Object} [changes] - The change that landed, when it was an update
@@ -391,7 +443,7 @@ export function registerPoolRule() {
       Hooks.on(`${operation}${documentName}`, (document, ...rest) => {
         const changes = operation === "update" ? rest[0] : {};
         const userId = rest[rest.length - 1];
-        if (madeHere(userId, rest[rest.length - 2])) settlePools(owningActor(document), changes);
+        if (madeHere(userId, rest[rest.length - 2]) && rest[rest.length - 2]?.eclipsephase?.settlePools !== false) settlePools(owningActor(document), changes);
       });
     }
   }

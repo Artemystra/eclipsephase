@@ -1,3 +1,4 @@
+import { GLOBAL_MOD_KEY, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../config.js";
 import { signed } from "./dice.js";
 import { boundToActiveBody, strainSubstrate } from "../common/morp-functions.js";
 import { isChecked, escapeText } from "../common/general-sheet-functions.js";
@@ -262,9 +263,7 @@ export function replacedDrugs(chosen) {
   return new Set(chosen.filter(entry => entry.option.replacesGlobal).map(entry => entry.drug));
 }
 
-export const GLOBAL_MOD_KEY = "system.mods.globalMod";
-export const PHYSICAL_MOD_KEY = "system.mods.physicalMod";
-export const MENTAL_MOD_KEY = "system.mods.mentalMod";
+
 
 // Rolls by Reflexes or Somatics are physical actions, all others mental (Core p.34: Vigor is linked
 // to physical efforts, Reflexes and Somatics; Insight and Moxie to the rest).

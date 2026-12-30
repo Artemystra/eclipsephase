@@ -1591,7 +1591,8 @@ export function buildRollContext(outputData, actorWhole, options, itemData){
       flexPoolValue: Number(pool.flexPoolValue) || 0,
       updatePoolPath: pool.updatePoolPath ?? "",
       updateFlexPath: pool.updateFlexPath ?? "",
-      poolType: pool.poolType ?? ""
+      poolType: pool.poolType ?? "",
+      ...(pool.egoFlexFor ? { egoFlexFor: pool.egoFlexFor } : {})
     },
     alternatives: {
       usageType: choice.swap ? "swapped" : choice.upgrade ? "upgraded" : choice.mitigate ? "mitigated" : "",

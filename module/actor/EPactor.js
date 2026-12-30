@@ -1,9 +1,9 @@
-import { eclipsephase } from "../config.js"
+import { eclipsephase, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../config.js"
 import { applyDamage } from "../rolls/damage.js"
 import { endAllChiPushes, sustainSummary, actorStrainFamily, psiDefaultMultiplier } from "../rolls/psi.js"
 import { getStrainFamily } from "../rolls/strain-families.js"
 import { chainHasWareMarker, CYBERBRAIN_MARKER, locationOf, bodyKind } from "../common/morp-functions.js"
-import { globalModifiers, modifierSummary, modifierValue, modifierWithChi, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../rolls/modifiers.js";
+import { globalModifiers, modifierSummary, modifierValue, modifierWithChi } from "../rolls/modifiers.js";
 import { removeReplacedConditions, conditionNotes } from "../common/conditions.js";
 import { jammingEgo, applyEgoOverlay, egoEffects } from "../common/drones.js";
 
@@ -112,7 +112,6 @@ export default class EPactor extends Actor {
     if (!EPactor.MANAGED_TYPES.includes(this.type)) return;
     const actorWhole = this;
     const actorModel = actorWhole.system;
-    const actorPools = actorModel.pools
     // A deployed drone an ego jams acts with that ego's aptitudes, skills and Ego Flex.
     const jammer = jammingEgo(actorWhole);
     if (jammer) applyEgoOverlay(actorModel, jammer);
@@ -243,16 +242,6 @@ export default class EPactor extends Actor {
     //Pool Bonuses
     for (let [key, pool] of Object.entries(actorModel.pools)) {
       pool.mod = modifierWithChi(pool.mod, pool.chiMod, chiMultiplier);
-    }
-
-    if (actorWhole.getFlag("eclipsephase", "resleeving") === true && actorWhole.isOwner){
-        // Flex is deliberately left out here: jamming/unjamming set it themselves (Body-Flex-first
-        // carry-over math in morp-functions.js), and a blanket refill to full would undo that.
-        actorWhole.update({
-          "system.pools.insight.value": actorPools.insight.totalInsight,
-          "system.pools.vigor.value": actorPools.vigor.totalVigor,
-          "system.pools.moxie.value": actorPools.moxie.totalMoxie,
-          "flags.eclipsephase.resleeving": false })
     }
 
     Hooks.callAll("eclipsephase.prepareActorDerived", actorWhole, actorModel);

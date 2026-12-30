@@ -659,8 +659,8 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
 /**
  * Several checks asked for in one dialog, side by side: each column is the roll dialog that check
  * opens alone, without its own roll mode; below them is what they share - one roll mode and any
- * further fields the caller adds. Then each check is rolled with its column's values and the shared
- * roll mode, one after the other.
+ * further fields the caller adds. Then each check is rolled with its column's values, the shared
+ * fields and the shared roll mode, one after the other.
  * @param {Object[]} checks - Per check: dataset, actorModel, actorWhole, rolledFrom, and optionally
  *   weaponSelected and heading (the column's title)
  * @param {Object} [options] - title of the dialog; shared: content (HTML) and read(root) for further
@@ -711,7 +711,7 @@ export async function rollChecksSideBySide(checks, { title = "", shared = {}, sy
     if (!answer || answer.cancelled) return null;
     const results = [];
     for (const [index, entry] of prepared.entries()) {
-        results.push(await finishRollCheck(entry, { cancelled: false, ...answer.values[index], rollMode: answer.rollMode }, systemOptions));
+        results.push(await finishRollCheck(entry, { ...(answer.shared ?? {}), cancelled: false, ...answer.values[index], rollMode: answer.rollMode }, systemOptions));
     }
     return { results, rollMode: answer.rollMode, shared: answer.shared ?? {} };
 }
@@ -759,7 +759,9 @@ async function prepareRollCheck(dataset, actorModel, actorWhole, weaponSelected,
         return
     }
 
-    const pool = await poolCalc(actorWhole.type, actorModel, dataset.apttype, dataset.pooltype, roll.type, rolledFrom)
+    const pool = dataset.egoFlexFor
+        ? { ...POOL_SUM.FLX, flexPoolValue: pools.egoFlexLeft(actorWhole, dataset.egoFlexFor), egoFlexFor: dataset.egoFlexFor }
+        : await poolCalc(actorWhole.type, actorModel, dataset.apttype, dataset.pooltype, roll.type, rolledFrom)
     rollContext.pool = pool
     return { dataset, actorModel, actorWhole, weaponSelected, rolledFrom, roll, rollContext, pool, specName }
 }
