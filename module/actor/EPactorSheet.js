@@ -64,7 +64,8 @@ function newBodyBucket(bodyType) {
  * What a character's body panel shows of its health: damage, wounds, durability, and whether it heals or is repaired.
  * @param {Actor} actor - The character
  * @param {Item} body - A morph or vehicle
- * @returns {Object} value, wounds, dur and kind ("bio", "synth" or "info")
+ * @returns {Object} value, wounds, dur, kind ("bio", "synth" or "info") and dead, which the sheet's
+ *   condition bar says of the body the ego is in
  */
 function bodyDamageView(actor, body) {
   // A body out as a drone shows the drone's own health, to be changed on the drone.
@@ -75,6 +76,7 @@ function bodyDamageView(actor, body) {
       wounds: Number(drone.system.physical.wounds) || 0,
       dur: drone.system.health.physical.max,
       kind: MORPHFUNCTION.bodyKind(body) || "bio",
+      dead: drone.statuses?.has("dead") === true,
       locked: true
     };
   }
@@ -82,7 +84,8 @@ function bodyDamageView(actor, body) {
   return {
     ...MORPHFUNCTION.bodyDamage(actor, body.id),
     dur: live ? actor.system.health.physical.max : (Number(body.system.dur) || 0),
-    kind: MORPHFUNCTION.bodyKind(body) || "bio"
+    kind: MORPHFUNCTION.bodyKind(body) || "bio",
+    dead: !live && MORPHFUNCTION.bodyIsDestroyed(body)
   };
 }
 
@@ -1650,9 +1653,27 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         const itemId = li.dataset.itemId;
         if (!itemId) return;
 
+        const item = actor.items.get(itemId);
+        const itemName = li.dataset.itemName ? li.dataset.itemName : null;
+        const isBody = item?.type === "morph" || item?.type === "vehicle";
+
+        if (isBody) {
+          const bucketKey = actor.type === "character" ? itemId : MORPHFUNCTION.npcBodyKey(actor, item);
+          const carries = actor.type === "character"
+            ? actor.items.some(i => MORPHFUNCTION.isCarried(i) && MORPHFUNCTION.locationOf(actor, i) === bucketKey)
+            : actor.items.some(i => i.type === "armor" && i.system.boundTo === bucketKey);
+
+          if (carries) {
+            const resolution = await MORPHFUNCTION.resolveItemsOnBodyDelete(actor, bucketKey, itemName);
+            if (!resolution.proceed) return;
+          }
+          if (carries || askForOptions) {
+            await MORPHFUNCTION.deleteBody(actor, itemId);
+            return;
+          }
+        }
+
         if (!askForOptions) {
-          const item = actor.items.get(itemId);
-          const itemName = li.dataset.itemName ? li.dataset.itemName : null;
           const stackSize = Number(item?.system?.quantity);
 
           if (SHEET.STACKABLE_TYPES.includes(item?.type) && stackSize > 1) {
@@ -1669,25 +1690,6 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
             return;
           }
 
-          if (item?.type === "morph" || item?.type === "vehicle") {
-            let bucketKey = itemId;
-            if (actor.type !== "character") {
-              bucketKey = MORPHFUNCTION.npcBodyKey(actor, item);
-            }
-            const carries = actor.type === "character"
-              ? actor.items.some(i => MORPHFUNCTION.isCarried(i) && MORPHFUNCTION.locationOf(actor, i) === bucketKey)
-              : actor.items.some(i => i.type === "armor" && i.system.boundTo === bucketKey);
-
-            if (carries) {
-              // What the body carries gets one merged dialog (delete-confirmation + what becomes of
-              // it) instead of the generic confirm followed by a second one.
-              const resolution = await MORPHFUNCTION.resolveItemsOnBodyDelete(actor, bucketKey, itemName);
-              if (!resolution.proceed) return;
-              await MORPHFUNCTION.deleteBody(actor, itemId);
-              return;
-            }
-          }
-
           const popUpTitle = game.i18n.localize("ep2e.actorSheet.dialogHeadline.confirmationNeeded");
           const popUpHeadline = (game.i18n.localize("ep2e.actorSheet.button.delete")) + " " + (itemName ? itemName : "");
           const popUpCopy = "ep2e.actorSheet.popUp.deleteCopyGeneral";
@@ -1695,7 +1697,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
           let popUp = await confirmation(popUpTitle, popUpHeadline, popUpCopy, popUpInfo);
 
-          if (popUp.confirm === true && (item?.type === "morph" || item?.type === "vehicle")) {
+          if (popUp.confirm === true && isBody) {
             await MORPHFUNCTION.deleteBody(actor, itemId);
           }
           else if (popUp.confirm === true) {
@@ -1974,8 +1976,12 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         MORPHFUNCTION.setBodyDamage(actor, bodyId, { [input.dataset.part]: Math.max(0, Number(input.value) || 0) });
       });
     });
-    html.querySelectorAll(".ep-body-heal").forEach(element => {
+    html.querySelectorAll(".ep-body-heal:not(.ep-body-revive)").forEach(element => {
       element.addEventListener("click", ev => healBody(actor, ev.currentTarget.closest(".ep-body-damage").dataset.bodyId));
+    });
+
+    html.querySelectorAll(".ep-body-revive").forEach(element => {
+      element.addEventListener("click", ev => MORPHFUNCTION.reviveBody(actor.items.get(ev.currentTarget.closest(".ep-body-damage").dataset.bodyId)));
     });
 
     // A body's Peripherals and Internals open and close; the page remembers it until it reloads.

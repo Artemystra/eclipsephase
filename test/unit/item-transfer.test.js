@@ -1,7 +1,7 @@
 import { transferItemBetweenActors, registerItemReceivedSocket } from "../../module/common/general-sheet-functions.js";
 import { registerItemTransferSocket } from "../../module/common/general-helper-functions.js";
 import { SYSTEM_SOCKET } from "../../module/common/socket.js";
-import { locationOf } from "../../module/common/morp-functions.js";
+import { locationOf, applyStandardEnhancements, applyFrame } from "../../module/common/morp-functions.js";
 import { makeActor, makeItem, resetWorld, seedDialogs, loadPackItem } from "../setup/factories.js";
 import EPactorSheet from "../../module/actor/EPactorSheet.js";
 
@@ -131,6 +131,32 @@ describe("where a handed-over item lands, and who is told", () => {
 
     expect(locationOf(taker, taker.items.find(item => item.name === "Pistol"))).toBe("stash");
     expect(notices()).toEqual([]);
+  });
+
+  test.each([["vehicle", 0], ["morph", 1]])("a %s bought arrives with its standard ware and Frame once, even where the shop fits it out as well", async (type, frames) => {
+    const ware = makeItem({ _id: "radar", name: "Radar", type: "ware", system: {} });
+    const frame = makeItem({ _id: "frame", name: "Light Frame", type: "armor", system: {} });
+    const lookup = jest.spyOn(global, "fromUuid").mockImplementation(async uuid => ({ radar: ware, frame })[uuid] ?? null);
+    const store = shop([{ _id: "body", name: "Guardian", type, system: { type: "synth", chassisType: "robot", frame: "frame", ware: { ware1: { value: "radar" }, ware2: { value: "none" } } } }]);
+    const taker = character("Taker");
+
+    const created = await transferItemBetweenActors({ sourceActor: store, targetActor: taker, item: store.items.get("body") });
+    await applyStandardEnhancements(taker, created, created.id);
+    await applyFrame(taker, created, created.id);
+    lookup.mockRestore();
+
+    expect(taker.items.filter(item => item.name === "Radar").map(item => item.system.boundTo)).toEqual([created.id]);
+    expect(taker.items.filter(item => item.name === "Light Frame").map(item => item.system.boundTo)).toEqual(Array(frames).fill(created.id));
+  });
+
+  test("a vehicle from another character gets no fresh ware", async () => {
+    const lookup = jest.spyOn(global, "fromUuid");
+    const giver = character("Giver", [{ _id: "body", name: "Guardian", type: "vehicle", system: { ware: { ware1: { value: "radar" } } } }]);
+
+    await transferItemBetweenActors({ sourceActor: giver, targetActor: character("Taker"), item: giver.items.get("body") });
+
+    expect(lookup).not.toHaveBeenCalled();
+    lookup.mockRestore();
   });
 
   test("the taker's players are told, not the GM and not who handed it over", async () => {

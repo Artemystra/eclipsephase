@@ -329,16 +329,6 @@ export function registerItemTransferSocket() {
         giverId: userId
       });
 
-      // Morphs from an unmanaged source (a shop's stock) come with unfilled Enhancement slots -
-      // auto-apply them on purchase (no Standard/Flat choice dialog possible here, runs
-      // unattended on the GM's client).
-      if (item.type === "morph" && !CONFIG.Actor.documentClass.MANAGED_TYPES.includes(sourceActor.type) && created) {
-        const { boundToFor } = MORPHFUNCTION.getBodyBindingInfo(targetActor);
-        const boundTo = boundToFor(created);
-        await MORPHFUNCTION.applyStandardEnhancements(targetActor, created, boundTo);
-        await MORPHFUNCTION.applyFrame(targetActor, created, boundTo);
-      }
-
       _replyToUser(userId, {
         requestId,
         ok: true,

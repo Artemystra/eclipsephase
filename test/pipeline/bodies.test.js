@@ -1,6 +1,6 @@
 import EPactorSheet, { isSectionOpen, setSectionOpen, toggleBodySection } from "../../module/actor/EPactorSheet.js";
 import {
-  resleeveMorph, replaceMorph, bodyDamage, bodyDamagePlace, setBodyDamage, bodyKind, deleteBody, getBodyBindingInfo, resolveBodyForItem, rebindItem,
+  resleeveMorph, replaceMorph, reviveBody, bodyDamage, bodyDamagePlace, setBodyDamage, bodyKind, deleteBody, getBodyBindingInfo, resolveBodyForItem, rebindItem,
   stashItem, equipItemFromStash, announceKind, ANNOUNCE_KINDS, resolveItemsOnBodyDelete, tacnetChannel, seesThroughTacnet, TACNET_SECRETS,
   registerBodyTokens, locationOf, itemsOn, isUsable, moveItem, npcBodyKey, targetKinds
 } from "../../module/common/morp-functions.js";
@@ -399,6 +399,61 @@ describe("a body's own damage", () => {
     expect(createdMessages).toHaveLength(0);
   });
 
+  test("a body nobody acts in shows that it is dead on its picture, and the GM gets a button that takes it off; the body the ego is in shows neither", async () => {
+    const actor = hurt();
+    const dead = { bodyConditions: [{ name: "Dead", statuses: ["dead"] }] };
+    for (const id of ["morph1", "morph2"]) await actor.items.get(id).setFlag("eclipsephase", "bodyConditions", dead.bodyConditions);
+    await sorted(actor);
+    expect([actor.bodies.morph1.damage.dead, actor.bodies.morph2.damage.dead, actor.remoteVehicles[0].damage.dead]).toEqual([false, true, false]);
+
+    const tab = isGM => foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/actor/partials/tabs/morph-tab.html", { actor, isGM, editable: true, tabGroups: { morph: "sleeved" } });
+    const count = (html, text) => html.split(text).length - 1;
+    const [forGM, forPlayer] = [await tab(true), await tab(false)];
+    expect([forGM, forPlayer].map(html => count(html, "ep-body-dead"))).toEqual([1, 1]);
+    expect([forGM, forPlayer].map(html => count(html, "ep-body-revive"))).toEqual([1, 0]);
+
+    await reviveBody(actor.items.get("morph2"));
+    await sorted(actor);
+    expect(actor.bodies.morph2.damage.dead).toBe(false);
+  });
+
+  /**
+   * Clicks a body's delete button on the sheet.
+   * @param {Actor} actor - The character
+   * @param {String} bodyId - The body
+   * @param {Boolean} shiftKey - Whether Shift is held
+   * @returns {Promise<void>} Resolves once the click is worked off
+   */
+  async function clickDelete(actor, bodyId, shiftKey) {
+    const dom = new JSDOM(`<div><div class="item" data-item-id="${bodyId}" data-item-name="Fury"><button class="item-delete"></button></div></div>`);
+    EPactorSheet.prototype._activItemListeners.call({ actor, document: actor, render: () => {} }, dom.window.document.body, actor, false);
+    dom.window.document.querySelector(".item-delete").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, shiftKey }));
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+
+  test("a body deleted with Shift takes its ware along, without a question", async () => {
+    const actor = twoBodies();
+    seedDialogs();
+
+    await clickDelete(actor, "morph2", true);
+
+    expect([actor.items.get("morph2"), actor.items.get("ware2")]).toEqual([undefined, undefined]);
+    expect(actor.items.get("ware1")).toBeDefined();
+  });
+
+  test("what a body carries is asked about even with Shift, and backing out keeps the body", async () => {
+    const actor = twoBodies({ items: [{ _id: "gun", name: "Pistol", type: "rangedWeapon", system: { boundTo: "morph2" } }] });
+    const wait = jest.spyOn(foundry.applications.api.DialogV2, "wait").mockResolvedValueOnce({ cancelled: true }).mockResolvedValueOnce({ stash: true });
+
+    await clickDelete(actor, "morph2", true);
+    expect(actor.items.get("morph2")).toBeDefined();
+
+    await clickDelete(actor, "morph2", true);
+    wait.mockRestore();
+    expect([actor.items.get("morph2"), actor.items.get("ware2")]).toEqual([undefined, undefined]);
+    expect(locationOf(actor, actor.items.get("gun"))).toBe("stash");
+  });
+
   test("a body heals or is repaired by what it is made of", () => {
     expect([
       bodyKind({ type: "morph", system: { type: "bio" } }), bodyKind({ type: "morph", system: { type: "info" } }),
@@ -409,9 +464,9 @@ describe("a body's own damage", () => {
   test("each body panel shows its damage over its durability", async () => {
     const actor = await sorted(hurt());
 
-    expect(actor.bodies.morph1.damage).toEqual({ value: 10, wounds: 1, dur: actor.system.health.physical.max, kind: "bio" });
-    expect(actor.bodies.morph2.damage).toEqual({ value: 3, wounds: 0, dur: 50, kind: "synth" });
-    expect(actor.remoteVehicles[0].damage).toEqual({ value: 8, wounds: 1, dur: 40, kind: "synth" });
+    expect(actor.bodies.morph1.damage).toEqual({ value: 10, wounds: 1, dur: actor.system.health.physical.max, kind: "bio", dead: false });
+    expect(actor.bodies.morph2.damage).toEqual({ value: 3, wounds: 0, dur: 50, kind: "synth", dead: false });
+    expect(actor.remoteVehicles[0].damage).toEqual({ value: 8, wounds: 1, dur: 40, kind: "synth", dead: false });
   });
 
   test("resleeving into a wounded body asks for no check", async () => {

@@ -101,7 +101,9 @@ carry everything on their one body.
   puts an item a character gets from another character, an NPC or a goon onto its sleeved morph
   (programs into the Stash) unless `boundToOverride` says otherwise, and has the character's non-GM
   owners other than `giverId` told on their screens. From any other actor - a shop - it lands as
-  before, in the Stash, and nobody is told. `mergeOrCreateItem` joins a character's stacks only in the
+  before, in the Stash, and nobody is told; a morph or vehicle from there gets its standard ware and
+  Frame at once (3.0.5), so `applyStandardEnhancements` and `applyFrame` called on it again add nothing.
+  `mergeOrCreateItem` joins a character's stacks only in the
   same place.
 - The world setting `equipAnnouncements` lists the kinds of item whose taking out of the Stash is
   announced in the chat: the carried types, with `weapons` for ranged and melee weapons together.

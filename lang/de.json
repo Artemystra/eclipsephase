@@ -683,6 +683,7 @@
         },
         "durabilityLabel": "Ausdauer",
         "damageLabel": "Schaden / Ausdauer (Wunden)",
+        "deadRemove": "Tot. Klicken, um es zu entfernen",
         "heal": { "bio": "Heilen", "synth": "Reparieren", "info": "Defragmentieren" },
         "morphPointsLabel": "Morph-Points",
         "morphPointsShortLabel": "MP",

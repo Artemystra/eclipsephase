@@ -178,6 +178,16 @@ export function bodyIsDestroyed(body) {
 }
 
 /**
+ * Takes Dead off a body nobody acts in, whatever its damage. Damage at the Death Rating puts it back
+ * on once an ego sleeves into the body.
+ * @param {Item} body - A morph or vehicle
+ * @returns {Promise<*>}
+ */
+export function reviveBody(body) {
+    return body.unsetFlag("eclipsephase", "bodyConditions");
+}
+
+/**
  * Takes the conditions its damage no longer bears off a body nobody acts in, as nobody could take
  * them off there by hand: Dead once repaired below the Death Rating, the Incapacitated the damage
  * brought once below Durability.
@@ -507,10 +517,28 @@ export async function deleteBody(actor, bodyId){
     await actor.deleteEmbeddedDocuments("Item", deletionList)
 }
 
+// The bodies fitted out when they were bought, which a shop asking for it again leaves alone.
+const FITTED_OUT = new WeakSet();
+
+/**
+ * Gives a morph or vehicle just bought its standard Ware, Traits and Flaws, and a synthmorph its
+ * Frame. Nobody is asked, as the purchase may run on the GM's client.
+ * @param {Actor} actor - The buyer
+ * @param {Item} body - The body, as it arrived on the buyer
+ * @returns {Promise<void>} Resolves once everything is on it
+ */
+export async function fitOutBoughtBody(actor, body) {
+    const boundTo = getBodyBindingInfo(actor).boundToFor(body);
+    await applyStandardEnhancements(actor, body, boundTo);
+    await applyFrame(actor, body, boundTo);
+    FITTED_OUT.add(body);
+}
+
 // Pulls every filled Enhancement slot (Ware/Traits/Flaws) on a body directly from the compendium
 // and creates them bound to that body - one created item per filled slot, so a slot referencing
 // the same compendium item twice (e.g. two identical minor Ware pieces) still yields two items.
 export async function applyStandardEnhancements(actor, body, boundTo) {
+    if (FITTED_OUT.has(body)) return [];
     const slotGroups = [body.system.ware, body.system.traits, body.system.flaws];
     const itemsToCreate = [];
 
@@ -553,6 +581,7 @@ export async function applyStandardEnhancements(actor, body, boundTo) {
 // in sync) is what prevents a stale Frame from lingering if the source Morph's type is later
 // edited back and forth - the check simply never fires for a non-Synth body.
 export async function applyFrame(actor, body, boundTo) {
+    if (FITTED_OUT.has(body)) return null;
     if (body.type !== "morph" || body.system.type !== "synth") return null;
 
     const uuid = body.system.frame;

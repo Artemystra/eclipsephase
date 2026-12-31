@@ -2357,6 +2357,26 @@ h3.subheaderBlank {
   height: auto;
 }
 
+/* A dead body nobody is in: its picture in black and white with a small skull in the corner. */
+.ep-body-portrait {
+  position: relative;
+}
+
+.ep-body-dead .body-portrait {
+  filter: grayscale(1);
+}
+
+.ep-body-dead > .fa-skull {
+  position: absolute;
+  right: 6px;
+  bottom: 10px;
+  font-size: 24px;
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 4px #000;
+  paint-order: stroke fill;
+}
+
 .body-description-box {
   max-height: 160px;
   overflow-y: scroll;

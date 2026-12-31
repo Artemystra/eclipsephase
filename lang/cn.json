@@ -680,6 +680,7 @@
         },
         "durabilityLabel": "耐久值",
         "damageLabel": "伤害 / 耐久值（创伤）",
+        "deadRemove": "死亡。点击以移除",
         "heal": { "bio": "治疗", "synth": "修复", "info": "碎片整理" },
         "morphPointsLabel": "义体点数",
         "morphPointsShortLabel": "MP",

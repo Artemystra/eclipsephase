@@ -2110,6 +2110,9 @@ export async function transferItemBetweenActors({
     await item.update(rest);
   }
 
+  const bought = !CONFIG.Actor.documentClass.MANAGED_TYPES.includes(sourceActor.type);
+  if (bought && ["morph", "vehicle"].includes(createdOrUpdated?.type)) await MORPH.fitOutBoughtBody(targetActor, createdOrUpdated);
+
   if (received !== undefined) announceItemReceived(targetActor, sourceActor, itemData.name, giverId);
   return createdOrUpdated;
 }
