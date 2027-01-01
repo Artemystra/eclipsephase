@@ -398,8 +398,8 @@ export function rememberPoolTotals(actor) {
  * the actor here instead is not an option - EPactor.prepareData issues updates of its own, and run
  * inside a delete hook those reach the server for a document that is already gone. A change that
  * writes a pool's value itself is left as written, and so is one made with the option
- * eclipsephase.settlePools false, whose caller sets the pools afterwards. Consumes the snapshot, so a batch that lands
- * several documents at once settles exactly once.
+ * eclipsephase.settlePools false, whose caller sets the pools afterwards. Consumes the snapshot, so
+ * a batch that lands several documents at once settles exactly once.
  * @param {Actor|null} actor - The actor that changed
  * @param {Object} [changes] - The change that landed, when it was an update
  * @returns {Promise<void>} Resolves once the actor is updated

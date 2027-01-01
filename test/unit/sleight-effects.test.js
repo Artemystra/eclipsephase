@@ -1,7 +1,7 @@
 import { registerTargetedAttackHooks, applyTargetedAttack, yieldDefence, attackPicking } from "../../module/rolls/attacks.js";
 import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/doses.js";
 import { registerWeaponAttacks, registerOverTimeTicks, sufferPain } from "../../module/rolls/damage.js";
-import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, sleightArmor, skillEntries, chooseFromCard, sleightLanding, inducedErrorFailures, blockedSkillReason, forceInducedError, spendInducedError, registerSleightAttacks, detectSleightAttack, sleightModifiers, gammaPushes, sleightSpan, sleightPotency, scaledValue, steppedValue, scaledFormula, landSleight, relandAfterSpend, SLEIGHT_FLAG, SUSTAIN_FLAG, sustainRecords, sustainModifiers, sustainedSleights, endSustaining, sustainReach, healingFormula, sustainSummary, checkSustainReach, sleightDamageMode, sustainedTargets, endSustainingOn, endSustainFromCard } from "../../module/rolls/psi.js";
+import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, sleightArmor, skillEntries, chooseFromCard, sleightLanding, inducedErrorFailures, blockedSkillReason, forceInducedError, spendInducedError, registerSleightAttacks, detectSleightAttack, sleightModifiers, gammaPushes, sleightSpan, sleightPotency, scaledValue, steppedValue, scaledFormula, landSleight, relandAfterSpend, SLEIGHT_FLAG, SUSTAIN_FLAG, sustainRecords, sustainModifiers, sustainedSleights, endSustaining, sustainReach, healingFormula, sustainSummary, checkSustainReach, sleightDamageMode, sustainedTargets, endSustainingOn, endSustainFromCard, dropGoneTargets } from "../../module/rolls/psi.js";
 import { sleightRollOptions } from "../../module/rolls/modifiers.js";
 import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQueryRow, familyTier, QUERY_KINDS } from "../../module/rolls/psi.js";
 import { sleightOverTime, scaledOverTime, settleSleightOverTime, registerSleightOverTime, wearsWare, overTimeHalvers } from "../../module/rolls/psi.js";
@@ -477,6 +477,12 @@ describe("sustaining a sleight (Core p.276)", () => {
 });
 
 describe("sustaining more than once (Core p.276, p.285 Mindlink)", () => {
+  // The next test counts its ids from one again, so what follows a deleted actor has to end here.
+  afterEach(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await dropGoneTargets();
+  });
+
   test("Mindlink on three minds and Psi Shield read as one line, Mindlink x 3; a recast on the same mind keeps one record", async () => {
     const caster = async();
     const minds = [mind("Ana"), mind("Bo"), mind("Cy")];
@@ -661,7 +667,7 @@ describe("sustaining more than once (Core p.276, p.285 Mindlink)", () => {
     await applyTargetedAttack(card, [ana, bo]);
 
     await Promise.all([ana, bo].map(target => yieldDefence(createdMessages.find(message => message.getFlag?.("eclipsephase", "attackDefence")?.entries?.some(entry => entry.uuid === target.uuid)), target.uuid)));
-    await until(() => sustainedTargets(caster, "stare1").length === 2);
+    await until(() => sustainedTargets(caster, "stare1").length === 2 && sides({ caster, ana, bo }).every(count => count > 0));
     await settled();
 
     expect([...sides({ caster, ana, bo }), sustainRecords(caster).length]).toEqual([1, 1, 1, 1]);

@@ -48,7 +48,6 @@ export async function healthBarChange(actor, html) {
   const oldInsanityBarValue = actorModel.mental.oldInsanityBarValue ? Number(actorModel.mental.oldInsanityBarValue) : 0;
   const maxMentalHealth = actor.system.health.mental.max + actor.system.health.insanity.max;
 
-  // A track that did not change stands where it belongs before the other one starts to move.
   if (actor.type !== "goon" && !String(barModifier ?? "").startsWith("mental")) {
     if (mentalStressBar) mentalStressBar.style.width = stressBarValue + "%";
     if (mentalInsanityBar) mentalInsanityBar.style.width = insanityBarValue + "%";

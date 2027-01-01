@@ -754,7 +754,6 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
         item.img = item.img || DEFAULT_TOKEN;
         if (item.type === "morph" || item.type === "vehicle") {
-          // Used by the Jam button (Morphs and Vehicles alike) to decide enabled-vs-disabled+tooltip.
           item.hasPuppetSock = MORPHFUNCTION.bodyHasWareMarker(actor, item.id, MORPHFUNCTION.PUPPET_SOCK_MARKER);
           item.destroyed = MORPHFUNCTION.bodyIsDestroyed(item);
           const drone = deployedDrone(item);
@@ -1158,7 +1157,6 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       // A drone's own sheet offers to bring it home, or to write it off once destroyed.
       actor.isDrone = isDrone(actor);
       actor.droneDown = actor.isDrone && actor.statuses?.has("dead") === true;
-      // Left to its ALI a drone has no mind to stress; a smart animal has one of its own.
       actor.aliControlled = actor.isDrone && !ego && actor.items.get(actorModel.activeMorph)?.system.chassisType !== "animal";
       // Its own sheet offers the jam only when its owner could start it from the vehicle's tab.
       const droneOwner = actor.isDrone ? fromUuidSync(actor.flags.eclipsephase.drone.owner) : null;

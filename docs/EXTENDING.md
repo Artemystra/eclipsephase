@@ -70,9 +70,10 @@ localhost; without them every tab acts, as before 3.0.
   `game.users.activeGM.isSelf`, for what exactly one client in the world may do.
 - `isActingTab()` is true on the one tab of its user that acts.
 - `madeHere(userId, options)` is true on the tab that made a change, for a document hook that
-  follows up on the user's own changes: `Hooks.on("updateActor", (actor, changes, options, userId) => { if (!api.socket.madeHere(userId, options)) return; ... })`.
-  The system marks every change to an actor, item, effect or chat message with the tab that made
-  it (`options.eclipsephaseTab`); a change without a mark counts as the acting tab's.
+  follows up on the user's own changes: `Hooks.on("updateActor", (actor, changes, options, userId)
+  => { if (!api.socket.madeHere(userId, options)) return; ... })`. The system marks every change to
+  an actor, item, effect or chat message with the tab that made it (`options.eclipsephaseTab`); a
+  change without a mark counts as the acting tab's.
 - `registerSocketActions(handlers, { gmOnly })` listens on the system's socket; by default only
   `isActiveGM()` answers. `relayToActiveGM(action, payload)` asks it, and
   `runOrRelay(message, action, run)` changes a chat card where this client may and asks otherwise.
@@ -117,18 +118,19 @@ Bodies out as drones, and jamming (3.0):
   `temporary` (out only for the length of a jam). The body item on the character carries
   `flags.eclipsephase.deployed`, the NPC's id, until the drone is recalled.
 - While an ego jams a drone, the character carries `flags.eclipsephase.jammedDrone` (the NPC's id)
-  and the NPC `flags.eclipsephase.droneJam`. The NPC's prepared data then holds the ego's
-  aptitudes, skills, Ego Flex, stress and trauma and feels the effects of its ego traits; none of it
-  is stored on the NPC, and stress or trauma written to the NPC lands on the character (3.0.5). It rolls at -10 unless `system.additionalSystems.jamming.ignorePenalty` is set, the
-  character's own rolls are at -30 meanwhile. Ego Flex is one pool for both: `droneJam` holds what
-  is left of the drone's own Flex (`droneFlex`), of the character's own body's (`ownFlex`) and of
-  the ego's (`egoFlex`), and each sheet's Flex pool shows its body's share plus the ego's.
+  and the NPC `flags.eclipsephase.droneJam`. The NPC's prepared data then holds the ego's aptitudes,
+  skills, Ego Flex, stress and trauma and feels the effects of its ego traits; none of it is stored
+  on the NPC, and stress or trauma written to the NPC lands on the character (3.0.5). It rolls at
+  -10 unless `system.additionalSystems.jamming.ignorePenalty` is set, the character's own rolls are
+  at -30 meanwhile. Ego Flex is one pool for both: `droneJam` holds what is left of the drone's own
+  Flex (`droneFlex`), of the character's own body's (`ownFlex`) and of the ego's (`egoFlex`), and
+  each sheet's Flex pool shows its body's share plus the ego's.
 - The jam ends when either body is incapacitated, unconscious or dead (3.0.5: incapacitated too). A
   drone whose NPC is deleted by hand counts as recalled; when its owner is deleted it stays as an
   ordinary NPC, without the two flags.
 - A body nobody acts in keeps its damage on its item, in `flags.eclipsephase.bodyDamage` (`value`,
-  `wounds`), and of its conditions only Dead, in `flags.eclipsephase.bodyConditions` (effect data). They are back on the actor when the ego sleeves into it, or on the drone when it
-  goes out.
+  `wounds`), and of its conditions only Dead, in `flags.eclipsephase.bodyConditions` (effect data).
+  They are back on the actor when the ego sleeves into it, or on the drone when it goes out.
 - A strain family's `substrate` still returns `jamBlocked`; the core Psi family always answers
   `false` now, as the ego's own brain stays on its sheet while it jams.
 
@@ -195,23 +197,23 @@ everyone to see:
 `pickActorFromList(actors, header, copy)` asks for one actor from a list the user can filter by
 typing.
 
-`api.rolls.RollCheck` runs the full task-roll pipeline (dialog, pool spend, chat card) and is
-what a custom roll source hooks into via `eclipsephase.preRollDialog`/`preRoll`/`postRoll` below.
-A dataset may carry `visibility: { whisper, blind }`, which then decides who sees the roll card
-instead of the dialog's roll mode - the system's defence rolls are seen as their attack was this
-way.
+`api.rolls.RollCheck` runs the full task-roll pipeline (dialog, pool spend, chat card) and is what a
+custom roll source hooks into via `eclipsephase.preRollDialog`/`preRoll`/`postRoll` below. A dataset
+may carry `visibility: { whisper, blind }`, which then decides who sees the roll card instead of the
+dialog's roll mode - the system's defence rolls are seen as their attack was this way.
 `api.rolls.rollChecksSideBySide(checks, { title, shared, systemOptions })` (3.0) asks for several
 checks in one dialog: each check - `{ dataset, actorModel, actorWhole, rolledFrom, weaponSelected,
 heading }`, as `RollCheck` takes them - gets a column that is the roll dialog it would open alone,
-without its own roll mode. Below the columns sit one roll mode for all of them and whatever the caller
-adds as `shared: { content, read(root) }` (HTML, and a function reading its fields); `shared.noBlind`
-leaves blind out. Each check is then rolled with its column's values and the shared roll mode, one
-after the other; what `read` returned is among each roll's options (3.0.5). It resolves to `{ results, rollMode, shared }` - `results` holding what `RollCheck`
-would return for each check, `shared` what `read` returned - or to `null` when cancelled or refused.
-The system's resleeving asks its Integration and Stress Tests this way.
-`api.chat.readRollContext(element)` takes any element inside a chat card (typically the button a
-listener fired on) and returns the roll context described in "Chat message context" below,
-falling back to the card's legacy `data-*` attributes for cards created before this existed.
+without its own roll mode. Below the columns sit one roll mode for all of them and whatever the
+caller adds as `shared: { content, read(root) }` (HTML, and a function reading its fields);
+`shared.noBlind` leaves blind out. Each check is then rolled with its column's values and the shared
+roll mode, one after the other; what `read` returned is among each roll's options (3.0.5). It
+resolves to `{ results, rollMode, shared }` - `results` holding what `RollCheck` would return for
+each check, `shared` what `read` returned - or to `null` when cancelled or refused. The system's
+resleeving asks its Integration and Stress Tests this way. `api.chat.readRollContext(element)` takes
+any element inside a chat card (typically the button a listener fired on) and returns the roll
+context described in "Chat message context" below, falling back to the card's legacy `data-*`
+attributes for cards created before this existed.
 
 `api.migration` lets a module run its own data updates the same way the system's own migrations
 do:
@@ -478,15 +480,15 @@ Four things are worth knowing before you build one:
   core's psi family registers `3: Psi III`, a morph trait for NPCs and Threats.
 
 `targeting` says who the family's sleights work on (2.8.5). `refuses(actor, kinds)` names the kind
-refused, or null; `modifiers(actor, kinds, async)` lists `{ text, value }` for the test of `async` (3.0)
-against the target `actor`; `doublesRange(actor)` doubles the range categories against that target. `kinds` are what `api.actors.targetKinds` lists.
-`resist` is the `{ aptitude, pool }` a target resists with (default `wil`, `Moxie`) and
-`durationAptitude` what a sleight's span and a chi push count in (default `wil`). `labels` holds the
-keys of the family's own wording: `spendRez` and `infection`. The family's `label` also names its
-skill on the sheet and its cards.
-`api.ui.postCard(actor, card, flags, whisper)` posts a notice card.
-Left out, a family reaches anyone, with no modifiers and no doubling. A damaging sleight's
-`system.damage.armorUsed` is `"mental"` (default), `"energy"` or `"kinetic"`.
+refused, or null; `modifiers(actor, kinds, async)` lists `{ text, value }` for the test of `async`
+(3.0) against the target `actor`; `doublesRange(actor)` doubles the range categories against that
+target. `kinds` are what `api.actors.targetKinds` lists. `resist` is the `{ aptitude, pool }` a
+target resists with (default `wil`, `Moxie`) and `durationAptitude` what a sleight's span and a chi
+push count in (default `wil`). `labels` holds the keys of the family's own wording: `spendRez` and
+`infection`. The family's `label` also names its skill on the sheet and its cards.
+`api.ui.postCard(actor, card, flags, whisper)` posts a notice card. Left out, a family reaches
+anyone, with no modifiers and no doubling. A damaging sleight's `system.damage.armorUsed` is
+`"mental"` (default), `"energy"` or `"kinetic"`.
 
 `getStrainFamily(id)`, `listStrainFamilies()` and `hasStrainFamily(id)` are on `api.registry` too,
 for reading the registry back.
@@ -614,8 +616,9 @@ Effects over time tick on the world clock while the dose runs:
 
 `interval` is `"turn"` or `"hour"`. Every tick deals `damage`, each tick measured against the Wound
 Threshold on its own. `ticks` caps the number of ticks; no value means every tick the dose lasts.
-`modifier` is added once more after every full interval as a penalty to all actions, the first after one interval; with `incapacitates` the
-target is incapacitated once that penalty reaches their Durability.
+`modifier` is added once more after every full interval as a penalty to all actions, the first after
+one interval; with `incapacitates` the target is incapacitated once that penalty reaches their
+Durability.
 
 A grant row lends one item from a compendium:
 
@@ -738,57 +741,58 @@ fire is chosen, the attack dialog greys out the modifiers it ignores. The cone i
 turn begins, or when the combat ends. The attack record carries `suppressive: true`.
 
 A grenade (2.8.5) is thrown from the sheet with Athletics (roll source `grenade`) as far as the
-thrower's SOM in meters (Core p.209); the throw takes it off its stack. Its dialog is the ranged
-one with the trigger, and for a grenade with a blast the radius (uniform) or the DV lost per meter
+thrower's SOM in meters (Core p.209); the throw takes it off its stack. Its dialog is the ranged one
+with the trigger, and for a grenade with a blast the radius (uniform) or the DV lost per meter
 (centred, up to 20) to dial it back (Core p.212). "Place blast" places the blast's circle at the
 cursor - a centred blast reaches as far as its highest damage lasts - and the throw's distance from
 the thrower's token counts as the range. Once the roll hits, the blast goes off there: its area is
 left in the scene in red and yellow as suppressive fire's is, and everyone with a token in it - the
 thrower too, with a warning - joins the attack card's targets and defends with halved Fray. A
-successful dodge clears someone within 2 meters of the blast's edge (`BLAST_EDGE`, a house rule over the book's one meter) or behind a wall from its
-centre, and lets half through to anyone else (Core p.218); a centred blast loses its DV per meter on
-the way to each target, by whole meters. Someone behind a wall or with a hidden token whom no player owns is the GMs' alone
-on every card. A token counts by the squares it stands on, as the blast is drawn, or on a scene
-without squares by its centre. A blast that catches nobody, or that everyone it caught gets away
-from, goes again, as does one that struck someone once its damage is rolled. A blast without
-damage, such as smoke, stays until the thrower's next turn begins or the combat ends. While a blast
-is placed, a line from the thrower's or shooter's token to the cursor shows the distance and its
-range category. A seeker missile loaded in a launcher is fired the same way, with Guns
-and the launcher's range; its size adds to its damage and to how far a centred blast reaches.
+successful dodge clears someone within 2 meters of the blast's edge (`BLAST_EDGE`, a house rule over
+the book's one meter) or behind a wall from its centre, and lets half through to anyone else (Core
+p.218); a centred blast loses its DV per meter on the way to each target, by whole meters. Someone
+behind a wall or with a hidden token whom no player owns is the GMs' alone on every card. A token
+counts by the squares it stands on, as the blast is drawn, or on a scene without squares by its
+centre. A blast that catches nobody, or that everyone it caught gets away from, goes again, as does
+one that struck someone once its damage is rolled. A blast without damage, such as smoke, stays
+until the thrower's next turn begins or the combat ends. While a blast is placed, a line from the
+thrower's or shooter's token to the cursor shows the distance and its range category. A seeker
+missile loaded in a launcher is fired the same way, with Guns and the launcher's range; its size
+adds to its damage and to how far a centred blast reaches.
 
 A munition's payload (2.8.5) comes along with its attack as `dose: { uuid, name, vector, when }`:
 one that deals damage - a capsule round, at half damage - gives it to each target the damage gets
 through the armour of (`when: "dealt"`), one that deals none - a splash round or grenade, marked
 `noDamage: true` - to each target it strikes (`when: "struck"`). A dose takes hold whole or not at
 all: a `"hit"` or a `"half"` (dodged inside a blast) gives it, a `"none"` (got away) does not; this
-holds for forced doses too. A sprayer's cone is no area: its dodge hits or misses. A munition marked `system.cloud` with its payload switched on - gas and smoke; smoke is such a
-munition with nothing loaded - leaves a cloud
-where it bursts instead of striking (`blast.cloud: { kind: "gas", uuid, name, color }` or `{ kind: "smoke", color }`).
-Its colour comes from `system.cloudColor: { kind, custom }` - `"smoke"`, `"toxin"`, `"drug"` or
-`"custom"` with a colour of its own (`api` callers can resolve it with `cloudColor()` in
-`module/common/weapon-functions.js`); loading a toxin or a drug into a cloud-forming munition sets
-the kind to match unless it is custom. The cloud
-spreads as far as walls let it, as a Region whose area flag carries `cloud`, `color` and, on a grid,
-its `cells`; the Region shows only on the Region layer, and everyone sees its outline drawn in its
-colour - the outer edges of its cells, or its wall-cut shape without a grid. The GM's time panel
-lists the clouds on the viewed scene under "Environment", with their time left, a control to find
-each on the map and one to let it disperse at once. A cloud lies 3 action turns
-(gas) or 3 minutes (smoke), in combat rounds or on the world clock. Gas gives its inhaled dose,
-without a defence, to everyone in it, to whoever comes in (the system's `cloud` Region behavior) and
-to whoever begins their turn in it, once per cloud. Both lie under an AmbientLight with the
-"Swirling Fog" animation, tinted in the cloud's colour unless it is plain smoke, which is drawn with
-"Invert Absorption" and no luminosity; smoke also sets an attack dialog's sight to major impairment (-20) when it lies
-between the attacker and a target or on either (`picking.applySight(form, tokens)`). The dose is
-given through the attack effect `"payload"`, whose `resolve(attack, target, outcome)` the system
-registers; defensive ware applies as for any dose. What the target wears can keep a dose out by its
-vector (2.8.5): an item effect setting `system.additionalSystems.airSealed` keeps out what is
-breathed in (a breather), `skinSealed` what touches the skin (with `airSealed`: vacsuits, combat
-armour, the hardsuit), while the item is active; the target gets a card saying so instead of the
-dose. `sealedAgainst(actor, vector)` in `module/common/morp-functions.js` answers it; injected and swallowed
-doses are never kept out this way. A gas cloud notes whom it was kept out from apart from whom it
-dosed (the Region flag's `sealed` and `dosed`); once that seal comes off, `unsealedInClouds(actor)`
-in `module/rolls/attacks.js` (run on actor, item and effect changes) lets the cloud test them again,
-at once when they are still standing in it. The attack dialog names the payload loaded.
+holds for forced doses too. A sprayer's cone is no area: its dodge hits or misses. A munition marked
+`system.cloud` with its payload switched on - gas and smoke; smoke is such a munition with nothing
+loaded - leaves a cloud where it bursts instead of striking (`blast.cloud: { kind: "gas", uuid,
+name, color }` or `{ kind: "smoke", color }`). Its colour comes from `system.cloudColor: { kind,
+custom }` - `"smoke"`, `"toxin"`, `"drug"` or `"custom"` with a colour of its own (`api` callers can
+resolve it with `cloudColor()` in `module/common/weapon-functions.js`); loading a toxin or a drug
+into a cloud-forming munition sets the kind to match unless it is custom. The cloud spreads as far
+as walls let it, as a Region whose area flag carries `cloud`, `color` and, on a grid, its `cells`;
+the Region shows only on the Region layer, and everyone sees its outline drawn in its colour - the
+outer edges of its cells, or its wall-cut shape without a grid. The GM's time panel lists the clouds
+on the viewed scene under "Environment", with their time left, a control to find each on the map and
+one to let it disperse at once. A cloud lies 3 action turns (gas) or 3 minutes (smoke), in combat
+rounds or on the world clock. Gas gives its inhaled dose, without a defence, to everyone in it, to
+whoever comes in (the system's `cloud` Region behavior) and to whoever begins their turn in it, once
+per cloud. Both lie under an AmbientLight with the "Swirling Fog" animation, tinted in the cloud's
+colour unless it is plain smoke, which is drawn with "Invert Absorption" and no luminosity; smoke
+also sets an attack dialog's sight to major impairment (-20) when it lies between the attacker and a
+target or on either (`picking.applySight(form, tokens)`). The dose is given through the attack
+effect `"payload"`, whose `resolve(attack, target, outcome)` the system registers; defensive ware
+applies as for any dose. What the target wears can keep a dose out by its vector (2.8.5): an item
+effect setting `system.additionalSystems.airSealed` keeps out what is breathed in (a breather),
+`skinSealed` what touches the skin (with `airSealed`: vacsuits, combat armour, the hardsuit), while
+the item is active; the target gets a card saying so instead of the dose. `sealedAgainst(actor,
+vector)` in `module/common/morp-functions.js` answers it; injected and swallowed doses are never
+kept out this way. A gas cloud notes whom it was kept out from apart from whom it dosed (the Region
+flag's `sealed` and `dosed`); once that seal comes off, `unsealedInClouds(actor)` in
+`module/rolls/attacks.js` (run on actor, item and effect changes) lets the cloud test them again, at
+once when they are still standing in it. The attack dialog names the payload loaded.
 
 A grenade or seeker set to go off later - a timer (rounds, seconds or minutes, at least one action
 turn of three seconds), a signal, or a proximity trigger reaching up to 3 meters - lies armed where
@@ -797,14 +801,16 @@ ownership) that its thrower's owners and the GMs see, and other players as the w
 Traps" allows - all traps, those of player characters only (the default), or none. A proximity
 trigger adds its sensor in the target colour, pale until it is live three action turns later; the
 system's `proximity` Region behavior sets it off when a token moves within a live sensor. An icon
-above the mark - a clock with the turns or time left, a remote, a sensor - tells on hover whose it is
-("(You)" for a player's own) and how long until it goes off or is live. A timer is set in rounds during a combat and goes off at the end of its thrower's
-turn; outside combat it is set in seconds or minutes and runs on the world clock, onto which ending
-the combat moves it. The attack card and the sheet's sidecar list "Armed Explosives" offer to
-detonate or defuse it (`api.attacks.detonateArmed(message)`, `api.attacks.defuseArmed(message)`); the
-sidecar also opens its sheet and moves the view to it, with the open sheets minimised. The blast appears only when it goes off, and
-its attack card then leaves naming whom it caught to the cards that follow. The attack record carries `armed: { point, sceneId, trigger,
-sensor, timer, combatId, round, at }` while it lies, and `defused: true` once taken away.
+above the mark - a clock with the turns or time left, a remote, a sensor - tells on hover whose it
+is ("(You)" for a player's own) and how long until it goes off or is live. A timer is set in rounds
+during a combat and goes off at the end of its thrower's turn; outside combat it is set in seconds
+or minutes and runs on the world clock, onto which ending the combat moves it. The attack card and
+the sheet's sidecar list "Armed Explosives" offer to detonate or defuse it
+(`api.attacks.detonateArmed(message)`, `api.attacks.defuseArmed(message)`); the sidecar also opens
+its sheet and moves the view to it, with the open sheets minimised. The blast appears only when it
+goes off, and its attack card then leaves naming whom it caught to the cards that follow. The attack
+record carries `armed: { point, sceneId, trigger, sensor, timer, combatId, round, at }` while it
+lies, and `defused: true` once taken away.
 
 A blast that missed - or one set to go off later, even on a hit (Core p.212) - offers "Scatter" on
 its card instead (Core p.218): a d100 turns it 3.6 degrees a point clockwise from the line of the
@@ -814,11 +820,11 @@ first wall in its way. It goes off there with its plain damage, the area it was 
 grey, and pool points can no longer change the roll. A pool point that turns the miss into a hit
 first sets it off where it was aimed. The attack record carries `blast: { kind, radius, reduction,
 origin, from, trigger, harmless }` - `from` being where it was thrown or fired from - and, once
-scattered, `scatter: { direction, degrees, distance, blocked }`; `api.ui.blastTargets(area, tokens)` lists whom a blast catches, each with
-`distance`, `nearEdge`, `shadow` and `secret`. `api.attacks.postDefenceCards(attack, targets,
-{ gmOnly, details })` keeps `details.get(uuid)` on that target's entry; with `gmOnly` a player's call
-has the active GM post the cards and returns none. A grenade without a blast
-is thrown at one target like a shot.
+scattered, `scatter: { direction, degrees, distance, blocked }`; `api.ui.blastTargets(area, tokens)`
+lists whom a blast catches, each with `distance`, `nearEdge`, `shadow` and `secret`.
+`api.attacks.postDefenceCards(attack, targets, { gmOnly, details })` keeps `details.get(uuid)` on
+that target's entry; with `gmOnly` a player's call has the active GM post the cards and returns
+none. A grenade without a blast is thrown at one target like a shot.
 
 ### Defending
 
@@ -935,7 +941,8 @@ dose's duration). A roll can be forced from `eclipsephase.preRoll` by setting
 `rollContext.forcedResult` to a result tier: the dice no longer decide and no pool can turn it.
 `rollContext.flags.failureNote` adds a footnote to the roll's card.
 
-The built-in rule `boostSkill` asks the async for a physical skill and adds 10 to it while the effect runs, times its potency.
+The built-in rule `boostSkill` asks the async for a physical skill and adds 10 to it while the
+effect runs, times its potency.
 
 Four more come with 2.9: `shockEffect` (instant: prone, incapacitated for 1 action turn plus 2 per
 superior success, stunned for 3 minutes - Short Circuit), `painEffect` (instant: -20 until the end
@@ -961,33 +968,33 @@ names of traits, ware and doses from `CONFIG.compendiumList.names`; `queryFinds`
 at half its value while the effect runs - Implant Skill), see "Lent skills" below. `lendDisorder` and
 `calmDisorder` are described under "Mental disorders", `control` under "Control over another body".
 
-A module adds its own with `registerLandingRule(id, { label, onLand, instant, bindsSkill, givesControl, onReland, choose })`,
-and it appears in the sheet's list (`listLandingRules()` returns them all). `onLand({ attack, target, async, landing, result })` runs on landing.
-`instant` leaves no timed effect, `bindsSkill` gives the effect a skill to be chosen,
-`givesControl` hands the target to the async's players (see "Control over another body" below), and
-`onReland(context)` runs after a pool point improved the result on a sleight that landed already.
-Both may run on a client that does not own the target - a willing target's landing runs on the
-async's - so they change the target through helpers that ask the active GM when this client may not,
-such as `inflictCondition(actor, id, options)` in `module/common/conditions.js`.
-`api.attacks.sleightPotency(landing, result)` reports its `count` and `factor`. A card it posts about the target
-names the sleight as described under "Outside influences" below.
-`choose({ message, target, request })` answers the `sleightChoice` button of a card carrying the flag
-`flags.eclipsephase.sleightChoice` with `rule` and `targetUuid`.
+A module adds its own with `registerLandingRule(id, { label, onLand, instant, bindsSkill,
+givesControl, onReland, choose })`, and it appears in the sheet's list (`listLandingRules()` returns
+them all). `onLand({ attack, target, async, landing, result })` runs on landing. `instant` leaves no
+timed effect, `bindsSkill` gives the effect a skill to be chosen, `givesControl` hands the target to
+the async's players (see "Control over another body" below), and `onReland(context)` runs after a
+pool point improved the result on a sleight that landed already. Both may run on a client that does
+not own the target - a willing target's landing runs on the async's - so they change the target
+through helpers that ask the active GM when this client may not, such as `inflictCondition(actor,
+id, options)` in `module/common/conditions.js`. `api.attacks.sleightPotency(landing, result)`
+reports its `count` and `factor`. A card it posts about the target names the sleight as described
+under "Outside influences" below. `choose({ message, target, request })` answers the `sleightChoice`
+button of a card carrying the flag `flags.eclipsephase.sleightChoice` with `rule` and `targetUuid`.
 
 ### What a sleight leaves (2.8.5)
 
 A gamma or epsilon sleight's own effects are a blueprint, as a drug's are: they never apply on the
 item (`isEffectBlueprint` in `module/effects.js`). When the sleight lasts - action turns, minutes,
-hours, days or sustained - and lands on a target (a lost or yielded defence, a willing target, or the
-async itself), the system copies them into one ActiveEffect on the side the sleight works on, named
-after the sleight and carrying its description, flagged `effectKey: "sleight"` and
-`sleight: { key, name, sleightName, targetUuid, sustained, attackId, defenceId, rollOptions, overTime, overTimeState }`. It
-is listed in the time panel and runs for the async's WIL / 5 in the sleight's unit (at least 1,
-doubled by Increased Duration); a sustained sleight has no end. A sleight without effects still
-leaves this timer. A change keyed `flags.eclipsephase.npcOnly` is never copied (3.0): on a disabled
-effect of any item it marks the item as one a player character's sheet refuses on a drop, as the
-epsilon sleights, Psi III and Exsurgent carry it. The same sleight landing again replaces it, and a pool point that turns the
-defence takes it back. The sleight's fields:
+hours, days or sustained - and lands on a target (a lost or yielded defence, a willing target, or
+the async itself), the system copies them into one ActiveEffect on the side the sleight works on,
+named after the sleight and carrying its description, flagged `effectKey: "sleight"` and `sleight: {
+key, name, sleightName, targetUuid, sustained, attackId, defenceId, rollOptions, overTime,
+overTimeState }`. It is listed in the time panel and runs for the async's WIL / 5 in the sleight's
+unit (at least 1, doubled by Increased Duration); a sustained sleight has no end. A sleight without
+effects still leaves this timer. A change keyed `flags.eclipsephase.npcOnly` is never copied (3.0):
+on a disabled effect of any item it marks the item as one a player character's sheet refuses on a
+drop, as the epsilon sleights, Psi III and Exsurgent carry it. The same sleight landing again
+replaces it, and a pool point that turns the defence takes it back. The sleight's fields:
 
 | Field | Meaning |
 |---|---|
@@ -1015,21 +1022,22 @@ card then - and renews what already landed (`relandAfterSpend` on `eclipsephase.
 `effectKey: "sustain"` and `sustain: { attackId, itemId, sleightName, pushRange, targets: [{ uuid,
 name, warned }] }`, named "Sustaining: <sleight> (<targets>)" and listed in the time panel. Every
 record costs -10 on the async's other skill tests, in one line "Sustains Psi" broken down per
-sleight ("Mindlink x 3") on the roll card and in the sheet's modifier overview (`sustainSummary(actor)`,
-`sustainModifiers(context)` pushed at `eclipsephase.preRoll`); casting it again on the same target
-moves that target to the new record; aptitude checks (a dataset key under `system.aptitudes.`), rep tests and
-testing the sustained sleight itself are spared. The two sides stay together: deleting the record
-removes the effects it left, and removing a target's effect takes that target off the record, the
-record going with the last (`followSustainEnd` on `deleteActiveEffect`; a renewal deletes with the
-option `sleightCascade: false`, which skips this). The Psi tab marks a sustained sleight with a stop button that ends it
-(`endSustaining(actor, { attackId | itemId })`); sustained on more than one target, it asks which
-(`sustainedTargets(actor, itemId)`, `pickSustainedTargets`, `endSustainingOn(actor, picks)`). The time
-panel lets the GM end any running effect and a player end the records of their own character. When a token moves, the active GM measures
-async and targets on the viewed scene against Close + 10 m (`sustainReach(target, pushRange)`:
-20 m, 30 m against an async or with Increased Range) and posts one card per parting with an
-"End Sustaining" button, whispered to the async's owners and the GMs and flagged
-`sustainWarning: { actorUuid, attackId }`; the card is deleted once they are back in reach, and a new
-one comes when they part again. Nothing ends by itself.
+sleight ("Mindlink x 3") on the roll card and in the sheet's modifier overview
+(`sustainSummary(actor)`, `sustainModifiers(context)` pushed at `eclipsephase.preRoll`); casting it
+again on the same target moves that target to the new record; aptitude checks (a dataset key under
+`system.aptitudes.`), rep tests and testing the sustained sleight itself are spared. The two sides
+stay together: deleting the record removes the effects it left, and removing a target's effect takes
+that target off the record, the record going with the last (`followSustainEnd` on
+`deleteActiveEffect`; a renewal deletes with the option `sleightCascade: false`, which skips this).
+The Psi tab marks a sustained sleight with a stop button that ends it (`endSustaining(actor, {
+attackId | itemId })`); sustained on more than one target, it asks which (`sustainedTargets(actor,
+itemId)`, `pickSustainedTargets`, `endSustainingOn(actor, picks)`). The time panel lets the GM end
+any running effect and a player end the records of their own character. When a token moves, the
+active GM measures async and targets on the viewed scene against Close + 10 m (`sustainReach(target,
+pushRange)`: 20 m, 30 m against an async or with Increased Range) and posts one card per parting
+with an "End Sustaining" button, whispered to the async's owners and the GMs and flagged
+`sustainWarning: { actorUuid, attackId }`; the card is deleted once they are back in reach, and a
+new one comes when they part again. Nothing ends by itself.
 
 **Damage over time (3.0).** A lasting sleight can deal damage to its target tick by tick, set on
 the sleight as `overTime`:
@@ -1145,12 +1153,13 @@ on its target. The landing rule `"control"` (Animal Control) does only this, and
 players and the GMs.
 
 **Healing.** `damage.mode` is `"damage"`, `"heal"` or `"none"`; empty, it reads as damage when a
-damage value is set (`sleightDamageMode`). A sleight whose mode is `"heal"` heals instead of attacking: `damage.target`
-names what (`"mental"` stress, `"physical"` damage), its dice and bonus count once more per superior
-success where it repeats, times four on a critical and doubled by the Increased Effect push
-(`healingFormula`). It heals at once where it lands, leaves no effect and no record, and posts a
-roll card seen as the psi test was, with the roll to unfold; `applyHealing(actor, amount, { target })` in `module/rolls/damage.js` takes the points off
-without touching wounds or traumas.
+damage value is set (`sleightDamageMode`). A sleight whose mode is `"heal"` heals instead of
+attacking: `damage.target` names what (`"mental"` stress, `"physical"` damage), its dice and bonus
+count once more per superior success where it repeats, times four on a critical and doubled by the
+Increased Effect push (`healingFormula`). It heals at once where it lands, leaves no effect and no
+record, and posts a roll card seen as the psi test was, with the roll to unfold;
+`applyHealing(actor, amount, { target })` in `module/rolls/damage.js` takes the points off without
+touching wounds or traumas.
 
 ### Outside influences (3.0)
 

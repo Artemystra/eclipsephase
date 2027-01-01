@@ -720,8 +720,9 @@ async function releaseDrone(drone) {
 /**
  * Lets the active GM send out and bring home drones for players, opens a drone's sheet for the
  * player who sent it out without a token, keeps the owner's open sheet in step with its drone and a
- * jammed drone in step with its ego, breaks a jam off when a body goes down, and settles what is left
- * when a drone or its owner is deleted by hand.
+ * jammed drone in step with its ego, and breaks a jam off the moment the drone or the ego's own body
+ * is incapacitated, knocked out or dead. A drone deleted by hand counts as recalled, unless a recall
+ * deleted it; one whose owner is deleted stays, an NPC like any other.
  * @returns {void}
  */
 export function registerDrones() {
@@ -756,13 +757,11 @@ export function registerDrones() {
   Hooks.on("createActiveEffect", effect => refreshOwner(effect.parent));
   Hooks.on("deleteActiveEffect", effect => refreshOwner(effect.parent));
 
-  // A drone deleted by hand counts as recalled; one whose owner is deleted stays, an NPC like any other.
   Hooks.on("deleteActor", async (actor, options, userId) => {
     if (!madeHere(userId, options)) return;
     const link = actor.flags?.eclipsephase?.[DRONE_FLAG];
     if (link) {
       const owner = await fromUuid(link.owner);
-      // After a recall the vehicle is free already, and nothing is left to do here.
       const out = owner?.items.get(link.vehicle)?.getFlag("eclipsephase", DEPLOYED_FLAG) === actor.id;
       if (out || owner?.getFlag("eclipsephase", JAMMED_DRONE_FLAG) === actor.id) await bringDroneHome(actor, { deleted: true });
     }
@@ -792,7 +791,6 @@ export function registerDrones() {
     for (const actor of game.actors) if (jammingEgo(actor)) actor.reset();
   });
 
-  // The jam breaks off the moment the drone or the ego's own body is incapacitated, knocked out or dead.
   Hooks.on("createActiveEffect", async (effect, options, userId) => {
     const actor = effect.parent;
     const condition = JAM_ENDING.find(id => Array.from(effect.statuses ?? []).includes(id));

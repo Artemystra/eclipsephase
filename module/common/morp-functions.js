@@ -13,6 +13,15 @@ import { eclipsephase } from "../config.js";
  */
 const bodyChange = () => ({ render: false, eclipsephase: { woundCheck: false, settlePools: false } });
 
+/**
+ * Sleeves the ego into another of its bodies once the player confirms. The body left behind keeps
+ * its damage and wounds and the new one brings its own, running drugs end, stress and trauma go with
+ * the ego, and the pools are filled.
+ * @param {Actor} actor - The character
+ * @param {HTMLElement} currentTarget - The control clicked; its data-item-id names the new body
+ * @param {Object} sheet - The character's sheet
+ * @returns {Promise<void>}
+ */
 export async function resleeveMorph(actor, currentTarget, sheet){
     const dataset = currentTarget.dataset;
     const itemID = dataset.itemId;
@@ -34,7 +43,6 @@ export async function resleeveMorph(actor, currentTarget, sheet){
         const egoFlex = Number(actor.system.ego.egoFlex) || 0;
         const newBodyFlexMax = Number(newMorph.system.flex) || 0;
 
-        // Damage, wounds and drugs stay with the body left behind, the new one brings its own damage; stress and trauma go with the ego.
         const oldMorph = actor.items.get(actor.system.activeMorph);
         await endAllDoses(actor, bodyChange());
         await setAsideBodyConditions(actor, oldMorph, bodyChange());

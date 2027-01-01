@@ -35,9 +35,9 @@ export class EP2eActiveEffectData extends foundry.data.ActiveEffectTypeDataModel
   }
 
   /**
-   * The system's own suppression rules: a body's own effects and what is bound to it, ware and traits, a trait an effect
-   * relieves its bearer of, the equipped flag for carried items, and the nervous-system rules for
-   * sleights.
+   * The system's own suppression rules: a body's own effects and what is bound to it, ware and
+   * traits, a trait an effect relieves its bearer of, the equipped flag for carried items, and the
+   * nervous-system rules for sleights.
    * @returns {boolean}
    */
   #suppressedByBodyRules() {

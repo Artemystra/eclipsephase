@@ -56,6 +56,15 @@ function sleeveClick(itemId) {
   return { dataset: { itemId, name: "Fury" } };
 }
 
+/**
+ * Waits for work a hook starts without awaiting. Gives up after a second.
+ * @param {Function} predicate - Checked after every tick
+ * @returns {Promise<void>} Resolves once the predicate holds
+ */
+async function settled(predicate) {
+  for (let tick = 0; tick < 200 && !predicate(); tick++) await new Promise(resolve => setTimeout(resolve, 5));
+}
+
 beforeEach(() => resetWorld());
 
 describe("resleeving in one dialog", () => {
@@ -86,14 +95,6 @@ describe("resleeving in one dialog", () => {
    */
   const notes = key => createdMessages.filter(message => String(message.content).includes(`ep2e.morph.sleeving.announce.result.${key}`));
 
-  /**
-   * Waits for work a hook starts without awaiting. Gives up after a second.
-   * @param {Function} predicate - Checked after every tick
-   * @returns {Promise<void>} Resolves once the predicate holds
-   */
-  async function settled(predicate) {
-    for (let tick = 0; tick < 200 && !predicate(); tick++) await new Promise(resolve => setTimeout(resolve, 5));
-  }
   const quiet = () => new Promise(resolve => setTimeout(resolve, 20));
 
   /**
@@ -436,6 +437,7 @@ describe("a body's own damage", () => {
     seedDialogs();
 
     await clickDelete(actor, "morph2", true);
+    await settled(() => !actor.items.get("morph2") && !actor.items.get("ware2"));
 
     expect([actor.items.get("morph2"), actor.items.get("ware2")]).toEqual([undefined, undefined]);
     expect(actor.items.get("ware1")).toBeDefined();
@@ -449,6 +451,7 @@ describe("a body's own damage", () => {
     expect(actor.items.get("morph2")).toBeDefined();
 
     await clickDelete(actor, "morph2", true);
+    await settled(() => !actor.items.get("morph2") && !actor.items.get("ware2"));
     wait.mockRestore();
     expect([actor.items.get("morph2"), actor.items.get("ware2")]).toEqual([undefined, undefined]);
     expect(locationOf(actor, actor.items.get("gun"))).toBe("stash");

@@ -132,9 +132,8 @@ export async function acceptSleevingTest(message) {
 /**
  * Settles a sleeving test, once: a failed Integration Test hampers the character for a day or more,
  * a failed Stress Test costs stress, minor or major, and major stress costs a point even when the
- * test is passed (Core p.289). While a pool point could still change the
- * result, it waits. A test that passed can still be turned into a failure by the GM. What follows is
- * seen as the roll was.
+ * test is passed (Core p.289). While a pool point could still change the result, it waits. A test
+ * that passed can still be turned into a failure by the GM. What follows is seen as the roll was.
  * @param {Object} check - The sleevingCheck the roll carried: id, kind, actorUuid, tests, and
  *   stressSeverity ("minorStress" or "majorStress")
  * @param {Number} result - The result tier as it now stands
