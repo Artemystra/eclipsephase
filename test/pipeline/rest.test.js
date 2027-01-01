@@ -1,6 +1,6 @@
-import { takeRecharge, rechargesLeft, openRechargeDialog, placeRechargeFlyout, rechargeSegments } from "../../module/rolls/resting.js";
+import { takeRecharge, rechargesLeft, openRechargeDialog, placeRechargeFlyout, rechargeSegments, spreadPoints } from "../../module/rolls/resting.js";
 import { JSDOM } from "jsdom";
-import { makeActorFromFixture, resetWorld, seedDialogs } from "../setup/factories.js";
+import { makeActorFromFixture, resetWorld, seedDialogs, seedRolls } from "../setup/factories.js";
 
 /**
  * Takes a recharge of the given kind, as the recharge dialog does once answered.
@@ -197,6 +197,42 @@ describe("the recharges left", () => {
     expect(content).toMatch(/value="short"[^>]*checked/);
     expect(content).toContain('name="rollMode"');
     expect(content).not.toContain('value="blind"');
+  });
+});
+
+describe("the points of a short recharge", () => {
+  beforeEach(() => resetWorld());
+  const POOLS = ["insight", "vigor", "moxie", "flex"];
+  const values = actor => POOLS.map(pool => actor.system.pools[pool].value);
+
+  test("go where the dialog puts them, and no further than the pool holds", async () => {
+    const actor = makeRester();
+    actor.prepareData();
+    const [insight, vigor] = [actor.system.pools.insight.totalInsight, actor.system.pools.vigor.totalVigor];
+    seedRolls([2]);
+    seedDialogs({ insight: 1, vigor: 99, moxie: 0, flex: 0 });
+    await rest(actor, "short");
+
+    expect(insight).toBeGreaterThan(1);
+    expect(values(actor)).toEqual([1, vigor, 0, 0]);
+    expect(global.__ep.notifications.info).toEqual([]);
+  });
+
+  test("are handed out by themselves when the dialog is closed, and a notice says where", async () => {
+    const actor = makeRester();
+    seedRolls([2]);
+    seedDialogs(null);
+    await rest(actor, "short");
+
+    expect(values(actor).reduce((sum, points) => sum + points, 0)).toBe(2);
+    expect(actor.system.rest.short1).toBe(true);
+    expect(global.__ep.notifications.info.join()).toContain("ep2e.skills.restingMenu.messages.autoDistributed");
+  });
+
+  test("handed out by themselves, each goes where most is missing, and none beyond what fits", () => {
+    expect(spreadPoints(4, { insight: 1, vigor: 4, moxie: 0, flex: 2 })).toEqual({ insight: 0, vigor: 3, moxie: 0, flex: 1 });
+    expect(spreadPoints(2, { insight: 1, vigor: 1, moxie: 1, flex: 1 })).toEqual({ insight: 1, vigor: 1, moxie: 0, flex: 0 });
+    expect(spreadPoints(9, { insight: 1, vigor: -2, moxie: 0, flex: 1 })).toEqual({ insight: 1, vigor: 0, moxie: 0, flex: 1 });
   });
 });
 

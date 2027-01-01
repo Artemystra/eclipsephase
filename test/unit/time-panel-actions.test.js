@@ -214,10 +214,10 @@ describe("the GM's list in sections", () => {
   });
 
   test("a sleight an async sustains on themselves shows once, as what they sustain", async () => {
-    makeActor({ type: "character", name: "Hex", effects: [
+    makeActor({ _id: "hex", type: "character", name: "Hex", effects: [
       { name: "Hex's Shield", duration: { value: 8, units: "hours" }, flags: { eclipsephase: { sleight: { sustained: true, targetUuid: "Actor.hex", asyncUuid: "Actor.hex" } } } },
       { name: "Sustaining: Shield", duration: { value: 8, units: "hours" }, flags: { eclipsephase: { sustain: { targets: [] } } } },
-      { name: "Ana's Link", duration: { value: 8, units: "hours" }, flags: { eclipsephase: { sleight: { sustained: true, targetUuid: "Actor.ana", asyncUuid: "Actor.hex" } } } }
+      { name: "Ana's Link", duration: { value: 8, units: "hours" }, flags: { eclipsephase: { sleight: { sustained: true, targetUuid: "Actor.hex", asyncUuid: "Actor.ana" } } } }
     ] });
 
     const { sections } = await context(new EPtimePanel());

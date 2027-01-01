@@ -93,7 +93,7 @@
                 {{#each section.clouds as |cloud|}}
                 <div class="item flexrow flex-group-center ep-time-effect-row ep-time-cloud-row">
                     <span class="ep-time-cloud-swatch" style="background-color: {{cloud.color}};"></span>
-                    <label class="truncate alignLeft ep-time-effect-name">{{cloud.name}}</label>
+                    <span class="wantToKnowMoreFixed ep-name-tip ep-time-effect-name"><label class="truncate alignLeft">{{cloud.name}}</label><span class="tooltipText">{{cloud.name}}</span></span>
                     <label class="alignRight ep-time-effect-remaining">{{cloud.remaining}}</label>
                     <div class="flexrow item-controls flex-group-right ep-time-effect-controls">
                         <a class="item-control resource-label editWithLabel input-xs alignRight"
@@ -111,13 +111,13 @@
                     <div class="ep-time-actor-group">
                         <div class="item flexrow flex-group-center ep-time-actor-row" data-action="toggleActor" data-actor-uuid="{{group.actorUuid}}">
                             <i class="fas fa-caret-{{#if group.open}}down{{else}}right{{/if}} awesomeIcon ep-time-actor-caret"></i>
-                            <label class="truncate alignLeft ep-time-actor-name"><strong>{{group.name}}</strong></label>
+                            <span class="wantToKnowMoreFixed ep-name-tip ep-time-actor-name"><label class="truncate alignLeft"><strong>{{group.name}}</strong></label><span class="tooltipText">{{group.name}}</span></span>
                             <label class="alignRight ep-time-actor-count">{{group.count}}</label>
                         </div>
                         {{#if group.open}}
                         {{#each group.effects as |row|}}
                         <div class="item flexrow flex-group-center ep-time-effect-row{{#if row.expired}} ep-time-expired{{/if}}">
-                            <label class="truncate alignLeft ep-time-effect-name">{{row.name}}</label>
+                            <span class="wantToKnowMoreFixed ep-name-tip ep-time-effect-name"><label class="truncate alignLeft">{{row.name}}</label><span class="tooltipText">{{row.name}}</span></span>
                             <label class="alignRight ep-time-effect-remaining">{{row.remaining}}</label>
                             <div class="flexrow item-controls flex-group-right ep-time-effect-controls">
                                 {{#if row.hasInfo}}
@@ -158,7 +158,7 @@
             {{#if effects.length}}
             {{#each effects as |row|}}
             <div class="item flexrow flex-group-center ep-time-effect-row{{#if row.expired}} ep-time-expired{{/if}}">
-                <label class="truncate alignLeft ep-time-effect-name">{{row.name}}</label>
+                <span class="wantToKnowMoreFixed ep-name-tip ep-time-effect-name"><label class="truncate alignLeft">{{row.name}}</label><span class="tooltipText">{{row.name}}</span></span>
                 <label class="alignRight ep-time-effect-remaining">{{row.remaining}}</label>
                 <div class="flexrow item-controls flex-group-right ep-time-effect-controls">
                     {{#if row.hasInfo}}

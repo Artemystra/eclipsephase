@@ -1048,7 +1048,7 @@ function settleInTurn(actor, effect, source) {
  * no token's actor is built just to be looked at.
  * @returns {TokenDocument[]} The tokens
  */
-function tokensWithOwnEffects() {
+export function tokensWithOwnEffects() {
   return Array.from(game.scenes ?? [])
     .flatMap(scene => Array.from(scene.tokens ?? []))
     .filter(token => !token.actorLink && (token._source?.delta?.effects?.length ?? 0) > 0);

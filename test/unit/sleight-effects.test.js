@@ -1,7 +1,7 @@
 import { registerTargetedAttackHooks, applyTargetedAttack, yieldDefence, attackPicking } from "../../module/rolls/attacks.js";
 import { registerChemicalAttacks, registerDoseHooks } from "../../module/common/doses.js";
 import { registerWeaponAttacks, registerOverTimeTicks, sufferPain } from "../../module/rolls/damage.js";
-import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, sleightArmor, skillEntries, chooseFromCard, sleightLanding, inducedErrorFailures, blockedSkillReason, forceInducedError, spendInducedError, registerSleightAttacks, detectSleightAttack, sleightModifiers, gammaPushes, sleightSpan, sleightPotency, scaledValue, steppedValue, scaledFormula, landSleight, relandAfterSpend, SLEIGHT_FLAG, SUSTAIN_FLAG, sustainRecords, sustainModifiers, sustainedSleights, endSustaining, sustainReach, healingFormula, sustainSummary, checkSustainReach, sleightDamageMode, sustainedTargets, endSustainingOn } from "../../module/rolls/psi.js";
+import { breakContact, sleightCondition, applySleightChoice, sleightTargeting, sleightArmor, skillEntries, chooseFromCard, sleightLanding, inducedErrorFailures, blockedSkillReason, forceInducedError, spendInducedError, registerSleightAttacks, detectSleightAttack, sleightModifiers, gammaPushes, sleightSpan, sleightPotency, scaledValue, steppedValue, scaledFormula, landSleight, relandAfterSpend, SLEIGHT_FLAG, SUSTAIN_FLAG, sustainRecords, sustainModifiers, sustainedSleights, endSustaining, sustainReach, healingFormula, sustainSummary, checkSustainReach, sleightDamageMode, sustainedTargets, endSustainingOn, endSustainFromCard } from "../../module/rolls/psi.js";
 import { sleightRollOptions } from "../../module/rolls/modifiers.js";
 import { queryMatches, queryFinds, queryData, queryRows, editQueryRow, removeQueryRow, familyTier, QUERY_KINDS } from "../../module/rolls/psi.js";
 import { sleightOverTime, scaledOverTime, settleSleightOverTime, registerSleightOverTime, wearsWare, overTimeHalvers } from "../../module/rolls/psi.js";
@@ -512,6 +512,207 @@ describe("sustaining more than once (Core p.276, p.285 Mindlink)", () => {
     expect(sleightEffects(bo)).toHaveLength(0);
     expect(sleightEffects(ana)).toHaveLength(1);
     expect(sustainedTargets(caster, "link1").map(entry => entry.name)).toEqual(["Ana"]);
+  });
+
+  /**
+   * Deletes an actor the way Foundry does: it is gone from the world before the hook tells of it.
+   * @param {Actor} actor - The actor
+   * @returns {void}
+   */
+  function deleteFromWorld(actor) {
+    game.actors.delete(actor.id);
+    global.__ep.uuidRegistry.delete(actor.uuid);
+    Hooks.callAll("deleteActor", actor, {}, game.user.id);
+  }
+
+  test("a deleted target leaves what the async sustains: its record ends, those on others stay", async () => {
+    registerSleightAttacks();
+    const caster = async();
+    const [ana, bo] = [mind("Ana"), mind("Bo")];
+    await landOn(caster, "link1", ana, 30);
+    await until(() => sustainRecords(caster).length === 1);
+    await landOn(caster, "link1", bo, 30);
+    await until(() => sustainRecords(caster).length === 2);
+
+    deleteFromWorld(bo);
+    await until(() => sustainRecords(caster).length === 1);
+
+    expect(sustainedTargets(caster, "link1").map(entry => entry.name)).toEqual(["Ana"]);
+    expect(sustainSummary(caster).modifier).toBe(-10);
+    expect(sleightEffects(ana)).toHaveLength(1);
+  });
+
+  test("two targets of one record deleted at once both leave it", async () => {
+    registerSleightAttacks();
+    const caster = async();
+    const minds = [mind("Ana"), mind("Bo"), mind("Cy")];
+    const targets = minds.map(actor => ({ uuid: actor.uuid, name: actor.name, warned: false }));
+    await caster.createEmbeddedDocuments("ActiveEffect", [{ name: "Record", flags: { eclipsephase: { [SUSTAIN_FLAG]: { attackId: "a1", itemId: "link1", sleightName: "Mindlink", targets } } } }]);
+
+    deleteFromWorld(minds[0]);
+    deleteFromWorld(minds[1]);
+    await until(() => sustainedTargets(caster, "link1").length === 1);
+
+    expect(sustainedTargets(caster, "link1").map(entry => entry.name)).toEqual(["Cy"]);
+  });
+
+  /**
+   * Lets an actor's effects take a moment to be deleted and refuses one that is gone already, as the server does.
+   * @param {Actor} actor - The actor
+   * @returns {String[]} The refusals, filled as they happen
+   */
+  function slowDeletes(actor) {
+    const refused = [];
+    const remove = actor.deleteEmbeddedDocuments.bind(actor);
+    actor.deleteEmbeddedDocuments = async (name, ids, options) => {
+      await new Promise(resolve => setTimeout(resolve, 15));
+      const missing = ids.filter(id => !actor.effects.some(effect => effect.id === id));
+      refused.push(...missing);
+      if (missing.length) throw new Error(`ActiveEffect "${missing[0]}" does not exist!`);
+      return remove(name, ids, options);
+    };
+    return refused;
+  }
+
+  test.each(["deleting the target", "ending it on the target"])("%s takes the async's own side of the sleight and its record off once each", async way => {
+    registerSleightAttacks();
+    const caster = async();
+    const ana = mind("Ana");
+    await landOn(caster, "stare1", ana, 30);
+    await until(() => sustainRecords(caster).length && sleightEffects(caster).length && sleightEffects(ana).length);
+    const refused = [slowDeletes(caster), slowDeletes(ana)];
+
+    if (way === "deleting the target") deleteFromWorld(ana);
+    else await endSustainingOn(caster, sustainedTargets(caster, "stare1"));
+    await until(() => !sustainRecords(caster).length && !sleightEffects(caster).length);
+    await new Promise(resolve => setTimeout(resolve, 80));
+
+    expect([sustainRecords(caster).length, sleightEffects(caster).length]).toEqual([0, 0]);
+    expect(refused.flat()).toEqual([]);
+  });
+
+  /**
+   * An async staring at two minds at once, each through a cast of its own.
+   * @returns {Promise<Object>} caster, ana and bo
+   */
+  async function staringAtTwo() {
+    registerSleightAttacks();
+    const caster = async();
+    const [ana, bo] = [mind("Ana"), mind("Bo")];
+    await landOn(caster, "stare1", ana, 30);
+    await until(() => sustainRecords(caster).length === 1);
+    await landOn(caster, "stare1", bo, 30);
+    await until(() => sustainRecords(caster).length === 2 && sleightEffects(bo).length);
+    return { caster, ana, bo };
+  }
+
+  /**
+   * An async staring at two minds at once through one cast, which makes one record of both.
+   * @returns {Promise<Object>} caster, ana and bo
+   */
+  async function staringAtBoth() {
+    registerSleightAttacks();
+    const caster = async();
+    const [ana, bo] = [mind("Ana"), mind("Bo")];
+    const card = await cast(caster, "stare1", 30);
+    await applyTargetedAttack(card, [ana, bo]);
+    for (const target of [ana, bo]) {
+      const defence = createdMessages.find(message => message.getFlag?.("eclipsephase", "attackDefence")?.entries?.some(entry => entry.uuid === target.uuid));
+      await yieldDefence(defence, target.uuid);
+    }
+    await until(() => sustainedTargets(caster, "stare1").length === 2);
+    return { caster, ana, bo };
+  }
+  const sides = ({ caster, ana, bo }) => [caster, ana, bo].map(actor => sleightEffects(actor).length);
+  const settled = () => new Promise(resolve => setTimeout(resolve, 60));
+
+  test.each([
+    ["the async ends it on one", ({ caster, bo }) => endSustainingOn(caster, sustainedTargets(caster, "stare1").filter(entry => entry.uuid === bo.uuid)), 2],
+    ["the effect is taken off one", ({ bo }) => bo.deleteEmbeddedDocuments("ActiveEffect", sleightEffects(bo).map(effect => effect.id)), 2],
+    ["one is attacked", ({ bo }) => breakContact(bo), 2],
+    ["one is deleted", ({ bo }) => deleteFromWorld(bo), null]
+  ])("when %s of two targets, the sleight and the async's own side of it last on the other, and go with that one", async (way, lose, last) => {
+    const stare = await staringAtTwo();
+    const { caster, ana } = stare;
+    expect(sides(stare)).toEqual([1, 1, 1]);
+
+    await lose(stare);
+    await until(() => sustainRecords(caster).length === 1);
+    await settled();
+
+    expect(sides(stare).slice(0, last ?? 2)).toEqual([1, 1]);
+    expect(sustainedTargets(caster, "stare1").map(entry => entry.name)).toEqual(["Ana"]);
+
+    await lose({ ...stare, bo: ana });
+    await until(() => !sleightEffects(caster).length);
+    expect([sleightEffects(caster).length, sustainRecords(caster).length]).toEqual([0, 0]);
+  });
+
+  test("two targets whose defences are rolled together leave the async its own side of it once", async () => {
+    registerSleightAttacks();
+    const caster = async();
+    const [ana, bo] = [mind("Ana"), mind("Bo")];
+    const create = caster.createEmbeddedDocuments.bind(caster);
+    caster.createEmbeddedDocuments = async (...args) => {
+      await new Promise(resolve => setTimeout(resolve, 15));
+      return create(...args);
+    };
+    const card = await cast(caster, "stare1", 30);
+    await applyTargetedAttack(card, [ana, bo]);
+
+    await Promise.all([ana, bo].map(target => yieldDefence(createdMessages.find(message => message.getFlag?.("eclipsephase", "attackDefence")?.entries?.some(entry => entry.uuid === target.uuid)), target.uuid)));
+    await until(() => sustainedTargets(caster, "stare1").length === 2);
+    await settled();
+
+    expect([...sides({ caster, ana, bo }), sustainRecords(caster).length]).toEqual([1, 1, 1, 1]);
+  });
+
+  test("when the async's own side of it is removed, every target loses the sleight", async () => {
+    const stare = await staringAtTwo();
+    const { caster } = stare;
+
+    await caster.deleteEmbeddedDocuments("ActiveEffect", sleightEffects(caster).map(effect => effect.id));
+    await until(() => !sustainRecords(caster).length);
+    await settled();
+
+    expect([...sides(stare), sustainRecords(caster).length]).toEqual([0, 0, 0, 0]);
+  });
+
+  test("when the async ends the sustaining of one cast on two targets, both lose the sleight and the async its own side", async () => {
+    const { caster, ana, bo } = await staringAtBoth();
+    expect(sustainRecords(caster)).toHaveLength(1);
+
+    await endSustaining(caster, { itemId: "stare1" });
+    await until(() => !sleightEffects(caster).length && !sleightEffects(bo).length);
+
+    expect(sides({ caster, ana, bo })).toEqual([0, 0, 0]);
+  });
+
+  test("a range warning's button ends the sleight on the target it is about alone, and the warning goes", async () => {
+    const { caster, ana, bo } = await staringAtBoth();
+    const [record] = sustainRecords(caster);
+    const { attackId, targets } = record.getFlag("eclipsephase", SUSTAIN_FLAG);
+    const warning = await ChatMessage.create({ content: "", flags: { eclipsephase: { sustainWarning: { actorUuid: caster.uuid, attackId, targetUuid: bo.uuid } } } });
+    await record.update({ [`flags.eclipsephase.${SUSTAIN_FLAG}.targets`]: targets.map(entry => entry.uuid === bo.uuid ? { ...entry, warned: true, warningId: warning.id } : entry) });
+
+    expect(await endSustainFromCard(warning)).toBe(1);
+    await settled();
+
+    expect(createdMessages.some(message => message.id === warning.id)).toBe(false);
+    expect(sides({ caster, ana, bo })).toEqual([1, 1, 0]);
+  });
+
+  test("what a deleted async sustained ends on its targets", async () => {
+    registerSleightAttacks();
+    const caster = async();
+    const ana = mind("Ana");
+    await landOn(caster, "link1", ana, 30);
+    await until(() => sustainRecords(caster).length && sleightEffects(ana).length);
+
+    deleteFromWorld(caster);
+    await until(() => !sleightEffects(ana).length);
+
+    expect(sleightEffects(ana)).toHaveLength(0);
   });
 
   test("a range warning is whispered to the async's owners and the GMs, goes when they are back in reach, and comes again when they part again", async () => {

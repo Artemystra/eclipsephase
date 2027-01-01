@@ -531,6 +531,7 @@
         "labelMoxie": "Moxie",
         "labelFlex": "Flex",
         "messages": {
+          "autoDistributed": "Short recharge: the points were handed out automatically ({pools}).",
           "pointsAvailable": "pool points left to distribute",
           "pointsOverspent": "You overspent your dice roll by",
           "distributionDone": "Ready to go! No pool points left"

@@ -517,6 +517,7 @@
         "labelMoxie": "Manha",
         "labelFlex": "Flex",
         "messages": {
+          "autoDistributed": "Recarga curta: os pontos foram distribuídos automaticamente ({pools}).",
           "pointsAvailable": "pontos de parada restantes para distribuir",
           "pointsOverspent": "Você excedeu o gasto em sua rolagem por",
           "distributionDone": "Pronto! Não restam pontos de parada"

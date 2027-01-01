@@ -4353,7 +4353,7 @@ li:has(.ep-system-notice) .message-header {
   min-width: 24px;
 }
 
-.ep-time-panel .ep-time-expired .ep-time-effect-name,
+.ep-time-panel .ep-time-expired .ep-time-effect-name > .truncate,
 .ep-time-panel .ep-time-expired .ep-time-effect-remaining {
   color: var(--inactive);
   text-decoration: line-through;

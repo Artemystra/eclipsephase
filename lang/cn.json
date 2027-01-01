@@ -516,6 +516,7 @@
         "labelMoxie": "人格",
         "labelFlex": "通用",
         "messages": {
+          "autoDistributed": "短充能：点数已自动分配（{pools}）。",
           "pointsAvailable": "待分配的能力点",
           "pointsOverspent": "你多分配了",
           "distributionDone": "准备完成！没有剩余点数"

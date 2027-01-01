@@ -1,5 +1,6 @@
 import { cloudsOnScene, endCloud, panToCloud } from "../rolls/attacks.js";
-import { addWindowControls, addDragSupport, addMinimizeSupport, INFO_DIALOG_WIDTH } from "../common/general-sheet-functions.js";
+import { addWindowControls, addDragSupport, addMinimizeSupport, followingTooltips, listenForNameTips, INFO_DIALOG_WIDTH } from "../common/general-sheet-functions.js";
+import { giveRechargesBack } from "../common/recharge.js";
 import { knowsSleight, FOREIGN_NAME } from "../common/general-helper-functions.js";
 import { elapsedTime, formatTimeOfDay, worldTimeForDate, worldTimeAtTimeOfDay, secondsForClock, secondsForBeat, advanceLabel, advanceSeconds, spanTooltip, isRunningEffect, ADVANCE_PRESETS, HOURS, BEATS } from "../common/time.js";
 
@@ -82,8 +83,8 @@ export function remainingLabel(duration) {
 /**
  * Every running effect on the watched actors, grouped under the actor carrying them. Item-owned
  * effects are included, since that is where a sleight's or a drug's own effect lives. The GM may end
- * any of them; a player may end the sleights their character sustains. A sleight an async sustains
- * on themselves shows once, as what they sustain.
+ * any of them; a player may end the sleights their character sustains. What an async has of a sleight
+ * they sustain shows once, as what they sustain.
  * @returns {Object[]} One group per actor, each with its name, count and effect rows; a sleight the
  *   user may not know shows as an outside influence, without its description
  */
@@ -98,7 +99,7 @@ export function runningEffectGroups() {
     for (const effect of owned) {
       if (effect.disabled || !isRunningEffect(effect)) continue;
       const sleight = effect.getFlag?.("eclipsephase", "sleight");
-      if (sleight?.sustained && sleight.targetUuid === sleight.asyncUuid) continue;
+      if (sleight?.sustained && sleight.asyncUuid === actor.uuid) continue;
       const foreign = !!sleight && !knowsSleight(sleight);
       const description = foreign ? "" : effect.description || effect.parent?.system?.description || "";
       rows.push({
@@ -284,6 +285,8 @@ export default class EPtimePanel extends HandlebarsApplicationMixin(ApplicationV
     addWindowControls(this, titlebar);
     addDragSupport(this, titlebar);
     addMinimizeSupport(this, titlebar);
+    followingTooltips(html, html);
+    listenForNameTips();
     titlebar?.addEventListener("mousedown", event => {
       if (event.button === 0 && !event.target.closest("[data-action], button, input, select")) this.#userMoved = true;
     });
@@ -421,19 +424,12 @@ export default class EPtimePanel extends HandlebarsApplicationMixin(ApplicationV
   }
 
   /**
-   * Clears the per-day recharge allowances on every watched character, for a GM who has moved the
-   * clock by hand rather than through a rest.
+   * Gives every watched character their recharges of the day back, for a GM who has moved the clock
+   * by hand rather than through a rest.
    * @returns {Promise<void>} Resolves once every character is updated
    */
   static async _onRestoreRest() {
-    for (const actor of rechargeTargets()) {
-      await actor.update({
-        "system.rest.short1": false,
-        "system.rest.short2": false,
-        "system.rest.shortExtra": false,
-        "system.rest.long": false
-      });
-    }
+    for (const actor of rechargeTargets()) await giveRechargesBack(actor);
     ui.notifications.info(game.i18n.localize("ep2e.time.restRestored"));
   }
 

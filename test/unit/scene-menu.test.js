@@ -1,5 +1,7 @@
 import { EPmenu, restoreRecharges, addRez } from "../../module/menu.js";
 import EPtimePanel from "../../module/apps/time-panel.js";
+import { restingListeners } from "../../module/rolls/resting.js";
+import { JSDOM } from "jsdom";
 import { makeActor, resetWorld, setSetting, seedDialogs } from "../setup/factories.js";
 
 const DIALOG = "systems/eclipsephase/templates/menu/menu-list-dialog.html";
@@ -48,7 +50,7 @@ function tiredCharacter(system = {}) {
       ego: { egoFlex: 3 },
       pools: { insight: { value: 7 }, vigor: { value: 7 }, moxie: { value: 7 }, flex: { value: 1 } }
     }, system),
-    effects: [{ name: "Temp Ignore Wound" }, { name: "Temp Ignore Trauma" }, { name: "Kick" }]
+    effects: [{ name: "Wunde ignoriert", flags: { eclipsephase: { effectKey: "woundIgnore" } } }, { name: "Temp Ignore Trauma", flags: { eclipsephase: { effectKey: "traumaIgnore" } } }, { name: "Kick" }]
   });
 }
 
@@ -144,6 +146,25 @@ describe("handing recharges back", () => {
     expect(actor.system.pools.flex.value).toEqual(1);
     expect(other.system.rest.long).toBe(true);
     expect(other.effects).toHaveLength(3);
+  });
+
+  test("the Time Panel's button and the one on the sheet give back the same: every recharge, and no ignored wound or trauma stays", async () => {
+    const [watched, sheet] = [tiredCharacter(), tiredCharacter()];
+    const users = game.users;
+    game.users = [{ id: "u1", isGM: false, active: true, character: watched }];
+    const { document } = new JSDOM('<button class="restReset"></button>').window;
+    restingListeners(document, sheet);
+
+    await EPtimePanel._onRestoreRest();
+    game.users = users;
+    document.querySelector(".restReset").click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    for (const actor of [watched, sheet]) {
+      expect(actor.system.rest).toMatchObject({ short1: false, short2: false, shortExtra: false, long: false });
+      expect(actor.effects.map(effect => effect.name)).toEqual(["Kick"]);
+      expect(actor.system.pools.flex.value).toEqual(1);
+    }
   });
 
   test("with the pools ticked all four pools are full afterwards", async () => {

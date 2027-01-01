@@ -1,7 +1,7 @@
-import { tempEffectDeletion, prepareRecipients } from "../common/general-sheet-functions.js";
+import { prepareRecipients } from "../common/general-sheet-functions.js";
 import * as DICE from "./dice.js";
 import { endAllChiPushes, easedInfection } from "./psi.js";
-import { rechargeDurationKey } from "../common/recharge.js";
+import { rechargeDurationKey, fullPoolsUpdate, giveRechargesBack, endIgnoring } from "../common/recharge.js";
 import { modifierValue } from "./modifiers.js";
 
 const REST_DISTRIBUTION_TEMPLATE = "systems/eclipsephase/templates/chat/rest-distribution.html";
@@ -9,6 +9,9 @@ const REST_DISTRIBUTION_TEMPLATE = "systems/eclipsephase/templates/chat/rest-dis
 const RECHARGE_DIALOG_TEMPLATE = "systems/eclipsephase/templates/chat/recharge-dialog.html";
 // The short recharges in the order they are used; the third only with the extra recharge.
 const SHORT_SLOTS = ["short1", "short2", "shortExtra"];
+// The pools a recharge refills, in the order a tie between them is settled, and their labels.
+const POOL_LABELS = { insight: "labelInsight", vigor: "labelVigor", moxie: "labelMoxie", flex: "labelFlex" };
+const POOLS = Object.keys(POOL_LABELS);
 
 /**
  * Registers all resting-related event listeners on the actor sheet.
@@ -138,14 +141,8 @@ export async function takeRecharge(actorWhole, restType, { rollMode = "public" }
   const actorModel = actorWhole.system;
   const blind = rollMode === "blind";
   const recipientList = prepareRecipients(rollMode, actorWhole);
-  const curInsight = actorModel.pools.insight.value;
-  const curVigor = actorModel.pools.vigor.value;
-  const curMoxie = actorModel.pools.moxie.value;
-  const curFlex = actorModel.pools.flex.value;
-  const maxInsight = actorModel.pools.insight.totalInsight;
-  const maxVigor = actorModel.pools.vigor.totalVigor;
-  const maxMoxie = actorModel.pools.moxie.totalMoxie;
-  const maxFlex = actorModel.pools.flex.totalFlex;
+  const full = fullPoolsUpdate(actorWhole);
+  const room = Object.fromEntries(POOLS.map(pool => [pool, full[`system.pools.${pool}.value`] - (Number(actorModel.pools[pool].value) || 0)]));
   const easeInfection = easedInfection(actorWhole, "short");
   const resetInfection = easedInfection(actorWhole, "long");
   const used = { [`system.rest.${slot}`]: true };
@@ -161,7 +158,7 @@ export async function takeRecharge(actorWhole, restType, { rollMode = "public" }
   });
 
   if (restReset || restType === "long") {
-    await tempEffectDeletion(actorWhole, "eclipsephase", "effectKey", ["woundIgnore", "traumaIgnore"]);
+    await endIgnoring(actorWhole);
   }
 
   if (restType === "long") {
@@ -175,17 +172,14 @@ export async function takeRecharge(actorWhole, restType, { rollMode = "public" }
       blind
     });
     await applyRest(actorWhole, restType, {
-      "system.pools.insight.value": maxInsight,
-      "system.pools.vigor.value": maxVigor,
-      "system.pools.moxie.value": maxMoxie,
-      "system.pools.flex.value": maxFlex,
+      ...full,
       "system.rest.restValue": null,
       "system.psiStrain.infection": resetInfection
     });
     return true;
   }
 
-  const poolSpend = (maxInsight - curInsight) + (maxVigor - curVigor) + (maxMoxie - curMoxie) + (maxFlex - curFlex);
+  const poolSpend = Object.values(room).reduce((sum, points) => sum + points, 0);
   const rollFormula = "1d6" + (actorModel.additionalSystems.restChiMod ? " + " + modifierValue(actorModel.additionalSystems.restChiMod) * actorModel.mods.psiMultiplier : "") + (actorModel.mods.recoverBonus ? " + " + modifierValue(actorModel.mods.recoverBonus) : "");
   const roll = await new Roll(rollFormula).evaluate();
   const message = {
@@ -199,10 +193,7 @@ export async function takeRecharge(actorWhole, restType, { rollMode = "public" }
 
   if (restValue >= poolSpend) {
     await applyRest(actorWhole, restType, {
-      "system.pools.insight.value": maxInsight,
-      "system.pools.vigor.value": maxVigor,
-      "system.pools.moxie.value": maxMoxie,
-      "system.pools.flex.value": maxFlex,
+      ...full,
       "system.rest.restValue": null,
       "system.psiStrain.infection": easeInfection
     });
@@ -211,37 +202,56 @@ export async function takeRecharge(actorWhole, restType, { rollMode = "public" }
   await applyRest(actorWhole, restType, {
     "system.psiStrain.infection": easeInfection
   });
-  await _showDistributionDialog(actorWhole, restValue, maxInsight, maxVigor, maxMoxie, maxFlex, curInsight, curVigor, curMoxie, curFlex);
+  const chosen = await chooseDistribution(restValue, room);
+  const gains = chosen ?? spreadPoints(restValue, room);
+  const pools = actorWhole.system.pools;
+  await actorWhole.update(Object.fromEntries(POOLS.map(pool => [
+    `system.pools.${pool}.value`, Math.min((Number(pools[pool].value) || 0) + gains[pool], full[`system.pools.${pool}.value`])
+  ])));
+  if (!chosen) {
+    const given = POOLS.filter(pool => gains[pool] > 0).map(pool => `${gains[pool]} ${game.i18n.localize(`ep2e.skills.restingMenu.${POOL_LABELS[pool]}`)}`).join(", ");
+    ui.notifications.info(game.i18n.format("ep2e.skills.restingMenu.messages.autoDistributed", { pools: given }));
+  }
   return true;
+}
+
+/**
+ * Spreads the points of a short recharge over the pools, each going where most is missing.
+ * @param {Number} points - The points to spread
+ * @param {Object} room - What each pool is missing, by pool
+ * @returns {Object} The points each pool gets, by pool
+ */
+export function spreadPoints(points, room) {
+  const gains = Object.fromEntries(POOLS.map(pool => [pool, 0]));
+  const missing = pool => (Number(room[pool]) || 0) - gains[pool];
+  for (let left = points; left > 0; left--) {
+    const next = POOLS.reduce((best, pool) => missing(pool) > missing(best) ? pool : best);
+    if (missing(next) <= 0) break;
+    gains[next]++;
+  }
+  return gains;
 }
 
 function _restResetListener(html, actor) {
   html.querySelectorAll(".restReset").forEach(element => {
-    element.addEventListener("click", async func => {
-      return actor.update({
-        "system.rest.short1": false,
-        "system.rest.short2": false,
-        "system.rest.shortExtra": false,
-        "system.rest.long": false
-      });
-    });
+    element.addEventListener("click", () => giveRechargesBack(actor));
   });
 }
 
-async function _showDistributionDialog(actor, restValue, maxInsight, maxVigor, maxMoxie, maxFlex, curInsight, curVigor, curMoxie, curFlex) {
+/**
+ * Asks where the points of a short recharge go. All of them have to be placed before the dialog's
+ * button can be pressed.
+ * @param {Number} restValue - The points to spread
+ * @param {Object} maxGains - What each pool is missing, by pool
+ * @returns {Promise<Object|null>} The points each pool gets, or null when the dialog was closed
+ */
+async function chooseDistribution(restValue, maxGains) {
   const distributeLabel = game.i18n.localize("ep2e.skills.restingMenu.button.distribute");
   const msgAvailable = game.i18n.localize("ep2e.skills.restingMenu.messages.pointsAvailable");
   const msgOverspent = game.i18n.localize("ep2e.skills.restingMenu.messages.pointsOverspent");
   const msgDone = game.i18n.localize("ep2e.skills.restingMenu.messages.distributionDone");
 
   const content = await foundry.applications.handlebars.renderTemplate(REST_DISTRIBUTION_TEMPLATE, {});
-
-  const maxGains = {
-    insight: maxInsight - curInsight,
-    vigor: maxVigor - curVigor,
-    moxie: maxMoxie - curMoxie,
-    flex: maxFlex - curFlex
-  };
 
   const hookId = Hooks.on("renderDialogV2", (app, html) => {
     Hooks.off("renderDialogV2", hookId);
@@ -286,7 +296,7 @@ async function _showDistributionDialog(actor, restValue, maxInsight, maxVigor, m
     });
   });
 
-  await foundry.applications.api.DialogV2.wait({
+  const gains = await foundry.applications.api.DialogV2.wait({
     window: { title: game.i18n.localize("ep2e.skills.restingMenu.headline") },
     content,
     buttons: [
@@ -295,18 +305,8 @@ async function _showDistributionDialog(actor, restValue, maxInsight, maxVigor, m
         label: distributeLabel,
         default: true,
         callback: (event, button) => {
-          const html = button.closest(".dialog-content") ?? button.closest("form") ?? button.form;
-          const getVal = name => Math.max(0, parseInt(button.closest(".application")?.querySelector(`[name="${name}"]`)?.value) || 0);
-          const insight = getVal("insight");
-          const vigor = getVal("vigor");
-          const moxie = getVal("moxie");
-          const flex = getVal("flex");
-          actor.update({
-            "system.pools.insight.value": Math.min(curInsight + insight, maxInsight),
-            "system.pools.vigor.value": Math.min(curVigor + vigor, maxVigor),
-            "system.pools.moxie.value": Math.min(curMoxie + moxie, maxMoxie),
-            "system.pools.flex.value": Math.min(curFlex + flex, maxFlex)
-          });
+          const entered = pool => Math.max(0, parseInt(button.closest(".application")?.querySelector(`[name="${pool}"]`)?.value) || 0);
+          return Object.fromEntries(POOLS.map(pool => [pool, entered(pool)]));
         }
       }
     ],
@@ -314,4 +314,5 @@ async function _showDistributionDialog(actor, restValue, maxInsight, maxVigor, m
     modal: true,
     rejectClose: false
   });
+  return gains ?? null;
 }

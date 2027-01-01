@@ -524,6 +524,7 @@
         "labelMoxie": "Moxie",
         "labelFlex": "Flex",
         "messages": {
+          "autoDistributed": "Kurze Aufladung: Die Punkte wurden automatisch verteilt ({pools}).",
           "pointsAvailable": "Poolpunkte zu verteilen",
           "pointsOverspent": "Du hast deinen Würfelwurf übertroffen um",
           "distributionDone": "Alle Punkte verteilt. Los geht's!"

@@ -87,6 +87,15 @@ describe("the running-effects list", () => {
     expect(groups[0].effects.map(row => row.name)).toEqual(["Bolt", "Kick"]);
   });
 
+  test("a sleight an async sustains on others shows once on the async, as what it sustains, and on the target under its own name", () => {
+    const sleight = (asyncUuid, targetUuid) => ({ name: "Stare", flags: { eclipsephase: { effectKey: "sleight", sleight: { sleightName: "Stare", sustained: true, asyncUuid, targetUuid, attackId: "a1" } } } });
+    const record = { name: "Sustaining: Stare (Ana)", flags: { eclipsephase: { effectKey: "sustain", sustain: { attackId: "a1", sleightName: "Stare", targets: [{ uuid: "Actor.ana", name: "Ana" }] } } } };
+    makeActor({ _id: "hex", type: "character", name: "Hex", effects: [sleight("Actor.hex", "Actor.ana"), record] });
+    makeActor({ _id: "ana", type: "npc", name: "Ana", effects: [sleight("Actor.hex", "Actor.ana")] });
+
+    expect(runningEffectGroups().map(group => [group.name, group.effects.map(row => row.name)])).toEqual([["Ana", ["Stare"]], ["Hex", ["Sustaining: Stare (Ana)"]]]);
+  });
+
   test("it marks which effects sit on an item", () => {
     makeActor({
       type: "character",
