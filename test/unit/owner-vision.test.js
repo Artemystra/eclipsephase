@@ -89,6 +89,34 @@ describe("hiding private buttons from users who do not own the actor", () => {
   });
 });
 
+describe("the buttons of a roll's card", () => {
+  beforeAll(() => Handlebars.registerHelper("epSlot", () => ""));
+  afterAll(() => Handlebars.unregisterHelper("epSlot"));
+
+  const ROLLS = [
+    ["psiEffect", { skillKey: "psi", rolledFrom: "psiSleight", poolSpent: true, alternatives: { options: {} }, options: {} }],
+    ["weaponDamage", { rolledFrom: "rangedWeapon", resultClass: "success" }],
+    ["psiDamage", { rolledFrom: "psiSleight", resultClass: "success", itemdata: { damage: true } }],
+    ["doseHarm", { rolledFrom: "skill", resultClass: "fail", rollContext: { doseCheck: { harm: "damage" } } }]
+  ];
+
+  test.each(ROLLS.flatMap(([action, data]) => [[action, true, data], [action, false, data]]))("%s is there for an owner alone, for the actor of an unlinked token as well (owner: %s)", async (action, isOwner, data) => {
+    const { JSDOM } = await import("jsdom");
+    const actor = { id: "a1", uuid: "Scene.s1.Token.t1.Actor.a1", type: "npc" };
+    const html = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/task-result.html", { actor, rollContext: {}, ...data });
+    const document = new JSDOM(html).window.document;
+    const realLookup = global.fromUuidSync;
+    global.fromUuidSync = uuid => (uuid === actor.uuid ? { isOwner } : null);
+    try {
+      await ownerVision(document.body);
+    } finally {
+      global.fromUuidSync = realLookup;
+    }
+
+    expect(document.querySelector(`[data-action="${action}"]`).classList.contains("noShow")).toBe(!isOwner);
+  });
+});
+
 describe("a row of buttons with none for this user", () => {
   test("is hidden whole, so no empty space is left; a row with one button left stays", async () => {
     const { JSDOM } = await import("jsdom");

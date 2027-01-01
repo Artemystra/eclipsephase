@@ -252,6 +252,12 @@
         -->
 
         {{else if (eq actor.type "npc")}}
+        {{#if actor.aliControlled}}
+        <div class="ep-health-visual" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; box-sizing: border-box;">
+            <i class="fa-solid fa-brain awesomeIcon" style="font-size: 18px;"></i>
+            <span class="resource-label" style="font-size: 11px; color: var(--inactive); white-space: nowrap;">{{localize "ep2e.healthbar.aliControlled"}}</span>
+        </div>
+        {{else}}
         <div class="tooltip">
             <div role="healthOverlay">
                 <div class="healthtipOverTheTopBorder">
@@ -328,6 +334,7 @@
                 </div>
             </div>
         </div>
+        {{/if}}
         <div class="wantToKnowMore" style="display: flex; align-items: center; justify-content: center; max-width: none; z-index: 21;">
             <i class="fa-regular fa-stopwatch awesomeIcon" style="font-size: 18px;"></i>
             <span class="tooltipText resource-label" style="font-size: 13px;">{{localize "ep2e.healthbar.tooltip.iniMod"}}</span>

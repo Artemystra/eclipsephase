@@ -14,7 +14,7 @@ import { registerCard, renderCard, updateCard, storable, inOrder } from "../comm
 import { requestCardCheck, settleOnRoll, spentOrOriginalResult, putFailure } from "./cards.js";
 import { measuredDistances, tokenGap, attackerToken } from "../common/targeting.js";
 import { SENSES as MAP_SENSES, SENSE_KEY, SENSED_FLAG, senseShows, hiddenFrom, configured } from "../canvas/senses.js";
-import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames, damageTicksDue, dealTickDamage, inheritedCopy, registerOverTimeSource } from "./damage.js";
+import { noteDefence, applyHealing, applyDamage, keepsTrack, sufferPain, shockConditions, conditionNames, damageTicksDue, dealTickDamage, inheritedCopy, registerOverTimeSource, tokensWithOwnEffects } from "./damage.js";
 import { conditionEntry, conditionStatusEffects, inflictConditions, activeConditions } from "../common/conditions.js";
 
 const CHI_PUSH_OUTPUT = "systems/eclipsephase/templates/chat/chi-push.html";
@@ -1309,7 +1309,9 @@ function carryingOn(data, renewed) {
 /**
  * Puts a sleight's effect on an actor, replacing the one it renews, or takes effects off again: those
  * of one defence when a pool point turned it, or those of one attack - on one target, or all - when
- * its sustaining ends. The active GM does it where this user may not.
+ * its sustaining ends. What an async has once for all targets of a sustained sleight is left to
+ * settleOwnSide. The active GM does it where this user may not. Two landings at once come one after
+ * the other, so the second renews what the first left.
  * @param {Object} request - actorUuid, and data (the effect, with its key), defenceId, or attackId
  *   with an optional targetUuid
  * @returns {Promise<Boolean>} True when done or handed to the GM
@@ -1318,21 +1320,32 @@ export async function setSleightEffect({ actorUuid, data = null, defenceId = nul
     const actor = actorUuid ? await fromUuid(actorUuid) : null;
     if (!actor) return false;
     if (!actor.isOwner) return relayToActiveGM("sleightEffect", { actorUuid, data, defenceId, attackId, targetUuid });
+    const ended = await inSustainTurn(() => writeSleightEffect(actor, { data, defenceId, attackId, targetUuid }));
+    for (const field of ended) await endField(field);
+    return true;
+}
+
+/**
+ * Writes what setSleightEffect was asked for to an actor.
+ * @param {Actor} actor - The actor
+ * @param {Object} request - data, defenceId, attackId and targetUuid, as setSleightEffect takes them
+ * @returns {Promise<Object[]>} The fields of earlier attacks that end with the effects replaced
+ */
+async function writeSleightEffect(actor, { data, defenceId, attackId, targetUuid }) {
     const key = data?.flags?.eclipsephase?.[SLEIGHT_FLAG]?.key ?? null;
     const renewed = Array.from(actor.effects).filter(effect => key && effect.getFlag?.("eclipsephase", SLEIGHT_FLAG)?.key === key);
     const taken = Array.from(actor.effects).filter(effect => {
         const flag = effect.getFlag?.("eclipsephase", SLEIGHT_FLAG);
-        if (!flag || renewed.includes(effect)) return false;
+        if (!flag || renewed.includes(effect) || sharedOwnSide(actor, flag)) return false;
         if (defenceId && flag.defenceId === defenceId) return true;
         return !!attackId && flag.attackId === attackId && (!targetUuid || flag.targetUuid === targetUuid);
     });
     const placed = carryingOn(data, renewed);
     const replaced = renewed.map(effect => effect.getFlag("eclipsephase", FIELD_FLAG)).filter(field => field?.attack && field.attack.id !== data?.flags?.eclipsephase?.[SLEIGHT_FLAG]?.attackId);
     if (renewed.length) await actor.deleteEmbeddedDocuments("ActiveEffect", renewed.map(effect => effect.id), { [CASCADE_OPTION]: false });
-    for (const field of replaced) await endField(field);
     if (taken.length) await actor.deleteEmbeddedDocuments("ActiveEffect", taken.map(effect => effect.id));
     if (placed) await actor.createEmbeddedDocuments("ActiveEffect", [placed]);
-    return true;
+    return replaced;
 }
 
 /**
@@ -1383,7 +1396,7 @@ async function applyLanding(attack, target, result, defenceId) {
     for (const record of sustainRecords(async)) {
         const flag = record.getFlag("eclipsephase", SUSTAIN_FLAG);
         if (flag.attackId !== attack.id && flag.sleightName === landing.name && (flag.targets ?? []).some(entry => entry.uuid === target.uuid)) {
-            await setSustainTarget({ actorUuid: async.uuid, attackId: flag.attackId, targetUuid: target.uuid, add: false });
+            await setSustainTarget({ actorUuid: async.uuid, attackId: flag.attackId, targetUuid: target.uuid, add: false, recast: true });
         }
     }
     await setSustainTarget({ actorUuid: async.uuid, attackId: attack.id ?? null, landing, targetUuid: target.uuid, targetName: target.name, add: true });
@@ -2057,15 +2070,12 @@ export function detectSleightAttack(context, { damaging }) {
     return {
         targets: field && !field.tracked ? ANY_TARGETS : pushes.has("target") && !selfOnly ? 2 : 1,
         area: false,
-        labelKey: "ep2e.chat.attack.chooseTarget",
-        cursor: PSI_CURSOR,
         sleightName: sleight.name,
         strainFamily: sleight.system.strainFamily ?? "psi",
         willing: context.options?.willing === true || context.options?.willing === "on" || (field?.unresisted === true && !field.tracked),
         ...(selfOnly ? { selfOnly: true, preTargets: [context.actor.uuid] } : {}),
         ...(around.length ? { preTargets: around } : {}),
-        ...(rule === "others" || (field && !field.tracked) ? { refuseSelf: true } : {}),
-        ...(sweep ? { sweep } : {}),
+        ...(sweep ? { sweep: context.ignoresModifiers ? { ...sweep, unmodified: true } : sweep } : {}),
         ...(field ? { field } : {}),
         payload: {
             armorUsed: sleightArmor(sleight),
@@ -2122,34 +2132,113 @@ const SUSTAIN_MODIFIER = -10;
 const SUSTAIN_LABEL = "ep2e.psi.sustain.summary";
 const SUSTAIN_REACH = 10;
 
+// What is written to the effects of sleights and the records of those sustained, one change after the
+// other, so that two things happening at once never work from the same stale state.
+let sustainTurn = Promise.resolve();
+
+/**
+ * Writes to sleights' effects and records once the changes before it are through.
+ * @param {Function} work - The change
+ * @returns {Promise<*>} What the change returned
+ */
+function inSustainTurn(work) {
+    const done = sustainTurn.then(work);
+    sustainTurn = done.catch(() => null);
+    return done;
+}
+
+/**
+ * Whether an effect is what an async has of a sleight sustained on others, once for all of them:
+ * neither what it has of a sleight on itself, nor an effect named after a single target.
+ * @param {Actor} actor - Who has the effect
+ * @param {Object} flag - The effect's sleight flag
+ * @returns {Boolean} True for the async's own side of it
+ */
+function sharedOwnSide(actor, flag) {
+    return flag.sustained === true && !flag.inField && !flag.against && flag.asyncUuid === actor.uuid && flag.targetUuid !== actor.uuid;
+}
+
+/**
+ * The targets an async's own side of a sustained sleight stands for: all it sustains the sleight on,
+ * or those of one attack where each attack leaves an effect of its own.
+ * @param {Actor} actor - The async
+ * @param {Object} flag - The sleight flag of its own effect
+ * @returns {Object[]} attackId and uuid per target
+ */
+function sustainedUnder(actor, flag) {
+    return sustainRecords(actor)
+        .map(effect => effect.getFlag("eclipsephase", SUSTAIN_FLAG))
+        .filter(record => record.sleightName === flag.sleightName && (flag.key === flag.sleightName || record.attackId === flag.attackId))
+        .flatMap(record => (record.targets ?? []).map(entry => ({ attackId: record.attackId, uuid: entry.uuid })));
+}
+
+/**
+ * Keeps an async's own side of its sustained sleights as long as any target is left: it goes with
+ * the last of them, and is tied to one that is left when the target it came with is gone.
+ * @param {Actor} actor - The async
+ * @returns {Promise<void>} Resolves once its effects are settled
+ */
+async function settleOwnSide(actor) {
+    const over = [];
+    for (const effect of Array.from(actor.effects ?? [])) {
+        const flag = effect.getFlag?.("eclipsephase", SLEIGHT_FLAG);
+        if (!flag || !sharedOwnSide(actor, flag)) continue;
+        const left = sustainedUnder(actor, flag);
+        if (!left.length) over.push(effect.id);
+        else if (!left.some(entry => entry.attackId === flag.attackId && entry.uuid === flag.targetUuid)) {
+            await effect.update({ [`flags.eclipsephase.${SLEIGHT_FLAG}.attackId`]: left[0].attackId, [`flags.eclipsephase.${SLEIGHT_FLAG}.targetUuid`]: left[0].uuid });
+        }
+    }
+    if (over.length) await actor.deleteEmbeddedDocuments("ActiveEffect", over, { [CASCADE_OPTION]: false });
+}
+
 /**
  * Adds a target to the record of a sleight an async sustains, or takes one off; the record goes once
- * no target is left. The record lists the sleight in the time panel and costs -10 on skill tests
- * (Core p.276). The active GM does it where this user may not.
+ * no target is left, and the async's own side of the sleight with the last one. The record lists the
+ * sleight in the time panel and costs -10 on skill tests (Core p.276). The active GM does it where
+ * this user may not.
  * @param {Object} request - actorUuid (the async), attackId, landing (on adding), targetUuid,
- *   targetName and add
+ *   targetName, add, and recast: true when the sleight lands on the same target anew right after
  * @returns {Promise<Boolean>} True when done or handed to the GM
  */
-export async function setSustainTarget({ actorUuid, attackId, landing = null, targetUuid, targetName = "", add = true }) {
+export async function setSustainTarget({ actorUuid, attackId, landing = null, targetUuid, targetName = "", add = true, recast = false }) {
     const actor = actorUuid ? await fromUuid(actorUuid) : null;
     if (!actor || !attackId) return false;
-    if (!actor.isOwner) return relayToActiveGM("sustainTarget", { actorUuid, attackId, landing, targetUuid, targetName, add });
+    if (!actor.isOwner) return relayToActiveGM("sustainTarget", { actorUuid, attackId, landing, targetUuid, targetName, add, recast });
+    return inSustainTurn(async () => {
+        await writeSustainTarget(actor, { attackId, landing, targetUuid, targetName, add });
+        if (!add && !recast) await settleOwnSide(actor);
+        return true;
+    });
+}
+
+/**
+ * Writes one target into the record of a sustained sleight, or takes it off.
+ * @param {Actor} actor - The async
+ * @param {Object} entry - attackId, landing, targetUuid, targetName and add, as setSustainTarget takes them
+ * @returns {Promise<void>} Resolves once the record is written
+ */
+async function writeSustainTarget(actor, { attackId, landing, targetUuid, targetName, add }) {
     const record = sustainRecords(actor).find(effect => effect.getFlag("eclipsephase", SUSTAIN_FLAG).attackId === attackId);
     const flag = record?.getFlag("eclipsephase", SUSTAIN_FLAG);
     const targets = (flag?.targets ?? []).filter(entry => entry.uuid !== targetUuid);
+    const before = (flag?.targets ?? []).find(entry => entry.uuid === targetUuid);
+    if (!add && !before) return;
+    const warning = before?.warningId ? game.messages.get(before.warningId) : null;
+    if (warning?.isOwner) await warning.delete();
     if (add) targets.push({ uuid: targetUuid, name: targetName, warned: false });
     if (!targets.length) {
         if (record) await actor.deleteEmbeddedDocuments("ActiveEffect", [record.id], { [CASCADE_OPTION]: false });
-        return true;
+        return;
     }
     const sleightName = flag?.sleightName ?? landing?.name ?? "";
-    const others = targets.filter(entry => entry.uuid !== actorUuid).map(entry => entry.name).join(", ");
+    const others = targets.filter(entry => entry.uuid !== actor.uuid).map(entry => entry.name).join(", ");
     const name = others ? game.i18n.format("ep2e.psi.sustain.name", { sleight: sleightName, targets: others }) : game.i18n.format("ep2e.psi.sustain.nameSelf", { sleight: sleightName });
     if (record) {
         await record.update({ name, [`flags.eclipsephase.${SUSTAIN_FLAG}.targets`]: targets });
-        return true;
+        return;
     }
-    if (!add || !landing) return true;
+    if (!add || !landing) return;
     await actor.createEmbeddedDocuments("ActiveEffect", [timedEffectData({
         name,
         img: landing.img,
@@ -2157,7 +2246,6 @@ export async function setSustainTarget({ actorUuid, attackId, landing = null, ta
         description: game.i18n.format("ep2e.psi.sustain.description", { sleight: sleightName }),
         flags: { effectKey: SUSTAIN_FLAG, [SUSTAIN_FLAG]: { attackId, itemId: landing.itemId ?? null, sleightName, pushRange: landing.pushRange === true, strainFamily: landing.strainFamily ?? "psi", targets } }
     })]);
-    return true;
 }
 
 /**
@@ -2250,17 +2338,18 @@ export function sustainedTargets(actor, itemId) {
 }
 
 /**
- * Ends sustaining a sleight on some of its targets: the effects it left on them go, and the records
- * follow as their targets leave them.
+ * Ends sustaining a sleight on some of its targets: they leave its records, then the effects it left
+ * go. The records come first, as an effect that goes looks for its target there and would take the
+ * same record off a second time.
  * @param {Actor} actor - The async
  * @param {Object[]} picks - attackId and uuid per target
  * @returns {Promise<Number>} How many targets it ended on
  */
 export async function endSustainingOn(actor, picks) {
     for (const pick of picks) {
+        await setSustainTarget({ actorUuid: actor.uuid, attackId: pick.attackId, targetUuid: pick.uuid, add: false });
         await setSleightEffect({ actorUuid: pick.uuid, attackId: pick.attackId });
         if (actor?.uuid && actor.uuid !== pick.uuid) await setSleightEffect({ actorUuid: actor.uuid, attackId: pick.attackId, targetUuid: pick.uuid });
-        await setSustainTarget({ actorUuid: actor.uuid, attackId: pick.attackId, targetUuid: pick.uuid, add: false });
     }
     return picks.length;
 }
@@ -2313,9 +2402,10 @@ export async function pickSustainedTargets(sleightName, entries) {
 }
 
 /**
- * Keeps both sides of a sustained sleight together (Core p.276): when the async's record ends, the
- * effects it left on its targets go, and so do its range warnings; when a target's effect is removed, that target leaves the
- * record, and the record goes with the last. Runs on the client that deleted.
+ * Keeps both sides of a sustained sleight together (Core p.276): when the async's record ends, all its
+ * targets lose the effect, and its range warnings go; when a target loses the effect, the sleight
+ * stays sustained on the others, and the record goes with the last; when the async's own side of it
+ * is removed, it ends on every target. Runs on the client that deleted.
  * @param {ActiveEffect} effect - The deleted effect
  * @param {Object} options - The deletion's options
  * @param {String} userId - Who deleted it
@@ -2332,10 +2422,51 @@ export async function followSustainEnd(effect, options, userId) {
             await setSleightEffect({ actorUuid: entry.uuid, attackId: record.attackId });
             if (asyncUuid && asyncUuid !== entry.uuid) await setSleightEffect({ actorUuid: asyncUuid, attackId: record.attackId, targetUuid: entry.uuid });
         }
+        const async = asyncUuid ? await fromUuid(asyncUuid) : null;
+        if (async?.isOwner) await inSustainTurn(() => settleOwnSide(async));
         return;
     }
     const sleight = effect.getFlag?.("eclipsephase", SLEIGHT_FLAG);
+    if (sleight && effect.parent && sharedOwnSide(effect.parent, sleight)) {
+        await endSustainingOn(effect.parent, sustainedUnder(effect.parent, sleight));
+        return;
+    }
     if (sleight?.sustained && !sleight.inField && sleight.asyncUuid && sleight.attackId) await setSustainTarget({ actorUuid: sleight.asyncUuid, attackId: sleight.attackId, targetUuid: sleight.targetUuid, add: false });
+}
+
+let goneCheck = Promise.resolve();
+
+/**
+ * Takes the targets that no longer exist out of what every async sustains, one pass after the other:
+ * their record goes with the last of them, and so does what the sleight left on the async.
+ * @returns {Promise<void>} Resolves once this pass is through
+ */
+export function dropGoneTargets() {
+    goneCheck = goneCheck.then(async () => {
+        const asyncs = [...game.actors, ...tokensWithOwnEffects().map(token => token.actor).filter(Boolean)];
+        for (const async of asyncs) {
+            for (const record of sustainRecords(async)) {
+                const { attackId, targets } = record.getFlag("eclipsephase", SUSTAIN_FLAG);
+                const gone = (targets ?? []).filter(entry => !fromUuidSync(entry.uuid));
+                await endSustainingOn(async, gone.map(entry => ({ attackId, uuid: entry.uuid })));
+            }
+        }
+    }).catch(error => console.error("Eclipse Phase | Ending sleights on deleted targets failed", error));
+    return goneCheck;
+}
+
+/**
+ * Settles sustained sleights after an actor is gone: what it sustained ends on its targets, and it
+ * leaves what others sustain on it. Runs on the client that deleted.
+ * @param {Actor|null} actor - The actor, a token's own included
+ * @param {Object} options - The deletion's options
+ * @param {String} userId - Who deleted it
+ * @returns {Promise<void>} Resolves once both sides are settled
+ */
+async function settleSustainOf(actor, options, userId) {
+    if (!madeHere(userId, options)) return;
+    for (const record of sustainRecords(actor)) await followSustainEnd(record, options, userId);
+    await dropGoneTargets();
 }
 
 /**
@@ -2393,7 +2524,7 @@ async function measureSustainReach(scene) {
                 const away = distance > reach;
                 let warningId = entry.warningId ?? null;
                 if (away && !entry.warned) {
-                    const card = await postCard(actor, { icon: "fa-person-walking-arrow-right", headline: game.i18n.format("ep2e.psi.sustain.outOfReach", { target: target.name, async: actor.name, sleight: flag.sleightName, distance: Math.round(distance), reach }), button: { action: "endSustain", label: game.i18n.localize("ep2e.psi.sustain.end") }, actorUuid: actor.uuid }, { eclipsephase: { sustainWarning: { actorUuid: actor.uuid, attackId: flag.attackId } } }, [...new Set([...defenders(actor), ...gmList()])]);
+                    const card = await postCard(actor, { icon: "fa-person-walking-arrow-right", headline: game.i18n.format("ep2e.psi.sustain.outOfReach", { target: target.name, async: actor.name, sleight: flag.sleightName, distance: Math.round(distance), reach }), button: { action: "endSustain", label: game.i18n.localize("ep2e.psi.sustain.end") }, actorUuid: actor.uuid }, { eclipsephase: { sustainWarning: { actorUuid: actor.uuid, attackId: flag.attackId, targetUuid: entry.uuid } } }, [...new Set([...defenders(actor), ...gmList()])]);
                     warningId = card?.id ?? null;
                     warned++;
                 }
@@ -2424,15 +2555,15 @@ function placedBox(token, grid) {
 }
 
 /**
- * Carries out a range warning card's End button.
+ * Carries out a range warning card's End button: the sleight ends on the target the card is about.
  * @param {ChatMessage} message - The card
- * @returns {Promise<Number>} How many records ended
+ * @returns {Promise<Number>} How many targets or records it ended on
  */
 export async function endSustainFromCard(message) {
     const warning = message?.getFlag?.("eclipsephase", "sustainWarning");
     const actor = warning?.actorUuid ? await fromUuid(warning.actorUuid) : null;
     if (!actor) return 0;
-    return endSustaining(actor, { attackId: warning.attackId });
+    return warning.targetUuid ? endSustainingOn(actor, [{ attackId: warning.attackId, uuid: warning.targetUuid }]) : endSustaining(actor, { attackId: warning.attackId });
 }
 
 /**
@@ -2664,6 +2795,9 @@ export function registerSleightAttacks() {
         if (message) relandAfterSpend(message, newResult);
     });
     Hooks.on("deleteActiveEffect", (effect, options, userId) => followSustainEnd(effect, options, userId));
+    Hooks.on("deleteActor", (actor, options, userId) => settleSustainOf(actor, options, userId));
+    Hooks.on("deleteToken", (token, options, userId) => token.actorLink ? null : settleSustainOf(token.actor, options, userId));
+    Hooks.on("deleteScene", (scene, options, userId) => madeHere(userId, options) ? dropGoneTargets() : null);
     Hooks.on("updateToken", (token, changes) => {
         const moved = "x" in (changes ?? {}) || "y" in (changes ?? {});
         if (!moved && !("hidden" in (changes ?? {}))) return;
@@ -2921,13 +3055,15 @@ export function sweepSize(actor) {
 /**
  * What the async's roll loses or gains against one body: what the sweep's strain family counts
  * against such a body (psi: -30 each for a cyberbrain and an animal), -30 for hiding from the
- * sense, Psi Camouflage -10 per level, and the body's size as against a ranged attack.
- * @param {Object} sweep - sense, range and family
+ * sense, Psi Camouflage -10 per level, and the body's size as against a ranged attack. A roll that
+ * ignores all modifiers takes none of them.
+ * @param {Object} sweep - sense, range and family; unmodified when the roll ignores all modifiers
  * @param {Actor} target - The body
  * @param {Actor|null} [async] - The async, whose Zoosemiotics spares the animal's cost
  * @returns {Number} The modifier
  */
 export function sweepModifier(sweep, target, async = null) {
+    if (sweep?.unmodified) return 0;
     const family = getStrainFamily(sweep?.family ?? "psi").targeting.modifiers(target, targetKinds(target), async).reduce((sum, modifier) => sum + (Number(modifier.value) || 0), 0);
     const hidden = hiddenFrom(target, sweep?.sense) ? SWEEP_SCRAMBLE_MODIFIER : 0;
     const camouflage = Number(target?.system?.mods?.psiCamouflageMod) || 0;
@@ -3450,16 +3586,15 @@ export async function startTouch(rollContext, values) {
         key: "melee",
         type: "skill",
         rollvalue: actor.system.skillsVig?.melee?.roll ?? 0,
+        specname: actor.system.skillsVig?.melee?.specname ?? "",
         pooltype: "Vigor",
         contextFlags: {
             targetedAttack: {
                 effect: "touch",
                 targets: 1,
                 area: false,
-                labelKey: "",
                 weaponName: sleight.name,
                 touch: true,
-                cursor: PSI_CURSOR,
                 strainFamily: sleight.system.strainFamily ?? "psi",
                 preTargets: [target],
                 payload: { sleightName: sleight.name, dataset: storable(rollContext.dataset), options: storable(values) }
@@ -3862,8 +3997,7 @@ export async function loseSense(effect, sense, sleightName, target) {
 
 /**
  * Ends the sleights held on an actor by eye contact - Basilisk Stare - once it is attacked or moved
- * (Core p.281): the async stops sustaining them, which takes the effects off both sides, and a card
- * says the contact is lost.
+ * (Core p.281): the async stops sustaining them on that actor, and a card says the contact is lost.
  * @param {Actor} actor - The actor attacked or moved
  * @param {Object} [options] - except: the attack whose own sleight it is, which does not break it
  * @returns {Promise<Number>} How many ended
@@ -3872,8 +4006,9 @@ export async function breakContact(actor, { except = null } = {}) {
     const held = Array.from(actor?.effects ?? []).map(effect => effect.getFlag?.("eclipsephase", SLEIGHT_FLAG)).filter(flag => flag?.breaksContact && (!except || flag.attackId !== except));
     for (const flag of held) {
         const async = flag.asyncUuid ? await fromUuid(flag.asyncUuid) : null;
-        const ended = async && flag.attackId ? await endSustaining(async, { attackId: flag.attackId }) : 0;
-        if (!ended) await setSleightEffect({ actorUuid: actor.uuid, attackId: flag.attackId, targetUuid: flag.targetUuid });
+        const sustained = sustainRecords(async).some(record => record.getFlag("eclipsephase", SUSTAIN_FLAG).attackId === flag.attackId);
+        if (sustained) await endSustainingOn(async, [{ attackId: flag.attackId, uuid: actor.uuid }]);
+        else await setSleightEffect({ actorUuid: actor.uuid, attackId: flag.attackId, targetUuid: flag.targetUuid });
         const mention = sleightMention({ sleightName: flag.sleightName, asyncUuid: flag.asyncUuid, targetUuid: flag.targetUuid ?? actor.uuid, attackId: flag.attackId, willing: flag.willing });
         const readers = [...new Set([...defenders(actor), ...(async ? defenders(async) : []), ...gmList()])];
         await postCard(actor, { icon: "fa-eye-slash", color: "--iconBlue", headline: game.i18n.format("ep2e.psi.contactLost", { sleight: mention, target: actor.name }) }, {}, readers);

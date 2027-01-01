@@ -2,7 +2,7 @@ import EPactorSheet from "../../module/actor/EPactorSheet.js";
 import { bodyCompendiumList } from "../../module/common/general-helper-functions.js";
 import { isHit, signed, TASK_RESULT } from "../../module/rolls/dice.js";
 import { isTimedSpan, SECONDS_PER } from "../../module/common/time.js";
-import { ownersAndGMs, actorAudience, findCompendiumItem, cloneCompendiumItem, escapeText, registerCommonHandlers, sheetHeaderControls, tokenArtwork, tokenControl, addWindowControls } from "../../module/common/general-sheet-functions.js";
+import { ownersAndGMs, actorAudience, findCompendiumItem, cloneCompendiumItem, escapeText, registerCommonHandlers, sheetHeaderControls, tokenArtwork, tokenControl, addWindowControls, addMinimizeSupport } from "../../module/common/general-sheet-functions.js";
 import { JSDOM } from "jsdom";
 import { boundToActiveBody } from "../../module/common/morp-functions.js";
 import { makeActor, resetWorld, registerSystemPacks } from "../setup/factories.js";
@@ -92,10 +92,10 @@ describe("the Enhancement and Frame dropdowns of bodies", () => {
       { uuid: "v", name: "Vest", type: "armor", system: { isFrame: false } }
     ]);
 
-    expect(Object.values(list.ware)).toEqual(["--Select--", "Armor Skin", "Zoom"]);
-    expect(list.trait).toEqual({ none: "--Select--", t1: "Striking Looks" });
-    expect(list.flaw).toEqual({ none: "--Select--", f1: "Frail" });
-    expect(Object.values(list.frame)).toEqual(["No Frame", "Light Frame Armor", "Heavy Frame Armor"]);
+    expect(Object.values(list.ware)).toEqual(["ep2e.item.general.select", "Armor Skin", "Zoom"]);
+    expect(list.trait).toEqual({ none: "ep2e.item.general.select", t1: "Striking Looks" });
+    expect(list.flaw).toEqual({ none: "ep2e.item.general.select", f1: "Frail" });
+    expect(Object.values(list.frame)).toEqual(["ep2e.item.morph.noFrame", "Light Frame Armor", "Heavy Frame Armor"]);
   });
 
   test("bring the sorted names of every trait, ware and drug with them, ego traits included", () => {
@@ -116,7 +116,7 @@ describe("the Enhancement and Frame dropdowns of bodies", () => {
   test("leave out an entry the index cannot tell the type of, instead of failing", () => {
     const list = bodyCompendiumList([null, { uuid: "x", name: "Broken" }, { uuid: "w1", name: "Zoom", type: "ware" }]);
 
-    expect(list.ware).toEqual({ none: "--Select--", w1: "Zoom" });
+    expect(list.ware).toEqual({ none: "ep2e.item.general.select", w1: "Zoom" });
   });
 });
 
@@ -244,5 +244,51 @@ describe("a sheet's header menu", () => {
     expect(tokenArtwork(actor())).toBe("tokens/ana.webp");
     expect(tokenArtwork(actor({ prototypeToken: { randomImg: true, texture: { src: "tokens/*.webp" } } }))).toBeNull();
     expect(tokenArtwork(actor(), { texture: { src: CONST.DEFAULT_TOKEN } })).toBeNull();
+  });
+});
+
+describe("opening a sheet that is minimized", () => {
+  /**
+   * A rendered sheet whose title bar takes the double-click, as far as minimizing reads it.
+   * @returns {Object} The sheet, with handle and the sizes it was given
+   */
+  function sheetWithTitlebar() {
+    const classes = new Set();
+    const classList = { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) };
+    const sheet = { rendered: true, element: { classList }, position: { width: 800, height: 600 }, sizes: [], native: 0 };
+    sheet.setPosition = size => sheet.sizes.push(size);
+    sheet._awaitTransition = async () => {};
+    sheet.maximize = async function() { this.native++; };
+    sheet.handle = { dataset: {}, addEventListener: (event, listener) => { sheet.doubleClick = () => listener({ target: { closest: () => null }, preventDefault: () => {} }); } };
+    addMinimizeSupport(sheet, sheet.handle);
+    return sheet;
+  }
+
+  test("brings it back at its old size", async () => {
+    const sheet = sheetWithTitlebar();
+    await sheet.doubleClick();
+    expect(sheet.element.classList.contains("ep-minimized")).toBe(true);
+
+    await sheet.maximize();
+
+    expect(sheet.element.classList.contains("ep-minimized")).toBe(false);
+    expect(sheet.sizes).toEqual([{ width: 800, height: 600 }]);
+  });
+
+  test("leaves one that is not minimized as it is, and still does what Foundry does, once however often the title bar was drawn", async () => {
+    const sheet = sheetWithTitlebar();
+    addMinimizeSupport(sheet, { dataset: {}, addEventListener: () => {} });
+
+    await sheet.maximize();
+
+    expect([sheet.sizes, sheet.native]).toEqual([[], 1]);
+  });
+
+  test("a second double-click brings it back as before", async () => {
+    const sheet = sheetWithTitlebar();
+    await sheet.doubleClick();
+    await sheet.doubleClick();
+
+    expect([sheet.element.classList.contains("ep-minimized"), sheet.sizes.length]).toEqual([false, 1]);
   });
 });

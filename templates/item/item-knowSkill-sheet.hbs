@@ -4,7 +4,7 @@
             <img class="logo-img" src="systems/eclipsephase/resources/img/logoalt.webp" title="ep2e logo"/>
         </div>
         <div class="ep-titlebar-name centerBackground">
-            <input name="name" type="text" value="{{item.name}}" placeholder="Name" style="width: 100%;"/>
+            <input name="name" type="text" value="{{item.name}}" placeholder="{{localize "ep2e.item.additionalSkill.table.nameLabel"}}" style="width: 100%;"/>
             <span class="ep-titlebar-name-plain">{{item.name}}</span>
         </div>
     </div>
@@ -15,7 +15,7 @@
     <span class="resource-label">{{localize "ep2e.item.additionalSkill.table.valueLabel"}}</span>
     <input onFocus="this.select()" type="number" name="system.value" value="{{item.system.value}}" placeholder="0" data-dtype="Number"/>
 </label>
-{{#unless item.system.isThreat}}
+{{#unless onThreat}}
 <label class="ep-field">
     <span class="resource-label">{{localize "ep2e.item.additionalSkill.table.aptitudeLabel"}}</span>
     <select name="system.aptitude" data-type="String">
@@ -25,7 +25,7 @@
 {{/unless}}
 <label class="ep-field">
     <span class="resource-label">{{localize "ep2e.item.additionalSkill.table.specLabel"}}</span>
-    <input onFocus="this.select()" type="text" name="system.specname" value="{{item.system.specname}}" placeholder="Spec name"/>
+    <input onFocus="this.select()" type="text" name="system.specname" value="{{item.system.specname}}" placeholder="{{localize "ep2e.skills.placeholders.specialization"}}"/>
 </label>
 </div>
     </section>

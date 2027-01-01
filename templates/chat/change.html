@@ -12,7 +12,7 @@
             <span style="font-size: 14px;">{{localize "ep2e.morph.sleeving.announce.copy.sleeved"}}:<br></span>
             <span><b>{{morphname}}</b></span><br>
         </div>
-        <div class="item privateChatButton horizontal" data-ownerid={{actor.id}}>
+        <div class="item ep-chat-box horizontal ownerOnlyControl" data-actor-uuid="{{actor.uuid}}">
             {{#if (or (and (eq actor.system.additionalSystems.sleeving.ignoreBio true) (eq morphtype "bio"))(and (eq actor.system.additionalSystems.sleeving.ignoreSynth true) (eq morphtype "synth"))(and (eq actor.system.additionalSystems.sleeving.ignoreInfo true) (eq morphtype "info")))}}
                 <button type="button" 
                     class="chatButton resleeve"  
@@ -20,7 +20,7 @@
                     data-stresstitle = "{{stresstitle}}"
                     data-morphtype = "{{morphtype}}"
                     data-actorid = "{{actor.id}}">
-                    Roll Stress Only
+                    {{localize "ep2e.morph.sleeving.announce.button.stress"}}
                 </button>
             {{else if actor.system.additionalSystems.sleeving.familiarity}}
                 <div class="flexrow" style="width: 100%;">
@@ -30,7 +30,7 @@
                         data-stresstitle = "{{stresstitle}}"
                         data-morphtype = "{{morphtype}}"
                         data-actorid = "{{actor.id}}">
-                        Familiar Morph
+                        {{localize "ep2e.morph.sleeving.announce.button.familiar"}}
                     </button>
                     <p><a class="GMinfo">
                         <i class="fa-regular fa-circle-info moreInfo awesomeIcon" 
@@ -48,7 +48,7 @@
                     data-stresstitle = "{{stresstitle}}"
                     data-morphtype = "{{morphtype}}"
                     data-actorid = "{{actor.id}}">
-                    Roll Integration & Stress
+                    {{localize "ep2e.morph.sleeving.announce.button.both"}}
                 </button>
             {{else}}
                 <button type="button" 
@@ -58,7 +58,7 @@
                     data-stresstitle = "{{stresstitle}}"
                     data-morphtype = "{{morphtype}}"
                     data-actorid = "{{actor.id}}">
-                    Roll Integration & Stress
+                    {{localize "ep2e.morph.sleeving.announce.button.both"}}
                 </button>
             {{/if}}
         </div>
@@ -71,14 +71,14 @@
             <span><b>{{morphname}}</b></span><br>
         </div>
         {{#unless actor.system.additionalSystems.jamming.noIntegration}}
-        <div class="item privateChatButton horizontal" data-ownerid={{actor.id}}>
+        <div class="item ep-chat-box horizontal ownerOnlyControl" data-actor-uuid="{{actor.uuid}}">
             <button type="button"
                 class="chatButton resleeve"
                 data-type = "integration"
                 data-integrationtitle = "{{integrationtitle}}"
                 data-morphtype = "{{morphtype}}"
                 data-actorid = "{{actor.id}}">
-                Roll Integration Only
+                {{localize "ep2e.morph.sleeving.announce.button.integration"}}
             </button>
         </div>
         {{/unless}}

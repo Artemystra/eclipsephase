@@ -48,6 +48,11 @@ export async function healthBarChange(actor, html) {
   const oldInsanityBarValue = actorModel.mental.oldInsanityBarValue ? Number(actorModel.mental.oldInsanityBarValue) : 0;
   const maxMentalHealth = actor.system.health.mental.max + actor.system.health.insanity.max;
 
+  if (actor.type !== "goon" && !String(barModifier ?? "").startsWith("mental")) {
+    if (mentalStressBar) mentalStressBar.style.width = stressBarValue + "%";
+    if (mentalInsanityBar) mentalInsanityBar.style.width = insanityBarValue + "%";
+  }
+
   //Physical health bar animation
   //Physical damage Animation
   if (barModifier === "physicalUp") {
@@ -76,11 +81,6 @@ export async function healthBarChange(actor, html) {
       if (mentalStressBar) mentalStressBar.style.width = oldStressBarValue + "%";
       if (mentalInsanityBar) mentalInsanityBar.style.width = oldInsanityBarValue + "%";
       await barDown(mentalStressBar, mentalInsanityBar, oldStressBarValue, oldInsanityBarValue, stressBarValue, insanityBarValue, actor, "mental");
-    }
-    //No Change/Open Sheet
-    else {
-      if (mentalStressBar) mentalStressBar.style.width = stressBarValue + "%";
-      if (mentalInsanityBar) mentalInsanityBar.style.width = insanityBarValue + "%";
     }
   }
 

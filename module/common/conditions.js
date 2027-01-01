@@ -1,5 +1,6 @@
 import { registerRollBlock } from "../api/registry.js";
-import { rollScope, GLOBAL_MOD_KEY, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../rolls/modifiers.js";
+import { GLOBAL_MOD_KEY, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../config.js";
+import { rollScope } from "../rolls/modifiers.js";
 import { timedEffectData } from "./general-sheet-functions.js";
 import { madeHere, registerSocketActions, relayToActiveGM } from "./socket.js";
 
@@ -308,44 +309,73 @@ export function registerConditionSocket() {
   });
 }
 
-// The conditions of the body rather than the ego: they stay with a body the ego leaves and are back
-// when it returns, like its damage. Confused and Dazed are the ego's and go along.
+// The conditions of the body rather than the ego: they end when the ego leaves the body. Confused and
+// Dazed are the ego's and go along.
 export const BODY_CONDITIONS = ["blinded", "deafened", "grappled", "immobilized", "incapacitated", "prone", "stunned",
   "unconscious", "dead", "impaired10", "impaired20", "impaired30", "invisible"];
+
+/**
+ * The conditions a body keeps while nobody acts in it: only Dead. The others are temporary and over
+ * by then, and Incapacitated comes back by itself from the damage the body keeps.
+ * @param {Array<ActiveEffect|Object>} effects - Effects, or effect data
+ * @returns {Object[]} The data of those kept, without ids
+ */
+export function lastingConditions(effects) {
+  return Array.from(effects ?? []).filter(effect => Array.from(effect.statuses ?? []).includes("dead")).map(effect => {
+    const data = effect.toObject?.() ?? foundry.utils.deepClone(effect);
+    delete data._id;
+    return data;
+  });
+}
 
 // Marks the effects of a change of body, which the hooks reacting to new conditions leave alone.
 export const BODY_SWAP = "eclipsephaseBodySwap";
 
 /**
- * Takes the body's conditions off the actor and keeps them on the body the ego leaves.
+ * Ends every drug and toxin running on an actor, together with the conditions they caused, as a
+ * change of body does: they stay with the body left behind. Each says so on its wear-off card.
+ * @param {Actor} actor - The actor changing bodies
+ * @param {Object} [options] - Options for the deletion
+ * @returns {Promise<void>} Resolves once they are gone
+ */
+export async function endAllDoses(actor, options = {}) {
+  const effects = Array.from(actor.effects ?? []);
+  const doses = new Set(effects.filter(effect => effect.getFlag?.("eclipsephase", "dose") !== undefined).map(effect => effect.id));
+  if (!doses.size) return;
+  const caused = effects.filter(effect => doses.has(effect.getFlag?.("eclipsephase", "incapacitatedBy"))).map(effect => effect.id);
+  await actor.deleteEmbeddedDocuments("ActiveEffect", [...doses, ...caused], options);
+}
+
+/**
+ * Takes the body's conditions off the actor and keeps what lasts on the body the ego leaves.
  * @param {Actor} actor - The actor
  * @param {Item} body - The morph or vehicle left
+ * @param {Object} [options] - Options for the changes made
  * @returns {Promise<void>} Resolves once they are kept
  */
-export async function setAsideBodyConditions(actor, body) {
+export async function setAsideBodyConditions(actor, body, options = {}) {
   if (!body) return;
   const effects = Array.from(actor.effects ?? []).filter(effect => effect.flags?.eclipsephase?.effectKey === CONDITION_KEY
     && Array.from(effect.statuses ?? []).some(status => BODY_CONDITIONS.includes(status)));
   if (!effects.length) return;
-  await body.setFlag("eclipsephase", "bodyConditions", effects.map(effect => {
-    const data = effect.toObject();
-    delete data._id;
-    return data;
-  }));
-  await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
+  const kept = lastingConditions(effects);
+  if (kept.length) await body.update({ "flags.eclipsephase.bodyConditions": kept }, { ...options });
+  await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id), { ...options });
 }
 
 /**
  * Puts the conditions a body kept back on the actor, as the ego enters it.
  * @param {Actor} actor - The actor
  * @param {Item} body - The morph or vehicle entered
+ * @param {Object} [options] - Options for the changes made
  * @returns {Promise<void>} Resolves once they are on
  */
-export async function bringBackBodyConditions(actor, body) {
+export async function bringBackBodyConditions(actor, body, options = {}) {
   const kept = body?.getFlag("eclipsephase", "bodyConditions");
   if (!kept) return;
-  await body.unsetFlag("eclipsephase", "bodyConditions");
-  if (kept.length) await actor.createEmbeddedDocuments("ActiveEffect", kept, { [BODY_SWAP]: true });
+  await body.update({ "flags.eclipsephase.bodyConditions": new foundry.data.operators.ForcedDeletion() }, { ...options });
+  const lasting = lastingConditions(kept);
+  if (lasting.length) await actor.createEmbeddedDocuments("ActiveEffect", lasting, { ...options, [BODY_SWAP]: true });
 }
 
 // Marks the conditions the damage itself put on.

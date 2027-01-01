@@ -123,6 +123,10 @@
     <label class="resource-label" for="system.overTime.incapacitates-{{item._id}}">{{localize "ep2e.item.drug.mechanics.incapacitates"}}</label>
     <input type="checkbox" class="sheet" id="system.overTime.incapacitates-{{item._id}}" name="system.overTime.incapacitates" {{checked item.system.overTime.incapacitates}}/>
 </div>
+<div class="ep-field" data-tooltip="{{localize 'ep2e.item.drug.mechanics.blocksPsiTip'}}">
+    <label class="resource-label" for="system.blocksPsi-{{item._id}}">{{localize "ep2e.item.drug.mechanics.blocksPsi"}}</label>
+    <input type="checkbox" class="sheet" id="system.blocksPsi-{{item._id}}" name="system.blocksPsi" {{checked item.system.blocksPsi}}/>
+</div>
 <label class="ep-field" data-tooltip="{{localize 'ep2e.item.drug.mechanics.healingTip'}}">
     <span class="resource-label">{{localize "ep2e.item.drug.mechanics.healing"}}</span>
     <select name="system.healingAddition" data-type="String">

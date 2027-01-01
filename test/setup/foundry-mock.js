@@ -298,6 +298,19 @@ class MockCollection extends Map {
 
 const uuidRegistry = new Map();
 
+const usedOptions = new WeakSet();
+
+/**
+ * Foundry writes what a database operation needs, its parent among it, into the options it is given.
+ * The next operation given the same object then looks for its document in that parent and fails.
+ * @param {Object} options - The options of one operation
+ * @returns {void}
+ */
+function takeOptions(options) {
+  if (usedOptions.has(options)) throw new Error("The options of a database operation were used by an earlier one.");
+  usedOptions.add(options);
+}
+
 /**
  * Shared document behaviour: source data, flags and in-memory updates.
  */
@@ -363,6 +376,7 @@ class MockDocument {
   }
 
   async update(changes = {}, options = {}) {
+    takeOptions(options);
     refuseUnlessOwner(this, "update");
     global.Hooks.callAll(`preUpdate${this.documentName}`, this, changes, options, global.game.user.id);
     for (const [key, given] of Object.entries(changes)) {
@@ -393,6 +407,7 @@ class MockDocument {
   // Foundry re-prepares the owning actor before the lifecycle hooks fire, which is what lets a
   // hook read pool totals that already reflect the new effect.
   async createEmbeddedDocuments(documentName, dataArray = [], options = {}) {
+    takeOptions(options);
     if (documentName !== "ActiveEffect") return [];
     refuseUnlessOwner(this, "create", documentName);
     const created = dataArray.map(data => new MockActiveEffect(data, { parent: this }));
@@ -406,6 +421,7 @@ class MockDocument {
   }
 
   async deleteEmbeddedDocuments(documentName, ids = [], options = {}) {
+    takeOptions(options);
     if (documentName !== "ActiveEffect") return [];
     refuseUnlessOwner(this, "delete", documentName);
     const removed = this.effects.filter(effect => ids.includes(effect.id));
@@ -714,8 +730,6 @@ function setSetting(namespace, key, value) {
 }
 
 const SETTING_DEFAULTS = {
-  showTaskOptions: false,
-  showDamageOptions: false,
   showEverything: false,
   restReset: false,
   ammoRules: false,
@@ -953,7 +967,7 @@ async function renderTemplate(templatePath, data) {
   const source = readTemplate(templatePath);
   if (source === null) return "";
   registerReferencedPartials(source);
-  return getHandlebars().compile(source)(data);
+  return getHandlebars().compile(source)(data, { allowProtoMethodsByDefault: true, allowProtoPropertiesByDefault: true });
 }
 
 /**
@@ -1016,6 +1030,7 @@ global.foundry = {
     duplicate: deepClone,
     getProperty,
     setProperty,
+    deleteProperty,
     hasProperty,
     expandObject,
     getType,
@@ -1106,6 +1121,7 @@ global.foundry = {
         static PARTS = {};
         constructor(options = {}) { this.options = options; }
         async _prepareContext() { return {}; }
+        _prepareSubmitData(event, form, formData) { return foundry.utils.expandObject(formData.object); }
         render() { return this; }
       },
       ItemSheetV2: class ItemSheetV2 {}

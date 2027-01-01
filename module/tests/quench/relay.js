@@ -48,7 +48,7 @@ async function removeFixtures() {
   const actors = game.actors.filter(actor => actor.name.startsWith(PREFIX));
   const uuids = new Set(actors.map(actor => actor.uuid));
   const ids = new Set(actors.map(actor => actor.id));
-  const cards = game.messages.contents.filter(message => ids.has(message.speaker?.actor) || uuids.has(message.getFlag("eclipsephase", "roll")?.doseCheck?.actorUuid)).map(message => message.id);
+  const cards = game.messages.contents.filter(message => ids.has(message.speaker?.actor) || uuids.has(message.getFlag("eclipsephase", "roll")?.actorUuid) || uuids.has(message.getFlag("eclipsephase", "roll")?.doseCheck?.actorUuid)).map(message => message.id);
   if (cards.length) await ChatMessage.deleteDocuments(cards);
   for (const scene of game.scenes.filter(entry => entry.name === NAMES.scene)) await scene.delete();
   if (actors.length) await Actor.deleteDocuments(actors.map(actor => actor.id));
@@ -164,12 +164,12 @@ export function registerRelayBatches(quench) {
         try {
           seedDice([uniformForFace(50, 100)]);
           await RollCheck({ name: "Psi", key: "psi", type: "psi", rollvalue: 70, itemid: caster.items.find(item => item.type === "aspect").id, pooltype: "Moxie" }, caster.system, caster, { skipDialog: true, presetOptions: { ...PUBLIC, willing: true } }, null, "psiSleight");
-          const card = game.messages.contents.filter(message => message.getFlag("eclipsephase", "roll")?.targetedAttack && message.speaker?.actor === caster.id).at(-1);
+          const card = game.messages.contents.filter(message => message.getFlag("eclipsephase", "roll")?.targetedAttack?.actorUuid === caster.uuid).at(-1);
           assert.ok(card, "the psi test posted an attack card");
           const attack = card.getFlag("eclipsephase", "roll").targetedAttack;
           assert.isTrue(attack.willing === true, "the attack is for a willing target");
           assert.strictEqual(card.getFlag("eclipsephase", "taskCard")?.data?.resultClass, "success", "the psi test succeeded");
-          const targets = await applyTargetedAttack(card, { pick: async () => [{ actor: npc }], confirm: async () => true });
+          const targets = await applyTargetedAttack(card, [npc]);
           assert.lengthOf(targets ?? [], 1, "the attack reached the NPC");
           assert.isTrue(game.messages.get(card.id).getFlag("eclipsephase", "roll").targetedAttack.delivered === true, "the attack card shows it delivered");
           await waitUntil(() => statuses().length >= 3, 20000).catch(() => {});

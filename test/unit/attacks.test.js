@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { registerTargetedAttackHooks, applyTargetedAttack, defenceGroups, rollDefence, rollRemainingDefences, defenceOutcome, unsuitableTarget } from "../../module/rolls/attacks.js";
+import { registerTargetedAttackHooks, applyTargetedAttack, defenceGroups, rollDefence, rollRemainingDefences, defenceDataset, defenceOutcome, unsuitableTarget, attackPicking } from "../../module/rolls/attacks.js";
 import { targetKinds, CYBERBRAIN_MARKER } from "../../module/common/morp-functions.js";
 import { registerChemicalAttacks, registerDoseHooks, forceDose, chemicalPayload, activeDoseFor, DOSE_CURSOR } from "../../module/common/doses.js";
 import { chemicalDoses, weaponPreparation, forceableDrugs } from "../../module/common/weapon-functions.js";
@@ -69,14 +69,13 @@ async function fire(actor, die) {
 }
 
 /**
- * Picks the given actors as the attack's targets, confirming fewer than it delivers to.
+ * Delivers the attack to the given actors.
  * @param {Object} card - The attack card
  * @param {Actor[]} actors - The targets
- * @param {Boolean} [confirmed] - The answer to fewer targets
  * @returns {Promise<Actor[]|null>} What applyTargetedAttack returned
  */
-function aimAt(card, actors, confirmed = true) {
-  return applyTargetedAttack(card, { pick: async () => actors.map(actor => ({ actor })), confirm: async () => confirmed });
+function aimAt(card, actors) {
+  return applyTargetedAttack(card, actors);
 }
 
 /**
@@ -132,7 +131,7 @@ describe("what a chemical weapon delivers", () => {
     const attack = card.getFlag("eclipsephase", "roll").targetedAttack;
     expect(attack).toMatchObject({ effect: "dose", targets: 3, area: false, defence: "ranged", delivered: false });
     expect(attack.payload.name).toBe("Grin");
-    expect(card.content).not.toContain("ep2e.chat.attack.applyDose");
+    expect(card.content).not.toContain("data-action=\"targetedAttack\"");
     expect(card.content).not.toContain("ep2e.chat.buttonLabel.weaponDamage");
     expect(actor.items.get("gun1").system.ammoMin).toBe(12);
   });
@@ -142,7 +141,7 @@ describe("what a chemical weapon delivers", () => {
 
     const card = await fire(actor, 95);
 
-    expect(card.content).not.toContain("ep2e.chat.attack.applyDose");
+    expect(card.content).not.toContain("data-action=\"targetedAttack\"");
   });
 
   test("a pool spend that turns the miss into a hit keeps the same card, which offers no target button rolled without targets", async () => {
@@ -161,41 +160,32 @@ describe("what a chemical weapon delivers", () => {
   });
 });
 
-describe("picking the targets", () => {
+describe("delivering an attack", () => {
   test("the picked targets are named on the attack card and the button is gone", async () => {
     const card = await fire(await shooter(), 5);
 
     await aimAt(card, [target("Ana"), target("Bo"), target("Cy")]);
 
     expect(card.getFlag("eclipsephase", "roll").targetedAttack).toMatchObject({ delivered: true, targetNames: ["Ana", "Bo", "Cy"], roll: { value: 5 } });
-    expect(card.content).not.toContain("ep2e.chat.attack.applyDose");
+    expect(card.content).not.toContain("data-action=\"targetedAttack\"");
     expect(card.content).not.toContain("data-usepool");
   });
 
-  test("a sprayer's targets are picked several at once, with the default crosshair", async () => {
-    const card = await fire(await shooter(), 5);
-    const pick = jest.fn(async () => [{ actor: target("Ana") }]);
-
-    await applyTargetedAttack(card, { pick, confirm: async () => true });
-
-    expect(pick).toHaveBeenCalledWith({ multi: true, max: 3, within: 1, refuse: null });
-  });
-
-  test("fewer targets than doses go ahead only once confirmed", async () => {
+  test("an attack without targets is not delivered and stays open", async () => {
     const card = await fire(await shooter(), 5);
 
-    expect(await aimAt(card, [target("Ana")], false)).toBeNull();
+    expect(await aimAt(card, [])).toBeNull();
     expect(defenceCards()).toHaveLength(0);
-    expect(await aimAt(card, [target("Ana")], true)).toHaveLength(1);
-    expect(defenceCards()).toHaveLength(1);
+    expect(card.getFlag("eclipsephase", "roll").targetedAttack.delivered).toBeFalsy();
   });
 
   test("an attack applied once cannot be applied again", async () => {
     const card = await fire(await shooter(), 5);
     await aimAt(card, [target("Ana"), target("Bo"), target("Cy")]);
+    const sent = defenceCards().length;
 
     expect(await aimAt(card, [target("Dee")])).toBeNull();
-    expect(ui.notifications.warn).toHaveBeenCalledWith("ep2e.actorSheet.warnings.attackDelivered");
+    expect(defenceCards()).toHaveLength(sent);
   });
 });
 
@@ -229,12 +219,8 @@ describe("targets an attack cannot strike", () => {
     expect(unsuitableTarget(target("Bo", "synth"))).toBeNull();
   });
 
-  test("picking an attack's targets refuses the kinds it names", async () => {
-    const card = await fire(await shooter(), 5);
-    await card.update({ "flags.eclipsephase.roll.targetedAttack.unsuitable": ["synthmorph"] });
-    let refuse = null;
-
-    await applyTargetedAttack(card, { pick: async options => { refuse = options.refuse; return null; } });
+  test("picking an attack's targets refuses the kinds it names", () => {
+    const { refuse } = attackPicking({ rolledFrom: "skill", weapon: null, options: {}, flags: { targetedAttack: { targets: 1, unsuitable: ["synthmorph"] } } });
 
     expect(refuse({ actor: target("Bo", "synth") })).toContain("ep2e.targeting.unsuitable");
     expect(refuse({ actor: target("Ana") })).toBeNull();
@@ -437,13 +423,10 @@ describe("forcing a drug on someone in melee", () => {
 
   test("a hit offers the dose to one target, defended in melee, picked with the dose cards' syringe", async () => {
     const card = await lunge(attacker(), 5);
-    const pick = jest.fn(async () => null);
-    await applyTargetedAttack(card, { pick });
+    const attack = card.getFlag("eclipsephase", "roll").targetedAttack;
 
-    expect(pick).toHaveBeenCalledWith({ multi: false, max: 1, within: null, refuse: null, ...DOSE_CURSOR });
-
-    expect(card.getFlag("eclipsephase", "roll").targetedAttack).toMatchObject({ effect: "dose", targets: 1, area: false, defence: "melee" });
-    expect(card.content).not.toContain("ep2e.chat.attack.applyDose");
+    expect(attack).toMatchObject({ effect: "dose", targets: 1, area: false, defence: "melee" });
+    expect(attackPicking({ rolledFrom: "forceDose", weapon: null, options: {}, flags: { targetedAttack: attack } }).cursor).toEqual(DOSE_CURSOR);
   });
 
   test("the dose leaves the pack once the target is picked, and the defence card offers dodging and parrying", async () => {
@@ -479,6 +462,20 @@ describe("forcing a drug on someone in melee", () => {
     const roll = createdMessages.filter(message => message.getFlag?.("eclipsephase", "roll")?.attackDefence).at(-1);
 
     expect(roll.getFlag("eclipsephase", "taskCard").data.modifiers).toContainEqual(expect.objectContaining({ text: "ep2e.roll.announce.combat.fullDefense" }));
+  });
+
+  test("checks rolled from a card or a drug offer the skill's specialization, as the sheet does", async () => {
+    const actor = attacker();
+    await actor.update({ "system.skillsVig.melee.specname": "Needles", "system.skillsVig.fray.specname": "Dodge" });
+    const offered = [];
+    Hooks.on("eclipsephase.preRoll", context => { offered.push(context.dataset.specname); });
+
+    await lunge(actor, 5);
+
+    expect(offered).toEqual(["Needles"]);
+    expect(defenceDataset(actor, { defence: "melee" }, "parry").specname).toBe("Needles");
+    expect(defenceDataset(actor, { defence: "melee" }, "dodge").specname).toBe("Dodge");
+    expect(defenceDataset(target("Ana"), { defence: "ranged" }, "dodge").specname).toBe("");
   });
 
   test("a successful parry keeps the dose out, a failed dodge lets it in", async () => {

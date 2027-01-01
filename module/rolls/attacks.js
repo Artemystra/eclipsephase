@@ -1,20 +1,19 @@
 import { RollCheck, isCriticalSuccess, isHit, rollToChat, superiorResults } from "./dice.js";
 import { spentOrOriginalResult, settleOnRoll } from "./cards.js";
-import { confirmation, gmList, isChecked, timedEffectData } from "../common/general-sheet-functions.js";
+import { gmList, isChecked, timedEffectData } from "../common/general-sheet-functions.js";
 import { targetKinds, sealedAgainst } from "../common/morp-functions.js";
 import { getStrainFamily } from "./strain-families.js";
 import { gammaSleight, gammaPushes, sleightModifiers, sleightTargeting, sustainModifiers, psiRangeBand, pushesRange, refuseLockedOut, setLockOut, breakContact, targetAwareness, isAsync, IDENTIFY_ROLL, sweepSense, castField, sweepModifier, sweptRoll, countSensed, PSI_CURSOR } from "./psi.js";
-import { pickTokensOnCanvas, attackerToken, NO_GM_ATTACK, OUTER_ZONE_COLOR, tokenGap, pointGap, areaPolygon, createShadowedArea, createPrivateArea, wholeShapes, spotShapes, clearAreas, shapeContains, unitsToPixels, scatterPoint, areaSquares, MELEE_CURSOR, TARGET_COLOR, AREA_FLAG, iconImage, sheetsAside, cellCentre, spotTop, hasCells, createCloudArea, clearCloudLights, cloudOutline } from "../common/targeting.js";
+import { attackerToken, NO_GM_ATTACK, OUTER_ZONE_COLOR, tokenGap, pointGap, areaPolygon, createShadowedArea, createPrivateArea, wholeShapes, spotShapes, clearAreas, shapeContains, unitsToPixels, scatterPoint, areaSquares, MELEE_CURSOR, TARGET_COLOR, AREA_FLAG, iconImage, sheetsAside, cellCentre, spotTop, hasCells, createCloudArea, clearCloudLights, cloudOutline } from "../common/targeting.js";
 import { registerCard, renderCard, updateCard, inOrder } from "../common/chat-cards.js";
 import { relayToActiveGM, isActiveGM } from "../common/socket.js";
 import { rollBlockReason } from "../api/registry.js";
 import { rollBlockContext, isUnder } from "../common/conditions.js";
 import { ANY_TARGETS, ATTACK_MODES, minimumTargets, attackTargetCount, weaponRange, rangeBand, rangeRefusal, isConeWeapon, blastReach, PROXIMITY_ARMING, CONE_MAX_TARGETS, SUPPRESSIVE_WIDTH, CLOUD_COLORS } from "../common/weapon-functions.js";
 
-// An attack that lands on targets: the attacker picks them at the end of the attack dialog, or after
-// the hit from a button on the attack card, and every target's owner rolls a defence from a card of
-// their own. What a hit does is not this file's business - an effect registered here brings it: a
-// dose (doses.js) or damage (damage.js).
+// An attack that lands on targets: the attacker picks them at the end of the attack dialog, and
+// every target's owner rolls a defence from a card of their own. What a hit does is not this file's
+// business - an effect registered here brings it: a dose (doses.js) or damage (damage.js).
 
 export const DEFENCE_TEMPLATE = "systems/eclipsephase/templates/chat/targeted-defence.html";
 export const TABLE_ROLL_TEMPLATE = "systems/eclipsephase/templates/chat/table-roll.html";
@@ -33,9 +32,8 @@ registerCard("attackDefence", {
 /**
  * Registers what an attack can bring onto its targets.
  * @param {String} effect - The effect's key, carried on the attack
- * @param {Object} handlers - detect(rollContext) returns {targets, area, payload, labelKey, and
- *   optionally cursor: {icon, color} to pick the targets with} for an attack that brings the effect,
- *   or null; beforeDelivery(attack) may refuse delivery by returning
+ * @param {Object} handlers - detect(rollContext) returns {targets, area, payload} for an attack that
+ *   brings the effect, or null; ready(attack) and beforeDelivery(attack) may refuse delivery by returning
  *   false; resolve(attack, target, outcome, {byPool, defenceId, kind}) carries out "hit", "half" or
  *   "none", kind being how the target defended ("dodge" or "parry")
  * @returns {void}
@@ -182,50 +180,23 @@ export function refuseOwnToken(actor) {
 }
 
 /**
- * Asks whether fewer targets than the attack delivers to are meant.
- * @param {Object} attack - The attack
- * @param {Number} count - The targets picked
- * @returns {Promise<Boolean>} True to go on
- */
-async function confirmFewer(attack, count) {
-  const copy = game.i18n.format("ep2e.dialog.targeting.fewerCopy", { max: attack.targets, count });
-  const answer = await confirmation(game.i18n.localize("ep2e.dialog.targeting.fewerTitle"), game.i18n.localize("ep2e.dialog.targeting.fewerHeadline"), copy, "", "", "ep2e.dialog.targeting.fewerConfirm");
-  return answer.confirm === true;
-}
-
-/**
- * Carries out an attack card's target button: the attacker marks the targets, the attack is noted
- * as delivered, and each target's owner gets a card to defend from.
+ * Carries out an attack on its targets: the attack is noted as delivered, and each target's owner
+ * gets a card to defend from. An attack is delivered once.
  * @param {ChatMessage} message - The attack card
- * @param {Object} [seams] - pick and confirm, replaced in tests
+ * @param {Actor[]} targets - Whom it reaches
  * @returns {Promise<Actor[]|null>} The targets, or null when nothing was delivered
  */
-export async function applyTargetedAttack(message, { pick = pickTokensOnCanvas, confirm = confirmFewer } = {}) {
+export async function applyTargetedAttack(message, targets) {
   const attack = message?.getFlag?.("eclipsephase", "roll")?.targetedAttack ?? null;
-  if (!attack) return null;
+  if (!attack || attack.delivered || !targets?.length) return null;
   const attacker = attack.actorUuid ? await fromUuid(attack.actorUuid) : null;
   if (attacker && !attacker.isOwner) return null;
-  if (attack.delivered) {
-    ui.notifications.warn(game.i18n.localize("ep2e.actorSheet.warnings.attackDelivered"));
-    return null;
-  }
   const handlers = EFFECTS.get(attack.effect);
   if (handlers?.ready && !handlers.ready(attack)) return null;
-
-  const any = attack.targets === ANY_TARGETS;
-  const refuseSelf = attack.refuseSelf && attacker ? refuseOwnToken(attacker) : null;
-  const refuse = refuseAny(refuseUnsuitable(attack.unsuitable), refuseForFamily(attack.strainFamily), attack.defence === "will" && attacker ? refuseLockedOut(attacker) : null, refuseSelf);
   if (!game.users?.activeGM) {
     ui.notifications.warn(game.i18n.localize(NO_GM_ATTACK));
     return null;
   }
-  const aimFrom = attacker ? attackerToken(attacker) : null;
-  const picked = await pick({ multi: any || attack.targets > 1, max: any ? Infinity : attack.targets, within: attack.within ?? null, refuse, ...(aimFrom ? { aimFrom } : {}), ...(attack.cursor ?? {}) });
-  const tokens = refuseSelf ? (picked ?? []).filter(token => !refuseSelf(token)) : picked;
-  if (refuseSelf && tokens.length < (picked?.length ?? 0)) ui.notifications.warn(game.i18n.localize("ep2e.targeting.notOnSelf"));
-  if (!tokens?.length) return null;
-  if (!any && tokens.length < attack.targets && !(await confirm(attack, tokens.length))) return null;
-  const targets = tokens.map(token => token.actor).filter(Boolean);
   if (handlers?.beforeDelivery && (await handlers.beforeDelivery(attack)) === false) return null;
 
   const names = targets.map(target => target.name);
@@ -273,7 +244,7 @@ export async function deliverToChosen(message, { byPool = false, accepted = fals
   if (!isHit(spentOrOriginalResult(context)) && (attack.defence !== "will" || attack.sweep || attack.field?.tracked)) return null;
   const actors = (await Promise.all(attack.preTargets.map(uuid => fromUuid(uuid)))).filter(Boolean);
   if (!actors.length) return null;
-  return applyTargetedAttack(message, { pick: async () => actors.map(actor => ({ actor })), confirm: async () => true });
+  return applyTargetedAttack(message, actors);
 }
 
 /**
@@ -644,13 +615,14 @@ export function defenceDataset(actor, attack, kind) {
     return { type: "skill", key: `system.aptitudes.${aptitude}.value`, apttype: aptitude, name: game.i18n.localize(actor.system.aptitudes?.[aptitude]?.name ?? aptitude.toUpperCase()), rollvalue: attack.payload?.halveWill ? Math.floor(will / 2) : will, pooltype: pool, defence: true };
   }
   if (kind === "parry") {
-    return { type: "skill", key: "melee", name: game.i18n.localize("ep2e.skills.vigorSkills.melee"), rollvalue: actor.system.skillsVig?.melee?.roll ?? 0, pooltype: "Vigor", defence: true };
+    return { type: "skill", key: "melee", name: game.i18n.localize("ep2e.skills.vigorSkills.melee"), rollvalue: actor.system.skillsVig?.melee?.roll ?? 0, specname: actor.system.skillsVig?.melee?.specname ?? "", pooltype: "Vigor", defence: true };
   }
   return {
     type: "skill",
     key: "fray",
     name: game.i18n.localize("ep2e.skills.vigorSkills.fray"),
     rollvalue: actor.system.skillsVig?.fray?.roll ?? 0,
+    specname: actor.system.skillsVig?.fray?.specname ?? "",
     pooltype: "Vigor",
     frayMelee: attack.defence === "melee",
     dodgeCover: attack.defence === "ranged" && attack.area === true,

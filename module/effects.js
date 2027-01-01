@@ -35,9 +35,9 @@ export class EP2eActiveEffectData extends foundry.data.ActiveEffectTypeDataModel
   }
 
   /**
-   * The system's own suppression rules: morph binding for ware and traits, a trait an effect
-   * relieves its bearer of, the equipped flag for carried items, and the nervous-system rules for
-   * sleights.
+   * The system's own suppression rules: a body's own effects and what is bound to it, ware and
+   * traits, a trait an effect relieves its bearer of, the equipped flag for carried items, and the
+   * nervous-system rules for sleights.
    * @returns {boolean}
    */
   #suppressedByBodyRules() {
@@ -50,6 +50,11 @@ export class EP2eActiveEffectData extends foundry.data.ActiveEffectTypeDataModel
 
     // Normalize item type (system-specific!)
     const t = item.type;
+
+    if (t === "morph" || t === "vehicle") {
+      const activeMorph = actor.system?.activeMorph;
+      return !!activeMorph && activeMorph !== item.id;
+    }
 
     // --- Case A: Traits / Ware are morph-bound
     // (only suppress when item is boundTo a different active morph)

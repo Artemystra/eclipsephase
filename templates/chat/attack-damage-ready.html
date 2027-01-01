@@ -5,6 +5,8 @@
     {{#each targets as |target|}}
     <p class="ep-defence-outcome{{#if target.hidden}} gmOnlyControl{{/if}}">{{target.name}}: <b>{{target.outcomeLabel}}</b></p>
     {{/each}}
+    {{#if struck}}
     <button type="button" class="chatButton attackDamage ownerOnlyControl ep-chat-primary" data-action="attackDamage" data-actor-uuid="{{actorUuid}}">{{localize "ep2e.chat.attack.rollDamage"}}</button>
+    {{/if}}
   </div>
 </div>

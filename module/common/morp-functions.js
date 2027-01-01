@@ -1,13 +1,27 @@
 import * as sheetFunction from "./general-sheet-functions.js"
-import * as resleeving from "../rolls/resleeving.js"
+import { fillBodyPools } from "../rolls/pools.js";
 import { getStrainFamily } from "../rolls/strain-families.js";
 import { madeHere, registerSocketActions, relayToActiveGM } from "./socket.js";
-import { setAsideBodyConditions, bringBackBodyConditions, activeConditions } from "./conditions.js";
+import { endAllDoses, setAsideBodyConditions, bringBackBodyConditions, activeConditions } from "./conditions.js";
 import { eclipsephase } from "../config.js";
 
-// A change of body brings wounds the body has had all along, not new ones: no checks for them.
-const BODY_CHANGE = { eclipsephase: { woundCheck: false } };
+/**
+ * The options for one step of a change of body: the sheet is drawn once, by the last of them, which
+ * also fills the pools. The wounds a body brings it has had all along, so they call for no checks.
+ * Made anew for every step, as Foundry writes the step's parent into the options it is given.
+ * @returns {Object} The options
+ */
+const bodyChange = () => ({ render: false, eclipsephase: { woundCheck: false, settlePools: false } });
 
+/**
+ * Sleeves the ego into another of its bodies once the player confirms. The body left behind keeps
+ * its damage and wounds and the new one brings its own, running drugs end, stress and trauma go with
+ * the ego, and the pools are filled.
+ * @param {Actor} actor - The character
+ * @param {HTMLElement} currentTarget - The control clicked; its data-item-id names the new body
+ * @param {Object} sheet - The character's sheet
+ * @returns {Promise<void>}
+ */
 export async function resleeveMorph(actor, currentTarget, sheet){
     const dataset = currentTarget.dataset;
     const itemID = dataset.itemId;
@@ -29,20 +43,20 @@ export async function resleeveMorph(actor, currentTarget, sheet){
         const egoFlex = Number(actor.system.ego.egoFlex) || 0;
         const newBodyFlexMax = Number(newMorph.system.flex) || 0;
 
-        // Damage and wounds stay with the body left behind, the new one brings its own; stress and trauma go with the ego.
         const oldMorph = actor.items.get(actor.system.activeMorph);
-        await setAsideBodyConditions(actor, oldMorph);
-        await bringBackBodyConditions(actor, newMorph);
-        if (oldMorph) await keepBodyDamage(oldMorph, actor.system.health.physical.value, actor.system.physical.wounds);
+        await endAllDoses(actor, bodyChange());
+        await setAsideBodyConditions(actor, oldMorph, bodyChange());
+        await bringBackBodyConditions(actor, newMorph, bodyChange());
+        if (oldMorph) await keepBodyDamage(oldMorph, actor.system.health.physical.value, actor.system.physical.wounds, bodyChange());
         const kept = storedBodyDamage(newMorph);
         await actor.update({
             "system.activeMorph": itemID,
             "system.pools.flex.value": egoFlex + newBodyFlexMax,
             "system.health.physical.value": kept.value,
             "system.physical.wounds": kept.wounds
-        }, BODY_CHANGE);
-        if (newMorph.getFlag("eclipsephase", "bodyDamage")) await newMorph.unsetFlag("eclipsephase", "bodyDamage");
-        await actor.update({ "flags.eclipsephase.resleeving": true });
+        }, bodyChange());
+        await keepBodyDamage(newMorph, 0, 0, bodyChange());
+        await fillBodyPools(actor);
         
         let message = {
         type : "resleeve",
@@ -81,6 +95,7 @@ export async function replaceMorph(actor, activeMorph, newMorph){
 
     let popUp = await sheetFunction.confirmation(popUpTitle, popUpHeadline, popUpCopy, popUpInfo, "", popUpPrimary);
     if (popUp.confirm !== true) return false;
+    await endAllDoses(actor);
     if (oldMorph) await deleteBody(actor, activeMorph);
     return true;
 }
@@ -100,13 +115,14 @@ export function storedBodyDamage(body) {
  * @param {Item} body - A morph or vehicle
  * @param {Number} value - Its damage
  * @param {Number} wounds - Its wounds
+ * @param {Object} [options] - Options for the update
  * @returns {Promise<*>}
  */
-export async function keepBodyDamage(body, value, wounds) {
+export async function keepBodyDamage(body, value, wounds, options = {}) {
     value = Number(value) || 0;
     wounds = Number(wounds) || 0;
-    if (value || wounds) return body.setFlag("eclipsephase", "bodyDamage", { value, wounds });
-    if (body.getFlag("eclipsephase", "bodyDamage")) return body.unsetFlag("eclipsephase", "bodyDamage");
+    if (value || wounds) return body.update({ "flags.eclipsephase.bodyDamage": { value, wounds } }, options);
+    if (body.getFlag("eclipsephase", "bodyDamage")) return body.update({ "flags.eclipsephase.bodyDamage": new foundry.data.operators.ForcedDeletion() }, options);
 }
 
 /**
@@ -170,6 +186,16 @@ export function bodyIsDestroyed(body) {
 }
 
 /**
+ * Takes Dead off a body nobody acts in, whatever its damage. Damage at the Death Rating puts it back
+ * on once an ego sleeves into the body.
+ * @param {Item} body - A morph or vehicle
+ * @returns {Promise<*>}
+ */
+export function reviveBody(body) {
+    return body.unsetFlag("eclipsephase", "bodyConditions");
+}
+
+/**
  * Takes the conditions its damage no longer bears off a body nobody acts in, as nobody could take
  * them off there by hand: Dead once repaired below the Death Rating, the Incapacitated the damage
  * brought once below Durability.
@@ -200,6 +226,9 @@ export function bodyKind(body) {
     return body?.system?.chassisType === "animal" ? "bio" : "synth";
 }
 
+// The conditions that keep an ego from jamming and break off a running jam, on either body, the worst first.
+export const JAM_ENDING = Object.freeze(["dead", "unconscious", "incapacitated"]);
+
 /**
  * Why the ego cannot start a jam now: the body it acts in is incapacitated, unconscious or dead, or
  * it jams a deployed drone already.
@@ -208,7 +237,7 @@ export function bodyKind(body) {
  */
 export function jamBlockReason(actor) {
     const conditions = activeConditions(actor);
-    const condition = ["dead", "unconscious", "incapacitated"].find(id => conditions.has(id));
+    const condition = JAM_ENDING.find(id => conditions.has(id));
     if (condition) return game.i18n.format("ep2e.morph.jamming.blocked", { condition: game.i18n.localize(`ep2e.conditions.${condition}.name`) });
     // One body at a time: an ego out in a deployed drone jams nothing else.
     return actor.flags?.eclipsephase?.jammedDrone ? game.i18n.localize("ep2e.morph.jamming.busy") : null;
@@ -419,6 +448,19 @@ export async function equipItemFromStash(actor, itemId) {
 }
 
 /**
+ * What a body carries that its deletion asks about: a character's items on it, but not weapons built
+ * into the body, which go with it; only the armour of an NPC or goon.
+ * @param {Actor} actor - The actor
+ * @param {String} bucketKey - The body's key: its id on a character, activeMorph or activeVehicle otherwise
+ * @returns {Item[]} The items
+ */
+export function carriedOnBody(actor, bucketKey) {
+    if (actor.type !== "character") return actor.items.filter(i => i.type === "armor" && i.system.boundTo === bucketKey);
+    const builtIn = i => ["rangedWeapon", "ccWeapon"].includes(i.type) && i.system.slotType === "integrated";
+    return actor.items.filter(i => isCarried(i) && !builtIn(i) && locationOf(actor, i) === bucketKey);
+}
+
+/**
  * Asks what becomes of what a body carries before the body is deleted. A character puts it into the
  * Stash or lets it go with the body; an NPC or goon only confirms that its armour goes too. This is
  * the delete confirmation itself, so no second one follows.
@@ -428,9 +470,7 @@ export async function equipItemFromStash(actor, itemId) {
  * @returns {Promise<Object>} proceed: whether the body may be deleted
  */
 export async function resolveItemsOnBodyDelete(actor, bucketKey, bodyName) {
-    const carried = actor.type === "character"
-        ? actor.items.filter(i => isCarried(i) && locationOf(actor, i) === bucketKey)
-        : actor.items.filter(i => i.type === "armor" && i.system.boundTo === bucketKey);
+    const carried = carriedOnBody(actor, bucketKey);
     if (carried.length === 0) return { proceed: true };
 
     if (actor.type !== "character") {
@@ -499,10 +539,29 @@ export async function deleteBody(actor, bodyId){
     await actor.deleteEmbeddedDocuments("Item", deletionList)
 }
 
+// The bodies fitted out when they were bought, which a shop asking for it again leaves alone.
+const FITTED_OUT = new WeakSet();
+
+/**
+ * Gives a morph or vehicle just bought its standard Ware, Traits and Flaws, a morph its fists and a
+ * synthmorph its Frame. Nobody is asked, as the purchase may run on the GM's client.
+ * @param {Actor} actor - The buyer
+ * @param {Item} body - The body, as it arrived on the buyer
+ * @returns {Promise<void>} Resolves once everything is on it
+ */
+export async function fitOutBoughtBody(actor, body) {
+    const boundTo = getBodyBindingInfo(actor).boundToFor(body);
+    await applyStandardEnhancements(actor, body, boundTo);
+    await applyFrame(actor, body, boundTo);
+    await applyUnarmed(actor, body, boundTo);
+    FITTED_OUT.add(body);
+}
+
 // Pulls every filled Enhancement slot (Ware/Traits/Flaws) on a body directly from the compendium
 // and creates them bound to that body - one created item per filled slot, so a slot referencing
 // the same compendium item twice (e.g. two identical minor Ware pieces) still yields two items.
 export async function applyStandardEnhancements(actor, body, boundTo) {
+    if (FITTED_OUT.has(body)) return [];
     const slotGroups = [body.system.ware, body.system.traits, body.system.flaws];
     const itemsToCreate = [];
 
@@ -545,6 +604,7 @@ export async function applyStandardEnhancements(actor, body, boundTo) {
 // in sync) is what prevents a stale Frame from lingering if the source Morph's type is later
 // edited back and forth - the check simply never fires for a non-Synth body.
 export async function applyFrame(actor, body, boundTo) {
+    if (FITTED_OUT.has(body)) return null;
     if (body.type !== "morph" || body.system.type !== "synth") return null;
 
     const uuid = body.system.frame;
@@ -567,9 +627,35 @@ export async function applyFrame(actor, body, boundTo) {
     return created[0] ?? null;
 }
 
+// The weapon each type of morph strikes with when it holds nothing. An infomorph has no body to strike with.
+const UNARMED = {
+    bio: "Compendium.eclipsephase.weapons.Item.4fleiMM3O6GLst8Z",
+    synth: "Compendium.eclipsephase.weapons.Item.mq113bTxywUWddca"
+};
+
+/**
+ * Gives a morph its unarmed attack, whether or not it gets its standard Ware.
+ * @param {Actor} actor - Whose morph it is
+ * @param {Item} body - The morph, as it arrived on the actor
+ * @param {String} boundTo - What items on this body are bound to
+ * @returns {Promise<Item|null>} The weapon, or null for a body without one
+ */
+export async function applyUnarmed(actor, body, boundTo) {
+    const uuid = body.type === "morph" ? UNARMED[body.system.type] : null;
+    const source = uuid ? await fromUuid(uuid) : null;
+    if (!source) return null;
+    const data = sheetFunction.cloneCompendiumItem(source);
+    data.system.boundTo = boundTo;
+    data.system.updated = game.system.version;
+    const [created] = await actor.createEmbeddedDocuments("Item", [data]);
+    return created ?? null;
+}
+
 export const CYBERBRAIN_MARKER = "flags.eclipsephase.grantsCyberbrain";
 // The marker of the Ware a body sends what it senses with (Core p.316).
 export const MESH_INSERTS_MARKER = "flags.eclipsephase.grantsMeshInserts";
+// The marker of the ware that lets a body be jammed.
+export const PUPPET_SOCK_MARKER = "flags.eclipsephase.grantsPuppetSock";
 
 /**
  * Resolves the value a body-bound item's boundTo holds for one particular body. Characters bind to
@@ -862,7 +948,7 @@ export async function applyBodyToken(actor) {
   }
   const inherited = foundry.utils.deepClone(actor.flags?.eclipsephase?.bodyToken ?? {});
   const update = bodyTokenUpdate(actor);
-  if (update) await actor.update(update);
+  if (update) await actor.update(update, { render: false });
   const scene = game.scenes?.active;
   await changeTokens(scene, actor.id, sceneTokenUpdates(scene, actor, { linked: !!update, inherited }));
 }

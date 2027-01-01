@@ -239,9 +239,9 @@ eclipsephase.bodyTypes = {
 }
 
 eclipsephase.drugTypes = {
-    biochem: "Biochem",
-    nano: "Nano",
-    electronic: "Electronic"
+    biochem: "ep2e.item.drug.table.type.biochem",
+    nano: "ep2e.item.drug.table.type.nano",
+    electronic: "ep2e.item.drug.table.type.electronic"
 }
 
 eclipsephase.drugDurationUnits = {
@@ -254,9 +254,9 @@ eclipsephase.drugDurationUnits = {
 }
 
 eclipsephase.drugAddicitonTypes = {
-    none: "Select",
-    physical: "Physical",
-    mental: "Mental"
+    none: "ep2e.item.drug.table.addictionTypes.none",
+    physical: "ep2e.item.drug.table.addictionTypes.physical",
+    mental: "ep2e.item.drug.table.addictionTypes.mental"
 }
 
 eclipsephase.drugCheckAptitudes = {
@@ -594,3 +594,9 @@ eclipsephase.otherPsiLabels = {
     motivation: "ep2e.psi.effect.motivation.label",
     other: "ep2e.psi.effect.other"
 }
+
+// The actor fields holding the modifiers to all, physical and mental tests. They sit here, in a file
+// importing nothing, because conditions.js reads them while the system is still loading.
+export const GLOBAL_MOD_KEY = "system.mods.globalMod";
+export const PHYSICAL_MOD_KEY = "system.mods.physicalMod";
+export const MENTAL_MOD_KEY = "system.mods.mentalMod";

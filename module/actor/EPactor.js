@@ -1,11 +1,11 @@
-import { eclipsephase } from "../config.js"
+import { eclipsephase, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../config.js"
 import { applyDamage } from "../rolls/damage.js"
 import { endAllChiPushes, sustainSummary, actorStrainFamily, psiDefaultMultiplier } from "../rolls/psi.js"
 import { getStrainFamily } from "../rolls/strain-families.js"
 import { chainHasWareMarker, CYBERBRAIN_MARKER, locationOf, bodyKind } from "../common/morp-functions.js"
-import { globalModifiers, modifierSummary, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../rolls/modifiers.js";
+import { globalModifiers, modifierSummary, modifierValue, modifierWithChi } from "../rolls/modifiers.js";
 import { removeReplacedConditions, conditionNotes } from "../common/conditions.js";
-import { jammingEgo, applyEgoOverlay, egoEffects } from "../common/drones.js";
+import { jammingEgo, applyEgoOverlay, egoEffects, partMind } from "../common/drones.js";
 
 const gammaAutoPushInFlight = new Set();
 
@@ -69,6 +69,21 @@ export default class EPactor extends Actor {
   }
 
   /**
+   * Updates the actor. Stress and trauma written to a drone an ego jams land on that ego, whichever
+   * way they come in: an attack, the sheet, the token's bar.
+   * @param {Object} data - The change
+   * @param {Object} [operation] - Foundry's options for it
+   * @returns {Promise<Actor|undefined>} What Foundry's update returned, or this actor when nothing was left for it
+   */
+  async update(data, operation) {
+    const ego = jammingEgo(this);
+    if (!ego) return super.update(data, operation);
+    const { body, mind } = partMind(data);
+    if (!foundry.utils.isEmpty(mind)) await ego.update(mind, { ...operation });
+    return foundry.utils.isEmpty(body) ? this : super.update(body, operation);
+  }
+
+  /**
    * Toggles a status effect, and lets a condition set this way replace the others of its group and an
    * older one of its own, so each condition and only one Impaired level is ever on.
    * @param {String} statusId - The status id
@@ -112,7 +127,6 @@ export default class EPactor extends Actor {
     if (!EPactor.MANAGED_TYPES.includes(this.type)) return;
     const actorWhole = this;
     const actorModel = actorWhole.system;
-    const actorPools = actorModel.pools
     // A deployed drone an ego jams acts with that ego's aptitudes, skills and Ego Flex.
     const jammer = jammingEgo(actorWhole);
     if (jammer) applyEgoOverlay(actorModel, jammer);
@@ -169,19 +183,6 @@ export default class EPactor extends Actor {
       actorModel.additionalSystems.hasAmmo = true;
     }
 
-    // Which bodies (Morphs/Vehicles) have a Puppet Sock bound to them - read directly off a
-    // disabled marker ActiveEffect on the Ware item (see Puppet Sock's own effect data; the
-    // effect is never actually applied, its changes are only ever read raw). Consumed by the Jam
-    // button's disabled state in the sheet and jamVehicle()'s own defense-in-depth check.
-    const puppetSocked = [];
-    for (const wareCheck of items) {
-      if (wareCheck.type !== "ware" || !wareCheck.system.boundTo) continue;
-      const hasSockMarker = wareCheck.effects?.some(e =>
-        e.changes?.some(c => c.key === "flags.eclipsephase.grantsPuppetSock"));
-      if (hasSockMarker) puppetSocked.push(wareCheck.system.boundTo);
-    }
-    actorModel.additionalSystems.puppetSocked = puppetSocked;
-
     actorModel.additionalSystems.hasCyberbrainChain = chainHasWareMarker(actorWhole, CYBERBRAIN_MARKER);
 
     this._calculatePhysicalHealth(actorModel, morphValues, chiMultiplier);
@@ -209,20 +210,20 @@ export default class EPactor extends Actor {
     this._modificationListCreator(actorModel, actorWhole, chiMultiplier);
     if (this.type === "npc" || this.type === "character"){
       this._calculatePools(actorModel, morphValues, chiMultiplier)
-      this._calculateMentalHealth(actorModel, chiMultiplier)
+      this._calculateMentalHealth(actorModel, chiMultiplier, jammer)
       this._minimumInfection(actorModel);
     }
 
     // Aptitudes
     for (let [key, aptitude] of Object.entries(actorModel.aptitudes)) {
-      aptitude.calc = aptitude.value * 3 + eval(aptitude.mod) + (aptitude.chiMod ? (eval(aptitude.chiMod)*chiMultiplier) : 0);
+      aptitude.calc = aptitude.value * 3 + modifierWithChi(aptitude.mod, aptitude.chiMod, chiMultiplier);
       aptitude.roll = aptitude.calc;
       aptitude.longLabel = "ep2e.actorSheet.aptitudes." + key;
     }
 
     // Insight Skills
     for (let [key, skill] of Object.entries(actorModel.skillsIns)) {
-      skill.mod = eval(skill.mod) + (skill.chiMod ? (eval(skill.chiMod)*chiMultiplier) : 0);
+      skill.mod = modifierWithChi(skill.mod, skill.chiMod, chiMultiplier);
       this._calculateSkillValue(key,skill,actorModel,actorWhole.type);
     }
 
@@ -230,62 +231,19 @@ export default class EPactor extends Actor {
     const familyLabel = getStrainFamily(actorStrainFamily(actorWhole)).label;
     if (familyLabel && actorModel.skillsMox.psi) actorModel.skillsMox.psi.name = familyLabel;
     for (let [key, skill] of Object.entries(actorModel.skillsMox)) {
-      skill.mod = eval(skill.mod) + (skill.chiMod ? (eval(skill.chiMod)*chiMultiplier) : 0);
+      skill.mod = modifierWithChi(skill.mod, skill.chiMod, chiMultiplier);
       this._calculateSkillValue(key,skill,actorModel,this.type, key === "psi" ? psiDefaultMultiplier(actorWhole) : null);
     }
 
     // Vigor skills
     for (let [key, skill] of Object.entries(actorModel.skillsVig)) {
-      skill.mod = eval(skill.mod) + (skill.chiMod ? (eval(skill.chiMod)*chiMultiplier) : 0);
+      skill.mod = modifierWithChi(skill.mod, skill.chiMod, chiMultiplier);
       this._calculateSkillValue(key,skill,actorModel,this.type);
     }
 
     //Pool Bonuses
     for (let [key, pool] of Object.entries(actorModel.pools)) {
-      pool.mod = eval(pool.mod) + (pool.chiMod ? (eval(pool.chiMod)*chiMultiplier) : 0);
-    }
-
-    //Showing skill calculations for know/spec skills
-    for (let value of items ) {
-      let key = value.type;
-      let aptSelect = 0;
-      if (value.aptitude === "int") {
-        aptSelect = actorModel.aptitudes.int.value;
-      }
-      else if (value.aptitude === "cog") {
-        aptSelect = actorModel.aptitudes.cog.value;
-      }
-      else if (value.aptitude === "ref") {
-        aptSelect = actorModel.aptitudes.ref.value;
-      }
-      else if (value.aptitude === "som") {
-        aptSelect = actorModel.aptitudes.som.value;
-      }
-      else if (value.aptitude === "wil") {
-        aptSelect = actorModel.aptitudes.wil.value;
-      }
-      else if (value.aptitude === "sav") {
-        aptSelect = actorModel.aptitudes.sav.value;
-      }
-      else if (value.aptitude === "soft") {
-        aptSelect = 0;
-      }
-      if(key === 'specialSkill' || key === 'knowSkill'){
-        if(actorModel.type=="goon")
-          value.roll = value.value?Number(value.value):aptSelect;
-        else
-          value.roll = (Number(value.value) + aptSelect)<100 ? Number(value.value) + aptSelect : 100;
-      }
-    }
-
-    if (actorWhole.getFlag("eclipsephase", "resleeving") === true && actorWhole.isOwner){
-        // Flex is deliberately left out here: jamming/unjamming set it themselves (Body-Flex-first
-        // carry-over math in morp-functions.js), and a blanket refill to full would undo that.
-        actorWhole.update({
-          "system.pools.insight.value": actorPools.insight.totalInsight,
-          "system.pools.vigor.value": actorPools.vigor.totalVigor,
-          "system.pools.moxie.value": actorPools.moxie.totalMoxie,
-          "flags.eclipsephase.resleeving": false })
+      pool.mod = modifierWithChi(pool.mod, pool.chiMod, chiMultiplier);
     }
 
     Hooks.callAll("eclipsephase.prepareActorDerived", actorWhole, actorModel);
@@ -337,16 +295,16 @@ export default class EPactor extends Actor {
   }
 
   _calculateInitiative(actorModel, chiMultiplier) {
-    const felt = (count, ignored, chiIgnored) => Math.max(0, (Number(count) || 0) + (Number(ignored) || 0) + (chiIgnored ? eval(chiIgnored) * chiMultiplier : 0));
+    const felt = (count, ignored, chiIgnored) => Math.max(0, (Number(count) || 0) + modifierWithChi(ignored, chiIgnored, chiMultiplier));
     const penalty = felt(actorModel.physical.wounds, actorModel.mods.woundMod, actorModel.mods.woundChiMod)
       + felt(actorModel.mental.trauma, actorModel.mods.traumaMod, actorModel.mods.traumaChiMod);
-    actorModel.initiative.value = Math.round((actorModel.aptitudes.ref.value + actorModel.aptitudes.int.value) / 5) - penalty + eval(actorModel.mods.iniMod) + (actorModel.mods.iniChiMod ? (eval(actorModel.mods.iniChiMod)*chiMultiplier) : 0) + eval(actorModel.mods.manualIniMod ? actorModel.mods.manualIniMod : 0)
-    const shown = actorModel.initiative.value - eval(actorModel.mods.manualIniMod ? actorModel.mods.manualIniMod : 0);
+    actorModel.initiative.value = Math.round((actorModel.aptitudes.ref.value + actorModel.aptitudes.int.value) / 5) - penalty + modifierWithChi(actorModel.mods.iniMod, actorModel.mods.iniChiMod, chiMultiplier) + modifierValue(actorModel.mods.manualIniMod)
+    const shown = actorModel.initiative.value - modifierValue(actorModel.mods.manualIniMod);
     actorModel.initiative.display = shown < 0 ? `1d6 - ${-shown}` : `1d6 + ${shown}`;
   }
 
   _calculatePhysicalHealth(actorModel, morphValues, chiMultiplier){
-    actorModel.health.physical.max = Number(morphValues.dur) + eval(actorModel.mods.durmod) + (actorModel.mods.durChiMod ? (eval(actorModel.mods.durChiMod)*chiMultiplier) : 0) ? Number(morphValues.dur) + eval(actorModel.mods.durmod) + (actorModel.mods.durChiMod ? (eval(actorModel.mods.durChiMod)*chiMultiplier) : 0) : 0;
+    actorModel.health.physical.max = (Number(morphValues.dur) + modifierWithChi(actorModel.mods.durmod, actorModel.mods.durChiMod, chiMultiplier)) || 0;
     actorModel.physical.wt = Math.round(actorModel.health.physical.max / 5);
     actorModel.physical.dr = Math.round(actorModel.health.physical.max * Number(eclipsephase.damageRatingMultiplier[morphValues.type]));
     actorModel.health.death.max = actorModel.physical.dr - actorModel.health.physical.max ? actorModel.physical.dr - actorModel.health.physical.max : 0;
@@ -394,10 +352,20 @@ export default class EPactor extends Actor {
     actorModel.physical.relativeDeathContainer = deathContainerWidth
   }
 
-  _calculateMentalHealth(actorModel, chiMultiplier) {
-    actorModel.health.mental.max = (actorModel.aptitudes.wil.value * 2) + eval(actorModel.mods.lucmod) + (actorModel.mods.lucChiMod ? (eval(actorModel.mods.lucChiMod)*chiMultiplier): 0);
+  /**
+   * Works out Lucidity, Insanity Rating and Trauma Threshold, and how full the stress bars are. A drone
+   * an ego jams has that ego's Lucidity and Trauma Threshold.
+   * @param {Object} actorModel - The actor's system data being prepared
+   * @param {Number} chiMultiplier - What the chi modifiers are multiplied by
+   * @param {Actor|null} [jammer] - The ego jamming this drone
+   * @returns {void}
+   */
+  _calculateMentalHealth(actorModel, chiMultiplier, jammer = null) {
+    const lucidity = (actorModel.aptitudes.wil.value * 2) + modifierWithChi(actorModel.mods.lucmod, actorModel.mods.lucChiMod, chiMultiplier);
+    actorModel.health.mental.max = Number(jammer?.system.health.mental.max) || lucidity;
     actorModel.mental.ir = actorModel.health.mental.max * 2;
-    actorModel.mental.tt = Math.round(actorModel.health.mental.max / 5) + eval(actorModel.mods.ttMod) + (actorModel.mods.ttChiMod ? (eval(actorModel.mods.ttChiMod)*chiMultiplier) : 0);
+    actorModel.mental.tt = Number(jammer?.system.mental.tt)
+      || Math.round(actorModel.health.mental.max / 5) + modifierWithChi(actorModel.mods.ttMod, actorModel.mods.ttChiMod, chiMultiplier);
     actorModel.health.insanity.max = actorModel.mental.ir - actorModel.health.mental.max;
     actorModel.health.insanity.value = actorModel.health.mental.value - actorModel.mental.ir;
 
@@ -440,17 +408,13 @@ export default class EPactor extends Actor {
   _calculatePools(actorModel, morphValues, chiMultiplier) {
     actorModel.pools.flex.totalFlex = Number(morphValues.flex) +
       Number(actorModel.ego.egoFlex) +
-      eval(actorModel.pools.flex.mod) +
-      (actorModel.pools.flex.chiMod ? (eval(actorModel.pools.flex.chiMod)*chiMultiplier) : 0)
+      modifierWithChi(actorModel.pools.flex.mod, actorModel.pools.flex.chiMod, chiMultiplier)
     actorModel.pools.insight.totalInsight = Number(morphValues.insight) +
-      eval(actorModel.pools.insight.mod) +
-      (actorModel.pools.insight.chiMod ? (eval(actorModel.pools.insight.chiMod)*chiMultiplier) : 0)
+      modifierWithChi(actorModel.pools.insight.mod, actorModel.pools.insight.chiMod, chiMultiplier)
     actorModel.pools.moxie.totalMoxie = Number(morphValues.moxie) +
-      eval(actorModel.pools.moxie.mod) +
-      (actorModel.pools.moxie.chiMod ? (eval(actorModel.pools.moxie.chiMod)*chiMultiplier) : 0)
+      modifierWithChi(actorModel.pools.moxie.mod, actorModel.pools.moxie.chiMod, chiMultiplier)
     actorModel.pools.vigor.totalVigor = Number(morphValues.vigor) +
-      eval(actorModel.pools.vigor.mod) +
-      (actorModel.pools.vigor.chiMod ? (eval(actorModel.pools.vigor.chiMod)*chiMultiplier) : 0)
+      modifierWithChi(actorModel.pools.vigor.mod, actorModel.pools.vigor.chiMod, chiMultiplier)
 
   }
 
@@ -475,7 +439,7 @@ export default class EPactor extends Actor {
 
     for (const [key, totalField] of Object.entries(POOLS)) {
       const pool = actorModel.pools[key];
-      const chiModAmount = pool.chiMod ? eval(pool.chiMod) : 0;
+      const chiModAmount = modifierValue(pool.chiMod);
       if (!chiModAmount) continue;
       const delta = chiModAmount * chiBoostDelta;
       updates[`system.pools.${key}.value`] = Math.clamp((pool.value ?? 0) + delta, 0, pool[totalField]);
@@ -513,10 +477,10 @@ export default class EPactor extends Actor {
    * @returns {Object} weaponMalus, bulkyMalus, accessoryMalus and consumableMalus
    */
   _encumbranceOf(actorModel, items) {
-    const weaponScoreMod = actorModel.mods.weaponScoreMod ? eval(actorModel.mods.weaponScoreMod) : 0;
-    const accessoryCountMod = actorModel.mods.accessoryCountMod ? eval(actorModel.mods.accessoryCountMod) : 0;
-    const bulkyCountMod = actorModel.mods.bulkyCountMod ? eval(actorModel.mods.bulkyCountMod) : 0;
-    const consumableCountMod = actorModel.mods.consumableCountMod ? eval(actorModel.mods.consumableCountMod) : 0;
+    const weaponScoreMod = modifierValue(actorModel.mods.weaponScoreMod);
+    const accessoryCountMod = modifierValue(actorModel.mods.accessoryCountMod);
+    const bulkyCountMod = modifierValue(actorModel.mods.bulkyCountMod);
+    const consumableCountMod = modifierValue(actorModel.mods.consumableCountMod);
     const count = item => Math.max(0, Math.floor(Number(item.system.quantity) || 0));
     const weaponScores = { sidearm: 1, oneHanded: 2, twoHanded: 4 };
 
@@ -600,12 +564,12 @@ export default class EPactor extends Actor {
   _modificationListCreator(actorModel, actorWhole, chiMultiplier){
     //Wounds + wound mods are getting calculated
     let wounds = actorModel.physical.wounds
-    let ignoreWounds = actorModel.mods.woundMod + (actorModel.mods.woundChiMod ? (eval(actorModel.mods.woundChiMod)*chiMultiplier) : 0)
+    let ignoreWounds = modifierWithChi(actorModel.mods.woundMod, actorModel.mods.woundChiMod, chiMultiplier)
     let woundsCalc = wounds + ignoreWounds > 0 ? (wounds + ignoreWounds) * -10 * actorModel.mods.woundMultiplier : 0;
 
     //Trauma + trauma mods are getting calculated
     let trauma = actorModel.mental.trauma;
-    let ignoreTrauma = actorModel.mods.traumaMod + (actorModel.mods.traumaChiMod ? (eval(actorModel.mods.traumaChiMod)*chiMultiplier) : 0)
+    let ignoreTrauma = modifierWithChi(actorModel.mods.traumaMod, actorModel.mods.traumaChiMod, chiMultiplier)
     let traumaCalc = trauma + ignoreTrauma > 0 ? (trauma + ignoreTrauma) * -10 : 0;
 
     //Armor & bulky are getting calculated
@@ -737,16 +701,16 @@ export default class EPactor extends Actor {
       // NPCs/Goons have no equip toggle, so all of their armor always counts;
       // characters only benefit from armor flagged active.
       if(actorWhole.type !== "character" || armor.system.active){
-        energyTotal += Number(armor.system.energy)
-        kineticTotal += Number(armor.system.kinetic)
+        energyTotal += Number(armor.system.energy) || 0
+        kineticTotal += Number(armor.system.kinetic) || 0
         if (armor.system.slotType === "main") {
           mainArmorAmount++
         }
       }
     }
 
-    actorModel.physical.energyArmorTotal = Math.max(0, energyTotal + eval(actorModel.mods.energyMod));
-    actorModel.physical.kineticArmorTotal = Math.max(0, kineticTotal + eval(actorModel.mods.kineticMod));
+    actorModel.physical.energyArmorTotal = Math.max(0, energyTotal + modifierValue(actorModel.mods.energyMod));
+    actorModel.physical.kineticArmorTotal = Math.max(0, kineticTotal + modifierValue(actorModel.mods.kineticMod));
     actorModel.physical.mainArmorTotal = mainArmorAmount;
     actorModel.physical.additionalArmorTotal = additionalArmorAmount;
     actorModel.physical.mainArmorMalus = 0;

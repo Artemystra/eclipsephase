@@ -39,22 +39,10 @@ export function doseHarmVision(message, html) {
 }
 
 /**
- * Hides player info from GM
- */
-export async function playerVision(html){
-    let GMvision = game.user.isGM
-    let GMinfo = html.querySelector(".playerInfo")
-    
-    if(GMvision && GMinfo){
-        for (let entry of GMinfo){
-            entry.classList.add("noShow");
-        }
-    }
-}
-
-/**
- * Hides Buttons & Owner info from other players that are restricte from using them
- * @param {*} html 
+ * Hides what a card offers only to an actor's owners, or only to everyone else, from those it is not
+ * for. Cards posted before 3.0.5 name the actor by id instead of uuid.
+ * @param {HTMLElement} html - The card's markup
+ * @returns {Promise<void>}
  */
 export async function ownerVision(html){ 
     for(const button of html.querySelectorAll(".privateChatButton")){
@@ -147,6 +135,7 @@ export async function addChatListeners(html) {
       if (roll?.blindPerceive) acceptBlindPerceive(message);
       else if (roll?.interference) psiFunctions.acceptInterference(message);
       else if (roll?.targetedAttack?.sweep) acceptSweep(message);
+      else if (roll?.sleevingCheck) resleeving.acceptSleevingTest(message);
       else if (message) acceptStrikeCheck(message);
       return;
     }
@@ -284,12 +273,6 @@ export async function addChatListeners(html) {
     const resleeve = event.target.closest("button.resleeve");
     if (resleeve) {
       resleeving.sleevingTest({ currentTarget: resleeve });
-      return;
-    }
-
-    const resleeveResult = event.target.closest("button.resleeveResult");
-    if (resleeveResult) {
-      resleeving.result({ currentTarget: resleeveResult });
       return;
     }
 

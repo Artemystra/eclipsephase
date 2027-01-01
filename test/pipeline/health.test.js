@@ -210,6 +210,20 @@ describe("the bars on the sheet", () => {
     };
   }
 
+  test.each([["physicalUp", "mentalStressBar"], ["mentalUp", "physicalHealthBar"]])(
+    "while one track moves (%s) the other stands where it belongs", async (barModifier, resting) => {
+      const actor = hurt("npc");
+      actor.system.health.barModifier = barModifier;
+      const elements = {};
+      const html = { querySelector: selector => elements[selector.slice(1)] ??= { style: {}, value: "", addEventListener: () => {} } };
+
+      const done = healthBarChange(actor, html);
+      const shown = elements[resting].style.width;
+      await done;
+
+      expect(shown).toBe(`${resting === "mentalStressBar" ? actor.system.mental.relativeStressDamage : actor.system.physical.relativePhysicalDamage}%`);
+    });
+
   test("a sheet drawn again while the bars move picks the animation up instead of starting it over", async () => {
     const actor = hurt();
     await actor.update({ "system.health.physical.value": 1, "system.physical.oldHealthBarValue": 60, "system.physical.oldDeathBarValue": 0, "system.health.barModifier": "physicalDown" });

@@ -5,7 +5,7 @@ import { strainSubstrate } from "../common/morp-functions.js";
 import { getStrainFamily } from "./strain-families.js";
 import { getRollSource, applicablePoolOptions, getTaskResultText, rollBlockReason } from "../api/registry.js";
 import { rollBlockContext, conditionSkillModifiers, isUnder, targetsUnder } from "../common/conditions.js";
-import { doseRollOptions, wareRollOptions, sleightRollOptions, traitRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, drugPsiPenalties, globalModifiers, rollScope, scopeModKey } from "./modifiers.js";
+import { doseRollOptions, wareRollOptions, sleightRollOptions, traitRollOptions, chosenRollOptions, tickableRollOptions, optionValue, replacedDrugs, drugPsiPenalties, globalModifiers, rollScope, scopeModKey, modifierValue, modifierWithChi } from "./modifiers.js";
 import { TASK_RESULT_TEMPLATE, taskCardState, damageCardState } from "./cards.js";
 import { wirePreRollTargets, measuredDistances } from "../common/targeting.js";
 import { attackPicking, chosenTargets, blindAttacker, rollBlindPerceive, rollBlindAttack } from "./attacks.js";
@@ -22,7 +22,6 @@ export const POOL_USAGE_OUTPUT = 'systems/eclipsephase/templates/chat/pool-usage
 export const WEAPON_DAMAGE_OUTPUT = 'systems/eclipsephase/templates/chat/damage-result.html'
 export const PSI_INFLUENCE_OUTPUT = 'systems/eclipsephase/templates/chat/psi-influence.html'
 export const DAMAGE_STATUS_OUTPUT = 'systems/eclipsephase/templates/chat/damage-status.html'
-export const SYSTEM_MESSAGE_OUTPUT = 'systems/eclipsephase/templates/chat/system-message.html'
 export const DEFAULT_ROLL = 'systems/eclipsephase/templates/chat/default-roll-to-chat.html'
 
 /*
@@ -120,13 +119,25 @@ export const TASK_RESULT_TEXT = {
 }    
 
 const POOL_SUM = {
-    INS: { poolType: "ep2e.skills.insightSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.insight", skillPoolValue: "actorModel.pools.insight.value", updatePoolPath: "system.pools.insight.value", flexPoolValue: "actorModel.pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
-    VIG: { poolType: "ep2e.skills.vigorSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.vigor", skillPoolValue: "actorModel.pools.vigor.value", updatePoolPath: "system.pools.vigor.value", flexPoolValue: "actorModel.pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
-    MOX: { poolType: "ep2e.skills.moxieSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.moxie", skillPoolValue: "actorModel.pools.moxie.value", updatePoolPath: "system.pools.moxie.value", flexPoolValue: "actorModel.pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
-    THR: { poolType: "ep2e.healthbar.tooltip.threat", useMessage: "ep2e.skills.pool.use.threat", skillPoolValue: "actorModel.threatLevel.current", updatePoolPath: "system.threatLevel.current", flexPoolValue: 0, poolUsageCount: 0 },
+    INS: { poolType: "ep2e.skills.insightSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.insight", skillPoolValue: "pools.insight.value", updatePoolPath: "system.pools.insight.value", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
+    VIG: { poolType: "ep2e.skills.vigorSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.vigor", skillPoolValue: "pools.vigor.value", updatePoolPath: "system.pools.vigor.value", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
+    MOX: { poolType: "ep2e.skills.moxieSkills.poolHeadline", useMessage: "ep2e.skills.pool.use.moxie", skillPoolValue: "pools.moxie.value", updatePoolPath: "system.pools.moxie.value", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
+    THR: { poolType: "ep2e.healthbar.tooltip.threat", useMessage: "ep2e.skills.pool.use.threat", skillPoolValue: "threatLevel.current", updatePoolPath: "system.threatLevel.current", flexPoolValue: 0, poolUsageCount: 0 },
+    FLX: { poolType: null, skillPoolValue: 0, updatePoolPath: "-", flexPoolValue: "pools.flex.value", updateFlexPath: "system.pools.flex.value", poolUsageCount: 0 },
     NON: { poolType: "ep2e.roll.dialog.ranged.attacker.visual.none", useMessage: "-", skillPoolValue: 0, updatePoolPath: "-", flexPoolValue: 0, poolUsageCount: 0 }
 }
 
+/**
+ * The pools a check can draw on. A check no aptitude stands behind, such as a skill with the aptitude
+ * Soft, has Flex alone.
+ * @param {String} actorType - The actor's type; a Threat has its threat points only
+ * @param {Object} actorModel - The actor's prepared system data
+ * @param {String} [aptType] - The aptitude the check is made with
+ * @param {String} [poolType] - Insight, Vigor or Moxie, where no aptitude is given
+ * @param {String} [rollType] - The check's own type, such as "rep" or "muse"
+ * @param {String} [rolledFrom] - Where the check comes from
+ * @returns {Promise<Object>} An entry of POOL_SUM with the points left in place of their paths
+ */
 async function poolCalc(actorType, actorModel, aptType, poolType, rollType, rolledFrom){
 
     let pool
@@ -186,9 +197,11 @@ async function poolCalc(actorType, actorModel, aptType, poolType, rollType, roll
         }
     }
 
-    let calcPool = {poolType: pool.poolType, useMessage: pool.useMessage, skillPoolValue: eval(pool.skillPoolValue), updatePoolPath: pool.updatePoolPath, flexPoolValue: eval(pool.flexPoolValue), updateFlexPath: pool.updateFlexPath, poolUsageCount: pool.poolUsageCount}
+    pool ??= POOL_SUM.FLX
 
-    return calcPool
+    const points = path => path ? foundry.utils.getProperty(actorModel, path) : 0
+
+    return { ...pool, skillPoolValue: points(pool.skillPoolValue), flexPoolValue: points(pool.flexPoolValue) }
 }
 
 /**
@@ -581,41 +594,6 @@ export class TaskRollModifier {
 }
 
 
-// Reads the same base skill/aptitude value the sheet would set as data-rollvalue, but off an
-// arbitrary actorSystem/items pair.
-export function resolveSkillRollValue(actorSystem, items, dataset, rolledFrom) {
-    const registered = getRollSource(rolledFrom)?.skillRoll?.(actorSystem, items, dataset);
-    if (registered?.rollvalue !== undefined && registered?.rollvalue !== null) return registered.rollvalue;
-
-    if (rolledFrom === "rangedWeapon") return actorSystem.skillsVig?.guns?.roll;
-    if (rolledFrom === "ccWeapon") return actorSystem.skillsVig?.melee?.roll;
-    if (rolledFrom === "psiSleight") return actorSystem.skillsMox?.psi?.roll;
-
-    // Know-/Special-Skill items: data-key is the item's name. Checked before the aptitude branch
-    // below, since these items also carry a data-apttype (skills-tab.html) that would otherwise
-    // wrongly match there. Computed directly (EPactorSheet.js's getData formula) instead of trusting
-    // item.roll, since that's only correct after a live sheet render - a clone never gets one.
-    const skillItem = items.find(i =>
-        (i.type === "knowSkill" || i.type === "specialSkill") && i.name === dataset.key);
-    if (skillItem) {
-        const aptValue = actorSystem.aptitudes?.[skillItem.system.aptitude]?.value ?? 0;
-        const raw = Number(skillItem.system.value) + aptValue;
-        return raw < 100 ? raw : 100;
-    }
-
-    // Aptitude checks (health-bar.html): data-apttype is the short key, e.g. "cog".
-    if (dataset.apttype && actorSystem.aptitudes?.[dataset.apttype]) {
-        return actorSystem.aptitudes[dataset.apttype].roll;
-    }
-
-    for (const group of ["skillsIns", "skillsVig", "skillsMox"]) {
-        const skill = actorSystem[group]?.[dataset.key];
-        if (skill?.roll !== undefined) return skill.roll;
-    }
-
-    return null;
-}
-
 // A dialog holding several checks, and how wide each of its columns is.
 const SIDE_BY_SIDE_DIALOG_TEMPLATE = "systems/eclipsephase/templates/chat/side-by-side-dialog.html";
 const SIDE_BY_SIDE_COLUMN_WIDTH = 300;
@@ -626,7 +604,7 @@ const SIDE_BY_SIDE_COLUMN_WIDTH = 300;
  * @param {Object} dataset - The dataset object that contains all the necessary information for the roll. It is derived from the html element that was clicked to trigger the roll
  * @param {Object} actorModel - The actor's system object that the roll is being performed from
  * @param {Object} actorWhole - The actor object that the roll is being performed from
- * @param {Object} systemOptions - askForOptions/optionsSettings the dialog was opened with
+ * @param {Object} systemOptions - skipDialog and presetOptions, for a roll without its dialog
  * @param {Object} weaponSelected - The weapon object that is being used for the roll (This is important for attack rolls (melee/guns) only)
  * @param {string} rolledFrom - The source of the roll (rangedWeapon, ccWeapon, psi, etc.)
  * @returns 
@@ -645,8 +623,8 @@ export async function RollCheck(dataset, actorModel, actorWhole, systemOptions, 
 /**
  * Several checks asked for in one dialog, side by side: each column is the roll dialog that check
  * opens alone, without its own roll mode; below them is what they share - one roll mode and any
- * further fields the caller adds. Then each check is rolled with its column's values and the shared
- * roll mode, one after the other.
+ * further fields the caller adds. Then each check is rolled with its column's values, the shared
+ * fields and the shared roll mode, one after the other.
  * @param {Object[]} checks - Per check: dataset, actorModel, actorWhole, rolledFrom, and optionally
  *   weaponSelected and heading (the column's title)
  * @param {Object} [options] - title of the dialog; shared: content (HTML) and read(root) for further
@@ -697,7 +675,7 @@ export async function rollChecksSideBySide(checks, { title = "", shared = {}, sy
     if (!answer || answer.cancelled) return null;
     const results = [];
     for (const [index, entry] of prepared.entries()) {
-        results.push(await finishRollCheck(entry, { cancelled: false, ...answer.values[index], rollMode: answer.rollMode }, systemOptions));
+        results.push(await finishRollCheck(entry, { ...(answer.shared ?? {}), cancelled: false, ...answer.values[index], rollMode: answer.rollMode }, systemOptions));
     }
     return { results, rollMode: answer.rollMode, shared: answer.shared ?? {} };
 }
@@ -730,7 +708,7 @@ async function prepareRollCheck(dataset, actorModel, actorWhole, weaponSelected,
     const rollContext = {
         dataset, actor: actorWhole, actorModel, rolledFrom, roll, weapon: weaponSelected ?? null,
         rollType: roll.type, sections: [], cancelReason: null,
-        options: null, task: null, pool: null, modifiers: [], itemData: null, flags: { ...(dataset.contextFlags ?? {}) },
+        options: null, task: null, pool: null, modifiers: [], ignoresModifiers: false, itemData: null, flags: { ...(dataset.contextFlags ?? {}) },
         outputData: null, message: null, blind: false, rollMode: null
     }
 
@@ -745,7 +723,9 @@ async function prepareRollCheck(dataset, actorModel, actorWhole, weaponSelected,
         return
     }
 
-    const pool = await poolCalc(actorWhole.type, actorModel, dataset.apttype, dataset.pooltype, roll.type, rolledFrom)
+    const pool = dataset.egoFlexFor
+        ? { ...POOL_SUM.FLX, flexPoolValue: pools.egoFlexLeft(actorWhole, dataset.egoFlexFor), egoFlexFor: dataset.egoFlexFor }
+        : await poolCalc(actorWhole.type, actorModel, dataset.apttype, dataset.pooltype, roll.type, rolledFrom)
     rollContext.pool = pool
     return { dataset, actorModel, actorWhole, weaponSelected, rolledFrom, roll, rollContext, pool, specName }
 }
@@ -759,7 +739,6 @@ async function prepareRollCheck(dataset, actorModel, actorWhole, weaponSelected,
  */
 async function finishRollCheck(prepared, values, systemOptions) {
     const { dataset, actorModel, actorWhole, weaponSelected, rolledFrom, roll, rollContext, pool } = prepared
-    let proceed
     let options = {}
 
     if (roll.type === "psi" && await psi.startTouch(rollContext, values))
@@ -778,6 +757,10 @@ async function finishRollCheck(prepared, values, systemOptions) {
     if (dataset.favorDifficultyLocked) {
         options.favorMod = Number(dataset.favorDifficultyModifier) || 0;
     }
+
+    if (rolledFrom === "rangedWeapon" && await refuseWithoutAmmo(actorWhole, weaponSelected, options.attackMode)) return
+
+    if (options.attackMode === "suppressive") options.usePool = ""
 
     let numberOfTargets = 1
     if(options.numberOfTargets) numberOfTargets = parseInt(options.numberOfTargets);
@@ -803,7 +786,7 @@ async function finishRollCheck(prepared, values, systemOptions) {
             const perceived = await rollBlindPerceive(actorWhole)
             if (perceived === null) return
             if (!perceived && await rollBlindAttack(actorWhole, weaponSelected?.weaponName ?? dataset.name, rollVisibility(options, dataset, actorWhole))) {
-                if (rolledFrom === "rangedWeapon" && await checkAmmo(actorWhole, weaponSelected, options.attackMode) === "cancel") return
+                if (rolledFrom === "rangedWeapon") await spendAmmo(actorWhole, weaponSelected, options.attackMode)
                 continue
             }
         }
@@ -835,15 +818,17 @@ async function finishRollCheck(prepared, values, systemOptions) {
         if(psi.raisesInfection(roll.type, rolledFrom) && psi.catchesInfection(actorWhole))
             options.totalInfection = await psi.infectionUpdate(actorWhole, options)
 
-        if(activePoolChoice != "poolIgnore" && activePoolChoice != "flexIgnore")
+        const ignoresModifiers = activePoolChoice === "poolIgnore" || activePoolChoice === "flexIgnore"
+        if(!ignoresModifiers)
             addTaskModifiers(actorWhole, actorModel, options, task, roll.type, rolledFrom, weaponSelected, rollScope(dataset, rolledFrom))
 
         rollContext.options = options
         rollContext.task = task
         rollContext.pool = activePool
         rollContext.modifiers = []
+        rollContext.ignoresModifiers = ignoresModifiers
         Hooks.callAll("eclipsephase.preRoll", rollContext)
-        for(const modifier of rollContext.modifiers){
+        for(const modifier of ignoresModifiers ? [] : rollContext.modifiers){
             if(modifier instanceof TaskRollModifier) task.addModifier(modifier)
             else if(modifier?.text) task.addModifier(new TaskRollModifier(modifier.text, modifier.value, modifier.comment))
         }
@@ -881,12 +866,10 @@ async function finishRollCheck(prepared, values, systemOptions) {
         const { blind, recipientList } = rollVisibility(options, dataset, actorWhole)
 
         if(rolledFrom === "rangedWeapon")
-        proceed = await checkAmmo(actorWhole, weaponSelected, options.attackMode)
+        await spendAmmo(actorWhole, weaponSelected, options.attackMode)
         else if (rolledFrom === "grenade")
         await spendGrenade(actorWhole, weaponSelected)
 
-        if(proceed === "cancel")
-            return
         rollResult = await rollToChat(dataset, outputData, TASK_RESULT_TEMPLATE, diceRoll, actingPerson, recipientList, blind)
 
         rollContext.outputData = outputData
@@ -1127,7 +1110,7 @@ function markUnderSuppression(task, from) {
 
 // The attack dialog's fields that still count under suppressive fire: the mode, the distance, what
 // the damage depends on, and how the roll is shown. Every other field is a modifier the fire ignores
-// (Core p.207) - a pool point spent before the roll included; one spent on the card still counts.
+// (Core p.207) - a pool point before the roll included, so none is spent; one spent on the card still counts.
 const SUPPRESSIVE_FIELDS = new Set(["attackMode", "range", "vacuum", "biomorphTarget", "ammoEffect", "rollMode", "preTargets", "measuredRanges", "placedArea"]);
 
 /**
@@ -1193,23 +1176,24 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
     let addition
     let announce
     let weaponTraits = weaponSelected ? weaponSelected.weaponTraits : null
-    let wounds = 10*(parseInt(actorModel.physical.wounds)+eval(actorModel.mods.woundMod) + (actorModel.mods.woundChiMod ? (eval(actorModel.mods.woundChiMod)*actorModel.mods.psiMultiplier) : 0))*eval(actorModel.mods.woundMultiplier)
-    let trauma = 10*(parseInt(actorModel.mental.trauma)+eval(actorModel.mods.traumaMod) + (actorModel.mods.traumaChiMod ? (eval(actorModel.mods.traumaChiMod)*actorModel.mods.psiMultiplier) : 0))
+    let wounds = 10*(parseInt(actorModel.physical.wounds) + modifierWithChi(actorModel.mods.woundMod, actorModel.mods.woundChiMod, actorModel.mods.psiMultiplier))*modifierValue(actorModel.mods.woundMultiplier)
+    let trauma = 10*(parseInt(actorModel.mental.trauma) + modifierWithChi(actorModel.mods.traumaMod, actorModel.mods.traumaChiMod, actorModel.mods.psiMultiplier))
 
     if(options.rangedFray)
-        task.addModifier(new TaskRollModifier('ep2e.roll.announce.combat.ranged.fray', eval(null), "Skill base value halved"))
+        task.addModifier(new TaskRollModifier('ep2e.roll.announce.combat.ranged.fray', null, "Skill base value halved"))
 
     if(options.fullDefense)
         task.addModifier(new TaskRollModifier('ep2e.roll.announce.combat.fullDefense', 30))
 
-    if(options.globalMod)
-        task.addModifier(new TaskRollModifier('ep2e.roll.announce.global', Number(options.globalMod)))
+    const globalMod = modifierValue(options.globalMod)
+    if(globalMod)
+        task.addModifier(new TaskRollModifier('ep2e.roll.announce.global', globalMod))
 
     if(options.useSpec === true)
         task.addModifier(new TaskRollModifier('ep2e.roll.announce.specialization', 10))
 
     if(options.favorMod)
-        task.addModifier(new TaskRollModifier('ep2e.roll.announce.favor', eval(options.favorMod)))
+        task.addModifier(new TaskRollModifier('ep2e.roll.announce.favor', modifierValue(options.favorMod)))
 
     const woundsFrom = task.modifiers.length
     if(wounds > 0 && rolledFrom !== "vehicleSkill")
@@ -1313,7 +1297,7 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
     if (rolledFrom === "ccWeapon" && targetsUnder(options, "prone"))
         task.addModifier(new TaskRollModifier("ep2e.roll.announce.combat.melee.proneTarget", 20))
     if (options.inMelee) {
-        if (weaponTraits.automatedEffects.long){
+        if (weaponTraits?.automatedEffects?.long){
             modValue = -30
         }
         else{
@@ -1519,12 +1503,12 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
         // v2.0 migration for the fix applied to already-placed copies of these traits).
         const aversionValue = targetType ? actorModel?.additionalSystems?.sleeving?.aversions?.[targetType] : undefined;
         if (aversionValue) {
-            modValue = eval(aversionValue)
+            modValue = modifierValue(aversionValue)
             announce = "ep2e.roll.announce.sleeving.aversion";
             task.addModifier(new TaskRollModifier(announce, modValue))
         }
         if(options.exoticMorphology){
-            modValue = eval(actorModel.additionalSystems.sleeving.exotic)
+            modValue = modifierValue(actorModel.additionalSystems.sleeving.exotic)
             announce = "ep2e.roll.announce.sleeving.exoticMorphology";
             task.addModifier(new TaskRollModifier(announce, modValue))
         }
@@ -1551,47 +1535,45 @@ function addTaskModifiers(actorWhole, actorModel, options, task, rollType, rolle
 
 }
 
-async function checkAmmo(actorWhole, weaponSelected, attackMode){
-
-    let updateAmmo
-    let ammoUpdate = [] 
+/**
+ * The rounds a ranged weapon has left after an attack in the given mode.
+ * @param {Object} weaponSelected - What weaponPreparation returned
+ * @param {String} attackMode - The mode chosen in the dialog
+ * @returns {Number} The rounds left; negative when the weapon holds too few, NaN for a mode that fires none
+ */
+function ammoAfter(weaponSelected, attackMode) {
     const multiShot = Number(weaponSelected.weaponTraits.additionalEffects.multiShot ? weaponSelected.weaponTraits.additionalEffects.multiShot.number : 1)
+    return weaponSelected.currentAmmo - ATTACK_MODES[attackMode]?.rounds * multiShot
+}
 
-    const rounds = ATTACK_MODES[attackMode]?.rounds
-    if (rounds) {
-        updateAmmo = weaponSelected.currentAmmo - (rounds * multiShot);
-    }
-    //Rolls only if the weapon has enough amunition & updates the ammo accordingly
-    if (updateAmmo>=0){
-    
-        ammoUpdate.push({
-            "_id" : weaponSelected.weaponID,
-            "system.ammoMin": updateAmmo
-        });
-    
-        //This updates the items ammunition
-        actorWhole.updateEmbeddedDocuments("Item", ammoUpdate);
-    }
-    
-    else {
-    
-        let message = {}
+/**
+ * Refuses an attack the weapon holds too few rounds for, telling the user to reload.
+ * @param {Actor} actorWhole - The attacker
+ * @param {Object} weaponSelected - What weaponPreparation returned
+ * @param {String} attackMode - The mode chosen in the dialog
+ * @returns {Promise<Boolean>} True when the attack is refused
+ */
+async function refuseWithoutAmmo(actorWhole, weaponSelected, attackMode) {
+    if (ammoAfter(weaponSelected, attackMode) >= 0) return false
+    const content = await foundry.applications.handlebars.renderTemplate(WEAPON_DAMAGE_OUTPUT, {
+        type: "reload",
+        copy: "ep2e.roll.announce.combat.ranged.reloadNeeded",
+        weaponName: weaponSelected.weaponName,
+        ammoLoadedName: weaponSelected.weapon.system.ammoSelected.name
+    })
+    ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: actorWhole }), content, whisper: [game.user._id] })
+    return true
+}
 
-        message.type = "reload";
-        message.copy = "ep2e.roll.announce.combat.ranged.reloadNeeded";
-        message.weaponName = weaponSelected.weaponName;
-        message.ammoLoadedName = weaponSelected.weapon.system.ammoSelected.name
-    
-        let html = await foundry.applications.handlebars.renderTemplate(WEAPON_DAMAGE_OUTPUT, message)
-    
-        ChatMessage.create({
-            speaker: ChatMessage.getSpeaker({actor: actorWhole}),
-            content: html,
-            whisper: [game.user._id]
-        })
-
-        return "cancel"
-    }
+/**
+ * Takes the rounds an attack fires out of the weapon.
+ * @param {Actor} actorWhole - The attacker
+ * @param {Object} weaponSelected - What weaponPreparation returned
+ * @param {String} attackMode - The mode chosen in the dialog
+ * @returns {Promise<Item[]>} The updated weapon
+ */
+function spendAmmo(actorWhole, weaponSelected, attackMode) {
+    return actorWhole.updateEmbeddedDocuments("Item", [{ _id: weaponSelected.weaponID, "system.ammoMin": ammoAfter(weaponSelected, attackMode) }])
 }
 
 /**

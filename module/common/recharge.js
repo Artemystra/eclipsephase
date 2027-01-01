@@ -1,5 +1,6 @@
 import { elapsedTime } from "./time.js";
 import { isActiveGM } from "./socket.js";
+import { tempEffectDeletion } from "./general-sheet-functions.js";
 
 const MANAGED_TYPES = ["character", "npc", "goon"];
 
@@ -68,6 +69,27 @@ export function rechargeResetUpdate(actor, today) {
  */
 export function rechargesBackUpdate() {
   return Object.fromEntries(RECHARGE_FIELDS.map(field => [`system.rest.${field}`, false]));
+}
+
+/**
+ * Ends the wounds and traumas an actor ignores, which lasts until its next recharge at the latest.
+ * @param {Actor} actor - The actor
+ * @returns {Promise<void>} Resolves once the effects are gone
+ */
+export function endIgnoring(actor) {
+  return tempEffectDeletion(actor, "eclipsephase", "effectKey", ["woundIgnore", "traumaIgnore"]);
+}
+
+/**
+ * Hands an actor all its recharges of the day back at a user's word and ends what a recharge would
+ * have ended: every button that gives recharges back goes through here.
+ * @param {Actor} actor - The actor
+ * @param {Object} [options] - pools: true to fill its pools as well
+ * @returns {Promise<void>} Resolves once the actor is updated
+ */
+export async function giveRechargesBack(actor, { pools = false } = {}) {
+  await actor.update({ ...rechargesBackUpdate(), ...(pools ? fullPoolsUpdate(actor) : {}) });
+  await endIgnoring(actor);
 }
 
 /**

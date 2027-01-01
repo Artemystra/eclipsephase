@@ -1,4 +1,5 @@
-import { modifierValue, globalModifiers, rollScope, scopeModKey, modifierSummary, GLOBAL_MOD_KEY, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../../module/rolls/modifiers.js";
+import { modifierValue, modifierWithChi, globalModifiers, rollScope, scopeModKey, modifierSummary } from "../../module/rolls/modifiers.js";
+import { GLOBAL_MOD_KEY, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../../module/config.js";
 import { makeActor, resetWorld } from "../setup/factories.js";
 
 /**
@@ -28,10 +29,48 @@ describe("reading a modifier value", () => {
     ["-20", -20],
     ["+5", 5],
     ["-20-30", -50],
+    ["+10-5+2", 7],
+    ["- 20", -20],
+    ["\u221220", -20],
+    ["about ten", 0],
+    [undefined, 0],
     [null, 0],
     ["", 0],
     [Number.NaN, 0]
   ])("%p counts as %p", (value, expected) => expect(modifierValue(value)).toEqual(expected));
+});
+
+describe("a modifier and its chi part", () => {
+  test.each([
+    [null, null, 1, 0],
+    ["+10", null, 2, 10],
+    ["+10", "+5", 2, 20],
+    [-1, "-1-1", 2, -5],
+    ["+10", null, undefined, 10]
+  ])("%p with chi %p at %p gives %p", (mod, chiMod, multiplier, expected) => expect(modifierWithChi(mod, chiMod, multiplier)).toBe(expected));
+});
+
+describe("values nobody could reckon with", () => {
+  test("armour typed as text counts as none instead of breaking the total", () => {
+    const armor = (name, energy, kinetic) => ({ name, type: "armor", system: { energy, kinetic, active: true, slotType: "main" } });
+    const { physical } = makeActor({ type: "npc", items: [armor("Vest", "4", 6), armor("Odd", "3/2", "")] }).system;
+
+    expect([physical.energyArmorTotal, physical.kineticArmorTotal]).toEqual([4, 6]);
+  });
+
+  test("an effect with a value that is no number leaves the actor whole", () => {
+    const actor = makeActor({ type: "character", effects: [{ name: "Odd", changes: [{ key: "system.mods.iniMod", value: "fast", type: "add" }] }] });
+    const plain = makeActor({ type: "character" });
+
+    expect(actor.system.initiative.value).toBe(plain.system.initiative.value);
+  });
+
+  test("two effects on the same field without a default both count", () => {
+    const effect = (name, value) => ({ name, changes: [{ key: "system.mods.durmod", value, type: "add" }] });
+    const plain = makeActor({ type: "character" }).system.health.physical.max;
+
+    expect(makeActor({ type: "character", effects: [effect("One", "+5"), effect("Two", "-10")] }).system.health.physical.max).toBe(plain - 5);
+  });
 });
 
 describe("the modifiers to all actions on an actor", () => {

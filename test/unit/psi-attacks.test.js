@@ -101,10 +101,10 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe("a psi-gamma sleight used on someone", () => {
-  test("a damaging sleight is a damage attack, resisted with WIL, picked with the lightning, unable to reach a synthmorph", async () => {
+  test("a damaging sleight is a damage attack, resisted with WIL, unable to reach a synthmorph", async () => {
     const card = await cast(async(), "stab1", 30);
 
-    expect(card.getFlag("eclipsephase", "roll").targetedAttack).toMatchObject({ effect: "damage", defence: "will", targets: 1, cursor: PSI_CURSOR, strainFamily: "psi", payload: { armorUsed: "mental", damageTarget: "physical" } });
+    expect(card.getFlag("eclipsephase", "roll").targetedAttack).toMatchObject({ effect: "damage", defence: "will", targets: 1, strainFamily: "psi", payload: { armorUsed: "mental", damageTarget: "physical" } });
   });
 
   test("a sleight without damage is an attack all the same, whose outcome stays on the cards", async () => {
@@ -180,7 +180,7 @@ describe("what a psi attack does to its targets", () => {
   test("a target who does not resist is struck without a roll, and the damage card follows", async () => {
     const ana = mind("Ana");
     const card = await cast(async(), "stab1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
 
     await yieldDefence(defenceCards().at(-1), ana.uuid);
     await until(() => damageCards().length);
@@ -192,7 +192,7 @@ describe("what a psi attack does to its targets", () => {
   test("a willing target gets no defence card at all, and the damage card follows at once", async () => {
     const ana = mind("Ana");
     const card = await cast(async(), "stab1", 30, { willing: true });
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     await until(() => damageCards().length);
 
     expect(defenceCards()).toHaveLength(0);
@@ -202,7 +202,7 @@ describe("what a psi attack does to its targets", () => {
   test("a defender who wins with a critical success locks the async out", async () => {
     const ana = mind("Ana");
     const card = await cast(async(), "stab1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     seedRolls([33]);
 
     await rollDefence(defenceCards().at(-1), ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
@@ -212,12 +212,12 @@ describe("what a psi attack does to its targets", () => {
     expect(defenceCards().at(-1).content).toContain('<p class="ep-defence-note">ep2e.chat.defence.lockedOut</p>');
   });
 
-  test("the lock-out lies on the async as a running effect, refuses that mind in the picker before and after the roll, and ends with the async's recharge", async () => {
+  test("the lock-out lies on the async as a running effect, refuses that mind in the picker, and ends with the async's recharge", async () => {
     const caster = async();
     const ana = mind("Ana");
     const bo = mind("Bo");
     const card = await cast(caster, "stab1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     seedRolls([33]);
     await rollDefence(defenceCards().at(-1), ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
     await until(() => lockedOutOf(caster, ana));
@@ -231,10 +231,7 @@ describe("what a psi attack does to its targets", () => {
     const before = attackPicking({ rolledFrom: "psiSleight", actor: caster, dataset: { itemid: "stab1" }, options: {} });
     expect(before.refuse({ actor: ana })).toContain("ep2e.targeting.lockedOut");
     expect(before.refuse({ actor: bo })).toBeNull();
-    let refused = null;
-    const again = await cast(caster, "stab1", 30);
-    await applyTargetedAttack(again, { pick: async ({ refuse }) => { refused = refuse({ actor: ana }); return [{ actor: bo }]; }, confirm: async () => true });
-    expect(refused).toContain("ep2e.targeting.lockedOut");
+    expect(before.cursor).toEqual(PSI_CURSOR);
 
     registerSleightAttacks();
     Hooks.callAll("eclipsephase.postRest", caster, "short", {});
@@ -252,7 +249,7 @@ describe("what a psi attack does to its targets", () => {
     expect(lockedOutOf(caster, ana)).toBe(false);
 
     const card = await cast(caster, "stab1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     seedRolls([40]);
     await rollDefence(defenceCards().at(-1), ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
     await until(() => defenceCards().at(-1).getFlag("eclipsephase", "attackDefence").entries[0].outcome);
@@ -263,7 +260,7 @@ describe("what a psi attack does to its targets", () => {
   test("Psychic Stab's damage meets the target's mental armour, WIL / 3 from Psi Armor", async () => {
     const ana = mind("Ana", { psiArmor: true });
     const card = await cast(async(), "stab1", 30, { willing: true });
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     await until(() => damageCards().length);
     seedRolls([7, 8]);
 
@@ -277,7 +274,7 @@ describe("what a psi attack does to its targets", () => {
   test("Nightmare's damage is stress on the mind", async () => {
     const ana = mind("Ana");
     const card = await cast(async(), "night1", 30, { willing: true });
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     await until(() => damageCards().length);
     seedRolls([3, 4]);
 
@@ -291,7 +288,7 @@ describe("what a psi attack does to its targets", () => {
   test("a sleight without damage posts no damage card, its outcome stays on the cards", async () => {
     const ana = mind("Ana");
     const card = await cast(async(), "sense1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
 
     await yieldDefence(defenceCards().at(-1), ana.uuid);
     await new Promise(resolve => setTimeout(resolve, 20));
@@ -325,7 +322,7 @@ describe("what the target of a sleight notices (Core p.276, Character Options p.
     registerSleightAttacks();
     const ana = mind("Ana");
     const card = await cast(async(traits), "stab1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     seedRolls([die]);
     await rollDefence(defenceCards().at(-1), ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
     await until(() => defenceCards().at(-1).getFlag("eclipsephase", "attackDefence").entries[0].outcome);
@@ -338,7 +335,7 @@ describe("what the target of a sleight notices (Core p.276, Character Options p.
     const ana = mind("Ana");
     const bo = mind("Bo");
     const card = await cast(async(), "stab1", 30, { push: "target" });
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }, { actor: bo }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana, bo]);
     const defence = defenceCards().at(-1);
     expect(defence.content).toContain("ep2e.chat.defence.headlineWill");
     expect(defence.content).not.toContain("ep2e.chat.defence.headline {");
@@ -501,7 +498,7 @@ describe("an async identifying the sleight it noticed (Core p.276)", () => {
   async function noticed(target, die) {
     registerSleightAttacks();
     const card = await cast(async(), "stab1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: target }], confirm: async () => true });
+    await applyTargetedAttack(card, [target]);
     const defence = defenceCards().at(-1);
     seedRolls([die]);
     await rollDefence(defence, target.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
@@ -655,6 +652,8 @@ describe("Ego Sense: the bodies around the async resist, and it finds those who 
     const pushed = detectSleightAttack(context("range"), { damaging: false });
     expect([plain.sweep.range, reach(plain.payload.landing.changes, "egoSense")]).toEqual([10, 10]);
     expect([pushed.sweep.range, reach(pushed.payload.landing.changes, "egoSense")]).toEqual([20, 20]);
+    expect(plain.sweep.unmodified).toBeUndefined();
+    expect(detectSleightAttack({ ...context(""), ignoresModifiers: true }, { damaging: false }).sweep.unmodified).toBe(true);
     expect(Array.from(caster.items.get("ego1").effects).flatMap(effect => effect.changes ?? effect.system?.changes ?? []).find(change => change.key.endsWith("egoSense")).value).toBe(true);
 
     const marker = { key: "system.mods.other", type: "add", value: "5" };
@@ -673,6 +672,7 @@ describe("Ego Sense: the bodies around the async resist, and it finds those who 
     expect(sweepModifier(sweep, body("Pod", { extra: [BRAIN] }))).toBe(-30);
     expect(sweepModifier(sweep, scrambled(body("Hider")))).toBe(-30);
     expect(sweepModifier(sweep, scrambled(body("Both", { extra: [BRAIN] })))).toBe(-60);
+    expect(sweepModifier({ ...sweep, unmodified: true }, scrambled(body("Both", { extra: [BRAIN] })))).toBe(0);
     expect(loadPackItem("psi-sleights/Scramble_SQumYJLzfuFUMQ2E.json").effects[0].system.changes[0].key).toBe("system.additionalSystems.hiddenFrom.egoSense");
   });
 
@@ -1054,7 +1054,7 @@ describe("Psi Defense and Psi Vulnerability on the defence against a sleight (Co
     registerSleightAttacks();
     const ana = minded("Psi Defense II");
     const card = await cast(async(), "stab1", 30);
-    await applyTargetedAttack(card, { pick: async () => [{ actor: ana }], confirm: async () => true });
+    await applyTargetedAttack(card, [ana]);
     seedRolls([50]);
     await rollDefence(defenceCards().at(-1), ana.uuid, "will", { skipDialog: true, presetOptions: PUBLIC });
 

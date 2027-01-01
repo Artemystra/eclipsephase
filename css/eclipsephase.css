@@ -1321,11 +1321,13 @@ body.game button:focus-visible {
   max-height: 20px;
 }
 
+.ep-chat-box,
 .privateChatButton {
   min-width: 100%; 
   background-color: var(--mainBackground);
 }
 
+.ep-chat-box.horizontal,
 .privateChatButton.horizontal {
   display: flex;
   flex-wrap: wrap;
@@ -1429,16 +1431,6 @@ a.content-link, a.inline-roll {
 
 .chatButton {
   width: 100%;
-}
-
-.resleeveResult {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: auto;
-  min-height: 0;
-  line-height: normal;
-  padding: 10px;
 }
 
 .chatActionButton {
@@ -2365,6 +2357,26 @@ h3.subheaderBlank {
   height: auto;
 }
 
+/* A dead body nobody is in: its picture in black and white with a small skull in the corner. */
+.ep-body-portrait {
+  position: relative;
+}
+
+.ep-body-dead .body-portrait {
+  filter: grayscale(1);
+}
+
+.ep-body-dead > .fa-skull {
+  position: absolute;
+  right: 6px;
+  bottom: 10px;
+  font-size: 24px;
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 4px #000;
+  paint-order: stroke fill;
+}
+
 .body-description-box {
   max-height: 160px;
   overflow-y: scroll;
@@ -2723,6 +2735,15 @@ h3.subheaderBlank {
 
 .noShow {
   display: none;
+}
+
+/* What a card keeps from a user stays hidden, however its box is laid out. */
+.ownerOnlyControl.noShow,
+.notForOwnerControl.noShow,
+.gmOnlyControl.noShow,
+.playerOnlyControl.noShow,
+.privateChatButton.noShow {
+  display: none !important;
 }
 
 .showFlex {
@@ -4332,7 +4353,7 @@ li:has(.ep-system-notice) .message-header {
   min-width: 24px;
 }
 
-.ep-time-panel .ep-time-expired .ep-time-effect-name,
+.ep-time-panel .ep-time-expired .ep-time-effect-name > .truncate,
 .ep-time-panel .ep-time-expired .ep-time-effect-remaining {
   color: var(--inactive);
   text-decoration: line-through;
@@ -4817,8 +4838,9 @@ body.system-eclipsephase .application.dialog .ep-option-tests {
   flex: 1;
 }
 
-/* Chat card buttons keep Foundry's height as their least and grow when the label wraps; buttons
-   side by side stretch to the tallest of them. */
+/* Buttons of chat cards and dialogs keep Foundry's height as their least and grow when the label
+   wraps; buttons side by side stretch to the tallest of them. */
+.application.dialog .form-footer button,
 .chat-message .message-content button {
   height: auto;
   min-height: var(--button-size, 2em);
@@ -4826,6 +4848,10 @@ body.system-eclipsephase .application.dialog .ep-option-tests {
   white-space: normal;
   padding-top: 2px;
   padding-bottom: 2px;
+}
+
+.application.dialog .form-footer {
+  align-items: stretch;
 }
 
 /* The GM's addiction controls on a dose card: the WIL Check button and the dose history beside it. */

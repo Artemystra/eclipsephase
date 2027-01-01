@@ -364,6 +364,28 @@ describe("a pool spend that turns the check around", () => {
   });
 });
 
+describe("a drug that blocks psi without a check", () => {
+  test("blocks it as soon as it is taken", async () => {
+    const actor = carrying("Null", {});
+    actor.items.get("drug1").system.blocksPsi = true;
+    await takeDose(actor, actor.items.get("drug1"));
+    expect(drugBlockingPsi(actor)).toBe("Null");
+  });
+
+  test("goes on blocking it when its check for something else is passed or turned into a pass", async () => {
+    for (const die of [5, 95]) {
+      const actor = carrying("Null", { ...TWITCH, successPsiPenalty: -10 });
+      actor.items.get("drug1").system.blocksPsi = true;
+      createdMessages.length = 0;
+      await takeAndRoll(actor, die);
+      const check = createdMessages.find(message => message.flags?.eclipsephase?.roll?.doseCheck).flags.eclipsephase.roll.doseCheck;
+      await settleUseCheck(check, true);
+      expect(doseOn(actor).getFlag("eclipsephase", "dose").checkOutcome).toBe("passed");
+      expect(drugBlockingPsi(actor)).toBe("Null");
+    }
+  });
+});
+
 describe("a second dose of the same drug", () => {
   test("asks for the check again", async () => {
     const actor = carrying("Twitch", TWITCH);

@@ -39,7 +39,6 @@ Object {
   "quantity": 1,
   "rollOptions": Array [],
   "slotType": "consumable",
-  "tags": Array [],
   "updated": "",
   "usagesMax": 5,
   "usagesUsed": 0,
@@ -295,7 +294,6 @@ Object {
   "isFrame": false,
   "kinetic": 8,
   "slotType": "",
-  "tags": Array [],
   "updated": "",
 }
 `;

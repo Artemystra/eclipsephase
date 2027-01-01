@@ -48,17 +48,9 @@
       "name": "Reset Temporary Bonuses",
       "hint": "If activated ANY recharge (short an long) will reset all temporary bonuses like 'ignore wound' or 'ignore trauma'. Keep this deactivated so only long recharges reset them."
     },
-    "showDamageOptions": {
-      "name": "Default Show Damage Dialog",
-      "hint": "Check this option to show the damage-dialog per default when clicking any damage roll icon on the character sheet"
-    },
     "showEverything": {
       "name": "Always Reveal Player Stats",
       "hint": "Always show playercharacter details/stats to everyone with at least 'limited' permissions. If deactivated, shows a 'limited'-sheet of all player characters to everyone (not only the GM and owner of given character)"
-    },
-    "showTaskOptions": {
-      "name": "Default Show Skill Modifier Dialog",
-      "hint": "Check this option to show the skill-modification-dialog per default when clicking any roll icon on the character sheet"
     },
     "superBrew": {
       "name": "Laph's Special Brew",
@@ -127,8 +119,7 @@
       "leftTabs": {
         "egoTab": "Ego",
         "identityTab": "Identidad",
-        "idTab": "ID",
-        "museTab": "Muse"
+        "idTab": "ID"
       },
       "rightTabs": {
         "skillsTab": "Skills",
@@ -136,7 +127,6 @@
         "bodiesTab": "Cuerpos",
         "inventoryTab": "Alijo",
         "bodyTab": "Cuerpo",
-        "peripheralsTab": "Peripherals",
         "psiTab": "Psi",
         "effectsTab": "Effects",
         "gmInfoTab": "GM Info"
@@ -158,9 +148,14 @@
         "ammoPackNotTaken": "{name} es un paquete de munición: cárgalo en un arma en lugar de tomarlo.",
         "noPlacedToken": "Este actor no está representado por un token colocado en este momento.",
         "npcOnly": "{name} no está disponible para personajes jugadores.",
-        "attackDelivered": "Este ataque ya se ha aplicado a sus objetivos.",
         "attackNoPayload": "El arma no sabe con qué droga está cargada. Recárgala primero.",
-        "needsGM": "Un GM debe estar conectado para transferir el efecto."
+        "needsGM": "Un GM debe estar conectado para transferir el efecto.",
+        "transferNeedsGM": "No hay ningún GM conectado, así que no se puede completar la transferencia.",
+        "transferFailed": "No se pudo completar la transferencia.",
+        "transferNotFound": "Transferencia fallida: no se encontró el origen, el destino o el objeto.",
+        "transferNotOwner": "Transferencia fallida: debes ser propietario del origen o del destino.",
+        "transferWrongType": "Este tipo de objeto no se puede transferir.",
+        "transferNoAnswer": "Ningún GM respondió a la solicitud de transferencia."
       },
       "button": {
         "sceneToken": "Instancia del token en la escena",
@@ -173,27 +168,25 @@
         "close": "Close",
         "confirm": "Confirm",
         "select": "Select",
-        "reset": "Reset",
         "showDetails": "Show Details",
         "hideDetails": "Hide Details",
         "changeID": "Activate ID",
         "sleeveMorph": "Sleeve",
         "jamVehicle": "Jam",
         "unjamVehicle": "Unjam",
-        "rebindArmor": "Reasignar a otro cuerpo",
-        "stashArmor": "Guardar Armadura",
         "stashItem": "Guardar en el alijo",
         "equipItem": "Equipar",
         "giveItem": "Entregar",
         "rebindItem": "Mover a otro cuerpo",
         "stashWareLater": "El implante solo sale de un cuerpo mediante cirugía - aún no es posible",
-        "moveArmor": "Mover Armadura",
-        "deleteArmorWithBody": "Eliminar Armadura",
         "deleteItemsWithBody": "Borrar con el cuerpo",
-        "equipArmor": "Equipar"
+        "deleteItem": "Eliminar objeto",
+        "editItem": "Editar objeto",
+        "createItem": "Crear objeto",
+        "createEffect": "Crear efecto",
+        "dragItem": "Arrastrar objeto"
       },
       "dialogHeadline": {
-        "warning": "Warning",
         "error": "Error",
         "success": "Success",
         "confirmationNeeded": "Confirmation Needed",
@@ -205,7 +198,6 @@
         "deleteStackCopy": "<b>Advertencia:</b>Vas a eliminar de una pila. Elige cuantos deben desaparecer - el resto permanece en tu hoja.",
         "deleteStackLabel": "Cantidad a eliminar",
         "deleteArmorWithBodyCopy": "<b>Advertencia:</b>Estás a punto de eliminar {body}. Este cuerpo tiene Armadura asignada - al eliminar {body} también se eliminará su Armadura.",
-        "stashArmorCopy": "¿Quieres guardar {name}? Lo encontrarás en tu inventario cuando quieras.",
         "stashItemCopy": "¿Quieres guardar {name} en tu alijo? Lo encontrarás siempre en la pestaña del alijo.",
         "moveStackCopy": "Elige cuántos paquetes mover. Un paquete abierto va primero.",
         "moveStackLabel": "Paquetes a mover",
@@ -214,6 +206,12 @@
         "autoBotAdditionalInfo": "<i><p style='font-size: 11px;'>Hold SHIFT while pressing the 'Auto-Bot'-button.</p></i>",
         "sleeveCopyGeneral": "<b>Warning:</b>You are about to sleeve into a new morph",
         "sleeveAdditionalInfo": "<i><p style='font-size: 11px;'>All calculations and tests will be made automatically. New Ware & Traits will be automatically added to your sleeved morph.</p></i>"
+      },
+      "newItem": "Nuevo: {type}",
+      "limitedTitle": "Sobre {name}",
+      "macro": {
+        "name": "Usar {weapon}",
+        "notFound": "No se encontró el actor o el arma de esta macro."
       }
     },
     "actorDirectory": {
@@ -222,33 +220,26 @@
       "showCurrentId": "Mostrar ID Actual"
     },
     "healthbar": {
+      "aliControlled": "Controlado por ALI",
       "tooltip": {
         "physical": {
-          "headline": "Physical Fitness",
           "damageThresholdsSubheadline": "Damage Thresholds",
           "woundsSubheadline": "Wound Monitor",
           "curDmg": "Current Damage",
           "dur": "Durability",
-          "durDescription": "Durability defines how many bruises, cuts and wholes one can compensate for.",
           "dr": "Death Rating",
-          "drDescription": "Not much time before the body is beyond repair, you are cowering on death's doorstep. That is here.",
           "curWounds": "Current Wounds",
           "wt": "Wound Threshold",
-          "wtDescription": "Wound threshold tells you when your body breaks and bruises turn into something far more serious.",
           "takeDamage": "Take Physical Damage"
         },
         "mental": {
-          "headline": "Mental Fitness",
           "stressThresholdsSubheadline": "Stress Thresholds",
           "traumaSubheadline": "Trauma Monitor",
           "curStr": "Current Stress",
           "luc": "Lucidity",
-          "lucDescription": "Your mental stress. To much and you might go insane.",
           "ir": "Insanity Rating",
-          "irDescription": "You are already a babbling bundle if you are here. Keep it coming and you might never come back to your senses.",
           "curTrauma": "Current Trauma",
           "tt": "Trauma Threshold",
-          "ttDescription": "The trauma threshold defines when your stress is going to become a serious trauma.",
           "takeDamage": "Take Mental Damage"
         },
         "heal": {
@@ -340,12 +331,11 @@
               "label": "x 1 Skill Points (Skill > 66)",
               "description": " (2 Rez each)"
             }
-          }
+          },
+          "copy": "Gasta aquí tu Rez. Todo queda anotado para el GM en el registro de Rez."
         },
         "durdr": "Dur/Dr",
-        "woundswt": "Wounds/(WT)",
         "stressluc": "Stress/Luc",
-        "traumatt": "Trauma/(TT)",
         "initiative": "Initiative",
         "threat": "Threat",
         "stressTest": "Stress Test",
@@ -356,7 +346,6 @@
         "rezSpent": "Spent"
       },
       "rest": {
-        "label": "Recharge",
         "jammedLabel": "Sin recarga durante el jamming"
       }
     },
@@ -472,9 +461,6 @@
       }
     },
     "id": {
-      "headline": "Current ID",
-      "nameLabel": "Name",
-      "namePlaceholder": "Fake Name",
       "repType": {
         "@rep": "@-Rep",
         "crep": "C-Rep",
@@ -495,10 +481,8 @@
       }
     },
     "muse": {
-      "headline": "Muse Info",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Amusing",
-      "aboutLabel": "About",
       "bracketsMuse": "(Muse)",
       "museOf": "Muse of:"
     },
@@ -517,6 +501,7 @@
         "labelMoxie": "Moxie",
         "labelFlex": "Flex",
         "messages": {
+          "autoDistributed": "Recarga corta: los puntos se repartieron automáticamente ({pools}).",
           "pointsAvailable": "pool points left to distribute",
           "pointsOverspent": "You overspent your dice roll by",
           "distributionDone": "Ready to go! No pool points left"
@@ -621,7 +606,7 @@
         "electronics": "Electronics",
         "accounting": "Accounting",
         "psychology": "Psychology",
-        "Psychosurgery": "Psychosurgery"
+        "psychosurgery": "Psychosurgery"
       },
       "pool": {
         "label": "pool",
@@ -645,7 +630,8 @@
       },
       "addSkill": "Add Skill",
       "chooseAptitude": "Choose Apt",
-      "skillMod": "Skill Mod"
+      "skillMod": "Skill Mod",
+      "addAdditionalSkill": "Añadir otra habilidad"
     },
     "morph": {
       "drone": {
@@ -682,6 +668,7 @@
         },
         "durabilityLabel": "Durability",
         "damageLabel": "Daño / Durabilidad (Heridas)",
+        "deadRemove": "Muerto. Haz clic para quitarlo",
         "heal": { "bio": "Curar", "synth": "Reparar", "info": "Desfragmentar" },
         "morphPointsLabel": "Puntos de Morph",
         "morphPointsShortLabel": "MP",
@@ -725,7 +712,6 @@
         "title": {
           "resleevingIntegration": "Resleeving: Integration Test",
           "resleevingStress": "Resleeving: Stress Test",
-          "jammingIntegration": "Jamming: Integration Test",
           "dialog": "{task}: {name}"
         },
         "result": {
@@ -757,21 +743,20 @@
               "twoDay": "2 days",
               "threeDay": "3 days"
             }
+          },
+          "button": {
+            "stress": "Tirar solo estrés",
+            "familiar": "Morph familiar",
+            "both": "Tirar integración y estrés",
+            "integration": "Tirar solo integración"
           }
         }
       },
-      "traitsLabel": "Morph Traits",
-      "wareLabel": "Morph Ware",
-      "armorLabel": "Armadura",
-      "noMorphTraits": "This Morph is Traitless",
-      "noMorphWare": "Your Morph is Flat",
-      "noMorphArmor": "Este Morph no tiene Armadura",
       "morphsHeadline": "Morphs"
     },
     "inventory": {
       "armorLabel": "Armor",
       "armorPlaceholder": "No Armor Name",
-      "stashedArmorLabel": "Armadura Guardada",
       "peripherals": "Periféricos",
       "internals": "Internos",
       "weaponsLabel": "Armas",
@@ -781,9 +766,7 @@
       "nothingBuiltIn": "Este cuerpo no tiene nada integrado",
       "stash": { "label": "Alijo", "option": "Guardar en el alijo", "emptyHeadline": "Tu alijo está vacío", "emptyCopy": "Aquí acaba todo lo que dejas a un lado. Guarda un objeto en el alijo con <i class='fa-solid fa-box-archive'></i> en uno de tus cuerpos, o arrástralo a tu hoja desde el <i class='fas fa-atlas'></i> COMPENDIO." },
       "rangedLabel": "Ranged Weapons",
-      "rangedPlaceholder": "No Weapon Name",
       "ccLabel": "Close Combat Weapons",
-      "ccPlaceholder": "No Weapon Name",
       "gearLabel": "Gear",
       "consumablesLabel": "Consumables",
       "programs": {
@@ -818,30 +801,13 @@
       }
     },
     "peripherals": {
-      "pool": {
-        "ins": "Ins",
-        "vig": "Vig",
-        "mox": "Mox",
-        "flex": "Flex"
-      },
       "table": {
         "pessengers": "Pessengers",
         "armor": "AV",
-        "woundThreshold": "WT",
-        "damageDurability": "Damage/Dur",
-        "deathRating": "DR",
-        "movement": "Mov",
-        "size": "Size"
+        "movement": "Mov"
       },
-      "modPlaceholder": "No modifications",
       "skillsHeadline": "Skills",
-      "aiSkillsHeadline": "Habilidades de IA",
-      "traitsLabel": "Rasgos y Defectos",
-      "wareLabel": "Equipamiento",
-      "armorLabel": "Armadura",
-      "noTraits": "No hay Rasgos ni Defectos instalados",
-      "noWare": "No hay Equipamiento instalado",
-      "noArmor": "No hay Armadura instalada"
+      "aiSkillsHeadline": "Habilidades de IA"
     },
     "psi": {
       "moduleMissing": {
@@ -851,7 +817,6 @@
       "infectionHeadline": "Infection Type",
       "ratingLabel": "Infection Rating",
       "strainPlaceholder": "Sub-Strain Name",
-      "descriptionPlaceholder": "Describe your inner monster",
       "gammaHeadline": "Gamma Sleights",
       "epsilonHeadline": "Sleights Epsilon",
       "chiHeadline": "Chi Sleights",
@@ -960,7 +925,8 @@
           "molt": "Molt",
           "playWithPrey": "Play with Prey",
           "protectTribe": "Protect Tribe"
-        }
+        },
+        "placeholder": "Nombra un efecto"
       },
       "lockOut": {
         "name": "Bloqueado: {target}",
@@ -1096,9 +1062,6 @@
       "lessToggle": "Less",
       "currentStatus": {
         "headline": "Current Modifiers",
-        "modBreakdown": "Mod Breakdown",
-        "generalModifiers": "General Modifiers",
-        "armorModifiers": "Armor Encumberance",
         "gearModifiers": "Gear Encumberance",
         "noModifiersSubHeader": "No modifiers present",
         "noModifiersCopy": "Whenever you receive any negative modifiers while exploring the world, you'll find them here. Just give it a bit of time and we'll see each other soon...",
@@ -1109,15 +1072,9 @@
         "totalRow": "Total",
         "statuses": {
           "wounded": "Wound",
-          "woundsIgnored": "Wound(s) Ignored",
           "traumatized": "Trauma",
-          "traumasIgnored": "Trauma(s) Ignored",
           "layersOfArmor": "layers of Armor",
-          "somExceeded": "AV exceeds SOM",
-          "weaponsExceeded": "Too many weapons",
-          "consumablesExceeded": "Too many consumables",
-          "gearExceeded": "Too much gear",
-          "bulkyItem": "Bulky Item"
+          "somExceeded": "AV exceeds SOM"
         }
       },
       "armor": {
@@ -1136,8 +1093,7 @@
         "noRangedSubheadline": "No Weapon Equipped"
       },
       "melee": {
-        "headline": "Close Combat",
-        "noMeleeSubheadline": "No Weapon Equipped"
+        "headline": "Close Combat"
       },
       "gear": {
         "headline": "Special Gear",
@@ -1154,7 +1110,8 @@
     },
     "item": {
 "morph": {
-"poolsHeadline": "Reservas", "morphImage": "Imagen del morfo", "morphImageInfo": "La imagen de este morfo en la pestaña de morfo de la hoja de personaje y en listas como el compendio. No cambia el token.", "tokenImage": "Imagen del token", "tokenImageInfo": "La imagen que muestra el token del personaje mientras está enfundado en este morfo: al enfundarse cambian el token prototipo y los tokens del personaje en la escena activa. Sin imagen, el token muestra la imagen propia del personaje."},
+"poolsHeadline": "Reservas", "morphImage": "Imagen del morfo", "morphImageInfo": "La imagen de este morfo en la pestaña de morfo de la hoja de personaje y en listas como el compendio. No cambia el token.", "tokenImage": "Imagen del token", "tokenImageInfo": "La imagen que muestra el token del personaje mientras está enfundado en este morfo: al enfundarse cambian el token prototipo y los tokens del personaje en la escena activa. Sin imagen, el token muestra la imagen propia del personaje.",
+"noFrame": "Sin Frame"},
       "query": {
         "headline": "Consulta",
         "tip": "La habilidad responde que sí cuando el objetivo es lo que busca alguna de estas filas.",
@@ -1250,9 +1207,10 @@
             "ammo": "Ammunition",
             "drug": "Drug"
           },
-          "description": "Description",
-          "descriptionPlaceholder": "Add a description"
-        }
+          "description": "Description"
+        },
+        "select": "--Seleccionar--",
+        "loading": "Cargando..."
       },
       "traits": {
         "disorder": "Trastorno mental",
@@ -1545,7 +1503,6 @@
           "monoNoAwareArt": "en habilidades de Arte",
           "gravyHighGravity": "contra penalizaciones por gravedad alta"
         },
-        "takeDose": "Tomar una dosis",
         "dosesLeft": "Dosis restantes",
         "onset": {
           "immediate": "Actua de inmediato",
@@ -1587,6 +1544,11 @@
             "biochem": "Biochem",
             "nano": "Nano",
             "electronic": "Electronic"
+          },
+          "addictionTypes": {
+            "none": "Seleccionar",
+            "physical": "Física",
+            "mental": "Mental"
           }
         },
         "mechanics": {
@@ -1619,6 +1581,8 @@
           "growingModifierTip": "Se suma a todas las acciones en cada intervalo, p. ej. -5 por hora",
           "incapacitates": "Incapacita al llegar a DUR",
           "incapacitatesTip": "Incapacitado cuando el modificador creciente alcanza la Durabilidad del objetivo",
+          "blocksPsi": "Bloquea el psi",
+          "blocksPsiTip": "Sin sleights mientras dure una dosis, sin tirada",
           "healing": "Diálogo de curación",
           "healingTip": "Mientras dure una dosis, el diálogo de curación empieza con este añadido",
           "harm": "Daño",
@@ -1667,11 +1631,6 @@
         },
         "table": {
           "skillName": "Habilidad",
-          "initiative": "Init",
-          "threatValue": "TV",
-          "durability": "DUR",
-          "movement": "Mov",
-          "skillsHeadline": "Skills",
           "type": {
             "label": "Type",
             "robot": "Robot",
@@ -1882,30 +1841,18 @@
         "ignoreInfection": "Ignore Infection",
         "usePool": "Use",
         "globalModLabel": "Global Mod",
-        "jamming": {
-          "headline": "Jamming",
-          "remoteBody": "Tirar como cuerpo remoto",
-          "ownBody": "Tirar como cuerpo propio"
-        },
         "noSpecLabel": "No Specialization",
         "noPool": "No pool left",
         "useThreat": "Use Threat (+20)",
         "calledShotLabel": "Called Shot (-10)",
         "touchOnly": "Touch Attack (+20)",
         "title": {
-          "guns": "Guns Check",
-          "melee": "Melee Check",
-          "reputation": "Reputation Check",
-          "damageRoll": "Damage Check",
-          "swap": "Swap Result",
-          "raise": "Raise Result",
           "check": "Dice roll",
           "named": "Tirada de {name}"
         },
         "button": {
           "roll": "Roll",
           "cancel": "Cancel",
-          "useSelection": "Use this Selection",
           "rollWithoutTargets": "Tirar sin objetivos"
         },
         "reputationMode": {
@@ -2076,7 +2023,8 @@
           "noPayload": "Sin carga"
         },
         "sleightOptions": "Habilidades psi",
-        "foreignOptions": "Influencias externas"
+        "foreignOptions": "Influencias externas",
+        "globalModPlaceholder": "p. ej. -20"
       },
       "successType": {
         "success": "Success",
@@ -2111,7 +2059,6 @@
         "favor": "Favor Modifier",
         "specialization": "Specialization",
         "encumberance": "Encumberance",
-        "wounds": "Wounds/Trauma",
         "woundModifier": "Wound Modifier",
         "traumaModifier": "Trauma Modifier",
         "strainFamilyMissing": "Esta habilidad pertenece a una familia de tensión que ningún módulo activo proporciona. Sus tiradas y empujes seguirán bloqueados hasta que se active ese módulo.",
@@ -2124,13 +2071,7 @@
         "damageDone": "Damage Done",
         "infectionRaise": "Infection raised to",
         "jamming": {
-          "ownBodyPenalty": "Penalización de cuerpo propio",
-          "ownBodyWounds": "Heridas del cuerpo propio",
-          "ownBodyArmor": "Sobrecarga de armadura del cuerpo propio",
-          "ownBodyEncumbrance": "Sobrecarga del cuerpo propio",
-          "ownBodyTraits": "Trait/Ware del cuerpo propio",
-          "noPsi": "El Psi no funciona mientras estás jammeando. Nunca funciona a través de una conexión mesh o dentro de un cerebro cibernético.",
-          "noPsiTooltip": "Sin Psi mientras jammeas"
+          "ownBodyPenalty": "Penalización de cuerpo propio"
         },
         "psi": {
           "chiPushActive": "Activo durante {minutes} minuto(s), o hasta tu próximo recarga.",
@@ -2176,7 +2117,9 @@
         },
         "spendRez": {
           "spent": "You overspent your rez. <br> Spent:",
-          "available": "<br> Available:"
+          "available": "<br> Available:",
+          "headline": "Rez no gastada",
+          "reason": "Motivo"
         },
         "heal": {
           "full": {
@@ -2190,14 +2133,6 @@
             "trauma": "Trauma"
           },
           "partial": {
-            "bodyHeal": "I healed my morph",
-            "bodyRepair": "I repaired my morph",
-            "bodyDefrag": "I defragmented my morph",
-            "mindHeal": "I calmed my mind",
-            "damage": "Damage",
-            "wounds": "Wound(s)",
-            "stress": "Stress",
-            "trauma": "Trauma",
             "rollCopy": "I rolled for healing:",
             "rollTimes": " times",
             "timeframeLabel": "Timeframe",
@@ -2214,41 +2149,21 @@
           "usePoolSubheadline": "Use Pools",
           "swappedTo": "Result swapped to",
           "raisedTo": "Result raised to",
-          "beyondSuperior": "You cannot increse your success level beyond 'Superior'.",
-          "notDeducted": "No pool has been used",
           "notEnoughPool": "Not enough pool",
-          "cantRaise": "Result cannot be raised",
-          "cantAddModifier": "+20 modifier cannot be applied",
-          "cantIgnore": "Modifiers cannot be ignored",
-          "newResult": "New Result",
-          "dontSwap": "Don't Swap Dice",
-          "swapTo": "Swap to",
-          "raiseLevel": "Raise Success Level",
-          "metGoal": "You met your goal",
-          "raiseSuccess": "You can even increase it <br/>by using your pools...",
-          "notAvailable": "not available",
-          "missGoal": "You missed your goal",
-          "mitigateSpending": "Spend pool to mitigate the outcome",
-          "dontMitigate": "Don't Mitigate Failure",
-          "mitigate": "Mitigate"
+          "newResult": "New Result"
         },
         "combat": {
           "calledShot": "Called Shot",
           "calledShotAddition": "Roll 'Greater Success' or better",
           "hit": "You hit with your weapon",
           "hitPsi": "Golpeó con su Sleight",
-          "breakWeapon": "Broke their weapon",
-          "singleUse": "Your single use weapon broke",
-          "damageDone": "Your damage done",
           "additionalEffects": "Additional Effects",
           "melee": {
             "sizeDifference": "Reach",
             "charge": "Charging",
             "chargeAddition": "(+1d6DV)",
             "agressive": "Agressive Hit",
-            "agressiveAddition": "(Fray -10)",
             "agressiveCharge": "Ruthless Attack",
-            "agressiveChargeAddition": "(+1d10DV & Fray -10)",
             "multipleTargets": "Multiple Targets",
             "proneTarget": "Objetivo derribado (posición superior)",
             "touchOnly": "Touch Only Attack"
@@ -2294,9 +2209,6 @@
           },
           "fullDefense": "Defensa total"
         }
-      },
-      "psi": {
-        "rollButtonLabel": "Determine Infection Effect"
       }
     },
     "dialog": {
@@ -2332,10 +2244,6 @@
       },
       "bodyItems": { "header": "¿Qué pasa con lo que lleva?", "copy": "Vas a borrar {body}, que todavía lleva objetos. Guárdalos en tu alijo o bórralos junto con {body}." },
       "healBody": { "copy": "{body} tiene {value} de daño y {wounds} heridas." },
-      "reassignArmor": {
-        "header": "Reasignar Armadura",
-        "copy": "Estás a punto de eliminar {body}, que tiene Armadura asignada. Guárdala para más tarde, o elimínala junto con {body}."
-      },
       "selectStress": {
         "dialogTitle": "Stress Response",
         "copy": "You are stressed out by the sensation of being resleeved. The Stress Value is based on the most stressful aspect of resleeving.",
@@ -2369,12 +2277,6 @@
       "doseHistory": {
         "header": "Historial de dosis",
         "copy": "{actor} tomó <strong>{name}</strong> <strong class=\"dose-history-highlight\">{day} veces</strong> en las <strong class=\"dose-history-highlight\">últimas 24 horas</strong> y <strong class=\"dose-history-highlight\">{week} veces</strong> en los <strong class=\"dose-history-highlight\">últimos 7 días</strong>."
-      },
-      "targeting": {
-        "fewerTitle": "Menos objetivos",
-        "fewerHeadline": "Menos objetivos que dosis",
-        "fewerCopy": "El arma reparte {max} dosis. ¿Seguro que quieres seleccionar solo {count} objetivos?",
-        "fewerConfirm": "Confirmar"
       },
       "selectPayload": {
         "header": "Elegir carga",
@@ -2471,9 +2373,6 @@
         "sealedOff": "{name} está sellado(a): {drug} no llega por la vía {vector}."
       },
       "buttonLabel": {
-        "mitigateResult": "Mitigate Result",
-        "swapResult": "Swap Result",
-        "upgradeResult": "Upgrade Result",
         "psiInfection": "Roll Psi Infection",
         "weaponDamage": "Roll Weapon Damage",
         "psiDamage": "Tirar Daño del Sleight"
@@ -2484,8 +2383,6 @@
         "done": "Todos los ajustes hechos."
       },
       "attack": {
-        "applyDose": "Aplicar dosis a los objetivos seleccionados",
-        "applyTargets": "Aplicar a los objetivos seleccionados",
         "targets": "Objetivos: {names}",
         "sweepPending": "Todos los objetivos afectados deben resistir el sleight. Los resultados aún están pendientes.",
         "sweepFound": "{name} percibe {count} seres vivos.",
@@ -2493,7 +2390,6 @@
         "sweepFoundBodies": "{name} percibe {count} cuerpos.",
         "chooseTarget": "Elegir objetivo",
         "rollDamage": "Tirar daño",
-        "damageWithoutTarget": "Daño sin objetivo",
         "damageReady": "Daño de {weapon}",
         "suppressiveArea": "Fuego de supresión ({name})",
         "suppressiveNote": "Fuego de supresión: quien se mueva dentro del cono debe defenderse.",
@@ -2820,9 +2716,7 @@
       "title": "Tiempo",
       "day": "Día",
       "year": "Año",
-      "timeOfDay": "Hora del día",
       "advance": "Dejar pasar el tiempo",
-      "setDay": "Fijar día",
       "custom": "Personalizado",
       "customHint": "Minutos",
       "effects": "Efectos activos",
@@ -2830,9 +2724,7 @@
       "sectionPlayers": "Personajes jugadores",
       "sectionThreats": "Personajes no jugadores y amenazas",
       "endNow": "Terminar",
-      "remaining": "Restante",
       "endsThisRound": "Termina esta ronda",
-      "owner": "Personaje",
       "toggleFormat": "Alternar horas y beats",
       "hoursTooltip": "unas {hours} h",
       "dayTooltip": "1 día",

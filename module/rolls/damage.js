@@ -7,7 +7,6 @@ import { postCheckCard, requestCardCheck, settleOnRoll, modifiersOnRoll, registe
 import { gammaAutoPushDamageMultiplier, GAMMA_PUSH_EFFECTS, detectSleightAttack, sleightDamages, hasTraitNamed, PSI_TRAITS } from "./psi.js";
 import { damageFormula } from "./damage-formula.js";
 import { registerAttackEffect, attackEffect, followUpVisibility, outcomeLabel, gmWhisper, clearBlast, postDefenceCards, rollOnTable } from "./attacks.js";
-import { MELEE_CURSOR } from "../common/targeting.js";
 import { SECONDS_PER } from "../common/time.js";
 import { spentOrOriginalResult, damageReady } from "./cards.js";
 import { registerCard, renderCard, updateCard, storable, inOrder } from "../common/chat-cards.js";
@@ -282,6 +281,23 @@ export async function appendDamageLines(output, lines) {
   await updateCard(output.chatMessage, "damageCard", "applied", { lines });
 }
 
+/**
+ * Rolls the harm something other than an attack does - a drug, a change of body - through the
+ * system's roll output, so the 3D dice play before the result shows, and applies it through the
+ * ordinary damage path, trauma and wounds included.
+ * @param {Actor} actor - The actor harmed
+ * @param {Object} harm - formula, target ("mental" or "physical"), copy (the card's line), and
+ *   optionally rollTitle, whisper (user ids, empty for public; the actor's audience by default) and blind
+ * @returns {Promise<Number>} The stress or damage rolled
+ */
+export async function rollHarm(actor, { formula, target, copy, rollTitle = "ep2e.roll.announce.total", whisper = actorAudience(actor), blind = false }) {
+  const roll = await new Roll(formula).evaluate();
+  const posted = await rollToChat(null, { type: "defaultDamage", copy, rollTitle }, WEAPON_DAMAGE_OUTPUT, roll, actor.name, whisper, blind, "rollOutput");
+  const result = await applyDamage(actor, roll.total, { target });
+  await appendDamageLines(posted, [damageLine(actor, result, target)]);
+  return roll.total;
+}
+
 //Take Damage through character sheet
 export async function takeDamage(receiveDamage, currentDamage, bar, overBar, currentModifier, threshold, damageTarget, modifierTarget, actor, barTarget, maxHealth, { announce = true, updateOptions = {} } = {}) {
   let inputValue = Number(receiveDamage?.value) < maxHealth ? Number(receiveDamage?.value) : maxHealth;
@@ -312,7 +328,7 @@ export async function takeDamage(receiveDamage, currentDamage, bar, overBar, cur
 
   if (inputValue >= 1 && oldDamageBarTarget != "" && oldOverBarTarget != "") {
     bar = bar >= 1 ? bar : 1;
-    let newDamage = eval(inputValue + currentDamage) >= maxHealth ? maxHealth : eval(inputValue + currentDamage);
+    let newDamage = Math.min(inputValue + (Number(currentDamage) || 0), maxHealth);
     let newModifier = Math.floor(inputValue / threshold) + currentModifier;
 
     if (announce && actor.type === "character") {
@@ -349,6 +365,7 @@ registerCard("damageCard", {
   render: renderDamageCard,
   mutations: {
     rolled: (state, { data }) => ({ ...state, data }),
+    outcomes: (state, { targets }) => state.data ? state : { ...state, targets: state.targets.map(target => targets.find(entry => entry.uuid === target.uuid) ?? target) },
     applied: (state, { lines, checks = [] }) => ({ ...state, lines, checks: [...(state.checks ?? []), ...checks] }),
     checkRolled: (state, { id }) => ({ ...state, checks: (state.checks ?? []).map(entry => entry.id === id ? { ...entry, rolled: true } : entry) }),
     checksResolved: (state, { ids }) => ({ ...state, checks: (state.checks ?? []).map(entry => ids.includes(entry.id) ? { ...entry, rolled: true } : entry) })
@@ -356,8 +373,8 @@ registerCard("damageCard", {
 });
 
 /**
- * Draws a damage card: before the roll, the targets' outcomes and the button to roll; after it,
- * the roll, what each target took and the checks the weapon asks of them.
+ * Draws a damage card: before the roll, the targets' outcomes and, while one of them is struck, the
+ * button to roll; after it, the roll, what each target took and the checks the weapon asks of them.
  * @param {Object} state - The card's damageCard flag
  * @returns {Promise<String>} The markup
  */
@@ -366,6 +383,7 @@ export function renderDamageCard(state) {
   return foundry.applications.handlebars.renderTemplate(DAMAGE_READY_TEMPLATE, {
     headline: game.i18n.format("ep2e.chat.attack.damageReady", { weapon: state.weaponName }),
     actorUuid: state.actorUuid,
+    struck: (state.targets ?? []).some(target => target.outcome !== "none"),
     targets: (state.targets ?? []).map(target => ({ ...target, outcomeLabel: outcomeLabel(target.outcome) }))
   });
 }
@@ -408,9 +426,6 @@ export function detectWeaponAttack(context) {
     targets,
     area: isConeWeapon(selected.weapon),
     suppressive: context.options?.attackMode === "suppressive",
-    within: targets > 1 ? 1 : null,
-    labelKey: "ep2e.chat.attack.chooseTarget",
-    cursor: context.rolledFrom === "ccWeapon" ? MELEE_CURSOR : {},
     payload: {
       armorUsed: attackArmorUsed(selected.weapon, selected.weaponMode || "1"),
       armorPiercing: !!selected.weaponTraits?.additionalEffects?.armorPiercing?.value
@@ -463,8 +478,6 @@ export function detectThrow(context) {
     targets: blast ? ANY_TARGETS : 1,
     area: !!blast,
     ...(blast ? { blast } : {}),
-    labelKey: "ep2e.chat.attack.chooseTarget",
-    cursor: {},
     payload: {
       armorUsed: armorUsed === "energy" || armorUsed === "kinetic" ? armorUsed : "none",
       armorPiercing: !!selected.weaponTraits?.additionalEffects?.armorPiercing?.value
@@ -492,8 +505,9 @@ export async function noteDefence(attack, target, outcome, { kind = "dodge", byP
 /**
  * Notes a defence on the attack card, and once every target has defended and one was struck,
  * posts the damage card after them - for an attack without damage whose hit asks for checks, at
- * once as the card saying so, with the checks on it. Defences settled together are noted one after another, so
- * the card is posted once.
+ * once as the card saying so, with the checks on it. A defence that changes after that, by a pool
+ * point, still counts on the damage card until the damage is rolled. Defences settled together are
+ * noted one after another, so the card is posted once.
  * @param {ChatMessage} card - The attack card
  * @param {String} uuid - The target
  * @param {String} outcome - "hit", "half" or "none"
@@ -507,12 +521,14 @@ export function settleAttackDefence(card, uuid, outcome, kind = "dodge") {
     const attack = card.getFlag("eclipsephase", "roll")?.targetedAttack;
     if (attack?.suppressive) {
       const target = (state.targets ?? []).find(entry => entry.uuid === uuid);
-      if (!target || target.outcome === "none" || target.damageOffered) return null;
+      if (target?.damageOffered) return updateOpenDamage(card, [target]);
+      if (!target || target.outcome === "none") return null;
       await updateCard(card, "taskCard", "targetDamageOffered", { uuid });
       return postDamageCard(card, [target]);
     }
     const settled = (state.targets ?? []).length && state.targets.every(target => target.outcome);
     if (settled && attack?.blast && (attack.noDamage || state.targets.every(target => target.outcome === "none"))) await clearBlast(attack);
+    if (state.damageOffered) return updateOpenDamage(card, state.targets);
     if (!damageReady(state) || attack?.effect !== "damage" || (attack.noDamage && !attack.checks?.length)) return null;
     await updateCard(card, "taskCard", "damageOffered");
     const posted = await postDamageCard(card, state.targets);
@@ -520,6 +536,21 @@ export function settleAttackDefence(card, uuid, outcome, kind = "dodge") {
     return posted;
   };
   return inOrder(`settle:${card.id}`, settle);
+}
+
+/**
+ * Brings an attack's damage card, while its damage is not rolled, up to how its targets defended.
+ * @param {ChatMessage} card - The attack card
+ * @param {Object[]} targets - The targets, with their outcomes as they stand now
+ * @returns {Promise<null>} Resolves once the card is redrawn; no new card is posted
+ */
+async function updateOpenDamage(card, targets) {
+  const open = Array.from(game.messages ?? []).filter(message => {
+    const state = message.getFlag?.("eclipsephase", "damageCard");
+    return state?.attackMessageId === card.id && !state.data && state.targets.some(target => targets.some(entry => entry.uuid === target.uuid));
+  });
+  for (const message of open) await updateCard(message, "damageCard", "outcomes", { targets });
+  return null;
 }
 
 /**
@@ -692,7 +723,7 @@ export async function rollAttackDamage(card) {
     await updateCard(card, "damageCard", "rolled", { data: storable(shown) });
 
     const total = Number(shown.total) || 0;
-    const request = { cardId: card.id, total, armorUsed: attack.payload?.armorUsed ?? "kinetic", armorPiercing: attack.payload?.armorPiercing === true, damageTarget: attack.payload?.damageTarget ?? "physical", falloffFrom: Number(attack.blast?.falloffFrom) || 0, reduction: Number(attack.blast?.reduction) || 0, dose: attack.dose ?? null, strike: strikeOf(attack), noDamage: !damage.roll, targets: state.targets };
+    const request = { cardId: card.id, total, armorUsed: attack.payload?.armorUsed ?? "kinetic", armorPiercing: attack.payload?.armorPiercing === true, damageTarget: attack.payload?.damageTarget ?? "physical", falloffFrom: Number(attack.blast?.falloffFrom) || 0, reduction: Number(attack.blast?.reduction) || 0, dose: attack.dose ?? null, strike: strikeOf(attack), noDamage: !damage.roll, targets: card.getFlag("eclipsephase", "damageCard").targets };
     if (game.user.isGM) await applyAttackDamage(request);
     else relayToActiveGM("applyAttackDamage", request);
     await clearBlast(attack);
@@ -1017,7 +1048,7 @@ function settleInTurn(actor, effect, source) {
  * no token's actor is built just to be looked at.
  * @returns {TokenDocument[]} The tokens
  */
-function tokensWithOwnEffects() {
+export function tokensWithOwnEffects() {
   return Array.from(game.scenes ?? [])
     .flatMap(scene => Array.from(scene.tokens ?? []))
     .filter(token => !token.actorLink && (token._source?.delta?.effects?.length ?? 0) > 0);

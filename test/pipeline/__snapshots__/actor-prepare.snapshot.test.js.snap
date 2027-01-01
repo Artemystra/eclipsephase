@@ -24,7 +24,6 @@ Object {
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
-    "puppetSocked": Array [],
     "rangedEquipped": true,
     "skinSealed": false,
     "toxinFilters": false,
@@ -88,7 +87,6 @@ Object {
   "biography": "",
   "bodies": Object {
     "activeMorph": "morph1",
-    "allMorphs": Array [],
     "morph1": Object {
       "templates": Array [
         "morph",
@@ -128,7 +126,6 @@ Object {
   "currentStatus": Array [],
   "editAll": false,
   "ego": Object {
-    "age": "",
     "egoFlex": null,
     "gender": "",
     "idSelected": "id1",
@@ -200,8 +197,6 @@ Object {
   "muse": Object {
     "description": null,
     "img": "systems/eclipsephase/resources/img/anObjectificationByMichaelSilverRIP.jpg",
-    "knowledgeskillname": null,
-    "knowledgeskillvalue": null,
     "name": null,
     "skills": Object {
       "skill1": Object {
@@ -318,7 +313,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -333,7 +328,6 @@ Object {
     "infection": 0,
     "minimumInfection": 0,
     "name": "",
-    "strainType": 0,
   },
   "rest": Object {
     "long": false,
@@ -755,7 +749,6 @@ Object {
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
-    "puppetSocked": Array [],
     "rangedEquipped": false,
     "skinSealed": false,
     "toxinFilters": false,
@@ -819,7 +812,6 @@ Object {
   "biography": "",
   "bodies": Object {
     "activeMorph": "morph1",
-    "allMorphs": Array [],
     "morph1": Object {
       "templates": Array [
         "morph",
@@ -859,7 +851,6 @@ Object {
   "currentStatus": Array [],
   "editAll": false,
   "ego": Object {
-    "age": "",
     "egoFlex": null,
     "gender": "",
     "idSelected": "id1",
@@ -931,8 +922,6 @@ Object {
   "muse": Object {
     "description": null,
     "img": "systems/eclipsephase/resources/img/anObjectificationByMichaelSilverRIP.jpg",
-    "knowledgeskillname": null,
-    "knowledgeskillvalue": null,
     "name": null,
     "skills": Object {
       "skill1": Object {
@@ -1049,7 +1038,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -1487,7 +1476,6 @@ Object {
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
-    "puppetSocked": Array [],
     "rangedEquipped": false,
     "skinSealed": false,
     "toxinFilters": false,
@@ -1551,7 +1539,6 @@ Object {
   "biography": "",
   "bodies": Object {
     "activeMorph": "morph1",
-    "allMorphs": Array [],
     "morph1": Object {
       "templates": Array [
         "morph",
@@ -1591,7 +1578,6 @@ Object {
   "currentStatus": Array [],
   "editAll": false,
   "ego": Object {
-    "age": "",
     "egoFlex": null,
     "gender": "",
     "idSelected": "id1",
@@ -1663,8 +1649,6 @@ Object {
   "muse": Object {
     "description": null,
     "img": "systems/eclipsephase/resources/img/anObjectificationByMichaelSilverRIP.jpg",
-    "knowledgeskillname": null,
-    "knowledgeskillvalue": null,
     "name": null,
     "skills": Object {
       "skill1": Object {
@@ -1781,7 +1765,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -1796,7 +1780,6 @@ Object {
     "infection": 0,
     "minimumInfection": 0,
     "name": "",
-    "strainType": 0,
   },
   "rest": Object {
     "long": false,
@@ -2218,7 +2201,6 @@ Object {
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
-    "puppetSocked": Array [],
     "rangedEquipped": false,
     "skinSealed": false,
     "toxinFilters": false,
@@ -2282,7 +2264,6 @@ Object {
   "biography": "",
   "bodies": Object {
     "activeMorph": "morph1",
-    "allMorphs": Array [],
     "morph1": Object {
       "templates": Array [
         "morph",
@@ -2322,7 +2303,6 @@ Object {
   "currentStatus": Array [],
   "editAll": false,
   "ego": Object {
-    "age": "",
     "egoFlex": null,
     "gender": "",
     "idSelected": "id1",
@@ -2394,8 +2374,6 @@ Object {
   "muse": Object {
     "description": null,
     "img": "systems/eclipsephase/resources/img/anObjectificationByMichaelSilverRIP.jpg",
-    "knowledgeskillname": null,
-    "knowledgeskillvalue": null,
     "name": null,
     "skills": Object {
       "skill1": Object {
@@ -2512,7 +2490,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -2527,7 +2505,6 @@ Object {
     "infection": 0,
     "minimumInfection": 0,
     "name": "",
-    "strainType": 0,
   },
   "rest": Object {
     "long": false,
@@ -2949,7 +2926,6 @@ Object {
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
-    "puppetSocked": Array [],
     "rangedEquipped": false,
     "skinSealed": false,
     "toxinFilters": false,
@@ -3013,7 +2989,6 @@ Object {
   "biography": "",
   "bodies": Object {
     "activeMorph": "morph1",
-    "allMorphs": Array [],
     "morph1": Object {
       "templates": Array [
         "morph",
@@ -3053,7 +3028,6 @@ Object {
   "currentStatus": Array [],
   "editAll": false,
   "ego": Object {
-    "age": "",
     "egoFlex": null,
     "gender": "",
     "idSelected": "id1",
@@ -3125,8 +3099,6 @@ Object {
   "muse": Object {
     "description": null,
     "img": "systems/eclipsephase/resources/img/anObjectificationByMichaelSilverRIP.jpg",
-    "knowledgeskillname": null,
-    "knowledgeskillvalue": null,
     "name": null,
     "skills": Object {
       "skill1": Object {
@@ -3243,7 +3215,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -3680,7 +3652,6 @@ Object {
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
-    "puppetSocked": Array [],
     "rangedEquipped": true,
     "skinSealed": false,
     "toxinFilters": false,
@@ -3744,7 +3715,6 @@ Object {
   "biography": "",
   "bodies": Object {
     "activeMorph": "morph1",
-    "allMorphs": Array [],
     "morph1": Object {
       "templates": Array [
         "morph",
@@ -3784,7 +3754,6 @@ Object {
   "currentStatus": Array [],
   "editAll": false,
   "ego": Object {
-    "age": "",
     "egoFlex": null,
     "gender": "",
     "idSelected": "id1",
@@ -3856,8 +3825,6 @@ Object {
   "muse": Object {
     "description": null,
     "img": "systems/eclipsephase/resources/img/anObjectificationByMichaelSilverRIP.jpg",
-    "knowledgeskillname": null,
-    "knowledgeskillvalue": null,
     "name": null,
     "skills": Object {
       "skill1": Object {
@@ -3974,7 +3941,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -3989,7 +3956,6 @@ Object {
     "infection": 0,
     "minimumInfection": 0,
     "name": "",
-    "strainType": 0,
   },
   "rest": Object {
     "long": false,
@@ -4411,7 +4377,6 @@ Object {
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
-    "puppetSocked": Array [],
     "rangedEquipped": false,
     "skinSealed": false,
     "toxinFilters": false,
@@ -4488,7 +4453,6 @@ Object {
   "currentStatus": Array [],
   "editAll": false,
   "ego": Object {
-    "age": "",
     "egoFlex": null,
     "gender": "",
     "idSelected": "id1",
@@ -4592,7 +4556,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -4605,7 +4569,6 @@ Object {
     "description": "",
     "infection": 0,
     "name": "",
-    "strainType": 0,
   },
   "rezPoints": Object {
     "display": 0,
@@ -5025,7 +4988,6 @@ Object {
     "painTolerance": 0,
     "psiChiBoosted": false,
     "psiGammaBoosted": false,
-    "puppetSocked": Array [],
     "rangedEquipped": false,
     "skinSealed": false,
     "toxinFilters": false,
@@ -5102,7 +5064,6 @@ Object {
   "currentStatus": Array [],
   "editAll": false,
   "ego": Object {
-    "age": "",
     "egoFlex": null,
     "gender": "",
     "idSelected": "id1",
@@ -5211,7 +5172,7 @@ Object {
     "update": Object {
       "flex": null,
       "insight": null,
-      "mod": NaN,
+      "mod": 0,
       "moxie": null,
       "vigor": null,
     },
@@ -5226,7 +5187,6 @@ Object {
     "infection": 0,
     "minimumInfection": 0,
     "name": "",
-    "strainType": 0,
   },
   "rezPoints": Object {
     "display": 0,

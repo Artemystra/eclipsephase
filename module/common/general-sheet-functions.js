@@ -1102,7 +1102,6 @@ export function raiseLentSkill(actor, item) {
   item.lentBy = lent?.source ?? HELPER.lenderOf(actor, item);
   if (!lent) return;
   item.roll = lent.value;
-  item.specroll = lent.value + 10;
 }
 
 /**
@@ -1591,7 +1590,8 @@ export function buildRollContext(outputData, actorWhole, options, itemData){
       flexPoolValue: Number(pool.flexPoolValue) || 0,
       updatePoolPath: pool.updatePoolPath ?? "",
       updateFlexPath: pool.updateFlexPath ?? "",
-      poolType: pool.poolType ?? ""
+      poolType: pool.poolType ?? "",
+      ...(pool.egoFlexFor ? { egoFlexFor: pool.egoFlexFor } : {})
     },
     alternatives: {
       usageType: choice.swap ? "swapped" : choice.upgrade ? "upgraded" : choice.mitigate ? "mitigated" : "",
@@ -1825,6 +1825,15 @@ function fieldsNamed(root, { tag, name, item }) {
 }
 
 /**
+ * The names of the fields on an actor sheet that belong to an item of the actor.
+ * @param {HTMLElement} form - The sheet's form
+ * @returns {Set<String>} The names
+ */
+export function itemFieldNames(form) {
+  return new Set(Array.from(form.querySelectorAll(".sheet-inline-edit[name], [data-item-id][data-path][name]"), field => field.getAttribute("name")));
+}
+
+/**
  * The field the user is in, described so that it can be found again once the sheet is drawn anew.
  * A browser reports a change when it loses a field somebody is typing in, so the old field is
  * silenced: what stands in it is not finished.
@@ -1966,6 +1975,7 @@ export function addDragSupport(sheet, handle) {
  * and native minimize would hide the custom title bar along with the rest
  * of the window content). Visual collapse is handled by the .ep-minimized
  * CSS rules in css/eclipsephase.css.
+ * Opening the sheet again brings it back too, as Foundry then asks it to maximize.
  * Only wired once — subsequent calls are no-ops via a data attribute guard.
  * @param {ApplicationV2} sheet - The sheet instance
  * @param {HTMLElement} handle - The element to use as double-click target
@@ -1982,25 +1992,8 @@ export function addMinimizeSupport(sheet, handle) {
     const element = sheet.element;
     if (!element || sheet._epMinimizeAnimating) return;
 
-    if (element.classList.contains("ep-minimized")) {
-      // Restore: remove the class, then wait for the max-width/max-height
-      // transition to finish before reapplying the stashed size.
-      // setPosition() clamps width/height against getComputedStyle()'s
-      // maxWidth/maxHeight, and while the transition is still running those
-      // compute to the collapsed values, so calling it synchronously would
-      // clamp the frame right back down to the minimized size. Core's own
-      // maximize() awaits the transition the same way before repositioning.
-      sheet._epMinimizeAnimating = true;
-      element.classList.remove("ep-minimized");
-      await sheet._awaitTransition(element, 1000);
-      sheet._epMinimizeAnimating = false;
-      if (sheet._epPriorSize && sheet.rendered) {
-        sheet.setPosition({
-          width: sheet._epPriorSize.width,
-          height: sheet._epPriorSize.height
-        });
-      }
-    } else {
+    if (element.classList.contains("ep-minimized")) await restoreSheet(sheet);
+    else {
       // Minimize: stash the current size on the long-lived sheet instance
       // (survives re-renders, unlike DOM dataset attributes)
       sheet._epPriorSize = {
@@ -2010,6 +2003,36 @@ export function addMinimizeSupport(sheet, handle) {
       element.classList.add("ep-minimized");
     }
   });
+
+  if (sheet._epMaximizes) return;
+  sheet._epMaximizes = true;
+  const maximize = sheet.maximize;
+  sheet.maximize = async () => {
+    await restoreSheet(sheet);
+    return maximize.call(sheet);
+  };
+}
+
+/**
+ * Brings a sheet back that was minimized by a double-click on its title bar. The old size is set
+ * only once the collapse's transition is through: until then the collapsed maximum size is what the
+ * browser reports, and setPosition() would clamp the sheet to it.
+ * @param {ApplicationV2} sheet - The sheet instance
+ * @returns {Promise<void>} Resolves once it has its size back, at once when it is not minimized
+ */
+async function restoreSheet(sheet) {
+  const element = sheet.element;
+  if (!element?.classList.contains("ep-minimized") || sheet._epMinimizeAnimating) return;
+  sheet._epMinimizeAnimating = true;
+  element.classList.remove("ep-minimized");
+  await sheet._awaitTransition(element, 1000);
+  sheet._epMinimizeAnimating = false;
+  if (sheet._epPriorSize && sheet.rendered) {
+    sheet.setPosition({
+      width: sheet._epPriorSize.width,
+      height: sheet._epPriorSize.height
+    });
+  }
 }
 
 // The item types carried as a stack rather than as one object per instance: each holds a quantity
@@ -2099,6 +2122,9 @@ export async function transferItemBetweenActors({
     if (item.type === "drug") rest["system.usagesUsed"] = 0;
     await item.update(rest);
   }
+
+  const bought = !CONFIG.Actor.documentClass.MANAGED_TYPES.includes(sourceActor.type);
+  if (bought && ["morph", "vehicle"].includes(createdOrUpdated?.type)) await MORPH.fitOutBoughtBody(targetActor, createdOrUpdated);
 
   if (received !== undefined) announceItemReceived(targetActor, sourceActor, itemData.name, giverId);
   return createdOrUpdated;

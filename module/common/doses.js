@@ -2,9 +2,9 @@ import { drugVector, doseOnset, dosesRemaining, isAmmoPack, consumeDose, parseAd
 import { durationRunOut, isTimedSpan, SECONDS_PER } from "./time.js";
 import { diceFormula, actorAudience, postCard, CARD_TEMPLATE, selectedTokenActor, pickActorFromList, timedEffectData, deleteRunOutEffects, cloneCompendiumItem, findCompendiumItem } from "./general-sheet-functions.js";
 import { SYSTEM_SOCKET, registerSocketActions, relayToActiveGM, runOrRelay, isActiveGM, madeHere, takeBackLent, GRANTED_BY_FLAG } from "./general-helper-functions.js";
-import { RollCheck, rollToChat, WEAPON_DAMAGE_OUTPUT, TaskRollModifier, signed, DEFAULT_ROLL } from "../rolls/dice.js";
+import { RollCheck, rollToChat, TaskRollModifier, signed, DEFAULT_ROLL } from "../rolls/dice.js";
 import { settleOnRoll, postCheckCard, requestCardCheck, modifiersOnRoll, registerCheckCard } from "../rolls/cards.js";
-import { GLOBAL_MOD_KEY } from "../rolls/modifiers.js";
+import { GLOBAL_MOD_KEY } from "../config.js";
 import { sleevedNervousSystem, chainHasWareMarker, CYBERBRAIN_MARKER, getBodyBindingInfo, sealedAgainst } from "./morp-functions.js";
 import { neededTierTrait, ownsOtherFamily, findTrait } from "./sleight-prerequisite.js";
 import { chemicalDoses, attackTargetCount } from "./weapon-functions.js";
@@ -13,7 +13,7 @@ import { registerAttackEffect } from "../rolls/attacks.js";
 import { conditionEntry } from "./conditions.js";
 import { pickTokensOnCanvas } from "./targeting.js";
 import { damageFormula } from "../rolls/damage-formula.js";
-import { applyDamage, damageLine, appendDamageLines, intervalSeconds, effectSeconds, elapsedSeconds, damageTicksDue, dealTickDamage, inheritedCopy, registerOverTimeSource, registerOverTimeTicks, settleEffectOverTime } from "../rolls/damage.js";
+import { rollHarm, intervalSeconds, effectSeconds, elapsedSeconds, damageTicksDue, dealTickDamage, inheritedCopy, registerOverTimeSource, registerOverTimeTicks, settleEffectOverTime } from "../rolls/damage.js";
 
 for (const key of ["doseCheck", "doseFilter", "addictionCheck"]) registerCheckCard(key);
 registerCard("doseOffer", { render: renderOfferCard, mutations: { claim: (state, { usedBy, addiction }) => ({ ...state, usedBy, addiction }) } });
@@ -207,23 +207,6 @@ function renderWearOffCard(state) {
 }
 
 /**
- * Rolls the harm a drug does - stress or damage - through the system's roll output, so the 3D dice
- * play before the result shows, and applies it through the ordinary damage path, trauma and wounds
- * included.
- * @param {Actor} actor - The actor harmed
- * @param {Object} harm - formula, target ("mental" or "physical") and copy, the card's localized line
- * @returns {Promise<Number>} The stress or damage taken
- */
-export async function rollDrugHarm(actor, { formula, target, copy }) {
-  const roll = await new Roll(formula).evaluate();
-  const output = { type: "defaultDamage", copy, rollTitle: "ep2e.roll.announce.total" };
-  const posted = await rollToChat(null, output, WEAPON_DAMAGE_OUTPUT, roll, actor.name, actorAudience(actor), false, "rollOutput");
-  const result = await applyDamage(actor, roll.total, { target });
-  await appendDamageLines(posted, [damageLine(actor, result, target)]);
-  return roll.total;
-}
-
-/**
  * Rolls the stress a drug leaves behind as it wears off and applies it. The card loses its button.
  * Runs where the card may be changed - its author or a GM - so the stress is rolled once.
  * @param {ChatMessage} message - The wear-off card
@@ -236,7 +219,7 @@ export async function rollWearOffStress(message) {
   if (!actor) return null;
 
   await updateCard(message, "wearOff", "merge", { rolled: true });
-  return rollDrugHarm(actor, { formula: wearOff.sv, target: "mental", copy: game.i18n.format("ep2e.chat.dose.wearOffFlavor", { name: wearOff.name }) });
+  return rollHarm(actor, { formula: wearOff.sv, target: "mental", copy: game.i18n.format("ep2e.chat.dose.wearOffFlavor", { name: wearOff.name }) });
 }
 
 /**
@@ -584,13 +567,13 @@ export async function forceDose(actor, item, systemOptions = {}) {
     key: "melee",
     type: "skill",
     rollvalue: actor.system.skillsVig?.melee?.roll ?? 0,
+    specname: actor.system.skillsVig?.melee?.specname ?? "",
     pooltype: "Vigor",
     contextFlags: {
       targetedAttack: {
         effect: "dose",
         targets: 1,
         area: false,
-        labelKey: "ep2e.chat.attack.applyDose",
         weaponName: item.name,
         effectInfo: { label: game.i18n.localize("ep2e.chat.defence.doseInfo"), text: item.name, uuid: item.uuid },
         cursor: DOSE_CURSOR,
@@ -726,7 +709,7 @@ export function registerChemicalAttacks() {
       const payload = weaponPayload(context.actor, context.weapon?.weapon);
       const effectInfo = payload ? { label: game.i18n.localize("ep2e.chat.defence.payloadLabel"), text: payload.name, uuid: payload.data?.origin ?? "" } : null;
       const targets = attackTargetCount(context.weapon?.weapon, context.options ?? {});
-      return { targets, area: false, within: targets > 1 ? 1 : null, payload, labelKey: "ep2e.chat.attack.applyDose", ...(effectInfo ? { effectInfo } : {}) };
+      return { targets, area: false, payload, ...(effectInfo ? { effectInfo } : {}) };
     },
     ready(attack) {
       if (attack.payload?.data) return true;
@@ -1001,7 +984,7 @@ async function applyFailure(actor, effect, dose) {
 async function applySuccess(actor, effect, dose) {
   const penalty = Number(dose.useCheck.successPsiPenalty) || 0;
   if (!penalty) return;
-  await effect.update({ "flags.eclipsephase.dose.blocksPsi": false, "flags.eclipsephase.dose.psiPenalty": penalty });
+  await effect.update({ "flags.eclipsephase.dose.psiPenalty": penalty });
 }
 
 /**
@@ -1009,12 +992,13 @@ async function applySuccess(actor, effect, dose) {
  * the player's to roll from its card and is not undone here.
  * @param {Actor} actor - The actor the dose is on
  * @param {ActiveEffect} effect - The running dose
+ * @param {Object} dose - Its flag
  * @returns {Promise<void>} Resolves once undone
  */
-async function undoFailure(actor, effect) {
+async function undoFailure(actor, effect, dose) {
   const incapacitations = Array.from(actor.effects).filter(entry => entry.getFlag?.("eclipsephase", "incapacitatedBy") === effect.id);
   if (incapacitations.length) await actor.deleteEmbeddedDocuments("ActiveEffect", incapacitations.map(entry => entry.id));
-  await effect.update({ "flags.eclipsephase.dose.blocksPsi": false });
+  if (dose.useCheck.failure === "blocksPsi") await effect.update({ "flags.eclipsephase.dose.blocksPsi": false });
 }
 
 /**
@@ -1030,7 +1014,7 @@ export async function settleUseCheck(check, passed) {
   const outcome = passed ? "passed" : "failed";
   if (dose.checkOutcome === outcome || dose.checkOutcome === "passed") return null;
 
-  if (dose.checkOutcome === "failed" && passed) await undoFailure(actor, effect);
+  if (dose.checkOutcome === "failed" && passed) await undoFailure(actor, effect, dose);
   await effect.update({ "flags.eclipsephase.dose.checkOutcome": outcome });
   const current = effect.getFlag("eclipsephase", "dose");
   if (passed) await applySuccess(actor, effect, current);
@@ -1063,7 +1047,7 @@ export async function rollDoseHarm(message) {
 
   await message.update({ "flags.eclipsephase.doseHarm.rolled": true });
   const copy = game.i18n.format(check.harm === "damage" ? "ep2e.chat.dose.damageFlavor" : "ep2e.chat.dose.panicFlavor", { name: check.name });
-  return rollDrugHarm(actor, { formula: check.formula, target: check.harm === "damage" ? "physical" : "mental", copy });
+  return rollHarm(actor, { formula: check.formula, target: check.harm === "damage" ? "physical" : "mental", copy });
 }
 
 /**
@@ -1944,16 +1928,6 @@ export function addictionOf(actor, name, kind) {
     return { item, level: match[1].length };
   }
   return null;
-}
-
-/**
- * Whether the actor already has an addiction to this drug, at any level.
- * @param {Actor} actor - The actor
- * @param {String} name - The drug's name
- * @returns {Boolean} True when one is on the sheet
- */
-export function addictedTo(actor, name) {
-  return !!(addictionOf(actor, name, "mental") || addictionOf(actor, name, "physical"));
 }
 
 /**

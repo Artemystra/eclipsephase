@@ -1,13 +1,11 @@
 import EPtimePanel from "./apps/time-panel.js";
-import { fullPoolsUpdate, rechargesBackUpdate } from "./common/recharge.js";
+import { giveRechargesBack } from "./common/recharge.js";
 
 const CONTROL = "eclipsephase";
 
 const ICON = "ep-menu ep-menu-icon";
 
 const DIALOG = "systems/eclipsephase/templates/menu/menu-list-dialog.html";
-
-const TEMPORARY_IGNORES = ["Temp Ignore Trauma", "Temp Ignore Wound"];
 
 let previousControl = "tokens";
 
@@ -117,10 +115,7 @@ async function chooseCharacters(menuType, title, choices) {
 export async function restoreRecharges(ids, { pools = false } = {}) {
   for (const id of ids) {
     const actor = game.actors.get(id);
-    if (!actor) continue;
-    await actor.update({ ...rechargesBackUpdate(), ...(pools ? fullPoolsUpdate(actor) : {}) });
-    const ignores = actor.effects.filter(effect => TEMPORARY_IGNORES.includes(effect.name)).map(effect => effect.id);
-    if (ignores.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ignores);
+    if (actor) await giveRechargesBack(actor, { pools });
   }
 }
 

@@ -165,6 +165,7 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       context.sleightConditions = { none: "ep2e.item.aspect.table.landingRule.select", ...Object.fromEntries(SLEIGHT_CONDITIONS.map(id => [id, id === "impaired" ? "ep2e.item.aspect.table.condition.impaired" : `ep2e.conditions.${id}.name`])) };
     }
     context.editable = this.isEditable;
+    context.onThreat = item.actor?.type === "goon";
     if (EPitemSheet.ROLL_OPTION_TYPES.includes(item.type)) {
       context.rollOptionRows = rollOptionRows(item.system.rollOptions, this.isEditable);
       context.showRollOptions = context.rollOptionRows.length > 0;
@@ -221,11 +222,12 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     }
 
     if (item.type === "morph" || item.type === "vehicle") {
+      const loading = game.i18n.localize("ep2e.item.general.loading");
       context.itemList = CONFIG.compendiumList ?? {
-        ware: { none: "Calculating..." },
-        flaw: { none: "Calculating..." },
-        trait: { none: "Calculating..." },
-        frame: { none: "Calculating..." }
+        ware: { none: loading },
+        flaw: { none: loading },
+        trait: { none: loading },
+        frame: { none: loading }
       };
       // Enhancement slots (system.ware/traits/flaws/movement) aren't schema-bound to a fixed count -
       // only show enough to always have one free slot (minimum 3), growing as they fill up. A slot
@@ -567,24 +569,7 @@ async _onRender(context, options) {
   if (item.type === "vehicle") {
     this._activateVehicleListeners(html, item);
   }
-
-  html.querySelectorAll(".reveal").forEach(element => {
-    element.addEventListener("mouseover", this._onToggleReveal.bind(this));
-    element.addEventListener("mouseout", this._onToggleReveal.bind(this));
-  });
 }
-
-  _onToggleReveal(event) {
-    const reveals = event.currentTarget.getElementsByClassName("info");
-    for (const value of reveals) {
-      value.classList.toggle("icon-hidden");
-    }
-
-    const revealer = event.currentTarget.getElementsByClassName("toggle");
-    for (const value of revealer) {
-      value.classList.toggle("noShow");
-    }
-  }
 
   _activateVehicleListeners(html, item) {
     html.querySelectorAll(".autoBot").forEach(element => {
@@ -592,14 +577,14 @@ async _onRender(context, options) {
     });
   }
 
+  /**
+   * Fills a vehicle's AI skills with those of a standard bot AI, asking for its kind unless Shift is held.
+   * @param {Event} event - The click
+   * @returns {Promise<void>}
+   */
   async _onAutoBot(event) {
     const askForOptions = event.shiftKey;
-    const element = event.currentTarget;
-    const dataset = element.dataset;
-    const itemID = dataset.id;
-    const itemName = dataset.name;
-
-    const targetItem = await ownerCheck(itemID);
+    const itemName = this.item.name;
 
     const popUpTitle = game.i18n.localize("ep2e.actorSheet.dialogHeadline.confirmationNeeded");
     const popUpHeadline = game.i18n.localize("ep2e.actorSheet.button.confirm");
@@ -620,7 +605,7 @@ async _onRender(context, options) {
         itemType = game.i18n.localize("ep2e.item.vehicle.skillFieldDefault");
       }
     } else {
-      itemType = game.i18n.localize("ep2e.item.vehicle.table.habitat.none");
+      itemType = game.i18n.localize("ep2e.item.vehicle.skillFieldDefault");
     }
 
     const hardware = game.i18n.localize("ep2e.item.additionalSkill.table.defaultHardwareLabel") + itemType;
@@ -660,19 +645,7 @@ async _onRender(context, options) {
       "system.skills.9.value": 80
     };
 
-    if (targetItem.isOwned) {
-      const actorWhole = this.item?.parent;
-      if (!actorWhole) return;
-
-      autoBotUpdate._id = itemID;
-      await actorWhole.updateEmbeddedDocuments("Item", [autoBotUpdate]);
-    } 
-    else {
-      const itemWhole = game.items.get(itemID);
-      if (!itemWhole) return;
-
-      await itemWhole.update(autoBotUpdate);
-    }
+    await this.item.update(autoBotUpdate);
   }
 }
 
@@ -720,15 +693,4 @@ function _autoBotResults(form) {
     confirm: true,
     type: form?.type?.value ?? "none"
   };
-}
-
-async function ownerCheck(itemID) {
-  for (const character of game.actors) {
-    for (const item of character.items) {
-      if (item.id === itemID) {
-        return { isOwned: true };
-      }
-    }
-  }
-  return { isOwned: false };
 }

@@ -46,6 +46,27 @@ describe("expiry and the body rules together", () => {
   });
 });
 
+describe("a body's own effects", () => {
+  const BODIES = [
+    { _id: "home", name: "Splicer", type: "morph", system: {}, effects: [{ name: "Home", changes: CHANGE }] },
+    { _id: "spare", name: "Fury", type: "morph", system: {}, effects: [{ name: "Spare", changes: CHANGE }] },
+    { _id: "bot", name: "Guardian", type: "vehicle", system: {}, effects: [{ name: "Bot", changes: CHANGE }] }
+  ];
+  const applying = actor => ["home", "spare", "bot"].filter(id => !actor.items.get(id).effects[0].isSuppressed);
+
+  test("help only while the ego is sleeved in that body", async () => {
+    const actor = makeActor({ type: "character", system: { activeMorph: "home" }, items: BODIES });
+    expect(applying(actor)).toEqual(["home"]);
+
+    await actor.update({ "system.activeMorph": "spare" });
+    expect(applying(actor)).toEqual(["spare"]);
+  });
+
+  test("an NPC has those of the body it acts in, a vehicle as well, not of the one beside it", () => {
+    expect(applying(makeActor({ type: "npc", system: { activeMorph: "bot" }, items: BODIES }))).toEqual(["bot"]);
+  });
+});
+
 describe("a drug's own effects", () => {
   test.each([true, false])("they never apply from the item, at hand or not (active: %s)", active => {
     const actor = makeActor({

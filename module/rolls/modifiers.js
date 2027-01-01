@@ -1,3 +1,4 @@
+import { GLOBAL_MOD_KEY, PHYSICAL_MOD_KEY, MENTAL_MOD_KEY } from "../config.js";
 import { signed } from "./dice.js";
 import { boundToActiveBody, strainSubstrate } from "../common/morp-functions.js";
 import { isChecked, escapeText } from "../common/general-sheet-functions.js";
@@ -262,9 +263,7 @@ export function replacedDrugs(chosen) {
   return new Set(chosen.filter(entry => entry.option.replacesGlobal).map(entry => entry.drug));
 }
 
-export const GLOBAL_MOD_KEY = "system.mods.globalMod";
-export const PHYSICAL_MOD_KEY = "system.mods.physicalMod";
-export const MENTAL_MOD_KEY = "system.mods.mentalMod";
+
 
 // Rolls by Reflexes or Somatics are physical actions, all others mental (Core p.34: Vigor is linked
 // to physical efforts, Reflexes and Somatics; Insight and Moxie to the rest).
@@ -299,14 +298,26 @@ export function scopeModKey(scope) {
 /**
  * The number a modifier value stands for. Foundry hands a change on a field without a default
  * through as written, so two string changes can arrive concatenated, "-20-20"; every signed number
- * in it counts.
+ * in it counts. A sign may stand apart from its number, or be typed as a typographic minus.
  * @param {Number|String|null} value - The value as stored or as an effect change carries it
  * @returns {Number} The modifier, 0 when there is none
  */
 export function modifierValue(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  const parts = String(value ?? "").match(/[+-]?\d+(?:\.\d+)?/g) ?? [];
+  const parts = String(value ?? "").replace(/[\u2212\u2013]/g, "-").replace(/([+-])\s+/g, "$1").match(/[+-]?\d+(?:\.\d+)?/g) ?? [];
   return parts.reduce((sum, part) => sum + Number(part), 0);
+}
+
+/**
+ * A modifier together with the part of it a chi sleight brings, which a push multiplies.
+ * @param {Number|String|null} mod - The plain modifier
+ * @param {Number|String|null} chiMod - The chi part
+ * @param {Number} chiMultiplier - What the chi part is multiplied by
+ * @returns {Number} The sum
+ */
+export function modifierWithChi(mod, chiMod, chiMultiplier) {
+  const chi = modifierValue(chiMod);
+  return modifierValue(mod) + (chi ? chi * chiMultiplier : 0);
 }
 
 /**

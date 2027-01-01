@@ -1,7 +1,6 @@
 import {
   elapsedTime,
   formatTimeOfDay,
-  worldTimeForDay,
   worldTimeForDate,
   worldTimeAtTimeOfDay,
   secondsForClock,
@@ -63,23 +62,6 @@ describe("formatTimeOfDay", () => {
 
   test("the day a time falls on does not change how the time of day reads", () => {
     expect(formatTimeOfDay(12 * HOUR)).toEqual(formatTimeOfDay(40 * DAY + 12 * HOUR));
-  });
-});
-
-describe("worldTimeForDay", () => {
-  test("day one is world time zero", () => {
-    expect(worldTimeForDay(1)).toEqual(0);
-  });
-
-  test("it round-trips through elapsedTime", () => {
-    for (const day of [1, 2, 143, 365, 366, 1000]) {
-      expect(elapsedTime(worldTimeForDay(day)).day).toEqual(day);
-    }
-  });
-
-  test("a day below one is clamped to the start rather than going negative", () => {
-    expect(worldTimeForDay(0)).toEqual(0);
-    expect(worldTimeForDay(-5)).toEqual(0);
   });
 });
 

@@ -1,5 +1,6 @@
 import { JSDOM } from "jsdom";
 import { eclipsephase } from "../../module/config.js";
+import EPitemSheet from "../../module/item/EPitemSheet.js";
 import { inducedChanges } from "../../module/common/general-sheet-functions.js";
 import { makeItem, resetWorld } from "../setup/factories.js";
 
@@ -124,6 +125,27 @@ describe("item sheets on the raster", () => {
   });
 });
 
+describe("what an item sheet offers", () => {
+  test("no item sheet shows a die, as none of them rolls", async () => {
+    for (const type of ["id", "vehicle", "drug", "aspect", "rangedWeapon"]) {
+      const form = await renderSheet(makeItem({ type, system: { chassisType: "animal" } }));
+      expect(form.querySelector(".task-check, .roll-label")).toBeNull();
+    }
+  });
+
+  test("a drug can be set to block psi", async () => {
+    const box = async blocksPsi => (await renderSheet(makeItem({ type: "drug", system: { blocksPsi } }))).querySelector('input[type="checkbox"][name="system.blocksPsi"]');
+    expect([(await box(false)).checked, (await box(true)).checked]).toEqual([false, true]);
+  });
+});
+
+describe("the sheet of a Know or Field skill", () => {
+  test.each(["knowSkill", "specialSkill"])("a %s asks for its aptitude, but not on a Threat, which rolls on the points alone", async type => {
+    const asks = async onThreat => (await renderSheet(makeItem({ type }), { onThreat })).querySelector('[name="system.aptitude"]') !== null;
+    expect([await asks(false), await asks(true)]).toEqual([true, false]);
+  });
+});
+
 describe("induced changes", () => {
   /**
    * The lines for an item with one effect.
@@ -162,5 +184,15 @@ describe("induced changes", () => {
     expect(lines([{ key: "system.mods.globalMod", value: "-10" }, { key: "flags.module.unknown", value: 1 }])).toEqual(["Blueprint"]);
     expect(inducedChanges({ effects: [] })).toEqual([]);
     expect(inducedChanges({})).toEqual([]);
+  });
+
+  test("Add AI fills the skills of the vehicle whose sheet it is on, wherever that lies, and with Shift leaves no choice standing in a name", async () => {
+    const item = { name: "Guardian", update: jest.fn(async () => {}) };
+    await EPitemSheet.prototype._onAutoBot.call({ item }, { shiftKey: true });
+
+    const [[update]] = item.update.mock.calls;
+    expect([update["system.skills.1.value"], update["system.skills.3.specname"]]).toEqual([30, "Guardian"]);
+    expect(update["system.skills.3.name"]).toContain("ep2e.item.vehicle.skillFieldDefault");
+    expect(Object.values(update).join(" ")).not.toContain("habitat.none");
   });
 });

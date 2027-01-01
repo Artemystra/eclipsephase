@@ -1228,7 +1228,17 @@ export async function reloadWeapon(html, actor) {
   });
 }
 
-  //Reloading self replenishing weapons
+  /**
+   * Fills a self-replenishing weapon and says so - for an NPC to the GMs alone, as any reload.
+   * @param {Actor} actor - The actor holding the weapon
+   * @param {Number} maxAmmo - The rounds it holds when full
+   * @param {String} weaponID - The weapon's id
+   * @param {String} weaponName - Its name
+   * @param {Item} weapon - The weapon
+   * @param {Number} difference - The rounds missing
+   * @param {String} htmlTemplate - The card's template
+   * @returns {Promise<Item[]|undefined>} The updated weapon, or nothing when it was full
+   */
   async function selfReplenish (actor, maxAmmo, weaponID, weaponName, weapon, difference, htmlTemplate){
     let weaponUpdate = [];
     if (difference > 0){
@@ -1249,7 +1259,8 @@ export async function reloadWeapon(html, actor) {
 
       ChatMessage.create({
           speaker: ChatMessage.getSpeaker({actor: actor}),
-          content: html
+          content: html,
+          ...(actor.type === "character" ? {} : { whisper: gmList() })
       })
       return actor.updateEmbeddedDocuments("Item", weaponUpdate);
     }

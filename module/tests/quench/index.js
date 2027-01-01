@@ -676,7 +676,7 @@ Hooks.on("quenchReady", quench => {
       it("picking the target spends the dose and posts the defence card", async function () {
         await attackWithFace(5, async (actor, drug, attack, before) => {
           await withTempActor(TARGET, async target => {
-            await applyTargetedAttack(attack, { pick: async () => [{ actor: target }], confirm: async () => true });
+            await applyTargetedAttack(attack, [target]);
             const defence = game.messages.contents.filter(message => !before.has(message.id) && message.getFlag("eclipsephase", "attackDefence"));
             assert.strictEqual(defence.length, 1);
             assert.strictEqual(drug.system.usagesUsed, 1);
