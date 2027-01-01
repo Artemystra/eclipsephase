@@ -220,6 +220,7 @@
       "showCurrentId": "显示当前ID"
     },
     "healthbar": {
+      "aliControlled": "由ALI控制",
       "tooltip": {
         "physical": {
           "headline": "Physical Fitness",

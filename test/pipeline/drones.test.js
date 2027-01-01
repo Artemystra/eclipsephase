@@ -2,10 +2,11 @@ import EPactorSheet, { lockEgoFields } from "../../module/actor/EPactorSheet.js"
 import { JSDOM } from "jsdom";
 import {
   aiSkillSetup, droneActorData, freeSquareBeside, createDrone, deployDrone, recallDrone, bringDroneHome, recallChanges,
-  deployedDrone, isDrone, registerDrones, jamDrone, unjamDrone, endDroneJam, jammedDrone, jammingEgo, stripEgoOverlay, droneJamBlock, flexAfter, feedsOwner, DRONE_FLAG
+  deployedDrone, isDrone, registerDrones, jamDrone, unjamDrone, endDroneJam, jammedDrone, jammingEgo, stripEgoOverlay, partMind, droneJamBlock, flexAfter, feedsOwner, DRONE_FLAG
 } from "../../module/common/drones.js";
 import { _ep30_missingMeshMarker } from "../../module/common/migration.js";
 import { RollCheck } from "../../module/rolls/dice.js";
+import { applyDamage, applyHealing } from "../../module/rolls/damage.js";
 import { inflictCondition } from "../../module/common/conditions.js";
 import { getBodyBindingInfo, bodyIsDestroyed, setBodyDamage, jamBlockReason, MESH_INSERTS_MARKER } from "../../module/common/morp-functions.js";
 import { makeActor, resetWorld, seedDialogs, seedRolls, loadPackItem } from "../setup/factories.js";
@@ -101,6 +102,19 @@ describe("a drone's AI skills", () => {
   test("an aptitude the drone has is taken off the row, so the roll stays the row's value", () => {
     const { skills } = aiSkillSetup({ 1: { name: "Fray", value: 30 }, 2: { name: "Guns", value: 40 } }, { ref: 5 });
     expect([skills.skillsVig.fray.value, skills.skillsVig.guns.value]).toEqual([20, 35]);
+  });
+
+  test("a row named in the client's language is recognised as well as an English one", () => {
+    const words = { "ep2e.skills.vigorSkills.fray": "Evasão", "ep2e.skills.insightSkills.perceive": "Percepção", "ep2e.item.additionalSkill.table.defaultKnowLabel": "Saber: " };
+    const localize = jest.spyOn(game.i18n, "localize").mockImplementation(key => words[key] ?? key);
+    const { skills, items } = aiSkillSetup({
+      1: { name: "Evasão", value: 30 }, 2: { name: "Guns", value: 30 }, 3: { name: "percepção", value: 40 },
+      4: { name: "Saber: Guardian Specs", value: 80 }, 5: { name: "Know: Bots", value: 20 }, 6: { name: "Pilotagem: Aeroespacial", value: 60 }
+    });
+    localize.mockRestore();
+
+    expect([skills.skillsVig.fray.value, skills.skillsVig.guns.value, skills.skillsIns.perceive.value]).toEqual([30, 30, 40]);
+    expect(items.map(item => [item.type, item.name])).toEqual([["knowSkill", "Guardian Specs"], ["knowSkill", "Bots"], ["specialSkill", "Pilotagem: Aeroespacial"]]);
   });
 });
 
@@ -237,6 +251,15 @@ describe("sending a drone out", () => {
   });
 });
 
+/**
+ * Waits until something a hook set off has happened, however long the machine takes for it.
+ * @param {Function} done - Tells whether it has
+ * @returns {Promise<void>} Resolves once it has, or after two seconds
+ */
+async function until(done) {
+  for (let turn = 0; turn < 200 && !done(); turn++) await new Promise(resolve => setTimeout(resolve, 10));
+}
+
 describe("bringing a drone home", () => {
   /**
    * A character whose drone is out on a scene, hurt, stunned, two rounds spent, its radar gone and a
@@ -328,15 +351,55 @@ describe("bringing a drone home", () => {
     expect(creations.map(data => [data.name, data.system.boundTo, data._id])).toEqual([["Grenade", "drone1", undefined]]);
   });
 
-  test("a drone deleted by hand frees its vehicle, which keeps what it had", async () => {
+  test("a drone deleted by hand counts as recalled: its vehicle takes back what happened to it, once, and its tokens go", async () => {
+    registerDrones();
+    const { actor, drone, scene } = await afterTheFight();
+
+    await drone.delete();
+    await until(() => createdMessages.length > 0);
+
+    const vehicle = actor.items.get("drone1");
+    expect([vehicle.getFlag("eclipsephase", "deployed"), vehicle.getFlag("eclipsephase", "bodyDamage")]).toEqual([undefined, { value: 12, wounds: 2 }]);
+    expect([actor.items.get("rounds").system.quantity, !!actor.items.get("radar")]).toEqual([1, false]);
+    expect(actor.items.filter(item => item.name === "Grenade")).toHaveLength(1);
+    expect(scene.tokens.map(token => token.id)).toEqual(["t1"]);
+    expect(createdMessages.filter(message => message.content.includes("ep2e.morph.drone.announce.recalled"))).toHaveLength(1);
+  });
+
+  test("a recall takes everything home once, though its NPC is deleted on the way", async () => {
     registerDrones();
     const { actor, drone } = await afterTheFight();
 
-    await drone.delete();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await bringDroneHome(drone);
+    await new Promise(resolve => setTimeout(resolve, 20));
 
-    expect(actor.items.get("drone1").getFlag("eclipsephase", "deployed")).toBeUndefined();
-    expect([actor.items.get("rounds").system.quantity, !!actor.items.get("radar")]).toEqual([3, true]);
+    expect(actor.items.filter(item => item.name === "Grenade")).toHaveLength(1);
+    expect(createdMessages.filter(message => message.content.includes("ep2e.morph.drone.announce.recalled"))).toHaveLength(1);
+  });
+
+  test("the tokens of a drone its player deleted are removed by the active GM", async () => {
+    const { actor, drone, scene } = await afterTheFight();
+    for (const document of [actor, drone]) document.ownership = { default: 0, [game.user.id]: 3 };
+    const emit = jest.spyOn(game.socket, "emit").mockImplementation(() => {});
+    game.user.isGM = false;
+
+    await bringDroneHome(drone, { deleted: true });
+
+    expect(emit.mock.calls.map(([, sent]) => [sent.action, sent.droneId])).toEqual([["removeDroneTokens", drone.id]]);
+    expect(scene.tokens).toHaveLength(2);
+    emit.mockRestore();
+  });
+
+  test("a drone whose owner is deleted stays on the map as an NPC like any other", async () => {
+    registerDrones();
+    const { actor, drone, scene } = await afterTheFight();
+    game.actors.set(drone.id, drone);
+
+    Hooks.callAll("deleteActor", actor, {}, game.user.id);
+    await until(() => !isDrone(drone));
+
+    expect([isDrone(drone), game.actors.get(drone.id) === drone, scene.tokens.length]).toEqual([false, true, 2]);
+    expect(drone.system.health.physical.value).toBe(12);
   });
 });
 
@@ -411,6 +474,12 @@ describe("a vehicle out as a drone on its owner's sheet", () => {
     const vehicle = actor.remoteVehicles[0];
 
     expect([vehicle.destroyed, vehicle.jamBlock]).toEqual([true, "ep2e.morph.drone.destroyed"]);
+  });
+
+  test("a vehicle at home damaged up to its Durability cannot be jammed, as it would go out incapacitated", async () => {
+    const actor = owner({ flags: { eclipsephase: { bodyDamage: { value: 25, wounds: 0 } } } });
+    await EPactorSheet.prototype._prepareCharacterItems.call({ document: actor }, {});
+    expect(actor.remoteVehicles[0].jamBlock).toBe("ep2e.morph.drone.disabled");
   });
 
   test("a vehicle at home that is destroyed or damaged up to its Durability shows a warning in place of its skill dice", async () => {
@@ -628,6 +697,78 @@ describe("jamming a deployed drone", () => {
     expect(stripEgoOverlay(data)).toEqual({ name: "Guardian", system: { ego: { age: "3" }, health: { physical: { value: 4 } } } });
   });
 
+  const mindOf = actor => [actor._source.system.health.mental.value, Number(actor._source.system.mental.trauma) || 0];
+
+  test("stress a jammed drone takes lands on the ego, trauma by the ego's threshold included, and stays there", async () => {
+    registerDrones();
+    const { actor, drone } = await operator();
+    seedDialogs(true);
+    await jamDrone(actor, "drone1");
+    expect([drone.system.health.mental.max, drone.system.mental.tt]).toEqual([actor.system.health.mental.max, actor.system.mental.tt]);
+
+    await applyDamage(drone, 5, { target: "mental" });
+    expect([mindOf(actor), mindOf(drone)]).toEqual([[5, 1], [0, 0]]);
+
+    await applyHealing(drone, 2, { target: "mental" });
+    drone.reset();
+    expect([mindOf(actor), drone.system.health.mental.value, drone.system.mental.trauma]).toEqual([[3, 1], 3, 1]);
+
+    await applyDamage(drone, 6);
+    expect([drone.system.health.physical.value, actor.system.health.physical.value]).toEqual([6, 0]);
+
+    await endDroneJam(actor);
+    drone.reset();
+    expect([mindOf(actor), drone.system.health.mental.value]).toEqual([[3, 1], 0]);
+  });
+
+  test("stress entered on the jammed drone's sheet goes to the ego as well, the rest of the sheet to the drone", () => {
+    const sheet = { name: "Guardian", system: { health: { mental: { value: 7 }, physical: { value: 4 } }, mental: { trauma: 1 } } };
+    const { body, mind } = partMind(sheet);
+
+    expect(mind).toEqual({ "system.health.mental.value": 7, "system.mental.trauma": 1 });
+    expect([body.system.health.physical.value, body.system.health.mental.value, body.system.mental.trauma]).toEqual([4, undefined, undefined]);
+    expect(sheet.system.health.mental.value).toBe(7);
+  });
+
+  test("a drone's sheet says its ALI is in control in place of a stress bar, until an ego jams it; a smart animal has its own mind", async () => {
+    const view = async drone => {
+      await EPactorSheet.prototype._prepareCharacterItems.call({ document: drone }, {});
+      const html = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/actor/partials/health-bar.html", { actor: drone, isGM: true, editable: true });
+      return ["ep2e.healthbar.aliControlled", "mentalStressBar", "receiveMentalDamage"].map(part => html.includes(part));
+    };
+    const { actor, drone } = await operator();
+    expect(await view(drone)).toEqual([true, false, false]);
+
+    seedDialogs(true);
+    await jamDrone(actor, "drone1");
+    expect(await view(drone)).toEqual([false, true, true]);
+
+    await endDroneJam(actor);
+    await drone.items.get(drone.system.activeMorph).update({ "system.chassisType": "animal" });
+    expect(await view(drone)).toEqual([false, true, true]);
+    expect(await view(makeActor({ type: "npc" }))).toEqual([false, true, true]);
+  });
+
+  test("a drone nobody jams keeps its own stress", async () => {
+    const { actor, drone } = await operator();
+    await drone.update({ "system.health.mental.value": 2 });
+    expect([mindOf(drone)[0], mindOf(actor)[0]]).toEqual([2, 0]);
+  });
+
+  test("the drone of a deleted ego is no longer jammed and keeps its own Flex alone", async () => {
+    registerDrones();
+    const { actor, drone } = await operator();
+    game.actors.set(drone.id, drone);
+    seedDialogs(true);
+    await jamDrone(actor, "drone1");
+    expect(drone.system.pools.flex.value).toBe(3);
+
+    Hooks.callAll("deleteActor", actor, {}, game.user.id);
+    await until(() => !drone.getFlag("eclipsephase", "droneJam"));
+
+    expect([drone.getFlag("eclipsephase", "droneJam"), drone.system.pools.flex.value]).toEqual([undefined, 1]);
+  });
+
   test("backing out of the dialog, or jamming a drone already, starts no jam", async () => {
     const { actor, drone } = await operator();
     seedDialogs(false);
@@ -656,13 +797,13 @@ describe("jamming a deployed drone", () => {
     expect(jammedDrone(actor)).toBeNull();
   });
 
-  test("the jam breaks off when the drone is knocked out, and when the ego's own body is, and says so", async () => {
+  test.each(["incapacitated", "unconscious"])("the jam breaks off when the drone is %s, and when the ego's own body is, and says so", async condition => {
     registerDrones();
     const first = await operator();
     seedDialogs(true);
     await jamDrone(first.actor, "drone1");
     createdMessages.length = 0;
-    await inflictCondition(first.drone, "unconscious");
+    await inflictCondition(first.drone, condition);
     await settle();
     expect(jammedDrone(first.actor)).toBeNull();
     expect(createdMessages.at(-1).content).toContain("ep2e.morph.jamming.broken");
@@ -670,7 +811,7 @@ describe("jamming a deployed drone", () => {
     seedDialogs(true);
     await first.drone.deleteEmbeddedDocuments("ActiveEffect", first.drone.effects.map(effect => effect.id));
     await jamDrone(first.actor, "drone1");
-    await inflictCondition(first.actor, "unconscious");
+    await inflictCondition(first.actor, condition);
     await settle();
     expect(jammedDrone(first.actor)).toBeNull();
   });
@@ -707,14 +848,15 @@ describe("jamming a deployed drone", () => {
   test("a broken or knocked-out drone, one without a puppet sock, and a busy or downed ego cannot jam", async () => {
     const { actor, drone } = await operator();
     const vehicle = actor.items.get("drone1");
-    vehicle.hasPuppetSock = true;
     expect(droneJamBlock(actor, vehicle, null)).toBeNull();
     expect(droneJamBlock(actor, vehicle, "ego down")).toBe("ego down");
 
-    vehicle.hasPuppetSock = false;
+    await actor.items.get("sock").update({ "system.boundTo": "morph1" });
     expect(droneJamBlock(actor, vehicle, null)).toBe("ep2e.actorSheet.popUp.needPuppetSockToJam");
-    drone.statuses = new Set(["unconscious"]);
-    expect(droneJamBlock(actor, vehicle, null)).toContain("ep2e.morph.jamming.blocked");
+    for (const down of ["incapacitated", "unconscious"]) {
+      drone.statuses = new Set([down]);
+      expect(droneJamBlock(actor, vehicle, null)).toContain("ep2e.morph.jamming.blocked");
+    }
     drone.statuses = new Set(["dead"]);
     expect(droneJamBlock(actor, vehicle, null)).toBe("ep2e.morph.drone.destroyed");
 

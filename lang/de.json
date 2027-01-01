@@ -228,6 +228,7 @@
       "showCurrentId": "Aktuelle ID anzeigen"
     },
     "healthbar": {
+      "aliControlled": "ALI gesteuert",
       "tooltip": {
         "physical": {
           "headline": "Physische Gesundheit",

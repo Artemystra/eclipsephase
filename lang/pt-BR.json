@@ -221,6 +221,7 @@
       "showCurrentId": "Mostrar ID Atual"
     },
     "healthbar": {
+      "aliControlled": "Controlado por ALI",
       "tooltip": {
         "physical": {
           "headline": "Physical Fitness",

@@ -218,6 +218,9 @@ export function bodyKind(body) {
     return body?.system?.chassisType === "animal" ? "bio" : "synth";
 }
 
+// The conditions that keep an ego from jamming and break off a running jam, on either body, the worst first.
+export const JAM_ENDING = Object.freeze(["dead", "unconscious", "incapacitated"]);
+
 /**
  * Why the ego cannot start a jam now: the body it acts in is incapacitated, unconscious or dead, or
  * it jams a deployed drone already.
@@ -226,7 +229,7 @@ export function bodyKind(body) {
  */
 export function jamBlockReason(actor) {
     const conditions = activeConditions(actor);
-    const condition = ["dead", "unconscious", "incapacitated"].find(id => conditions.has(id));
+    const condition = JAM_ENDING.find(id => conditions.has(id));
     if (condition) return game.i18n.format("ep2e.morph.jamming.blocked", { condition: game.i18n.localize(`ep2e.conditions.${condition}.name`) });
     // One body at a time: an ego out in a deployed drone jams nothing else.
     return actor.flags?.eclipsephase?.jammedDrone ? game.i18n.localize("ep2e.morph.jamming.busy") : null;
@@ -607,6 +610,8 @@ export async function applyFrame(actor, body, boundTo) {
 export const CYBERBRAIN_MARKER = "flags.eclipsephase.grantsCyberbrain";
 // The marker of the Ware a body sends what it senses with (Core p.316).
 export const MESH_INSERTS_MARKER = "flags.eclipsephase.grantsMeshInserts";
+// The marker of the ware that lets a body be jammed.
+export const PUPPET_SOCK_MARKER = "flags.eclipsephase.grantsPuppetSock";
 
 /**
  * Resolves the value a body-bound item's boundTo holds for one particular body. Characters bind to

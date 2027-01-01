@@ -576,14 +576,14 @@ async _onRender(context, options) {
     });
   }
 
+  /**
+   * Fills a vehicle's AI skills with those of a standard bot AI, asking for its kind unless Shift is held.
+   * @param {Event} event - The click
+   * @returns {Promise<void>}
+   */
   async _onAutoBot(event) {
     const askForOptions = event.shiftKey;
-    const element = event.currentTarget;
-    const dataset = element.dataset;
-    const itemID = dataset.id;
-    const itemName = dataset.name;
-
-    const targetItem = await ownerCheck(itemID);
+    const itemName = this.item.name;
 
     const popUpTitle = game.i18n.localize("ep2e.actorSheet.dialogHeadline.confirmationNeeded");
     const popUpHeadline = game.i18n.localize("ep2e.actorSheet.button.confirm");
@@ -604,7 +604,7 @@ async _onRender(context, options) {
         itemType = game.i18n.localize("ep2e.item.vehicle.skillFieldDefault");
       }
     } else {
-      itemType = game.i18n.localize("ep2e.item.vehicle.table.habitat.none");
+      itemType = game.i18n.localize("ep2e.item.vehicle.skillFieldDefault");
     }
 
     const hardware = game.i18n.localize("ep2e.item.additionalSkill.table.defaultHardwareLabel") + itemType;
@@ -644,19 +644,7 @@ async _onRender(context, options) {
       "system.skills.9.value": 80
     };
 
-    if (targetItem.isOwned) {
-      const actorWhole = this.item?.parent;
-      if (!actorWhole) return;
-
-      autoBotUpdate._id = itemID;
-      await actorWhole.updateEmbeddedDocuments("Item", [autoBotUpdate]);
-    } 
-    else {
-      const itemWhole = game.items.get(itemID);
-      if (!itemWhole) return;
-
-      await itemWhole.update(autoBotUpdate);
-    }
+    await this.item.update(autoBotUpdate);
   }
 }
 
@@ -704,15 +692,4 @@ function _autoBotResults(form) {
     confirm: true,
     type: form?.type?.value ?? "none"
   };
-}
-
-async function ownerCheck(itemID) {
-  for (const character of game.actors) {
-    for (const item of character.items) {
-      if (item.id === itemID) {
-        return { isOwned: true };
-      }
-    }
-  }
-  return { isOwned: false };
 }

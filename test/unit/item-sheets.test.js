@@ -1,5 +1,6 @@
 import { JSDOM } from "jsdom";
 import { eclipsephase } from "../../module/config.js";
+import EPitemSheet from "../../module/item/EPitemSheet.js";
 import { inducedChanges } from "../../module/common/general-sheet-functions.js";
 import { makeItem, resetWorld } from "../setup/factories.js";
 
@@ -183,5 +184,15 @@ describe("induced changes", () => {
     expect(lines([{ key: "system.mods.globalMod", value: "-10" }, { key: "flags.module.unknown", value: 1 }])).toEqual(["Blueprint"]);
     expect(inducedChanges({ effects: [] })).toEqual([]);
     expect(inducedChanges({})).toEqual([]);
+  });
+
+  test("Add AI fills the skills of the vehicle whose sheet it is on, wherever that lies, and with Shift leaves no choice standing in a name", async () => {
+    const item = { name: "Guardian", update: jest.fn(async () => {}) };
+    await EPitemSheet.prototype._onAutoBot.call({ item }, { shiftKey: true });
+
+    const [[update]] = item.update.mock.calls;
+    expect([update["system.skills.1.value"], update["system.skills.3.specname"]]).toEqual([30, "Guardian"]);
+    expect(update["system.skills.3.name"]).toContain("ep2e.item.vehicle.skillFieldDefault");
+    expect(Object.values(update).join(" ")).not.toContain("habitat.none");
   });
 });

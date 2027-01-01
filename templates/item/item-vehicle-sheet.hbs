@@ -96,7 +96,7 @@
 <div class="flexrow subheader">
     <h3 class="subheader dialog">{{#if (eq item.system.chassisType "animal")}}{{localize "ep2e.peripherals.skillsHeadline"}}{{else}}{{localize "ep2e.peripherals.aiSkillsHeadline"}}{{/if}}</h3>
     {{#if (ne item.system.chassisType "animal")}}
-    <button type="button" class="autoBot ep-subheader-button" data-name="{{item.name}}" data-id="{{item.id}}">{{localize "ep2e.item.vehicle.autoBot"}}</button>
+    <button type="button" class="autoBot ep-subheader-button">{{localize "ep2e.item.vehicle.autoBot"}}</button>
     {{/if}}
 </div>
 <div class="ep-sheet-grid ep-sheet-grid-4">

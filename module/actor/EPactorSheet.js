@@ -753,12 +753,10 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         const boundTo = item.system.boundTo;
 
         item.img = item.img || DEFAULT_TOKEN;
-        // Used by the Jam button (Morphs and Vehicles alike) to decide enabled-vs-disabled+tooltip.
-        item.hasPuppetSock = (actorModel.additionalSystems.puppetSocked ?? []).includes(item.id);
         if (item.type === "morph" || item.type === "vehicle") {
-          // A destroyed body can be neither jammed nor sent out; anyone down cannot start a jam.
+          // Used by the Jam button (Morphs and Vehicles alike) to decide enabled-vs-disabled+tooltip.
+          item.hasPuppetSock = MORPHFUNCTION.bodyHasWareMarker(actor, item.id, MORPHFUNCTION.PUPPET_SOCK_MARKER);
           item.destroyed = MORPHFUNCTION.bodyIsDestroyed(item);
-          item.jamBlock = item.destroyed ? game.i18n.localize("ep2e.morph.drone.destroyed") : jamBlock;
           const drone = deployedDrone(item);
           item.deployed = !!drone;
           item.droneDown = drone?.statuses?.has("dead") === true;
@@ -771,6 +769,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           const disabled = durability > 0 && MORPHFUNCTION.storedBodyDamage(item).value >= durability;
           item.rollBlock = item.destroyed ? game.i18n.localize("ep2e.morph.drone.destroyed")
             : disabled ? game.i18n.localize("ep2e.morph.drone.disabled") : null;
+          // Nor can such a body be jammed, and anyone down cannot start a jam.
+          item.jamBlock = item.rollBlock ?? jamBlock;
         }
 
         //Adds morphs to their container AND creates a subcontainer to morphflaws/traits and ware
@@ -1159,12 +1159,12 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       // A drone's own sheet offers to bring it home, or to write it off once destroyed.
       actor.isDrone = isDrone(actor);
       actor.droneDown = actor.isDrone && actor.statuses?.has("dead") === true;
+      // Left to its ALI a drone has no mind to stress; a smart animal has one of its own.
+      actor.aliControlled = actor.isDrone && !ego && actor.items.get(actorModel.activeMorph)?.system.chassisType !== "animal";
       // Its own sheet offers the jam only when its owner could start it from the vehicle's tab.
       const droneOwner = actor.isDrone ? fromUuidSync(actor.flags.eclipsephase.drone.owner) : null;
       const ownVehicle = droneOwner?.items.get(actor.flags.eclipsephase.drone.vehicle);
-      const puppetSocked = (droneOwner?.system?.additionalSystems?.puppetSocked ?? []).includes(ownVehicle?.id);
-      actor.droneCanBeJammed = !!ownVehicle && !actor.jammedBy && puppetSocked && !MORPHFUNCTION.jamBlockReason(droneOwner)
-        && !["dead", "unconscious"].some(id => actor.statuses?.has(id));
+      actor.droneCanBeJammed = !!ownVehicle && !actor.jammedBy && !droneJamBlock(droneOwner, ownVehicle, MORPHFUNCTION.jamBlockReason(droneOwner));
       actor.ammo = ammo;
       actor.morph = morph;
       actor.ids = id;

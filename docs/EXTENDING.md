@@ -119,11 +119,14 @@ Bodies out as drones, and jamming (3.0):
   `flags.eclipsephase.deployed`, the NPC's id, until the drone is recalled.
 - While an ego jams a drone, the character carries `flags.eclipsephase.jammedDrone` (the NPC's id)
   and the NPC `flags.eclipsephase.droneJam`. The NPC's prepared data then holds the ego's
-  aptitudes, skills and Ego Flex and feels the effects of its ego traits; none of it is stored on
-  the NPC. It rolls at -10 unless `system.additionalSystems.jamming.ignorePenalty` is set, the
+  aptitudes, skills, Ego Flex, stress and trauma and feels the effects of its ego traits; none of it
+  is stored on the NPC, and stress or trauma written to the NPC lands on the character (3.0.5). It rolls at -10 unless `system.additionalSystems.jamming.ignorePenalty` is set, the
   character's own rolls are at -30 meanwhile. Ego Flex is one pool for both: `droneJam` holds what
   is left of the drone's own Flex (`droneFlex`), of the character's own body's (`ownFlex`) and of
   the ego's (`egoFlex`), and each sheet's Flex pool shows its body's share plus the ego's.
+- The jam ends when either body is incapacitated, unconscious or dead (3.0.5: incapacitated too). A
+  drone whose NPC is deleted by hand counts as recalled; when its owner is deleted it stays as an
+  ordinary NPC, without the two flags.
 - A body nobody acts in keeps its damage on its item, in `flags.eclipsephase.bodyDamage` (`value`,
   `wounds`), and of its conditions only Dead, in `flags.eclipsephase.bodyConditions` (effect data). They are back on the actor when the ego sleeves into it, or on the drone when it
   goes out.

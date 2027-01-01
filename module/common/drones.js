@@ -1,6 +1,6 @@
 import EPactor from "../actor/EPactor.js";
 import { lastingConditions, syncDamageConditions } from "./conditions.js";
-import { CARRIED_TYPES, MESH_INSERTS_MARKER, chainHasWareMarker, storedBodyDamage, keepBodyDamage, bodyIsDestroyed } from "./morp-functions.js";
+import { CARRIED_TYPES, JAM_ENDING, MESH_INSERTS_MARKER, PUPPET_SOCK_MARKER, bodyHasWareMarker, chainHasWareMarker, storedBodyDamage, keepBodyDamage, bodyIsDestroyed } from "./morp-functions.js";
 import { SYSTEM_SOCKET, isActingTab, madeHere, registerSocketActions, relayToActiveGM } from "./socket.js";
 import { confirmation } from "./general-sheet-functions.js";
 import { fillBodyPools, flexLeft } from "../rolls/pools.js";
@@ -29,6 +29,11 @@ const FLEX_SYNC = "eclipsephaseFlexSync";
 // What a trait may do for its ego but not for a drone the ego jams.
 const NOT_CARRIED = ["system.additionalSystems.hasPsi"];
 const SKILL_LISTS = ["skillsIns", "skillsMox", "skillsVig"];
+// What of an actor's data is its ego's mind: the stress and trauma, and where its bars last stood.
+const MIND_FIELDS = ["system.health.mental.value", "system.mental.trauma", "system.mental.oldStressBarValue", "system.mental.oldInsanityBarValue"];
+const BAR_MODIFIER = "system.health.barModifier";
+// The effects on an ego itself that a drone it jams feels too.
+const FELT_ON_DRONE = ["integrationIssues", "traumaIgnore"];
 
 const NOTE_CARD = "systems/eclipsephase/templates/chat/change.html";
 const SKILL_GROUPS = { insight: "skillsIns", moxie: "skillsMox", vigor: "skillsVig" };
@@ -67,6 +72,28 @@ export function isDrone(actor) {
 }
 
 /**
+ * The system's skill an AI skill row is named after, in English or in the language of this client.
+ * @param {String} name - The row's name
+ * @returns {Object|undefined} The entry of EPactor.SKILL_DATA
+ */
+function skillNamed(name) {
+  const wanted = name.toLowerCase();
+  return EPactor.SKILL_DATA.find(({ skill, category }) =>
+    wanted === skill || wanted === game.i18n.localize(`ep2e.skills.${category}Skills.${skill}`).toLowerCase());
+}
+
+/**
+ * What a Know skill row is about, its label read in English or in the language of this client.
+ * @param {String} name - The row's name
+ * @returns {String|null} The field, or null for any other row
+ */
+function knowField(name) {
+  const [, label, field] = name.match(/^([^:]+):\s*(.*)$/) ?? [];
+  const known = ["know", game.i18n.localize("ep2e.item.additionalSkill.table.defaultKnowLabel").replace(":", "").trim().toLowerCase()];
+  return label && known.includes(label.trim().toLowerCase()) ? field : null;
+}
+
+/**
  * Sorts a vehicle's AI skill rows: a row named like one of the system's skills fills that skill, any
  * other becomes a skill of its own, a Know skill when its name says so.
  * @param {Object} rows - The vehicle's system.skills
@@ -79,7 +106,7 @@ export function aiSkillSetup(rows = {}, aptitudes = {}) {
   for (const row of Object.values(rows)) {
     const name = String(row?.name ?? "").trim();
     if (!name) continue;
-    const known = EPactor.SKILL_DATA.find(entry => entry.skill === name.toLowerCase());
+    const known = skillNamed(name);
     if (known) {
       const fromAptitude = (Number(aptitudes[known.aptitude]) || 0) * known.multiplier;
       skills[SKILL_GROUPS[known.category]] ??= {};
@@ -90,11 +117,11 @@ export function aiSkillSetup(rows = {}, aptitudes = {}) {
       };
       continue;
     }
-    const know = /^know\s*:/i.test(name);
+    const field = knowField(name);
     items.push({
       _id: foundry.utils.randomID(),
-      name: know ? name.replace(/^know\s*:\s*/i, "") : name,
-      type: know ? "knowSkill" : "specialSkill",
+      name: field ?? name,
+      type: field === null ? "specialSkill" : "knowSkill",
       system: { value: Number(row.value) || 0, specname: row.specname ?? "" }
     });
   }
@@ -302,20 +329,37 @@ export function recallChanges(drone, owner, vehicle) {
 }
 
 /**
- * Brings a drone home: its damage, conditions and what it carries go back onto the character's
- * vehicle, its tokens and its NPC are removed, and the vehicle is no longer out. A destroyed drone
- * comes back the same way, written off. Run by a GM.
- * @param {Actor} drone - The drone
+ * Removes a drone's tokens from every scene. A player may not, so the active GM does it for them.
+ * @param {String} droneId - The drone
  * @returns {Promise<void>}
  */
-export async function bringDroneHome(drone) {
+async function removeDroneTokens(droneId) {
+  if (!game.user.isGM) {
+    relayToActiveGM("removeDroneTokens", { droneId }, { warn: false });
+    return;
+  }
+  for (const scene of game.scenes ?? []) {
+    const tokens = scene.tokens.filter(token => token.actorId === droneId).map(token => token.id);
+    if (tokens.length) await scene.deleteEmbeddedDocuments("Token", tokens);
+  }
+}
+
+/**
+ * Brings a drone home: its damage, conditions and what it carries go back onto the character's
+ * vehicle, its tokens and its NPC are removed, and the vehicle is no longer out. A destroyed drone
+ * comes back the same way, written off. Run by a GM, or by whoever deleted its NPC by hand.
+ * @param {Actor} drone - The drone
+ * @param {Object} [options] - deleted: true when its NPC is gone already
+ * @returns {Promise<void>}
+ */
+export async function bringDroneHome(drone, { deleted = false } = {}) {
   const link = drone?.flags?.eclipsephase?.[DRONE_FLAG];
   if (!link) return;
   const owner = await fromUuid(link.owner);
   const vehicle = owner?.items.get(link.vehicle);
   const destroyed = drone.statuses?.has("dead") === true;
   // A drone that comes home is jammed no longer.
-  if (owner && jammedDrone(owner)?.id === drone.id) await endDroneJam(owner);
+  if (owner?.getFlag("eclipsephase", JAMMED_DRONE_FLAG) === drone.id) await endDroneJam(owner);
 
   if (vehicle) {
     await keepBodyDamage(vehicle, drone.system.health.physical.value, drone.system.physical.wounds);
@@ -330,12 +374,9 @@ export async function bringDroneHome(drone) {
     await vehicle.unsetFlag("eclipsephase", DEPLOYED_FLAG);
   }
 
-  for (const scene of game.scenes ?? []) {
-    const tokens = scene.tokens.filter(token => token.actorId === drone.id).map(token => token.id);
-    if (tokens.length) await scene.deleteEmbeddedDocuments("Token", tokens);
-  }
+  await removeDroneTokens(drone.id);
   const name = vehicle?.name ?? drone.name;
-  await drone.delete();
+  if (!deleted) await drone.delete();
   // A body that was out only for a jam comes home without a word, unless it is broken.
   if (owner && destroyed) await announce(owner, "ep2e.morph.drone.announce.writtenOff", { drone: name });
   else if (owner && !link.temporary) await announce(owner, "ep2e.morph.drone.announce.recalled", { drone: name });
@@ -377,8 +418,9 @@ export function jammingEgo(drone) {
 }
 
 /**
- * Lays the jamming ego over a drone's prepared data: its aptitudes, skills and Ego Flex take the
- * place of the drone's AI, while the body stays the drone's. Nothing of it is stored on the drone.
+ * Lays the jamming ego over a drone's prepared data: its aptitudes, skills, Ego Flex, stress and
+ * trauma take the place of the drone's AI, while the body stays the drone's. Nothing of it is stored
+ * on the drone.
  * @param {Object} actorModel - The drone's system data being prepared
  * @param {Actor} ego - The character jamming it
  * @returns {void}
@@ -395,7 +437,35 @@ export function applyEgoOverlay(actorModel, ego) {
     }
   }
   actorModel.ego.egoFlex = Number(source.ego?.egoFlex) || 0;
+  for (const field of MIND_FIELDS) {
+    const path = field.slice("system.".length);
+    foundry.utils.setProperty(actorModel, path, Number(foundry.utils.getProperty(source, path)) || 0);
+  }
   actorModel.additionalSystems.droneJam = true;
+}
+
+/**
+ * Parts a change to a jammed drone into what stays with its body and what belongs to the mind of the
+ * ego in it, whichever way the change was put: as a sheet's nested data or by its paths.
+ * @param {Object} data - The change, left as it is
+ * @returns {{body: Object, mind: Object}} The two changes, either of them empty when it has no part in it
+ */
+export function partMind(data) {
+  const body = foundry.utils.deepClone(data);
+  const mind = {};
+  for (const field of MIND_FIELDS) {
+    const byPath = field in body;
+    const value = byPath ? body[field] : foundry.utils.getProperty(body, field);
+    if (value === undefined) continue;
+    mind[field] = value;
+    if (byPath) delete body[field];
+    else foundry.utils.deleteProperty(body, field);
+  }
+  if (String(body[BAR_MODIFIER] ?? "").startsWith("mental")) {
+    mind[BAR_MODIFIER] = body[BAR_MODIFIER];
+    delete body[BAR_MODIFIER];
+  }
+  return { body, mind };
 }
 
 /**
@@ -413,14 +483,14 @@ export function stripEgoOverlay(data) {
 
 /**
  * The effects of the jamming ego a drone feels too: those of its ego traits, the lasting result of
- * its Integration Test, and whatever changes how it jams, such as a Drone Rig.
+ * its Integration Test, a trauma it ignores, and whatever changes how it jams, such as a Drone Rig.
  * @param {Actor} ego - The character jamming the drone
  * @returns {Generator<ActiveEffect>} The effects
  */
 export function* egoEffects(ego) {
   const keysOf = effect => (effect.changes ?? effect.system?.changes ?? []).map(change => change.key ?? "");
   for (const effect of ego.effects ?? []) {
-    if (effect.flags?.eclipsephase?.effectKey === "integrationIssues") yield effect;
+    if (FELT_ON_DRONE.includes(effect.flags?.eclipsephase?.effectKey)) yield effect;
   }
   for (const item of ego.items ?? []) {
     const egoTrait = item.type === "traits" && !item.system?.boundTo;
@@ -598,8 +668,8 @@ export async function unjamDrone(actor) {
 }
 
 /**
- * Why a deployed drone cannot be jammed now: it is broken or knocked out, it has no puppet sock, or
- * the ego is down or busy jamming.
+ * Why a deployed drone cannot be jammed now: it is broken, knocked out or incapacitated, it has no
+ * puppet sock, or the ego is down or busy jamming.
  * @param {Actor} actor - The character
  * @param {Item} vehicle - Its deployed vehicle
  * @param {String|null} egoBlock - Why the ego cannot start any jam, or null
@@ -607,10 +677,10 @@ export async function unjamDrone(actor) {
  */
 export function droneJamBlock(actor, vehicle, egoBlock) {
   const drone = deployedDrone(vehicle);
-  const down = ["dead", "unconscious"].find(id => drone?.statuses?.has(id));
+  const down = JAM_ENDING.find(id => drone?.statuses?.has(id));
   if (down === "dead") return game.i18n.localize("ep2e.morph.drone.destroyed");
   if (down) return game.i18n.format("ep2e.morph.jamming.blocked", { condition: game.i18n.localize(`ep2e.conditions.${down}.name`) });
-  if (!vehicle.hasPuppetSock) return game.i18n.localize("ep2e.actorSheet.popUp.needPuppetSockToJam");
+  if (!bodyHasWareMarker(actor, vehicle.id, PUPPET_SOCK_MARKER)) return game.i18n.localize("ep2e.actorSheet.popUp.needPuppetSockToJam");
   return egoBlock;
 }
 
@@ -618,7 +688,7 @@ export function droneJamBlock(actor, vehicle, egoBlock) {
  * Breaks off the jam of a deployed drone because one of the two bodies went down, and says so.
  * @param {Actor} actor - The character
  * @param {Actor|Item} downed - The drone, or the character's own morph
- * @param {String} condition - "unconscious" or "dead"
+ * @param {String} condition - One of JAM_ENDING
  * @returns {Promise<void>}
  */
 async function breakDroneJam(actor, downed, condition) {
@@ -634,10 +704,24 @@ async function breakDroneJam(actor, downed, condition) {
 }
 
 /**
+ * Makes a drone whose owner is gone an NPC like any other: nobody can recall or jam it any more, and
+ * of its Flex it keeps what is its own.
+ * @param {Actor} drone - The drone
+ * @returns {Promise<void>}
+ */
+async function releaseDrone(drone) {
+  const jam = drone.flags.eclipsephase[DRONE_JAM_FLAG];
+  await drone.update({
+    [`flags.eclipsephase.${DRONE_FLAG}`]: new foundry.data.operators.ForcedDeletion(),
+    ...(jam ? { "system.pools.flex.value": jam.droneFlex, [`flags.eclipsephase.${DRONE_JAM_FLAG}`]: new foundry.data.operators.ForcedDeletion() } : {})
+  }, { [FLEX_SYNC]: true });
+}
+
+/**
  * Lets the active GM send out and bring home drones for players, opens a drone's sheet for the
  * player who sent it out without a token, keeps the owner's open sheet in step with its drone and a
- * jammed drone in step with its ego, breaks a jam off when a body goes down, and frees a vehicle
- * whose drone was deleted by hand.
+ * jammed drone in step with its ego, breaks a jam off when a body goes down, and settles what is left
+ * when a drone or its owner is deleted by hand.
  * @returns {void}
  */
 export function registerDrones() {
@@ -648,6 +732,7 @@ export function registerDrones() {
       if (out && !out.placed) game.socket.emit(SYSTEM_SOCKET, { action: "droneOut", userId, droneId: out.drone.id });
     },
     recallDrone: async ({ droneId }) => bringDroneHome(game.actors.get(droneId)),
+    removeDroneTokens: async ({ droneId }) => removeDroneTokens(droneId),
     jamBody: async ({ actorUuid, bodyId, userId }) => {
       const actor = await fromUuid(actorUuid);
       const made = actor ? await jamFromHome(actor, bodyId) : null;
@@ -671,14 +756,17 @@ export function registerDrones() {
   Hooks.on("createActiveEffect", effect => refreshOwner(effect.parent));
   Hooks.on("deleteActiveEffect", effect => refreshOwner(effect.parent));
 
+  // A drone deleted by hand counts as recalled; one whose owner is deleted stays, an NPC like any other.
   Hooks.on("deleteActor", async (actor, options, userId) => {
+    if (!madeHere(userId, options)) return;
     const link = actor.flags?.eclipsephase?.[DRONE_FLAG];
-    // After a recall the vehicle is free already, and nothing is left to do here.
-    if (!link || !madeHere(userId, options)) return;
-    const owner = await fromUuid(link.owner);
-    const vehicle = owner?.items.get(link.vehicle);
-    if (vehicle?.getFlag("eclipsephase", DEPLOYED_FLAG) === actor.id) await vehicle.unsetFlag("eclipsephase", DEPLOYED_FLAG);
-    if (owner?.getFlag("eclipsephase", JAMMED_DRONE_FLAG) === actor.id) await endDroneJam(owner);
+    if (link) {
+      const owner = await fromUuid(link.owner);
+      // After a recall the vehicle is free already, and nothing is left to do here.
+      const out = owner?.items.get(link.vehicle)?.getFlag("eclipsephase", DEPLOYED_FLAG) === actor.id;
+      if (out || owner?.getFlag("eclipsephase", JAMMED_DRONE_FLAG) === actor.id) await bringDroneHome(actor, { deleted: true });
+    }
+    for (const drone of game.actors.filter(entry => entry.flags?.eclipsephase?.[DRONE_FLAG]?.owner === actor.uuid)) await releaseDrone(drone);
   });
 
   // Ego Flex spent on one of the two sheets is gone on the other.
@@ -704,11 +792,10 @@ export function registerDrones() {
     for (const actor of game.actors) if (jammingEgo(actor)) actor.reset();
   });
 
-  // The jam breaks off the moment the drone is knocked out or broken, or the ego's own body is
-  // knocked out or dies.
+  // The jam breaks off the moment the drone or the ego's own body is incapacitated, knocked out or dead.
   Hooks.on("createActiveEffect", async (effect, options, userId) => {
     const actor = effect.parent;
-    const condition = ["dead", "unconscious"].find(id => Array.from(effect.statuses ?? []).includes(id));
+    const condition = JAM_ENDING.find(id => Array.from(effect.statuses ?? []).includes(id));
     if (!condition || !(actor instanceof Actor) || !madeHere(userId, options)) return;
     const ego = jammingEgo(actor);
     if (ego) await breakDroneJam(ego, actor, condition);

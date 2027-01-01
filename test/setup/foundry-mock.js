@@ -1032,6 +1032,7 @@ global.foundry = {
     duplicate: deepClone,
     getProperty,
     setProperty,
+    deleteProperty,
     hasProperty,
     expandObject,
     getType,

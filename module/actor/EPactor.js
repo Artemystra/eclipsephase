@@ -5,7 +5,7 @@ import { getStrainFamily } from "../rolls/strain-families.js"
 import { chainHasWareMarker, CYBERBRAIN_MARKER, locationOf, bodyKind } from "../common/morp-functions.js"
 import { globalModifiers, modifierSummary, modifierValue, modifierWithChi } from "../rolls/modifiers.js";
 import { removeReplacedConditions, conditionNotes } from "../common/conditions.js";
-import { jammingEgo, applyEgoOverlay, egoEffects } from "../common/drones.js";
+import { jammingEgo, applyEgoOverlay, egoEffects, partMind } from "../common/drones.js";
 
 const gammaAutoPushInFlight = new Set();
 
@@ -66,6 +66,21 @@ export default class EPactor extends Actor {
     yield* super.allApplicableEffects();
     const ego = jammingEgo(this);
     if (ego) yield* egoEffects(ego);
+  }
+
+  /**
+   * Updates the actor. Stress and trauma written to a drone an ego jams land on that ego, whichever
+   * way they come in: an attack, the sheet, the token's bar.
+   * @param {Object} data - The change
+   * @param {Object} [operation] - Foundry's options for it
+   * @returns {Promise<Actor|undefined>} What Foundry's update returned, or this actor when nothing was left for it
+   */
+  async update(data, operation) {
+    const ego = jammingEgo(this);
+    if (!ego) return super.update(data, operation);
+    const { body, mind } = partMind(data);
+    if (!foundry.utils.isEmpty(mind)) await ego.update(mind, { ...operation });
+    return foundry.utils.isEmpty(body) ? this : super.update(body, operation);
   }
 
   /**
@@ -168,19 +183,6 @@ export default class EPactor extends Actor {
       actorModel.additionalSystems.hasAmmo = true;
     }
 
-    // Which bodies (Morphs/Vehicles) have a Puppet Sock bound to them - read directly off a
-    // disabled marker ActiveEffect on the Ware item (see Puppet Sock's own effect data; the
-    // effect is never actually applied, its changes are only ever read raw). Consumed by the Jam
-    // button's disabled state in the sheet and jamVehicle()'s own defense-in-depth check.
-    const puppetSocked = [];
-    for (const wareCheck of items) {
-      if (wareCheck.type !== "ware" || !wareCheck.system.boundTo) continue;
-      const hasSockMarker = wareCheck.effects?.some(e =>
-        e.changes?.some(c => c.key === "flags.eclipsephase.grantsPuppetSock"));
-      if (hasSockMarker) puppetSocked.push(wareCheck.system.boundTo);
-    }
-    actorModel.additionalSystems.puppetSocked = puppetSocked;
-
     actorModel.additionalSystems.hasCyberbrainChain = chainHasWareMarker(actorWhole, CYBERBRAIN_MARKER);
 
     this._calculatePhysicalHealth(actorModel, morphValues, chiMultiplier);
@@ -208,7 +210,7 @@ export default class EPactor extends Actor {
     this._modificationListCreator(actorModel, actorWhole, chiMultiplier);
     if (this.type === "npc" || this.type === "character"){
       this._calculatePools(actorModel, morphValues, chiMultiplier)
-      this._calculateMentalHealth(actorModel, chiMultiplier)
+      this._calculateMentalHealth(actorModel, chiMultiplier, jammer)
       this._minimumInfection(actorModel);
     }
 
@@ -350,10 +352,20 @@ export default class EPactor extends Actor {
     actorModel.physical.relativeDeathContainer = deathContainerWidth
   }
 
-  _calculateMentalHealth(actorModel, chiMultiplier) {
-    actorModel.health.mental.max = (actorModel.aptitudes.wil.value * 2) + modifierWithChi(actorModel.mods.lucmod, actorModel.mods.lucChiMod, chiMultiplier);
+  /**
+   * Works out Lucidity, Insanity Rating and Trauma Threshold, and how full the stress bars are. A drone
+   * an ego jams has that ego's Lucidity and Trauma Threshold.
+   * @param {Object} actorModel - The actor's system data being prepared
+   * @param {Number} chiMultiplier - What the chi modifiers are multiplied by
+   * @param {Actor|null} [jammer] - The ego jamming this drone
+   * @returns {void}
+   */
+  _calculateMentalHealth(actorModel, chiMultiplier, jammer = null) {
+    const lucidity = (actorModel.aptitudes.wil.value * 2) + modifierWithChi(actorModel.mods.lucmod, actorModel.mods.lucChiMod, chiMultiplier);
+    actorModel.health.mental.max = Number(jammer?.system.health.mental.max) || lucidity;
     actorModel.mental.ir = actorModel.health.mental.max * 2;
-    actorModel.mental.tt = Math.round(actorModel.health.mental.max / 5) + modifierWithChi(actorModel.mods.ttMod, actorModel.mods.ttChiMod, chiMultiplier);
+    actorModel.mental.tt = Number(jammer?.system.mental.tt)
+      || Math.round(actorModel.health.mental.max / 5) + modifierWithChi(actorModel.mods.ttMod, actorModel.mods.ttChiMod, chiMultiplier);
     actorModel.health.insanity.max = actorModel.mental.ir - actorModel.health.mental.max;
     actorModel.health.insanity.value = actorModel.health.mental.value - actorModel.mental.ir;
 
