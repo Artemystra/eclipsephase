@@ -20,7 +20,7 @@
                     data-stresstitle = "{{stresstitle}}"
                     data-morphtype = "{{morphtype}}"
                     data-actorid = "{{actor.id}}">
-                    Roll Stress Only
+                    {{localize "ep2e.morph.sleeving.announce.button.stress"}}
                 </button>
             {{else if actor.system.additionalSystems.sleeving.familiarity}}
                 <div class="flexrow" style="width: 100%;">
@@ -30,7 +30,7 @@
                         data-stresstitle = "{{stresstitle}}"
                         data-morphtype = "{{morphtype}}"
                         data-actorid = "{{actor.id}}">
-                        Familiar Morph
+                        {{localize "ep2e.morph.sleeving.announce.button.familiar"}}
                     </button>
                     <p><a class="GMinfo">
                         <i class="fa-regular fa-circle-info moreInfo awesomeIcon" 
@@ -48,7 +48,7 @@
                     data-stresstitle = "{{stresstitle}}"
                     data-morphtype = "{{morphtype}}"
                     data-actorid = "{{actor.id}}">
-                    Roll Integration & Stress
+                    {{localize "ep2e.morph.sleeving.announce.button.both"}}
                 </button>
             {{else}}
                 <button type="button" 
@@ -58,7 +58,7 @@
                     data-stresstitle = "{{stresstitle}}"
                     data-morphtype = "{{morphtype}}"
                     data-actorid = "{{actor.id}}">
-                    Roll Integration & Stress
+                    {{localize "ep2e.morph.sleeving.announce.button.both"}}
                 </button>
             {{/if}}
         </div>
@@ -78,7 +78,7 @@
                 data-integrationtitle = "{{integrationtitle}}"
                 data-morphtype = "{{morphtype}}"
                 data-actorid = "{{actor.id}}">
-                Roll Integration Only
+                {{localize "ep2e.morph.sleeving.announce.button.integration"}}
             </button>
         </div>
         {{/unless}}

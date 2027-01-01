@@ -4838,8 +4838,9 @@ body.system-eclipsephase .application.dialog .ep-option-tests {
   flex: 1;
 }
 
-/* Chat card buttons keep Foundry's height as their least and grow when the label wraps; buttons
-   side by side stretch to the tallest of them. */
+/* Buttons of chat cards and dialogs keep Foundry's height as their least and grow when the label
+   wraps; buttons side by side stretch to the tallest of them. */
+.application.dialog .form-footer button,
 .chat-message .message-content button {
   height: auto;
   min-height: var(--button-size, 2em);
@@ -4847,6 +4848,10 @@ body.system-eclipsephase .application.dialog .ep-option-tests {
   white-space: normal;
   padding-top: 2px;
   padding-bottom: 2px;
+}
+
+.application.dialog .form-footer {
+  align-items: stretch;
 }
 
 /* The GM's addiction controls on a dose card: the WIL Check button and the dose history beside it. */

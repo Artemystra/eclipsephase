@@ -1931,16 +1931,6 @@ export function addictionOf(actor, name, kind) {
 }
 
 /**
- * Whether the actor already has an addiction to this drug, at any level.
- * @param {Actor} actor - The actor
- * @param {String} name - The drug's name
- * @returns {Boolean} True when one is on the sheet
- */
-export function addictedTo(actor, name) {
-  return !!(addictionOf(actor, name, "mental") || addictionOf(actor, name, "physical"));
-}
-
-/**
  * The Addiction trait of one level for one drug, from the compendium: titled with the drug, on the
  * ego for a mental addiction, on the sleeved biomorph for a physical one.
  * @param {Actor} actor - The actor

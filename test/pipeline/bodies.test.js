@@ -1,7 +1,7 @@
 import EPactorSheet, { isSectionOpen, setSectionOpen, toggleBodySection } from "../../module/actor/EPactorSheet.js";
 import {
   resleeveMorph, replaceMorph, reviveBody, bodyDamage, bodyDamagePlace, setBodyDamage, bodyKind, deleteBody, getBodyBindingInfo, resolveBodyForItem, rebindItem,
-  stashItem, equipItemFromStash, announceKind, ANNOUNCE_KINDS, resolveItemsOnBodyDelete, tacnetChannel, seesThroughTacnet, TACNET_SECRETS,
+  stashItem, equipItemFromStash, announceKind, ANNOUNCE_KINDS, carriedOnBody, resolveItemsOnBodyDelete, tacnetChannel, seesThroughTacnet, TACNET_SECRETS,
   registerBodyTokens, locationOf, itemsOn, isUsable, moveItem, npcBodyKey, targetKinds
 } from "../../module/common/morp-functions.js";
 import { mergeOrCreateItem } from "../../module/common/general-sheet-functions.js";
@@ -745,6 +745,23 @@ describe("what a body carries when it is about to be deleted", () => {
     expect(["vest1", "gun"].map(id => actor.items.get(id).system.boundTo)).toEqual(["stash", "stash"]);
     expect([actor.items.get("morph1"), actor.items.get("ware1")]).toEqual([undefined, undefined]);
     expect(actor.items.get("kit").system.boundTo).toBe("morph2");
+  });
+
+  test("weapons built into a body are not asked about and go with it, for a character and an NPC", async () => {
+    const actor = twoBodies({ items: [{ _id: "fist", name: "Unarmed (Bio)", type: "ccWeapon", system: { slotType: "integrated", boundTo: "morph2" } }] });
+    const npc = makeActor({ type: "npc", name: "Guard", system: { activeMorph: "flat" }, items: [
+      { _id: "flat", name: "Flat", type: "morph", system: { type: "bio" } },
+      { _id: "fist", name: "Unarmed (Bio)", type: "ccWeapon", system: { slotType: "integrated", boundTo: "activeMorph" } },
+      { _id: "gun", name: "Pistol", type: "rangedWeapon", system: {} }
+    ] });
+
+    expect(carriedOnBody(actor, "morph2")).toEqual([]);
+    expect(await resolveItemsOnBodyDelete(actor, "morph2", "Fury")).toEqual({ proceed: true });
+    await deleteBody(actor, "morph2");
+    await deleteBody(npc, "flat");
+
+    expect(actor.items.get("fist")).toBeUndefined();
+    expect(npc.items.map(item => item.id)).toEqual(["gun"]);
   });
 
   test("a body that carries only a weapon still asks", async () => {

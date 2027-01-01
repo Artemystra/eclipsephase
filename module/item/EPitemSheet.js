@@ -222,11 +222,12 @@ export default class EPitemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     }
 
     if (item.type === "morph" || item.type === "vehicle") {
+      const loading = game.i18n.localize("ep2e.item.general.loading");
       context.itemList = CONFIG.compendiumList ?? {
-        ware: { none: "Calculating..." },
-        flaw: { none: "Calculating..." },
-        trait: { none: "Calculating..." },
-        frame: { none: "Calculating..." }
+        ware: { none: loading },
+        flaw: { none: loading },
+        trait: { none: loading },
+        frame: { none: loading }
       };
       // Enhancement slots (system.ware/traits/flaws/movement) aren't schema-bound to a fixed count -
       // only show enough to always have one free slot (minimum 3), growing as they fill up. A slot

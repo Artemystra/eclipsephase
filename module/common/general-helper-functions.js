@@ -22,7 +22,7 @@ export function sortObjectByValue(obj) {
 export const BODY_LIST_PACKS = ["eclipsephase.ware", "eclipsephase.traits", "eclipsephase.armor", "eclipsephase.drugs-and-toxins"];
 export const BODY_LIST_FIELDS = ["type", "system.morph", "system.traitType", "system.isFrame"];
 // Frames are listed by size, not alphabetically.
-const FRAME_ORDER = { "No Frame": 0, "Light Frame Armor": 1, "Medium Frame Armor": 2, "Heavy Frame Armor": 3 };
+const FRAME_ORDER = { "Light Frame Armor": 1, "Medium Frame Armor": 2, "Heavy Frame Armor": 3 };
 
 /**
  * The Enhancement and Frame dropdowns of morph and vehicle sheets, read from the compendium index:
@@ -34,7 +34,7 @@ const FRAME_ORDER = { "No Frame": 0, "Light Frame Armor": 1, "Medium Frame Armor
  *   names of trait, ware and dose
  */
 export function bodyCompendiumList(entries) {
-  const list = { ware: { none: "--Select--" }, flaw: { none: "--Select--" }, trait: { none: "--Select--" }, frame: { none: "No Frame" } };
+  const list = { ware: {}, flaw: {}, trait: {}, frame: {} };
   const names = { trait: new Set(), ware: new Set(), dose: new Set() };
   const named = { traits: "trait", ware: "ware", drug: "dose" };
   for (const entry of entries) {
@@ -43,11 +43,12 @@ export function bodyCompendiumList(entries) {
     else if (entry?.type === "ware") list.ware[entry.uuid] = entry.name;
     else if (entry?.type === "armor" && entry.system?.isFrame === true) list.frame[entry.uuid] = entry.name;
   }
+  const none = game.i18n.localize("ep2e.item.general.select");
   return {
-    ware: sortObjectByValue(list.ware),
-    flaw: sortObjectByValue(list.flaw),
-    trait: sortObjectByValue(list.trait),
-    frame: Object.fromEntries(Object.entries(list.frame).sort(([, a], [, b]) => (FRAME_ORDER[a] ?? 99) - (FRAME_ORDER[b] ?? 99))),
+    ware: { none, ...sortObjectByValue(list.ware) },
+    flaw: { none, ...sortObjectByValue(list.flaw) },
+    trait: { none, ...sortObjectByValue(list.trait) },
+    frame: { none: game.i18n.localize("ep2e.item.morph.noFrame"), ...Object.fromEntries(Object.entries(list.frame).sort(([, a], [, b]) => (FRAME_ORDER[a] ?? 99) - (FRAME_ORDER[b] ?? 99))) },
     names: Object.fromEntries(Object.entries(names).map(([kind, found]) => [kind, [...found].sort((a, b) => a.localeCompare(b))]))
   };
 }
@@ -276,7 +277,7 @@ export function registerItemTransferSocket() {
       return _replyToUser(userId, {
         requestId,
         ok: false,
-        error: "Transfer failed: source, target, or item was not found."
+        error: "ep2e.actorSheet.warnings.transferNotFound"
       });
     }
 
@@ -289,7 +290,7 @@ export function registerItemTransferSocket() {
       return _replyToUser(userId, {
         requestId,
         ok: false,
-        error: "Transfer failed: you must own either the source or the target actor."
+        error: "ep2e.actorSheet.warnings.transferNotOwner"
       });
     }
 
@@ -301,7 +302,7 @@ export function registerItemTransferSocket() {
       return _replyToUser(userId, {
         requestId,
         ok: false,
-        error: "This item type cannot be transferred."
+        error: "ep2e.actorSheet.warnings.transferWrongType"
       });
     }
 
@@ -339,7 +340,7 @@ export function registerItemTransferSocket() {
       _replyToUser(userId, {
         requestId,
         ok: false,
-        error: err?.message ?? "Unknown transfer error."
+        error: err?.message ?? "ep2e.actorSheet.warnings.transferFailed"
       });
     }
   });
@@ -353,6 +354,11 @@ function _replyToUser(userId, payload) {
   });
 }
 
+/**
+ * Has the GM move an item between two actors this user cannot both change.
+ * @param {Object} request - sourceActorUuid, targetActorUuid, itemId and quantity
+ * @returns {Promise<Object>} ok and createdItemId, or error: why not, in this client's language
+ */
 export function requestGMItemTransfer({
   sourceActorUuid,
   targetActorUuid,
@@ -367,7 +373,7 @@ export function requestGMItemTransfer({
       if (settled) return;
       settled = true;
       game.socket.off(SOCKET_NAME, resultHandler);
-      resolve(payload);
+      resolve(payload.error ? { ...payload, error: game.i18n.localize(payload.error) } : payload);
     };
 
     const resultHandler = payload => {
@@ -395,7 +401,7 @@ export function requestGMItemTransfer({
       finish({
         requestId,
         ok: false,
-        error: "No GM responded to the transfer request."
+        error: "ep2e.actorSheet.warnings.transferNoAnswer"
       });
     }, 5000);
   });

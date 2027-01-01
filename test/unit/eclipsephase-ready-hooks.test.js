@@ -71,6 +71,20 @@ describe("hooks that run on every client", () => {
     expect(npc.getFlag("eclipsephase", "defaultMorphAdded")).toBeUndefined();
   });
 
+  test.each(["character", "npc", "goon"])("a new %s starts with a morph, an ID and the morph's unarmed attack", async type => {
+    await import("../../module/eclipsephase.js");
+    const actor = makeActor({ type, name: "Fresh" });
+    game.packs.set("eclipsephase.morphs", { getDocument: async () => makeItem({ type: "morph", name: "Flat", system: { type: "bio" } }) });
+    const lookup = jest.spyOn(global, "fromUuid").mockImplementation(async uuid => uuid.endsWith("4fleiMM3O6GLst8Z") ? makeItem({ type: "ccWeapon", name: "Unarmed (Bio)", system: { slotType: "integrated" } }) : null);
+
+    await listener("createActor", "defaultMorphAdded")(actor, {}, game.user.id);
+    lookup.mockRestore();
+
+    const fist = actor.items.find(item => item.type === "ccWeapon");
+    expect(actor.items.map(item => item.type).sort()).toEqual(["ccWeapon", "id", "morph"]);
+    expect([fist.name, fist.system.boundTo]).toEqual(["Unarmed (Bio)", type === "character" ? actor.system.activeMorph : "activeMorph"]);
+  });
+
   test("a world morph another user created keeps its image on this client", async () => {
     await import("../../module/eclipsephase.js");
     const morph = makeItem({ type: "morph", name: "Splicer", img: "own.webp", ownership: { default: 0 } });

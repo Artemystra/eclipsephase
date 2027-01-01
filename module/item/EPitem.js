@@ -99,28 +99,4 @@ export default class EPitem extends Item {
 
         Hooks.callAll("eclipsephase.prepareItemData", item, itemModel);
       }
-
-    chatTemplate = {
-        "rangedWeapon": "systems/eclipsephase/templates/actor/partials/item-partials/ranged-weapons.html",
-        "ccWeapon": "systems/eclipsephase/templates/actor/partials/item-partials/cc-weapons.html",
-        "gear": "systems/eclipsephase/templates/actor/partials/item-partials/gear.html"
-    };
-
-    async roll() {
-        let chatData = {
-            user: game.user._id,
-            speaker: ChatMessage.getSpeaker()
-        };
-
-        let cardData = {
-            ...this.system,
-            owner: this.actor.id
-        };
-
-        chatData.content = await foundry.applications.handlebars.renderTemplate(this.chatTemplate[this.type], cardData);
-
-        chatData.roll = true;
-
-        return ChatMessage.create(chatData);
-    }
 }

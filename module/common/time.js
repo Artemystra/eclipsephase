@@ -58,16 +58,6 @@ export function formatTimeOfDay(worldTime, format = HOURS) {
 }
 
 /**
- * The world time at which a given campaign day starts, for the panel's "set day" control.
- * Day 1 is world time zero.
- * @param {Number} day - The 1-based campaign day
- * @returns {Number} The world time in seconds
- */
-export function worldTimeForDay(day) {
-  return Math.max(0, (Math.floor(Number(day) || 1) - 1)) * SECONDS_PER_DAY;
-}
-
-/**
  * The world time that keeps the current day but moves to a given time of day, for the panel's
  * editable clock.
  * @param {Number} worldTime - The current world time, which decides the day

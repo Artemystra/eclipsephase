@@ -1,10 +1,10 @@
-import { RollCheck, TaskRollModifier, resolveSkillRollValue, DIALOG_FIELDS } from "../../module/rolls/dice.js";
-import { registerRollSource, registerPoolOption, resetRegistry } from "../../module/api/registry.js";
+import { RollCheck, TaskRollModifier, DIALOG_FIELDS } from "../../module/rolls/dice.js";
+import { registerPoolOption, resetRegistry } from "../../module/api/registry.js";
 import { makeActor, resetWorld, seedRolls, seedDialogs } from "../setup/factories.js";
 import { traitRollOptions, dominantStrainValue } from "../../module/rolls/modifiers.js";
 import { conditionStatusEffects } from "../../module/common/conditions.js";
 
-const SYSTEM_OPTIONS = { askForOptions: false, optionsSettings: false };
+const SYSTEM_OPTIONS = {};
 
 /**
  * A dialog answer that accepts the roll without choosing any option.
@@ -181,16 +181,6 @@ describe("RollCheck registry use", () => {
     foundry.applications.handlebars.renderTemplate = original;
 
     expect(renderedWith).toEqual([]);
-  });
-
-  test("a registered roll source supplies the skill value used by the jamming comparison", () => {
-    registerRollSource("spikeSource", {
-      skillRoll: () => ({ rollvalue: 77, specname: "", poolType: "Vigor" })
-    });
-    const actor = makeRoller();
-
-    expect(resolveSkillRollValue(actor.system, actor.items, { key: "infiltrate" }, "spikeSource")).toEqual(77);
-    expect(resolveSkillRollValue(actor.system, actor.items, { key: "infiltrate" }, "unregistered")).not.toEqual(77);
   });
 });
 

@@ -440,6 +440,19 @@ export async function equipItemFromStash(actor, itemId) {
 }
 
 /**
+ * What a body carries that its deletion asks about: a character's items on it, but not weapons built
+ * into the body, which go with it; only the armour of an NPC or goon.
+ * @param {Actor} actor - The actor
+ * @param {String} bucketKey - The body's key: its id on a character, activeMorph or activeVehicle otherwise
+ * @returns {Item[]} The items
+ */
+export function carriedOnBody(actor, bucketKey) {
+    if (actor.type !== "character") return actor.items.filter(i => i.type === "armor" && i.system.boundTo === bucketKey);
+    const builtIn = i => ["rangedWeapon", "ccWeapon"].includes(i.type) && i.system.slotType === "integrated";
+    return actor.items.filter(i => isCarried(i) && !builtIn(i) && locationOf(actor, i) === bucketKey);
+}
+
+/**
  * Asks what becomes of what a body carries before the body is deleted. A character puts it into the
  * Stash or lets it go with the body; an NPC or goon only confirms that its armour goes too. This is
  * the delete confirmation itself, so no second one follows.
@@ -449,9 +462,7 @@ export async function equipItemFromStash(actor, itemId) {
  * @returns {Promise<Object>} proceed: whether the body may be deleted
  */
 export async function resolveItemsOnBodyDelete(actor, bucketKey, bodyName) {
-    const carried = actor.type === "character"
-        ? actor.items.filter(i => isCarried(i) && locationOf(actor, i) === bucketKey)
-        : actor.items.filter(i => i.type === "armor" && i.system.boundTo === bucketKey);
+    const carried = carriedOnBody(actor, bucketKey);
     if (carried.length === 0) return { proceed: true };
 
     if (actor.type !== "character") {
@@ -524,8 +535,8 @@ export async function deleteBody(actor, bodyId){
 const FITTED_OUT = new WeakSet();
 
 /**
- * Gives a morph or vehicle just bought its standard Ware, Traits and Flaws, and a synthmorph its
- * Frame. Nobody is asked, as the purchase may run on the GM's client.
+ * Gives a morph or vehicle just bought its standard Ware, Traits and Flaws, a morph its fists and a
+ * synthmorph its Frame. Nobody is asked, as the purchase may run on the GM's client.
  * @param {Actor} actor - The buyer
  * @param {Item} body - The body, as it arrived on the buyer
  * @returns {Promise<void>} Resolves once everything is on it
@@ -534,6 +545,7 @@ export async function fitOutBoughtBody(actor, body) {
     const boundTo = getBodyBindingInfo(actor).boundToFor(body);
     await applyStandardEnhancements(actor, body, boundTo);
     await applyFrame(actor, body, boundTo);
+    await applyUnarmed(actor, body, boundTo);
     FITTED_OUT.add(body);
 }
 
@@ -605,6 +617,30 @@ export async function applyFrame(actor, body, boundTo) {
         sheetFunction.systemMessage("success", "ep2e.systemMessage.itemAttachment.itemAddedToBody", { name: created[0].name, body: body.name });
     }
     return created[0] ?? null;
+}
+
+// The weapon each type of morph strikes with when it holds nothing. An infomorph has no body to strike with.
+const UNARMED = {
+    bio: "Compendium.eclipsephase.weapons.Item.4fleiMM3O6GLst8Z",
+    synth: "Compendium.eclipsephase.weapons.Item.mq113bTxywUWddca"
+};
+
+/**
+ * Gives a morph its unarmed attack, whether or not it gets its standard Ware.
+ * @param {Actor} actor - Whose morph it is
+ * @param {Item} body - The morph, as it arrived on the actor
+ * @param {String} boundTo - What items on this body are bound to
+ * @returns {Promise<Item|null>} The weapon, or null for a body without one
+ */
+export async function applyUnarmed(actor, body, boundTo) {
+    const uuid = body.type === "morph" ? UNARMED[body.system.type] : null;
+    const source = uuid ? await fromUuid(uuid) : null;
+    if (!source) return null;
+    const data = sheetFunction.cloneCompendiumItem(source);
+    data.system.boundTo = boundTo;
+    data.system.updated = game.system.version;
+    const [created] = await actor.createEmbeddedDocuments("Item", [data]);
+    return created ?? null;
 }
 
 export const CYBERBRAIN_MARKER = "flags.eclipsephase.grantsCyberbrain";

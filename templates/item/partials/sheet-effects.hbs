@@ -6,14 +6,14 @@
                 <h3 class="subheader dialog">{{localize "ep2e.item.visual.customEffects"}}</h3>
             </div>
             <div class="effect-add">
-                <a class="item-control effect-create" title="Create Effect" data-type="ActiveEffect"><i class="fas fa-plus awesomeIcon item-standard-margin-medium"></i>{{localize "ep2e.actorSheet.button.addNew"}}</a>
+                <a class="item-control effect-create" title="{{localize "ep2e.actorSheet.button.createEffect"}}" data-type="ActiveEffect"><i class="fas fa-plus awesomeIcon item-standard-margin-medium"></i>{{localize "ep2e.actorSheet.button.addNew"}}</a>
             </div>
             {{#each customEffects as |effect|}}
             <div class="item effect effect-row ep-sheet-grid ep-sheet-grid-{{@root.effectTab.columns}}" data-item-id="{{effect._id}}" data-item-name="{{effect.name}}">
                 <span class="wantToKnowMoreFixed ep-name-tip effect-row-name"><strong class="truncate">{{effect.name}}</strong><span class="tooltipText">{{effect.name}}</span></span>
                 <div class="effect-row-controls">
-                    <a class="item-control effect-delete" title="Delete Item"><i class="far fa-times-circle awesomeIcon"></i></a>
-                    <a class="item-control effect-edit" title="Edit Item"><i class="far fa-edit awesomeIcon"></i></a>
+                    <a class="item-control effect-delete" title="{{localize "ep2e.actorSheet.button.deleteItem"}}"><i class="far fa-times-circle awesomeIcon"></i></a>
+                    <a class="item-control effect-edit" title="{{localize "ep2e.actorSheet.button.editItem"}}"><i class="far fa-edit awesomeIcon"></i></a>
                 </div>
             </div>
             {{/each}}

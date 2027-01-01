@@ -13,14 +13,13 @@ Set in the system's `init` hook and available to every module by the time `ready
 game.eclipsephase = {
   EPactor,               // the Actor document class
   EPitem,                // the Item document class
-  rollItemMacro,         // builds a hotbar macro for an item
-  rollWeaponMacro,       // builds a hotbar macro for a weapon roll
+  rollWeaponMacro,       // rolls a weapon, called by the hotbar macros the system creates
   version,               // game.system.version, e.g. "2.5"
   api: { rolls, actors, ui, chat, migration, registry, drugs }
 };
 ```
 
-`EPactor`, `EPitem`, `rollItemMacro` and `rollWeaponMacro` predate the extension API and are
+`EPactor`, `EPitem` and `rollWeaponMacro` predate the extension API and are
 what the system's own generated hotbar macros call - do not remove them when reworking `init`.
 
 ### `version`

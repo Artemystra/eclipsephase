@@ -45,6 +45,13 @@ describe("localization files", () => {
     expect([...used].filter(key => !english.has(key))).toEqual([]);
   });
 
+  test("no template has an English tooltip or placeholder written into it", () => {
+    const files = fs.readdirSync(path.join(SYSTEM_ROOT, "templates"), { recursive: true }).filter(file => /\.(hbs|html)$/.test(file));
+    const found = files.flatMap(file => Array.from(fs.readFileSync(path.join(SYSTEM_ROOT, "templates", file), "utf8").matchAll(/\b(?:title|placeholder)="([A-Z][a-z]+[^"{]*|e\.g\.[^"{]*)"/g), match => `${file}: ${match[1]}`));
+    expect(files.length).toBeGreaterThan(50);
+    expect(found).toEqual([]);
+  });
+
   for (const language of LANGUAGES) {
     test(`${language} has no key missing beyond the recorded baseline`, () => {
       const keys = new Set(leafKeys(readLanguage(language)));

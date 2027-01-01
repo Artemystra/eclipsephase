@@ -22,7 +22,6 @@ export const POOL_USAGE_OUTPUT = 'systems/eclipsephase/templates/chat/pool-usage
 export const WEAPON_DAMAGE_OUTPUT = 'systems/eclipsephase/templates/chat/damage-result.html'
 export const PSI_INFLUENCE_OUTPUT = 'systems/eclipsephase/templates/chat/psi-influence.html'
 export const DAMAGE_STATUS_OUTPUT = 'systems/eclipsephase/templates/chat/damage-status.html'
-export const SYSTEM_MESSAGE_OUTPUT = 'systems/eclipsephase/templates/chat/system-message.html'
 export const DEFAULT_ROLL = 'systems/eclipsephase/templates/chat/default-roll-to-chat.html'
 
 /*
@@ -595,41 +594,6 @@ export class TaskRollModifier {
 }
 
 
-// Reads the same base skill/aptitude value the sheet would set as data-rollvalue, but off an
-// arbitrary actorSystem/items pair.
-export function resolveSkillRollValue(actorSystem, items, dataset, rolledFrom) {
-    const registered = getRollSource(rolledFrom)?.skillRoll?.(actorSystem, items, dataset);
-    if (registered?.rollvalue !== undefined && registered?.rollvalue !== null) return registered.rollvalue;
-
-    if (rolledFrom === "rangedWeapon") return actorSystem.skillsVig?.guns?.roll;
-    if (rolledFrom === "ccWeapon") return actorSystem.skillsVig?.melee?.roll;
-    if (rolledFrom === "psiSleight") return actorSystem.skillsMox?.psi?.roll;
-
-    // Know-/Special-Skill items: data-key is the item's name. Checked before the aptitude branch
-    // below, since these items also carry a data-apttype (skills-tab.html) that would otherwise
-    // wrongly match there. Computed directly (EPactorSheet.js's getData formula) instead of trusting
-    // item.roll, since that's only correct after a live sheet render - a clone never gets one.
-    const skillItem = items.find(i =>
-        (i.type === "knowSkill" || i.type === "specialSkill") && i.name === dataset.key);
-    if (skillItem) {
-        const aptValue = actorSystem.aptitudes?.[skillItem.system.aptitude]?.value ?? 0;
-        const raw = Number(skillItem.system.value) + aptValue;
-        return raw < 100 ? raw : 100;
-    }
-
-    // Aptitude checks (health-bar.html): data-apttype is the short key, e.g. "cog".
-    if (dataset.apttype && actorSystem.aptitudes?.[dataset.apttype]) {
-        return actorSystem.aptitudes[dataset.apttype].roll;
-    }
-
-    for (const group of ["skillsIns", "skillsVig", "skillsMox"]) {
-        const skill = actorSystem[group]?.[dataset.key];
-        if (skill?.roll !== undefined) return skill.roll;
-    }
-
-    return null;
-}
-
 // A dialog holding several checks, and how wide each of its columns is.
 const SIDE_BY_SIDE_DIALOG_TEMPLATE = "systems/eclipsephase/templates/chat/side-by-side-dialog.html";
 const SIDE_BY_SIDE_COLUMN_WIDTH = 300;
@@ -640,7 +604,7 @@ const SIDE_BY_SIDE_COLUMN_WIDTH = 300;
  * @param {Object} dataset - The dataset object that contains all the necessary information for the roll. It is derived from the html element that was clicked to trigger the roll
  * @param {Object} actorModel - The actor's system object that the roll is being performed from
  * @param {Object} actorWhole - The actor object that the roll is being performed from
- * @param {Object} systemOptions - askForOptions/optionsSettings the dialog was opened with
+ * @param {Object} systemOptions - skipDialog and presetOptions, for a roll without its dialog
  * @param {Object} weaponSelected - The weapon object that is being used for the roll (This is important for attack rolls (melee/guns) only)
  * @param {string} rolledFrom - The source of the roll (rangedWeapon, ccWeapon, psi, etc.)
  * @returns 

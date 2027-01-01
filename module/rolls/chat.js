@@ -39,20 +39,6 @@ export function doseHarmVision(message, html) {
 }
 
 /**
- * Hides player info from GM
- */
-export async function playerVision(html){
-    let GMvision = game.user.isGM
-    let GMinfo = html.querySelector(".playerInfo")
-    
-    if(GMvision && GMinfo){
-        for (let entry of GMinfo){
-            entry.classList.add("noShow");
-        }
-    }
-}
-
-/**
  * Hides what a card offers only to an actor's owners, or only to everyone else, from those it is not
  * for. Cards posted before 3.0.5 name the actor by id instead of uuid.
  * @param {HTMLElement} html - The card's markup

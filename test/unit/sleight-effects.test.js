@@ -1738,7 +1738,7 @@ describe("a sleight that lends one of the async's skills", () => {
     expect([copy.name, copy.type, copy.system.value, copy.getFlag("eclipsephase", GRANTED_BY_FLAG)]).toEqual(["Physics", "knowSkill", 0, effect.id]);
     expect(lentItemSkill(ana, copy, ownItemSkill(ana, copy))).toEqual({ value: 25, source: "Implant Skill" });
     raiseLentSkill(ana, copy);
-    expect([copy.roll, copy.specroll, copy.lentBy]).toEqual([25, 35, "Implant Skill"]);
+    expect([copy.roll, copy.lentBy]).toEqual([25, "Implant Skill"]);
 
     await ana.update({ "system.aptitudes.cog.value": 30 });
     const able = lentCopies(ana)[0];

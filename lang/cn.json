@@ -48,17 +48,9 @@
       "name": "Reset Temporary Bonuses",
       "hint": "If activated ANY rest (short an long) will reset all temporary bonuses like 'ignore wound' or 'ignore trauma'. Keep this deactivated so only long rests reset them."
     },
-    "showDamageOptions": {
-      "name": "Default Show Damage Dialog",
-      "hint": "Check this option to show the damage-dialog per default when clicking any damage roll icon on the character sheet"
-    },
     "showEverything": {
       "name": "Always Reveal Player Stats",
       "hint": "Always show playercharacter details/stats to everyone with at least 'limited' permissions. If deactivated, shows a 'limited'-sheet of all player characters to everyone (not only the GM and owner of given character)"
-    },
-    "showTaskOptions": {
-      "name": "Default Show Skill Modifier Dialog",
-      "hint": "Check this option to show the skill-modification-dialog per default when clicking any roll icon on the character sheet"
     },
     "superBrew": {
       "name": "Laph's Special Brew",
@@ -127,8 +119,7 @@
       "leftTabs": {
         "egoTab": "意识",
         "identityTab": "身份",
-        "idTab": "ID",
-        "museTab": "缪斯"
+        "idTab": "ID"
       },
       "rightTabs": {
         "skillsTab": "技能",
@@ -136,7 +127,6 @@
         "bodiesTab": "身体",
         "inventoryTab": "储藏",
         "bodyTab": "身体",
-        "peripheralsTab": "外设",
         "psiTab": "灵能",
         "effectsTab": "效果",
         "gmInfoTab": "GM Info"
@@ -159,7 +149,13 @@
         "noPlacedToken": "该角色当前没有已放置的指令牌。",
         "npcOnly": "{name}不可用于玩家角色。",
         "attackNoPayload": "武器不知道装填的是哪种药物。请先重新装填。",
-        "needsGM": "需要GM在线才能转移效果。"
+        "needsGM": "需要GM在线才能转移效果。",
+        "transferNeedsGM": "没有 GM 在线，无法完成转移。",
+        "transferFailed": "无法完成转移。",
+        "transferNotFound": "转移失败：找不到来源、目标或物品。",
+        "transferNotOwner": "转移失败：你必须拥有来源或目标。",
+        "transferWrongType": "此类物品无法转移。",
+        "transferNoAnswer": "没有 GM 响应转移请求。"
       },
       "button": {
         "sceneToken": "场景指示物实例",
@@ -178,20 +174,19 @@
         "sleeveMorph": "Sleeve",
         "jamVehicle": "Jam",
         "unjamVehicle": "Unjam",
-        "rebindArmor": "重新分配给其他身体",
-        "stashArmor": "收纳护甲",
         "stashItem": "放入储藏",
         "equipItem": "装备",
         "giveItem": "交给",
         "rebindItem": "移到另一个身体",
         "stashWareLater": "植入物只能通过手术从身体中取出——目前尚不可用",
-        "moveArmor": "转移护甲",
-        "deleteArmorWithBody": "删除护甲",
         "deleteItemsWithBody": "随身体一起删除",
-        "equipArmor": "装备"
+        "deleteItem": "删除物品",
+        "editItem": "编辑物品",
+        "createItem": "创建物品",
+        "createEffect": "创建效果",
+        "dragItem": "拖动物品"
       },
       "dialogHeadline": {
-        "warning": "警告",
         "error": "错误",
         "success": "成功",
         "confirmationNeeded": "需要确认",
@@ -203,7 +198,6 @@
         "deleteStackCopy": "<b>警告:</b>你将从一组物品中删除。请选择删除数量，其余的会留在你的人物卡上。",
         "deleteStackLabel": "删除数量",
         "deleteArmorWithBodyCopy": "<b>警告:</b>你即将删除{body}。这具身体上绑定了护甲——删除{body}也会一并删除其护甲。",
-        "stashArmorCopy": "要收纳{name}吗？你可以随时在物品栏中找到它。",
         "stashItemCopy": "要把{name}放入储藏吗？你随时可以在储藏标签页找到它。",
         "moveStackCopy": "选择要移动多少包。已开封的包优先移动。",
         "moveStackLabel": "要移动的包数",
@@ -212,6 +206,12 @@
         "autoBotAdditionalInfo": "<i><p style='font-size: 11px;'>Hold SHIFT while pressing the 'Auto-Bot'-button.</p></i>",
         "sleeveCopyGeneral": "<b>Warning:</b>You are about to sleeve into a new morph",
         "sleeveAdditionalInfo": "<i><p style='font-size: 11px;'>All calculations and tests will be made automatically. New Ware & Traits will be automatically added to your sleeved morph.</p></i>"
+      },
+      "newItem": "新{type}",
+      "limitedTitle": "关于 {name}",
+      "macro": {
+        "name": "使用 {weapon}",
+        "notFound": "找不到此宏对应的角色或武器。"
       }
     },
     "actorDirectory": {
@@ -223,31 +223,23 @@
       "aliControlled": "由ALI控制",
       "tooltip": {
         "physical": {
-          "headline": "Physical Fitness",
           "damageThresholdsSubheadline": "Damage Thresholds",
           "woundsSubheadline": "Wound Monitor",
           "curDmg": "Current Damage",
           "dur": "Durability",
-          "durDescription": "Durability defines how many bruises, cuts and wholes one can compensate for.",
           "dr": "Death Rating",
-          "drDescription": "Not much time before the body is beyond repair, you are cowering on death's doorstep. That is here.",
           "curWounds": "Current Wounds",
           "wt": "Wound Threshold",
-          "wtDescription": "Wound threshold tells you when your body breaks and bruises turn into something far more serious.",
           "takeDamage": "Take Physical Damage"
         },
         "mental": {
-          "headline": "Mental Fitness",
           "stressThresholdsSubheadline": "Stress Thresholds",
           "traumaSubheadline": "Trauma Monitor",
           "curStr": "Current Stress",
           "luc": "Lucidity",
-          "lucDescription": "Your mental stress. To much and you might go insane.",
           "ir": "Insanity Rating",
-          "irDescription": "You are already a babbling bundle if you are here. Keep it coming and you might never come back to your senses.",
           "curTrauma": "Current Trauma",
           "tt": "Trauma Threshold",
-          "ttDescription": "The trauma threshold defines when your stress is going to become a serious trauma.",
           "takeDamage": "Take Mental Damage"
         },
         "heal": {
@@ -339,12 +331,11 @@
               "label": "x 1 Skill Points (Skill > 66)",
               "description": " (2 Rez each)"
             }
-          }
+          },
+          "copy": "在此花费你的 Rez。所有花费都会记入 GM 的 Rez 账本。"
         },
         "durdr": "Dur/Dr",
-        "woundswt": "Wounds/(WT)",
         "stressluc": "Stress/Luc",
-        "traumatt": "Trauma/(TT)",
         "initiative": "Initiative",
         "threat": "Threat",
         "stressTest": "Stress Test",
@@ -355,7 +346,6 @@
         "rezSpent": "Spent"
       },
       "rest": {
-        "label": "Rest",
         "jammedLabel": "干扰期间无法充能"
       }
     },
@@ -471,9 +461,6 @@
       }
     },
     "id": {
-      "headline": "当前ID",
-      "nameLabel": "名称",
-      "namePlaceholder": "假名",
       "repType": {
         "@rep": "@-声望",
         "crep": "C-声望",
@@ -494,10 +481,8 @@
       }
     },
     "muse": {
-      "headline": "缪斯信息",
       "nameLabel": "名称",
       "namePlaceholder": "例如 阿缪辛",
-      "aboutLabel": "关于",
       "bracketsMuse": "(Muse)",
       "museOf": "Muse of:"
     },
@@ -645,7 +630,8 @@
       },
       "addSkill": "添加技能",
       "chooseAptitude": "选择属性",
-      "skillMod": "Skill Mod"
+      "skillMod": "Skill Mod",
+      "addAdditionalSkill": "添加额外技能"
     },
     "morph": {
       "drone": {
@@ -726,7 +712,6 @@
         "title": {
           "resleevingIntegration": "Resleeving: Integration Test",
           "resleevingStress": "Resleeving: Stress Test",
-          "jammingIntegration": "Jamming: Integration Test",
           "dialog": "{task}：{name}"
         },
         "result": {
@@ -758,21 +743,20 @@
               "twoDay": "2 days",
               "threeDay": "3 days"
             }
+          },
+          "button": {
+            "stress": "仅掷压力",
+            "familiar": "熟悉的义体",
+            "both": "掷整合与压力",
+            "integration": "仅掷整合"
           }
         }
       },
-      "traitsLabel": "义体特征",
-      "wareLabel": "义体插件",
-      "armorLabel": "护甲",
-      "noMorphTraits": "这具义体没有特征",
-      "noMorphWare": "你的义体是自然人",
-      "noMorphArmor": "这具义体没有护甲",
       "morphsHeadline": "义体"
     },
     "inventory": {
       "armorLabel": "护甲",
       "armorPlaceholder": "无护甲名",
-      "stashedArmorLabel": "已收纳的护甲",
       "peripherals": "外设",
       "internals": "内置",
       "weaponsLabel": "武器",
@@ -782,9 +766,7 @@
       "nothingBuiltIn": "此身体没有内置任何东西",
       "stash": { "label": "储藏", "option": "放入储藏", "emptyHeadline": "你的储藏是空的", "emptyCopy": "你放到一边的东西都会在这里。在你的某个身体上用 <i class='fa-solid fa-box-archive'></i> 把物品放入储藏，或从 <i class='fas fa-atlas'></i> 合集把它拖到你的角色卡上。" },
       "rangedLabel": "远程武器",
-      "rangedPlaceholder": "无武器名",
       "ccLabel": "近战武器",
-      "ccPlaceholder": "无武器名",
       "gearLabel": "装备",
       "consumablesLabel": "消耗品",
       "programs": {
@@ -819,30 +801,13 @@
       }
     },
     "peripherals": {
-      "pool": {
-        "ins": "洞察",
-        "vig": "活力",
-        "mox": "人格",
-        "flex": "通用"
-      },
       "table": {
         "pessengers": "乘客",
         "armor": "AV",
-        "woundThreshold": "WT",
-        "damageDurability": "伤害/耐久",
-        "deathRating": "DR",
-        "movement": "移动",
-        "size": "体型"
+        "movement": "移动"
       },
-      "modPlaceholder": "没有调整值",
       "skillsHeadline": "技能",
-      "aiSkillsHeadline": "AI技能",
-      "traitsLabel": "特质与缺陷",
-      "wareLabel": "装备",
-      "armorLabel": "护甲",
-      "noTraits": "未安装特质或缺陷",
-      "noWare": "未安装装备",
-      "noArmor": "未安装护甲"
+      "aiSkillsHeadline": "AI技能"
     },
     "psi": {
       "moduleMissing": {
@@ -852,7 +817,6 @@
       "infectionHeadline": "感染类型",
       "ratingLabel": "感染深度",
       "strainPlaceholder": "亚株名",
-      "descriptionPlaceholder": "描述你心中的怪物",
       "gammaHeadline": "伽马灵术",
       "epsilonHeadline": "艾普西隆灵术",
       "chiHeadline": "希灵术",
@@ -961,7 +925,8 @@
           "molt": "脱毛",
           "playWithPrey": "玩弄猎物",
           "protectTribe": "保护部落"
-        }
+        },
+        "placeholder": "写下一个效果"
       },
       "lockOut": {
         "name": "被拒之门外：{target}",
@@ -1097,9 +1062,6 @@
       "lessToggle": "隐藏",
       "currentStatus": {
         "headline": "当前调整值",
-        "modBreakdown": "调整值详情",
-        "generalModifiers": "一般调整值",
-        "armorModifiers": "护甲妨碍",
         "gearModifiers": "装备妨碍",
         "noModifiersSubHeader": "没有可展示的调整值",
         "noModifiersCopy": "在你探索世界的过程中，每当你承受了任何负面调整值时，你都能在这里找到。再给一点时间，我们很快就能看到每一个了……",
@@ -1110,15 +1072,9 @@
         "totalRow": "合计",
         "statuses": {
           "wounded": "损伤",
-          "woundsIgnored": "忽视的损伤",
           "traumatized": "创伤",
-          "traumasIgnored": "忽视的创伤",
           "layersOfArmor": "护甲层数",
-          "somExceeded": "超过SOM的AV",
-          "weaponsExceeded": "武器过多",
-          "consumablesExceeded": "消耗品过多",
-          "gearExceeded": "装备过多",
-          "bulkyItem": "笨重物品"
+          "somExceeded": "超过SOM的AV"
         }
       },
       "armor": {
@@ -1137,8 +1093,7 @@
         "noRangedSubheadline": "没有装备武器"
       },
       "melee": {
-        "headline": "近战战斗",
-        "noMeleeSubheadline": "没有装备武器"
+        "headline": "近战战斗"
       },
       "gear": {
         "headline": "特殊装备",
@@ -1155,7 +1110,8 @@
     },
     "item": {
 "morph": {
-"poolsHeadline": "资源池", "morphImage": "义体图像", "morphImageInfo": "此义体在角色卡义体标签页及合集等列表中显示的图片。它不会改变 Token。", "tokenImage": "Token 图像", "tokenImageInfo": "角色套入此义体期间其 Token 显示的图像：套入时会更改原型 Token 以及当前激活场景中该角色的 Token。若未设置，Token 显示角色自己的图像。"},
+"poolsHeadline": "资源池", "morphImage": "义体图像", "morphImageInfo": "此义体在角色卡义体标签页及合集等列表中显示的图片。它不会改变 Token。", "tokenImage": "Token 图像", "tokenImageInfo": "角色套入此义体期间其 Token 显示的图像：套入时会更改原型 Token 以及当前激活场景中该角色的 Token。若未设置，Token 显示角色自己的图像。",
+"noFrame": "无框架"},
       "query": {
         "headline": "查询",
         "tip": "只要目标符合其中任意一行所寻找的内容，该异能就回答“是”。",
@@ -1251,9 +1207,10 @@
             "ammo": "Ammunition",
             "drug": "Drug"
           },
-          "description": "描述",
-          "descriptionPlaceholder": "添加描述"
-        }
+          "description": "描述"
+        },
+        "select": "--选择--",
+        "loading": "加载中……"
       },
       "traits": {
         "disorder": "精神障碍",
@@ -1546,7 +1503,6 @@
           "monoNoAwareArt": "用于艺术技能",
           "gravyHighGravity": "抵消高重力惩罚"
         },
-        "takeDose": "服用一剂",
         "dosesLeft": "剩余剂量",
         "onset": {
           "immediate": "立即生效",
@@ -1588,6 +1544,11 @@
             "biochem": "生化",
             "nano": "纳米",
             "electronic": "电子"
+          },
+          "addictionTypes": {
+            "none": "选择",
+            "physical": "生理",
+            "mental": "精神"
           }
         },
         "mechanics": {
@@ -1671,11 +1632,6 @@
         "autoBot": "Add AI",
         "table": {
           "skillName": "技能",
-          "initiative": "先攻",
-          "threatValue": "TV",
-          "durability": "DUR",
-          "movement": "移动",
-          "skillsHeadline": "技能",
           "habitat": {
             "none": "-Select-",
             "ground": "Groundcraft",
@@ -1893,30 +1849,18 @@
         "ignoreInfection": "忽视感染",
         "usePool": "使用",
         "globalModLabel": "全局调整值",
-        "jamming": {
-          "headline": "干扰",
-          "remoteBody": "以远程身体投骰",
-          "ownBody": "以自己的身体投骰"
-        },
         "noSpecLabel": "无专精",
         "noPool": "无剩余能力池",
         "useThreat": "使用威胁 （+20）",
         "calledShotLabel": "预告打击 (-10)",
         "touchOnly": "Touch Attack (+20)",
         "title": {
-          "guns": "枪术检定",
-          "melee": "近战检定",
-          "reputation": "声望检定",
-          "damageRoll": "伤害检定k",
-          "swap": "颠倒结果",
-          "raise": "提升结果",
           "check": "Dice roll",
           "named": "{name}检定"
         },
         "button": {
           "roll": "投骰",
           "cancel": "取消",
-          "useSelection": "使用该选项",
           "rollWithoutTargets": "无目标投掷"
         },
         "reputationMode": {
@@ -2087,7 +2031,8 @@
           "noPayload": "未装载载荷"
         },
         "sleightOptions": "异能",
-        "foreignOptions": "外来影响"
+        "foreignOptions": "外来影响",
+        "globalModPlaceholder": "例如 -20"
       },
       "successType": {
         "success": "Success",
@@ -2122,7 +2067,6 @@
         "favor": "支援调整值",
         "specialization": "专精",
         "encumberance": "妨碍",
-        "wounds": "损伤/创伤",
         "woundModifier": "损伤调整值",
         "traumaModifier": "创伤调整值",
         "strainFamilyMissing": "此异能属于某个未由已启用模组提供的异能族系。在启用该模组之前，其检定与推进将保持锁定。",
@@ -2135,13 +2079,7 @@
         "damageDone": "Damage Done",
         "infectionRaise": "感染加深至",
         "jamming": {
-          "ownBodyPenalty": "自身身体减值",
-          "ownBodyWounds": "自身身体伤势",
-          "ownBodyArmor": "自身护甲负重",
-          "ownBodyEncumbrance": "自身负重",
-          "ownBodyTraits": "自身特征/插件",
-          "noPsi": "干扰状态下心灵能力无法使用。心灵能力永远无法通过网格连接或电子脑运作。",
-          "noPsiTooltip": "干扰状态下无法使用灵能"
+          "ownBodyPenalty": "自身身体减值"
         },
         "psi": {
           "chiPushActive": "持续{minutes}分钟，或直到下次充能为止。",
@@ -2187,7 +2125,9 @@
         },
         "spendRez": {
           "spent": "You overspent your rez. <br> Spent:",
-          "available": "<br> Available:"
+          "available": "<br> Available:",
+          "headline": "Rez 未花费",
+          "reason": "原因"
         },
         "heal": {
           "full": {
@@ -2201,14 +2141,6 @@
             "trauma": "Trauma"
           },
           "partial": {
-            "bodyHeal": "I healed my morph",
-            "bodyRepair": "I repaired my morph",
-            "bodyDefrag": "I defragmented my morph",
-            "mindHeal": "I calmed my mind",
-            "damage": "Damage",
-            "wounds": "Wound(s)",
-            "stress": "Stress",
-            "trauma": "Trauma",
             "rollCopy": "I rolled for healing:",
             "rollTimes": " times",
             "timeframeLabel": "Timeframe",
@@ -2225,41 +2157,21 @@
           "usePoolSubheadline": "使用能力池",
           "swappedTo": "结果颠倒为",
           "raisedTo": "结果提升至",
-          "beyondSuperior": "你的成功度已到最大，不能进一步提升",
-          "notDeducted": "不使用能力池",
           "notEnoughPool": "能力池不足",
-          "cantRaise": "结果无法提升",
-          "cantAddModifier": "+20 modifier cannot be applied",
-          "cantIgnore": "Modifiers cannot be ignored",
-          "newResult": "新的结果",
-          "dontSwap": "不颠倒骰子",
-          "swapTo": "颠倒为",
-          "raiseLevel": "提升成功度",
-          "metGoal": "你达成了目标",
-          "raiseSuccess": "你可以使用你的能力池<br/>提升你的成功度...",
-          "notAvailable": "不可使用",
-          "missGoal": "你未达成目标",
-          "mitigateSpending": "花费能力池以减轻后果",
-          "dontMitigate": "不减轻失败",
-          "mitigate": "减轻"
+          "newResult": "新的结果"
         },
         "combat": {
           "calledShot": "预告打击",
           "calledShotAddition": "投出“1个大成功”或更好的结果",
           "hit": "你使用你的武器命中了",
           "hitPsi": "你使用你的灵术命中了",
-          "breakWeapon": "Broke their weapon",
-          "singleUse": "Your single use weapon broke",
-          "damageDone": "你造成了伤害",
           "additionalEffects": "Additional Effects",
           "melee": {
             "sizeDifference": "Reach",
             "charge": "冲锋",
             "chargeAddition": "（+1d6 DV）",
             "agressive": "侵袭攻击",
-            "agressiveAddition": "（回避-10）",
             "agressiveCharge": "侵袭冲锋",
-            "agressiveChargeAddition": "（+1d10 DV且回避-10）",
             "multipleTargets": "多目标",
             "proneTarget": "目标倒地（优势位置）",
             "touchOnly": "Touch Only Attack"
@@ -2305,9 +2217,6 @@
           },
           "fullDefense": "全力防御"
         }
-      },
-      "psi": {
-        "rollButtonLabel": "Determine Infection Effect"
       }
     },
     "dialog": {
@@ -2343,10 +2252,6 @@
       },
       "bodyItems": { "header": "它携带的东西怎么办？", "copy": "你即将删除{body}，它仍携带着物品。把它们放入储藏，或与{body}一起删除。" },
       "healBody": { "copy": "{body}有{value}点伤害和{wounds}处创伤。" },
-      "reassignArmor": {
-        "header": "重新分配护甲",
-        "copy": "你即将删除{body}，这具身体上绑定了护甲。可以将其收纳以备日后使用，或将其与{body}一并删除。"
-      },
       "selectStress": {
         "dialogTitle": "Stress Response",
         "copy": "You are stressed out by the sensation of being resleeved. The Stress Value is based on the most stressful aspect of resleeving.",
@@ -2476,9 +2381,6 @@
         "sealedOff": "{name} 已密封，{drug} 无法通过{vector}影响其身体。"
       },
       "buttonLabel": {
-        "mitigateResult": "Mitigate Result",
-        "swapResult": "Swap Result",
-        "upgradeResult": "Upgrade Result",
         "psiInfection": "Roll Psi Infection",
         "weaponDamage": "Roll Weapon Damage",
         "psiDamage": "投掷灵术伤害"
@@ -2822,9 +2724,7 @@
       "title": "时间",
       "day": "天",
       "year": "年",
-      "timeOfDay": "当前时间",
       "advance": "让时间流逝",
-      "setDay": "设置天数",
       "custom": "自定义",
       "customHint": "分钟",
       "effects": "进行中的效果",
@@ -2832,9 +2732,7 @@
       "sectionPlayers": "玩家角色",
       "sectionThreats": "非玩家角色与威胁",
       "endNow": "结束",
-      "remaining": "剩余",
       "endsThisRound": "本回合结束",
-      "owner": "角色",
       "toggleFormat": "在小时与 Beats 之间切换",
       "hoursTooltip": "约 {hours} 小时",
       "dayTooltip": "1 天",

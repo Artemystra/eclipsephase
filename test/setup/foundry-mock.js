@@ -730,8 +730,6 @@ function setSetting(namespace, key, value) {
 }
 
 const SETTING_DEFAULTS = {
-  showTaskOptions: false,
-  showDamageOptions: false,
   showEverything: false,
   restReset: false,
   ammoRules: false,

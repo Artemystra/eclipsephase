@@ -20,7 +20,7 @@ import  * as update from "./common/migration.js";
 import EPtoken, { EPtokenDocument, registerDrawBuffers, registerSightSwitch, registerTacnetVision } from "./canvas/EPtoken.js";
 import { CALM, registerRuleSight, sightDisplayChanged } from "./canvas/senses.js";
 import { registerSightFilter, setFeedLook } from "./canvas/sight-filter.js";
-import { ANNOUNCE_KINDS, carriedItemPlacements, isCarried, locationOf, registerBodyTokens } from "./common/morp-functions.js";
+import { ANNOUNCE_KINDS, applyUnarmed, carriedItemPlacements, getBodyBindingInfo, isCarried, locationOf, registerBodyTokens } from "./common/morp-functions.js";
 import EPtokenRuler from "./canvas/EPtokenRuler.js";
 import { registerRegistryHelpers, registerRollSource, registerPoolOption, registerTaskResultText, registerPayloadSource } from "./api/registry.js";
 import { registerCoreStrainFamilies } from "./rolls/strain-families.js";
@@ -36,21 +36,15 @@ import { registerAreaSocket } from "./common/targeting.js";
 import { registerConditions, registerConditionSocket, registerDamageConditions } from "./common/conditions.js";
 import { registerDrones } from "./common/drones.js";
 
+/**
+ * Registers the system's settings. showTaskOptions does nothing any more and is in no menu; hotbar macros
+ * created before 3.0.5 still read it and would fail without it.
+ * @returns {Promise<void>}
+ */
 async function registerSystemSettings() {
   game.settings.register("eclipsephase", "showTaskOptions", {
-    config: true,
+    config: false,
     scope: "client",
-    name: "SETTINGS.showTaskOptions.name",
-    hint: "SETTINGS.showTaskOptions.hint",
-    type: Boolean,
-    default: true
-  });
-
-  game.settings.register("eclipsephase", "showDamageOptions", {
-    config: true,
-    scope: "client",
-    name: "SETTINGS.showDamageOptions.name",
-    hint: "SETTINGS.showDamageOptions.hint",
     type: Boolean,
     default: true
   });
@@ -213,7 +207,6 @@ Hooks.once('init', async function() {
   game.eclipsephase = {
     EPactor,
     EPitem,
-    rollItemMacro,
     rollWeaponMacro: sheetFunction.rollFromSheet,
     version: game.system.version,
     api,
@@ -936,18 +929,6 @@ Hooks.once("ready", async function() {
   }
 });
 
-//Progressbar for migration purposes
-Hooks.once("ready", () => {
-  // Create/attach the system socket
-  game.socket.on("system.eclipsephase", (msg) => {
-    if (!msg || msg.type !== "migration-progress") return;
-
-    const text = `[EP Migration ${msg.version}] ${msg.label} (${msg.pct}%)`;
-    // Show to everyone (you can gate this if you only want players)
-    ui.notifications?.info(text);
-  });
-});
-
 // Helper to handle item transfers between players
 Hooks.once("ready", () => {
   helperFunction.registerItemTransferSocket();
@@ -1020,7 +1001,6 @@ Hooks.on("renderChatMessageHTML", (message, html, data) => {
   EPchat.addChatListeners(html, data);
   EPchat.GMvision(html, data);
   EPchat.ownerVision(html, data);
-  EPchat.playerVision(html, data);
   EPchat.doseHarmVision(message, html);
   EPchat.drawFailButtons(message, html);
   helperFunction.revealSleightMentions(html);
@@ -1044,7 +1024,6 @@ Hooks.on("updateChatMessage", (message, changes) => {
 Hooks.on("renderChatLog", (app,html,data) => {
   EPchat.GMvision(html, data);
   EPchat.ownerVision(html, data);
-  EPchat.playerVision(html, data);
 });
 
 Hooks.on('getSceneControlButtons', controls => EPmenu.addControl(controls));
@@ -1195,6 +1174,7 @@ Hooks.on("createActor", async (actor, options, userId) => {
   //adds the morph to items
   const [standardMorph] = await actor.createEmbeddedDocuments("Item", [morph.toObject()]);
   const [standardID] = await actor.createEmbeddedDocuments("Item", [idData])
+  await applyUnarmed(actor, standardMorph, getBodyBindingInfo(actor).boundToFor(standardMorph));
 
   //adds the id of the freshly created morph to the system.activeMorph
   await actor.update({"system.activeMorph": standardMorph.id, "system.activeID": standardID.id, "img": "systems/eclipsephase/resources/img/anObjectificationByMichaelSilverRIP.jpg"});
@@ -1293,7 +1273,7 @@ async function createEclipsePhaseWeaponMacro(data, slot) {
   const item = itemUuid ? await fromUuid(itemUuid) : null;
 
   if (!actor || !item) {
-    ui.notifications.warn("Actor or weapon could not be found for this macro.");
+    ui.notifications.warn(game.i18n.localize("ep2e.actorSheet.macro.notFound"));
     return false;
   }
 
@@ -1306,14 +1286,14 @@ async function createEclipsePhaseWeaponMacro(data, slot) {
     skillName="ep2e.skills.vigorSkills.melee";
   }
 
-  const macroName = `Use ${item.name}`;
+  const macroName = game.i18n.format("ep2e.actorSheet.macro.name", { weapon: item.name });
 
   const command = `
 const actor = await fromUuid("${actorUuid}");
-if (!actor) return ui.notifications.warn("Actor not found.");
+if (!actor) return ui.notifications.warn(game.i18n.localize("ep2e.actorSheet.macro.notFound"));
 
 const item = await fromUuid("${itemUuid}");
-if (!item) return ui.notifications.warn("Weapon not found.");
+if (!item) return ui.notifications.warn(game.i18n.localize("ep2e.actorSheet.macro.notFound"));
 
 const dataset = {
   name: "${skillName}",
@@ -1323,12 +1303,7 @@ const dataset = {
   weaponid: "${itemId}"
 };
 
-const systemOptions = {
-  askForOptions: false,
-  optionsSettings: game.settings.get("eclipsephase", "showTaskOptions")
-};
-
-await game.eclipsephase.rollWeaponMacro(actor, dataset, "${rolledFrom}", "${itemId}", systemOptions);
+await game.eclipsephase.rollWeaponMacro(actor, dataset, "${rolledFrom}", "${itemId}", {});
   `.trim();
 
   let macro = game.macros.find(m =>
@@ -1347,50 +1322,4 @@ await game.eclipsephase.rollWeaponMacro(actor, dataset, "${rolledFrom}", "${item
 
   await game.user.assignHotbarMacro(macro, slot);
   return false;
-}
-
-/**
- * Create a Macro from an Item drop.
- * Get an existing item macro if one exists, otherwise create a new one.
- * @param {Object} data     The dropped data
- * @param {number} slot     The hotbar slot to use
- * @returns {Promise}
- */
-async function createEclipsePhaseMacro(data, slot) {
-  if (data.type !== "Item") return;
-  if (!("data" in data)) return ui.notifications.warn("You can only create macro buttons for owned Items");
-  const item = data.data;
-
-  // Create the macro command
-  const command = `game.eclipsephase.rollItemMacro("${item.name}");`;
-  let macro = game.macros.entities.find(m => (m.name === item.name) && (m.command === command));
-  if (!macro) {
-    macro = await Macro.create({
-      name: item.name,
-      type: "script",
-      img: item.img,
-      command: command,
-      flags: { "eclipsephase.itemMacro": true }
-    });
-  }
-  game.user.assignHotbarMacro(macro, slot);
-  return false;
-}
-
-/**
- * Create a Macro from an Item drop.
- * Get an existing item macro if one exists, otherwise create a new one.
- * @param {string} itemName
- * @return {Promise}
- */
-function rollItemMacro(itemName) {
-  const speaker = ChatMessage.getSpeaker();
-  let actor;
-  if (speaker.token) actor = game.actors.tokens[speaker.token];
-  if (!actor) actor = game.actors.get(speaker.actor);
-  const item = actor ? actor.items.find(i => i.name === itemName) : null;
-  if (!item) return ui.notifications.warn(`Your controlled Actor does not have an item named ${itemName}`);
-
-  // Trigger the item roll
-  return item.roll();
 }

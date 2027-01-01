@@ -48,17 +48,9 @@
       "name": "Reset Temporary Bonuses",
       "hint": "If activated ANY recharge (short an long) will reset all temporary bonuses like 'ignore wound' or 'ignore trauma'. Keep this deactivated so only long recharges reset them."
     },
-    "showDamageOptions": {
-      "name": "Default Show Damage Dialog",
-      "hint": "Check this option to show the damage-dialog per default when clicking any damage roll icon on the character sheet"
-    },
     "showEverything": {
       "name": "Always Reveal Player Stats",
       "hint": "Always show playercharacter details/stats to everyone with at least 'limited' permissions. If deactivated, shows a 'limited'-sheet of all player characters to everyone (not only the GM and owner of given character)"
-    },
-    "showTaskOptions": {
-      "name": "Default Show Skill Modifier Dialog",
-      "hint": "Check this option to show the skill-modification-dialog per default when clicking any roll icon on the character sheet"
     },
     "superBrew": {
       "name": "Laph's Special Brew",
@@ -131,8 +123,7 @@
       "leftTabs": {
         "egoTab": "Ego",
         "identityTab": "Identity",
-        "idTab": "ID",
-        "museTab": "Muse"
+        "idTab": "ID"
       },
       "rightTabs": {
         "skillsTab": "Skills",
@@ -140,7 +131,6 @@
         "bodiesTab": "Bodies",
         "inventoryTab": "Stash",
         "bodyTab": "Body",
-        "peripheralsTab": "Peripherals",
         "psiTab": "Psi",
         "effectsTab": "Effects",
         "gmInfoTab": "GM Info"
@@ -163,7 +153,13 @@
         "noPlacedToken": "This actor isn't represented by a placed token right now.",
         "npcOnly": "{name} is not available to player characters.",
         "attackNoPayload": "The weapon does not know which drug it is loaded with. Reload it first.",
-        "needsGM": "A GM needs to be connected to carry the effect over."
+        "needsGM": "A GM needs to be connected to carry the effect over.",
+        "transferNeedsGM": "No GM is connected, so the transfer cannot be completed.",
+        "transferFailed": "The transfer could not be completed.",
+        "transferNotFound": "Transfer failed: source, target or item was not found.",
+        "transferNotOwner": "Transfer failed: you must own either the source or the target.",
+        "transferWrongType": "This type of item cannot be transferred.",
+        "transferNoAnswer": "No GM answered the transfer request."
       },
       "button": {
         "sceneToken": "Scene Token Instance",
@@ -176,28 +172,26 @@
         "close": "Close",
         "confirm": "Confirm",
         "select": "Select",
-        "reset": "Reset",
         "addNew": "Add New",
         "showDetails": "Show Details",
         "hideDetails": "Hide Details",
         "sleeveMorph": "Sleeve",
         "jamVehicle": "Jam",
         "unjamVehicle": "Unjam",
-        "rebindArmor": "Rebind to another body",
-        "stashArmor": "Stash Armor",
         "stashItem": "Put into Stash",
         "equipItem": "Equip",
         "giveItem": "Hand over",
         "rebindItem": "Move to another body",
         "stashWareLater": "Ware leaves a body only by surgery - not possible yet",
-        "moveArmor": "Move Armor",
-        "deleteArmorWithBody": "Delete Armor",
         "deleteItemsWithBody": "Delete with body",
-        "equipArmor": "Equip",
-        "changeID": "Activate ID"
+        "changeID": "Activate ID",
+        "deleteItem": "Delete Item",
+        "editItem": "Edit Item",
+        "createItem": "Create Item",
+        "createEffect": "Create Effect",
+        "dragItem": "Drag Item"
       },
       "dialogHeadline": {
-        "warning": "Warning",
         "error": "Error",
         "success": "Success",
         "confirmationNeeded": "Confirmation Needed",
@@ -208,7 +202,6 @@
         "deleteStackCopy": "<b>Warning:</b>You are about to delete from a stack. Choose how many should go - the rest stays on your sheet.",
         "deleteStackLabel": "Number to delete",
         "deleteArmorWithBodyCopy": "<b>Warning:</b>You are about to delete {body}. It has Armor bound to it - deleting {body} will also delete its Armor.",
-        "stashArmorCopy": "Do you want to stash {name}? You'll find it in your inventory anytime.",
         "stashItemCopy": "Do you want to put {name} into your Stash? You'll find it in the Stash tab anytime.",
         "moveStackCopy": "Choose how many packs to move. An opened pack goes first.",
         "moveStackLabel": "Packs to move",
@@ -227,6 +220,12 @@
         "needPuppetSockToJam": "Add Puppet Sock to Jam",
         "unjamCopyGeneral": "<b>Warning:</b>You are about to disengage from this remote body and return to your own morph.",
         "sleeveReplaceInfo": "<i><p style='font-size: 11px;'><b>Warning:</b>The old sleeve and all it's ware and traits will be automatically deleted. All calculations will be automatically based on your new sleeve</p></i>"
+      },
+      "newItem": "New {type}",
+      "limitedTitle": "About {name}",
+      "macro": {
+        "name": "Use {weapon}",
+        "notFound": "Actor or weapon could not be found for this macro."
       }
     },
     "actorDirectory": {
@@ -238,31 +237,23 @@
       "aliControlled": "ALI Controlled",
       "tooltip": {
         "physical": {
-          "headline": "Physical Fitness",
           "damageThresholdsSubheadline": "Damage Thresholds",
           "woundsSubheadline": "Wound Monitor",
           "curDmg": "Current Damage",
           "dur": "Durability",
-          "durDescription": "Durability defines how many bruises, cuts and wholes one can compensate for.",
           "dr": "Death Rating",
-          "drDescription": "Not much time before the body is beyond repair, you are cowering on death's doorstep. That is here.",
           "curWounds": "Current Wounds",
           "wt": "Wound Threshold",
-          "wtDescription": "Wound threshold tells you when your body breaks and bruises turn into something far more serious.",
           "takeDamage": "Take Physical Damage"
         },
         "mental": {
-          "headline": "Mental Fitness",
           "stressThresholdsSubheadline": "Stress Thresholds",
           "traumaSubheadline": "Trauma Monitor",
           "curStr": "Current Stress",
           "luc": "Lucidity",
-          "lucDescription": "Your mental stress. To much and you might go insane.",
           "ir": "Insanity Rating",
-          "irDescription": "You are already a babbling bundle if you are here. Keep it coming and you might never come back to your senses.",
           "curTrauma": "Current Trauma",
           "tt": "Trauma Threshold",
-          "ttDescription": "The trauma threshold defines when your stress is going to become a serious trauma.",
           "takeDamage": "Take Mental Damage"
         },
         "heal": {
@@ -354,12 +345,11 @@
               "label": "x 1 Skill Points (Skill > 66)",
               "description": " (2 Rez each)"
             }
-          }
+          },
+          "copy": "Spend your Rez here. Everything is noted in the Rez ledger for the GM."
         },
         "durdr": "Dur/Dr",
-        "woundswt": "Wounds/(WT)",
         "stressluc": "Stress/Luc",
-        "traumatt": "Trauma/(TT)",
         "initiative": "Initiative",
         "threat": "Threat",
         "stressTest": "Stress Test",
@@ -370,7 +360,6 @@
         "rezSpent": "Spent"
       },
       "rest": {
-        "label": "Recharge",
         "jammedLabel": "No recharge while jamming"
       }
     },
@@ -486,9 +475,6 @@
       }
     },
     "id": {
-      "headline": "Current ID",
-      "nameLabel": "Name",
-      "namePlaceholder": "Fake Name",
       "repType": {
         "@rep": "@-Rep",
         "crep": "C-Rep",
@@ -509,10 +495,8 @@
       }
     },
     "muse": {
-      "headline": "Muse Info",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Amusing",
-      "aboutLabel": "About",
       "bracketsMuse": "(Muse)",
       "museOf": "Muse of:"
     },
@@ -661,7 +645,8 @@
       },
       "addSkill": "Add Skill",
       "chooseAptitude": "Choose Apt",
-      "skillMod": "Skill Mod"
+      "skillMod": "Skill Mod",
+      "addAdditionalSkill": "Add Additional Skill"
     },
     "morph": {
       "drone": {
@@ -737,7 +722,6 @@
         "title": {
           "resleevingIntegration": "Resleeving: Integration Test",
           "resleevingStress": "Resleeving: Stress Test",
-          "jammingIntegration": "Jamming: Integration Test",
           "dialog": "{task}: {name}"
         },
         "announce": {
@@ -764,6 +748,12 @@
               "twoDay": "2 days",
               "threeDay": "3 days"
             }
+          },
+          "button": {
+            "stress": "Roll Stress Only",
+            "familiar": "Familiar Morph",
+            "both": "Roll Integration & Stress",
+            "integration": "Roll Integration Only"
           }
         },
         "result": {
@@ -772,17 +762,10 @@
           "taskStress": "Stress Test"
         }
       },
-      "traitsLabel": "Morph Traits",
-      "wareLabel": "Morph Ware",
-      "armorLabel": "Armor",
-      "noMorphTraits": "This Morph is Traitless",
-      "noMorphWare": "Your Morph is Flat",
-      "noMorphArmor": "This Morph has no Armor",
       "morphsHeadline": "Morphs",
       "jamming": {
         "headline": "Remote Bodies",
         "jammed": "Jammed",
-        "noSkillsWhileJammed": "Jammed — Use your own skills instead",
         "blocked": "No jamming under {condition}.",
         "busy": "Already jamming another body.",
         "broken": "{body}: {condition}. The jam breaks off and the ego is back in {morph}."
@@ -791,7 +774,6 @@
     "inventory": {
       "armorLabel": "Armor",
       "armorPlaceholder": "No Armor Name",
-      "stashedArmorLabel": "Stashed Armor",
       "peripherals": "Peripherals",
       "internals": "Internals",
       "weaponsLabel": "Weapons",
@@ -801,9 +783,7 @@
       "nothingBuiltIn": "Nothing built into this body",
       "stash": { "label": "Stash", "option": "Put into Stash", "emptyHeadline": "Your Stash is empty", "emptyCopy": "Whatever you set aside lands here. Put an item into the Stash with <i class='fa-solid fa-box-archive'></i> on one of your bodies, or drop it on your sheet from the <i class='fas fa-atlas'></i> COMPENDIUM." },
       "rangedLabel": "Ranged Weapons",
-      "rangedPlaceholder": "No Weapon Name",
       "ccLabel": "Close Combat Weapons",
-      "ccPlaceholder": "No Weapon Name",
       "gearLabel": "Gear",
       "consumablesLabel": "Consumables",
       "programs": {
@@ -838,30 +818,13 @@
       }
     },
     "peripherals": {
-      "pool": {
-        "ins": "Ins",
-        "vig": "Vig",
-        "mox": "Mox",
-        "flex": "Flex"
-      },
       "table": {
         "passengers": "Passengers",
         "armor": "Armor",
-        "woundThreshold": "WT",
-        "damageDurability": "Damage/Dur",
-        "deathRating": "DR",
-        "movement": "Movement",
-        "size": "Size"
+        "movement": "Movement"
       },
-      "modPlaceholder": "No modifications",
       "skillsHeadline": "Skills",
-      "aiSkillsHeadline": "AI Skills",
-      "traitsLabel": "Traits & Flaws",
-      "wareLabel": "Ware",
-      "armorLabel": "Armor",
-      "noTraits": "No Traits or Flaws Installed",
-      "noWare": "No Ware Installed",
-      "noArmor": "No Armor Installed"
+      "aiSkillsHeadline": "AI Skills"
     },
     "psi": {
       "moduleMissing": {
@@ -871,7 +834,6 @@
       "infectionHeadline": "Infection Type",
       "ratingLabel": "Infection Rating",
       "strainPlaceholder": "Sub-Strain Name",
-      "descriptionPlaceholder": "Describe your inner monster",
       "gammaHeadline": "Gamma Sleights",
       "epsilonHeadline": "Epsilon Sleights",
       "chiHeadline": "Chi Sleights",
@@ -980,7 +942,8 @@
           "molt": "Molt",
           "playWithPrey": "Play with Prey",
           "protectTribe": "Protect Tribe"
-        }
+        },
+        "placeholder": "Name an effect"
       },
       "lockOut": {
         "name": "Locked out: {target}",
@@ -1116,11 +1079,7 @@
       "lessToggle": "Less",
       "currentStatus": {
         "headline": "Current Modifiers",
-        "modBreakdown": "Mod Breakdown",
-        "generalModifiers": "General Modifiers",
-        "armorModifiers": "Armor Encumberance",
         "gearModifiers": "Gear Encumberance",
-        "specialModifiers": "Special Modifiers",
         "noModifiersSubHeader": "No modifiers present",
         "noModifiersCopy": "Whenever you receive any negative modifiers while exploring the world, you'll find them here. Just give it a bit of time and we'll see each other soon...",
         "body": "Body",
@@ -1130,15 +1089,9 @@
         "totalRow": "Total",
         "statuses": {
           "wounded": "Wound",
-          "woundsIgnored": "Wound(s) Ignored",
           "traumatized": "Trauma",
-          "traumasIgnored": "Trauma(s) Ignored",
           "layersOfArmor": "layers of Armor",
-          "somExceeded": "AV exceeds SOM",
-          "weaponsExceeded": "Too many weapons",
-          "consumablesExceeded": "Too many consumables",
-          "gearExceeded": "Too much gear",
-          "bulkyItem": "Bulky Item"
+          "somExceeded": "AV exceeds SOM"
         }
       },
       "armor": {
@@ -1157,8 +1110,7 @@
         "noRangedSubheadline": "No Weapon Equipped"
       },
       "melee": {
-        "headline": "Close Combat",
-        "noMeleeSubheadline": "No Weapon Equipped"
+        "headline": "Close Combat"
       },
       "gear": {
         "headline": "Special Gear",
@@ -1175,7 +1127,8 @@
     },
     "item": {
 "morph": {
-"poolsHeadline": "Pools", "morphImage": "Morph Image", "morphImageInfo": "The picture of this morph on the character sheet's morph tab and in lists such as the compendium. It does not change the token.", "tokenImage": "Token Image", "tokenImageInfo": "The image the character's token shows while sleeved in this morph: sleeving in changes the prototype token and the character's tokens on the active scene. Without one, the token shows the character's own image."},
+"poolsHeadline": "Pools", "morphImage": "Morph Image", "morphImageInfo": "The picture of this morph on the character sheet's morph tab and in lists such as the compendium. It does not change the token.", "tokenImage": "Token Image", "tokenImageInfo": "The image the character's token shows while sleeved in this morph: sleeving in changes the prototype token and the character's tokens on the active scene. Without one, the token shows the character's own image.",
+"noFrame": "No Frame"},
       "query": {
         "headline": "Query",
         "tip": "The sleight answers yes when the target is what any one of these rows looks for.",
@@ -1274,9 +1227,10 @@
             "ammo": "Ammunition",
             "drug": "Drug"
           },
-          "description": "Description",
-          "descriptionPlaceholder": "Add a description"
-        }
+          "description": "Description"
+        },
+        "select": "--Select--",
+        "loading": "Loading..."
       },
       "traits": {
         "disorder": "Mental Disorder",
@@ -1413,7 +1367,6 @@
           "type": {
             "label": "Ammo Type"
           },
-          "boundTo": "As Mode 1",
           "range": "Range",
           "maxAmmo": "Max Ammo",
           "damageValue": "Damage Value",
@@ -1433,9 +1386,6 @@
             "attack": "Attack",
             "traits": "Traits",
             "accessories": "Accessories"
-          },
-          "tooltips": {
-            "multiShoot": "Multiplier for every round fired"
           },
           "armorUsed": {
             "label": "Armor Used",
@@ -1578,7 +1528,6 @@
           "monoNoAwareArt": "on Art skills",
           "gravyHighGravity": "against high-gravity penalties"
         },
-        "takeDose": "Take a dose",
         "dosesLeft": "Doses left",
         "onset": {
           "immediate": "Takes hold at once",
@@ -1620,6 +1569,11 @@
             "biochem": "Biochem",
             "nano": "Nano",
             "electronic": "Electronic"
+          },
+          "addictionTypes": {
+            "none": "Select",
+            "physical": "Physical",
+            "mental": "Mental"
           }
         },
         "mechanics": {
@@ -1680,7 +1634,6 @@
           "aptitudeLabel": "Aptitude",
           "specLabel": "Specialization",
           "defaultKnowLabel": "Know: ",
-          "defaultMedicineLabel": "Medicine: ",
           "defaultHardwareLabel": "Hardware: ",
           "defaultPilotLabel": "Pilot: "
         }
@@ -1708,11 +1661,6 @@
         "skillFieldDefault": "[appropriate field]",
         "table": {
           "skillName": "Skill",
-          "initiative": "Init",
-          "threatValue": "TV",
-          "durability": "DUR",
-          "movement": "Mov",
-          "skillsHeadline": "Skills",
           "habitat": {
             "none": "-Select-",
             "ground": "Groundcraft",
@@ -1932,30 +1880,18 @@
         "usePool": "Use",
         "modifier": "Modifier",
         "globalModLabel": "Global Mod",
-        "jamming": {
-          "headline": "Jamming",
-          "remoteBody": "Roll Remote Body",
-          "ownBody": "Roll Own Body"
-        },
         "noSpecLabel": "No Specialization",
         "noPool": "No pool left",
         "useThreat": "Use Threat",
         "calledShotLabel": "Called Shot (-10)",
         "touchOnly": "Touch Attack (+20)",
         "title": {
-          "guns": "Guns Check",
-          "melee": "Melee Check",
-          "reputation": "Reputation Check",
-          "damageRoll": "Damage Check",
-          "swap": "Swap Result",
-          "raise": "Raise Result",
           "check": "Dice roll",
           "named": "{name} Roll"
         },
         "button": {
           "roll": "Roll",
           "cancel": "Cancel",
-          "useSelection": "Use this Selection",
           "withoutWeapon": "Roll without Weapon",
           "rollWithoutTargets": "Roll without targets"
         },
@@ -2133,7 +2069,8 @@
           "noPayload": "No payload loaded"
         },
         "sleightOptions": "Sleights",
-        "foreignOptions": "Outside influences"
+        "foreignOptions": "Outside influences",
+        "globalModPlaceholder": "e.g. -20"
       },
       "successType": {
         "success": "Success",
@@ -2168,7 +2105,6 @@
         "favor": "Favor Modifier",
         "specialization": "Specialization",
         "encumberance": "Encumberance",
-        "wounds": "Wounds/Trauma",
         "woundModifier": "Wound Modifier",
         "traumaModifier": "Trauma Modifier",
         "strainFamilyMissing": "This sleight belongs to a strain family no active module provides. Its rolls and pushes stay blocked until that module is enabled.",
@@ -2183,13 +2119,7 @@
         "infectionRaise": "Infection raised to",
         "jamming": {
           "penalty": "Jamming Penalty",
-          "ownBodyPenalty": "Own Body Penalty",
-          "ownBodyWounds": "Own Body Wounds",
-          "ownBodyArmor": "Own Body Armor Encumbrance",
-          "ownBodyEncumbrance": "Own Body Encumbrance",
-          "ownBodyTraits": "Own Body Traits/Ware",
-          "noPsi": "Psi doesn't work while jamming. It never works over mesh connection or inside a cyberbrain.",
-          "noPsiTooltip": "No Psi while jamming"
+          "ownBodyPenalty": "Own Body Penalty"
         },
         "psi": {
           "chiPushActive": "Active for {minutes} minute(s), or until your next recharge.",
@@ -2235,7 +2165,9 @@
         },
         "spendRez": {
           "spent": "You overspent your rez. <br> Spent:",
-          "available": "<br> Available:"
+          "available": "<br> Available:",
+          "headline": "Rez Not Spent",
+          "reason": "Reason"
         },
         "heal": {
           "full": {
@@ -2249,14 +2181,6 @@
             "trauma": "Trauma"
           },
           "partial": {
-            "bodyHeal": "I healed my morph",
-            "bodyRepair": "I repaired my morph",
-            "bodyDefrag": "I defragmented my morph",
-            "mindHeal": "I calmed my mind",
-            "damage": "Damage",
-            "wounds": "Wound(s)",
-            "stress": "Stress",
-            "trauma": "Trauma",
             "rollCopy": "I rolled for healing:",
             "rollTimes": " times",
             "timeframeLabel": "Timeframe",
@@ -2273,41 +2197,21 @@
           "usePoolSubheadline": "Use Pools",
           "swappedTo": "Result swapped to",
           "raisedTo": "Result raised to",
-          "beyondSuperior": "You cannot increse your success level beyond 'Superior'.",
-          "notDeducted": "No pool has been used",
           "notEnoughPool": "Not enough pool",
-          "cantRaise": "Result cannot be raised",
-          "cantAddModifier": "+20 modifier cannot be applied",
-          "cantIgnore": "Modifiers cannot be ignored",
-          "newResult": "New Result",
-          "dontSwap": "Don't Swap Dice",
-          "swapTo": "Swap to",
-          "raiseLevel": "Raise Success",
-          "metGoal": "You met your goal",
-          "raiseSuccess": "You can even increase it <br/>by using your pools...",
-          "notAvailable": "not available",
-          "missGoal": "You missed your goal",
-          "mitigateSpending": "Spend pool to mitigate the outcome",
-          "dontMitigate": "Don't Mitigate Failure",
-          "mitigate": "Mitigate"
+          "newResult": "New Result"
         },
         "combat": {
           "calledShot": "Called Shot",
           "calledShotAddition": "Roll 'Greater Success' or better",
           "hit": "Hit with their weapon",
           "hitPsi": "Struck with their sleight",
-          "breakWeapon": "Broke their weapon",
-          "singleUse": "Your single use weapon broke",
-          "damageDone": "With the result",
           "additionalEffects": "Additional Effects",
           "melee": {
             "sizeDifference": "Reach",
             "charge": "Charging",
             "chargeAddition": "(+1d6DV)",
             "agressive": "Agressive Hit",
-            "agressiveAddition": "(Fray -10)",
             "agressiveCharge": "Ruthless Attack",
-            "agressiveChargeAddition": "(+1d10DV & Fray -10)",
             "multipleTargets": "Multiple Targets",
             "proneTarget": "Target prone (superior position)",
             "touchOnly": "Touch Only Attack"
@@ -2361,9 +2265,6 @@
           },
           "fullDefense": "Full defense"
         }
-      },
-      "psi": {
-        "rollButtonLabel": "Roll Psi Infection"
       }
     },
     "dialog": {
@@ -2399,10 +2300,6 @@
       },
       "bodyItems": { "header": "What becomes of what it carries?", "copy": "You are about to delete {body}, which still carries items. Put them into your Stash, or delete them along with {body}." },
       "healBody": { "copy": "{body} has {value} damage and {wounds} wounds." },
-      "reassignArmor": {
-        "header": "Reassign Armor",
-        "copy": "You are about to delete {body}, which has Armor bound to it. Stash it for later, or delete it along with {body}."
-      },
       "selectStress": {
         "dialogTitle": "Stress Response",
         "copy": "You are stressed out by the sensation of being resleeved. The Stress Value is based on the most stressful aspect of resleeving.",
@@ -2532,9 +2429,6 @@
         "sealedOff": "{name} is sealed against {drug}: it cannot reach them by {vector}."
       },
       "buttonLabel": {
-        "mitigateResult": "Mitigate Result",
-        "swapResult": "Swap Result",
-        "upgradeResult": "Upgrade Result",
         "modifyResult": "Modify Result",
         "psiInfection": "Roll Psi Infection",
         "weaponDamage": "Roll Weapon Damage",
@@ -2879,9 +2773,7 @@
       "title": "Time",
       "day": "Day",
       "year": "Year",
-      "timeOfDay": "Time of Day",
       "advance": "Let time pass",
-      "setDay": "Set day",
       "custom": "Custom",
       "customHint": "Minutes",
       "effects": "Running effects",
@@ -2889,9 +2781,7 @@
       "sectionPlayers": "Player Characters",
       "sectionThreats": "Non Player Characters & Threats",
       "endNow": "End now",
-      "remaining": "Remaining",
       "endsThisRound": "Ends This Round",
-      "owner": "Character",
       "toggleFormat": "Switch hours and beats",
       "hoursTooltip": "about {hours} h",
       "dayTooltip": "1 day",
@@ -2920,8 +2810,6 @@
       "locateCloud": "Show on map"
     },
     "migration": {
-      "28": "<span class='resource-label' style='flex: 100%'><p style='font-size: 25px'>Know Your Armor<p/><p style='font-size: 11px'><b><i>IMPORTANT: At this point your data has not been updated nor changed. If you have not yet saved your world click the cancel button and create a backup to avoid any data loss during migration.</i></b><p/><p>Lasers burn, bullets punch, and some things just soak through your clothes. Every weapon mode now says which armor its damage meets:</p><ul><li>Each weapon mode has an <b>Armor Used</b> field right after its damage: <b>Energy</b>, <b>Kinetic</b> or <b>None</b>.</li><li>Weapons already on your sheets get the value of their compendium namesake. Weapons of your own get Energy for beam weapons and Kinetic for everything else - check the ones that should differ.</li><li>Psi now meets <b>mental armor</b>: Psi Armor sleights already on your sheets learn to report it.</li></ul></span>",
-      "27": "<span class='resource-label' style='flex: 100%'><p style='font-size: 25px'>First time is free...!<p/><p style='font-size: 11px'><b><i>IMPORTANT: At this point your data has not been updated nor changed. If you have not yet saved your world click the cancel button and create a backup to avoid any data loss during migration.</i></b><p/><p>Remember that shiny new world clock from our last patch? Turns out it makes a fantastic dealer. We hooked it up to every drug in the system, so you can stop counting hours on a napkin and get back to making questionable life choices with your characters. Here's what's in the bag...:</p><ul><li>Every drug's <b>Duration</b> is now functional and runs on the clock.</li><li>Drugs come in <b>packs</b> of five doses by default, settable per drug.</li><li>Dropping the same drug, ammo or grenade again adds to your existing stack.</li><li>Only <b>ammunition packs</b> load into a sprayer, and they cannot be taken. You decide whether a pack is one when you drop it on a sheet.</li><li>A drug's effects apply when you <b>take</b> it, not while you carry it.</li><li>Every drug is now either a <b>drug</b> or a <b>toxin</b>. The book's chapters live on as folders in the compendium.</li><li>Drugs now bring their <b>situational modifiers</b> into your rolls, call for <b>checks</b> when they take hold and can leave <b>stress</b> behind when they wear off. Drugs already on your sheets get these from the compendium.</li><li>Drugs on your sheets that were missing their effects get them from the compendium. Your own effects stay untouched.</li><li>Drugs now also work <b>over time</b>, can lend <b>traits</b> while they run, and meet your <b>defensive ware</b>: Toxin Filters, Medichines, Nanophages, Digestive Symbiotes and Immunizers. Ware already on your sheets learns this here.</li><li>Ware now brings its <b>situational bonuses</b> into your rolls - Grip Pads when climbing, Enhanced Hearing when listening and many more. Ware already on your sheets gets them from the compendium.</li></ul></span>",
       "25": "<span class='resource-label' style='flex: 100%'><p style='font-size: 25px'>Eclipse Phase Goes Modular, And Psi Interacts With Its Environment (Mostly Your Brain)<p/><p style='font-size: 11px'><b><i>IMPORTANT: At this point your data has not been updated nor changed. If you have not yet saved your world click the cancel button and create a backup to avoid any data loss during migration.</i></b><p/><p>This is a small step for you, but a huge one for the System, as I enabled the Eclipse Phase 2e system of having modules of its own! This will give you the opportunity to choose whether you want to go with the rules of your EP 100% verbatim or to tweak them a little or even create something your own and plug it in. Let me make the start:</p><p>From today on there are two all new modules to be had for EP!</p><p>First a module to have shops which gives you the option to create in game shops for buying or cashing in favors with the original EP system or some other rules I came up with. All fully customizable and completely changeable to convey your playstyle!</p><p>The second is the Ki module which introduces a new flavour of Psi called Ki. While it uses the same logic as Psi (Ki Gamma and Ki Chi) it has a suite of all new sleights that are all affecting the real space instead of one psyche. And require a Cyberbrain instead of being blocked by one.</p><p>Don't like any of these? You don't have to use them as standard Psi just remains in the core system and nothing changes for you if you don't want to... nothing that is but the following few things:</p><ul><li>Any Aspect item (Gamma/Epsilon sleights) can now carry an optional damage formula, set on its own sheet, and roll it via a new button after a successful cast - the GM still judges whether it actually hit, same as weapon damage.</li><li><b>Psychic Stab</b> and <b>Nightmare</b> are backfilled with their book damage automatically, on every character/NPC/goon that already owns a copy, and in the world items list.</li><li>Sub-strain <b>Influence Effect</b> tables are now kept per archetype, so you can switch archetype without the table you filled in for the previous one being deleted.</li><li>A Cyberbrain now has a concrete effect on Psi, and so does a synthmorph carrying a <b>Brain Box</b>; to make that possible, Cyberbrain and Core System ware you already own gets an invisible marker so the system can recognise it.</li></ul><p><b>Also, this system only exists because some of you clearly enjoy suffering through my code as much as I enjoy writing it.</b><br>If you feel that way please consider<p/><div style='display: flex; align-items: center; justify-content: center; flex-wrap: wrap;'><div style='min-width: 100%; display: flex; align-items: center; justify-content: center; margin-bottom: 15px'>Writing something nice</div><a href='https://discordapp.com/users/186786554230996993' style='text-decoration: none; color: #fff; min-width:50%'><div style='min-width: 50%; background-color: #6d77f7; border: solid 2px #262e8a; display: flex; align-items: center; justify-content: center; min-height: 50px; margin-bottom: 20px'><img src='systems/eclipsephase/resources/img/discordLogo.png' style='max-height:25px; margin-right: 15px'/> Discord</div></a></div><div style='display: flex; align-items: center; justify-content: center; flex-wrap: wrap;'><div style='min-width: 100%; display: flex; align-items: center; justify-content: center; margin-bottom: 15px'>Buying me a kofi</div><a href='https://ko-fi.com/diemen' style='text-decoration: none; color: #fff; min-width:50%'><div style='min-width: 50%; background-color: #00b9fe; border: solid 2px #0e698b; display: flex; align-items: center; justify-content: center; min-height: 50px; margin-bottom: 20px'><img src='systems/eclipsephase/resources/img/kofiLogo.png' style='max-height:25px; margin-right: 15px'/> Ko-fi</div></a></div></span>",
       "25ki": "<p>One more thing, just for this world: it carries <b>Ki</b> characters from a pre-release build. Their sub-strain choices - The Crucible, Redline, Signal, Ruin and Colony - move into the Ki module's own data now. Nothing you see on the sheet changes, and the five Psi archetypes are not touched.</p>",
       "110": "<span class='resource-label' style='flex: 100%'><p>Dice Roll Refactoring<p/><p><b>IMPORTANT: At this point your data has not been updated nor changed. If you have not yet saved your world click the cancel button and create a backup to avoid any data loss during migration.</b><p/><p><b>This is a major update restructuring all dice rolls within the system.</b><p/><p>In order to work properly, there are some minor tweaks made on NPC/Threat level. This might cause you to reinstate any NPC/Threat token to currently active encounters, as only the main instance of these tokens (aka the NPC/Threat in the actors list) will be updated accordingly.</p></div></span>",

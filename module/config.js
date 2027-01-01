@@ -239,9 +239,9 @@ eclipsephase.bodyTypes = {
 }
 
 eclipsephase.drugTypes = {
-    biochem: "Biochem",
-    nano: "Nano",
-    electronic: "Electronic"
+    biochem: "ep2e.item.drug.table.type.biochem",
+    nano: "ep2e.item.drug.table.type.nano",
+    electronic: "ep2e.item.drug.table.type.electronic"
 }
 
 eclipsephase.drugDurationUnits = {
@@ -254,9 +254,9 @@ eclipsephase.drugDurationUnits = {
 }
 
 eclipsephase.drugAddicitonTypes = {
-    none: "Select",
-    physical: "Physical",
-    mental: "Mental"
+    none: "ep2e.item.drug.table.addictionTypes.none",
+    physical: "ep2e.item.drug.table.addictionTypes.physical",
+    mental: "ep2e.item.drug.table.addictionTypes.mental"
 }
 
 eclipsephase.drugCheckAptitudes = {

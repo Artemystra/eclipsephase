@@ -806,7 +806,6 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         // Append to features.
         if (item.type === 'specialSkill' || item.type === 'knowSkill') {
           item.roll = HELPER.ownItemSkill(actor, item);
-          item.specroll = item.roll + 10;
           SHEET.raiseLentSkill(actor, item);
           (item.type === 'specialSkill' ? special : know).push(item);
           }
@@ -1349,7 +1348,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       // Fallback: ask a GM to execute the transfer
       const activeGM = game.users.activeGM;
       if (!activeGM) {
-        ui.notifications.warn("No GM is connected, so the transfer cannot be completed.");
+        ui.notifications.warn(game.i18n.localize("ep2e.actorSheet.warnings.transferNeedsGM"));
         return null;
       }
 
@@ -1361,7 +1360,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       });
 
       if (!result?.ok) {
-        ui.notifications.warn(result?.error ?? "The transfer could not be completed.");
+        ui.notifications.warn(result?.error ?? game.i18n.localize("ep2e.actorSheet.warnings.transferFailed"));
         return null;
       }
 
@@ -1391,6 +1390,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       await fillBodyPools(actor);
       await maybeApplyStandardEnhancements(actor, created[0], "activeMorph");
       await MORPHFUNCTION.applyFrame(actor, created[0], "activeMorph");
+      await MORPHFUNCTION.applyUnarmed(actor, created[0], "activeMorph");
       return created[0];
     }
 
@@ -1539,6 +1539,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     if (itemData.type === "morph" || itemData.type === "vehicle") {
       await maybeApplyStandardEnhancements(actor, created[0], boundToFor(created[0]));
       await MORPHFUNCTION.applyFrame(actor, created[0], boundToFor(created[0]));
+      await MORPHFUNCTION.applyUnarmed(actor, created[0], boundToFor(created[0]));
     }
 
     if (needsSkillSetup(created[0])) await pickSpecialSkills(actor, created[0]);
@@ -1659,9 +1660,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
         if (isBody) {
           const bucketKey = actor.type === "character" ? itemId : MORPHFUNCTION.npcBodyKey(actor, item);
-          const carries = actor.type === "character"
-            ? actor.items.some(i => MORPHFUNCTION.isCarried(i) && MORPHFUNCTION.locationOf(actor, i) === bucketKey)
-            : actor.items.some(i => i.type === "armor" && i.system.boundTo === bucketKey);
+          const carries = MORPHFUNCTION.carriedOnBody(actor, bucketKey).length > 0;
 
           if (carries) {
             const resolution = await MORPHFUNCTION.resolveItemsOnBodyDelete(actor, bucketKey, itemName);
@@ -1892,11 +1891,6 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       element.addEventListener("mouseout", this._onToggleReveal.bind(this));
     });
 
-    //post to chat WIP
-    html.querySelectorAll(".post-chat").forEach(element => {
-      element.addEventListener("click", this._postToChat.bind(this));
-    });
-    
     //More Information Dialog
     html.querySelectorAll("a.moreInfoDialog").forEach(element => {
       element.addEventListener("click", moreInfo);
@@ -1912,14 +1906,13 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
       element.addEventListener("click", ev => {
         ev.preventDefault();
         const dataset = ev.currentTarget.dataset;
-        const systemOptions = { "askForOptions": ev.shiftKey, "optionsSettings": game.settings.get("eclipsephase", "showTaskOptions") };
         DICE.RollCheck({
           "name": dataset.name,
           "rolltype": "skill",
           "rollvalue": Number(dataset.rollvalue),
           "specname": dataset.specname,
           "dialogTitle": dataset.name
-        }, this.actor.system, this.actor, systemOptions, false, "vehicleSkill");
+        }, this.actor.system, this.actor, {}, false, "vehicleSkill");
       });
     });
 
@@ -2142,9 +2135,9 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
           object,
           "standardSelectionList",
           350,
-          "Spend Rez",
+          "ep2e.healthbar.tooltip.spendRez.label",
           "",
-          "This dialog lets you spend your rez. It will document everything for the DM in the background"
+          "ep2e.healthbar.tooltip.spendRez.copy"
         );
 
         if (spending.cancelled) return;
@@ -2184,8 +2177,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
         else {
           let message = {};
           message.type = "general";
-          message.headline = "Rez Not spent";
-          message.boxHeadline = "Reason";
+          message.headline = "ep2e.roll.announce.spendRez.headline";
+          message.boxHeadline = "ep2e.roll.announce.spendRez.reason";
           message.boxDetail = game.i18n.localize("ep2e.roll.announce.spendRez.spent") + ledgerUpdate["cost"] + game.i18n.localize("ep2e.roll.announce.spendRez.available") + availableRez;
           
           const renderedHtml = await foundry.applications.handlebars.renderTemplate("systems/eclipsephase/templates/chat/general-chat-message.html", message);
@@ -2212,7 +2205,7 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const header = event.currentTarget;
     const type = header.dataset.type;
     const data = foundry.utils.deepClone?.(header.dataset) ?? foundry.utils.duplicate(header.dataset);
-    const name = `New ${type.capitalize()}`;
+    const name = game.i18n.format("ep2e.actorSheet.newItem", { type: game.i18n.localize(`TYPES.Item.${type}`) });
     const itemData = {
       name: name,
       type: type,
@@ -2220,19 +2213,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     };
     
     delete itemData.data["type"];
-    if (itemData.type === "specialSkill") {
-      itemData.name = "New Skill";
-    }
 
     this.actor.createEmbeddedDocuments("Item", [itemData]);
-  }
-
-  async _postToChat(event) {
-    const itemID = event.currentTarget.closest(".item").dataset.itemId;
-    const item = this.actor.items.get(itemID);
-
-    await item.roll();
-
   }
 
   async _onTaskCheck(event) {
@@ -2243,9 +2225,8 @@ export default class EPactorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const actorWhole = this.actor;
     let rolledFrom = dataset.rolledfrom? dataset.rolledfrom : "";
     let weaponID = dataset.weaponid ? dataset.weaponid : "";
-    const systemOptions = {"askForOptions" : event.shiftKey, "optionsSettings" : game.settings.get("eclipsephase", "showTaskOptions")}
 
-    SHEET.rollFromSheet(actorWhole, dataset, rolledFrom, weaponID, systemOptions)
+    SHEET.rollFromSheet(actorWhole, dataset, rolledFrom, weaponID, {})
     
   }
 
